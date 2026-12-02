@@ -746,6 +746,46 @@ theorem relay_demonitor_race_has_both_active_statuses :
       findsDemonitorOutcome false true = true ∧ findsDemonitorOutcome false false = true := by
   decide +kernel
 
+private def startZeroTimer : Result := do
+  let owner ← «self/0» dispatcher
+  «send_after/3» dispatcher (.integer 0) owner (.atom "fired")
+
+private def cancelBeforePoll : Result := do
+  let timer ← startZeroTimer
+  let canceled ← «cancel_timer/1» dispatcher timer
+  let message ← poll
+  pure (.tuple #[canceled, message])
+
+private def fireBeforeCancel : Result := do
+  let timer ← startZeroTimer
+  let message ← receiveAny
+  let canceled ← «cancel_timer/1» dispatcher timer
+  pure (.tuple #[canceled, message])
+
+private def timerCanceled : Outcome Term := .ok (.tuple #[.integer 0, .atom "timeout"])
+private def timerFired : Outcome Term := .ok (.tuple #[Term.false, .atom "fired"])
+private def timerInFlight : Outcome Term := .ok (.tuple #[Term.false, .atom "timeout"])
+
+/-- The model distinguishes firing from signal handling. A zero-delay poll
+can time out even after cancellation returns false. Waiting for the message
+before canceling permits only the fired result. -/
+theorem zero_timer_cancel_and_poll_outcomes :
+    Concurrent.check (fun state => only timerCanceled state.outcome ||
+      only timerFired state.outcome || only timerInFlight state.outcome) 32 (.start {} cancelBeforePoll) = true ∧
+    Concurrent.check (only timerFired ·.outcome) 32 (.start {} fireBeforeCancel) = true := by
+  decide +kernel
+
+private def findsTimerOutcome (expected : Outcome Term) : Bool :=
+  match Concurrent.counterexample (fun state => !(only expected state.outcome))
+      32 (.start {} cancelBeforePoll) with
+  | some (_, .rejected last) => only expected last.outcome
+  | _ => false
+
+theorem zero_timer_can_fire_or_be_canceled :
+    findsTimerOutcome timerCanceled = true ∧ findsTimerOutcome timerFired = true ∧
+      findsTimerOutcome timerInFlight = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

@@ -52,3 +52,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_queued
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.send_to_inactive
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.send_to_inactive_own
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.remote_exit_request_and_handle

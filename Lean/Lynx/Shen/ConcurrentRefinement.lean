@@ -576,4 +576,18 @@ public theorem send_to_inactive_own (state : State) (source target : Lynx.PID)
       [{ event := .send source target message, state, tasks := [(source, Task.root next)] }] := by
   simp [Task.own, Task.root, send_to_inactive state source target message unparked inactive]
 
+/-- A non-self exit request replies immediately. An ordinary signal handled
+by a nontrapping target ignores `normal` and translates `kill` to `killed`. -/
+public theorem remote_exit_request_and_handle (state : State) (source target : Lynx.PID)
+    (reason : Lynx.Term) (next : Lynx.Term → Lynx.Result Lynx.Term)
+    (different : target ≠ source) (nontrapping : (state.process target).trapExit = false) :
+    state.request source next (.exit target reason true) =
+        .reply (.atom "true") (state.send source target (.exit reason false false)) ∧
+      state.handle target none ⟨source, .exit reason false false⟩ =
+        (state, none, if isNormal reason then none
+          else some (if isKill reason then .atom "killed" else reason)) := by
+  constructor
+  · simp [State.request, different]
+  · cases normal : isNormal reason <;> simp [State.handle, State.exitSignal, nontrapping, normal]
+
 end Lynx.Shen.ConcurrentRefinement

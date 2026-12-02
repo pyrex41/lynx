@@ -369,6 +369,11 @@ class KernelBoundaryTests(unittest.TestCase):
 
     def test_vacuity_needs_a_definite_failed_premise(self):
         self.verified(fixture(body=returned(atom("false")), requires=returned(atom("false"))), node("vacuous"))
+        self.verified(fixture(body=returned(atom("false")), requires=returned(integer(1))), node("vacuous"))
+        self.verified(fixture(body=returned(atom("false")), requires=returned(atom("other"))), node("vacuous"))
+        expects_integer = fixture(1, remote("is_integer", var()), returned(var()))
+        self.rejected(expects_integer, node("vacuous"))
+        self.rejected(expects_integer, node("cases-integer", "x0", node("vacuous"), node("vacuous")))
         self.rejected(fixture(), node("vacuous"))
         self.rejected(fixture(1, returned(atom("false")), returned(var())), node("vacuous"))
         self.rejected(fixture(body=returned(atom("false")), requires=returned(atom("true"))), node("vacuous"))

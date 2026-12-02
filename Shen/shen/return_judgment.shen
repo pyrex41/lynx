@@ -364,7 +364,10 @@
   _ [] -> missing)
 (define sj.member-candidate?
   Files [ev-function External Module Name Arity []] _ ->
-    (and (element? External [jtrue jfalse])
+    \\ The apply-map proof only admits local functions selected from the
+    \\ validated program table. External functions are not dispatchable by
+    \\ that table, even if a same-named entry happens to exist.
+    (and (= External jfalse)
       (and (string? Module)
         (and (string? Name)
           (and (sr.digits? Arity)

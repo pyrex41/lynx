@@ -650,6 +650,24 @@ class KernelBoundaryTests(unittest.TestCase):
         table_entry["captures"] = [var("captured")]
         self.rejected(captured_candidate, higher_order_apply_proof())
 
+        external_candidate = copy.deepcopy(program)
+
+        def mark_callbacks_external(value):
+            if isinstance(value, dict):
+                if value.get("kind") == "function" and value.get("name") in {
+                    "-map_returns_list_requires/2-fun-1-",
+                    "-map_returns_list_requires/2-fun-0-",
+                }:
+                    value["external"] = True
+                for child in value.values():
+                    mark_callbacks_external(child)
+            elif isinstance(value, list):
+                for child in value:
+                    mark_callbacks_external(child)
+
+        mark_callbacks_external(external_candidate)
+        self.rejected(external_candidate, higher_order_apply_proof())
+
         for certificate in (node("apply-map-list", node("normalize")),
                             node("apply-normalize")):
             self.rejected(program, certificate)

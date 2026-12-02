@@ -207,6 +207,36 @@ defmodule Lynx.ShenTest do
            inspect(reports, pretty: true)
   end
 
+  @tag :tmp_dir
+  test "closed Erlang map intersection preserves callback argument order", context do
+    {module, beam} =
+      compile_erlang!(
+        ~S"""
+        -module(shen_live_map_intersection).
+        -export([difference/0]).
+
+        difference() ->
+            Left = #{a => 3, b => 8, left_only => 4},
+            Right = #{a => 1, b => 10},
+            maps:intersect_with(fun(_Key, L, R) -> L - R end, Left, Right) =:=
+                #{a => 2, b => -2}.
+        """,
+        context.tmp_dir
+      )
+
+    assert {:module, ^module} = :code.load_binary(module, ~c"shen_live_map_intersection.erl", beam)
+    assert apply(module, :difference, [])
+
+    law = %{name: {:difference, []}, ensures: :difference, proof: "(all-map-orders)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(report.theorems, &(&1.name == "difference/0"))
+           end)
+  end
+
   test "a sequential Core case keeps state and uses its guard" do
     {_module, beam} =
       compile_elixir("""

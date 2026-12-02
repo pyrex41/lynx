@@ -71,6 +71,10 @@ public theorem singletonInterval (value lower : Int) (lo : lower ≤ value)
 public theorem intervalExcludes (value candidate : Int)
     (outside : value < candidate ∨ candidate + 1 ≤ value) : value ≠ candidate := by omega
 
+/-- Unary plus preserves every finite Erlang float. -/
+public theorem unaryPlusFloat (value : Lynx.Term.FiniteFloat) :
+    «+/1» (.float value) = .ok (.float value) := rfl
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

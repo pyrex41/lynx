@@ -39,6 +39,15 @@ public theorem bitstringAfterInteger (bytes : ByteArray) (last : Fin 8)
       «=</2» (.bitstring bytes last valid) (.integer integer) = .ok Term.false := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Numeric conversions raise badarg for both aligned and partial bitstrings. -/
+public theorem numericConversionsBadarg (bytes : ByteArray) (last : Fin 8)
+    (valid : Term.Bitstring.Valid bytes last) :
+    let value := Term.bitstring bytes last valid
+    [«abs/1» value, «float/1» value, «ceil/1» value, «floor/1» value,
+      «round/1» value, «trunc/1» value] =
+      List.replicate 6 (.error (.error (.atom "badarg"))) := by
+  rfl
+
 /-- A unit-one whole segment copies any bitstring. -/
 public theorem wholeBitstring (bytes : ByteArray) (last : Fin 8)
     (valid : Term.Bitstring.Valid bytes last) :

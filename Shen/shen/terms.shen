@@ -1141,6 +1141,14 @@
   "Erlang.lists" "member" 2 -> true
   "Erlang.lists" "keyfind" 3 -> true
   "Erlang.lists" "keymember" 3 -> true
+  "Erlang.sets" "new" 1 -> true
+  "Erlang.sets" "from_list" 2 -> true
+  "Erlang.sets" "size" 1 -> true
+  "Erlang.sets" "is_element" 2 -> true
+  "Erlang.sets" "is_subset" 2 -> true
+  "Erlang.sets" "union" 2 -> true
+  "Erlang.sets" "intersection" 2 -> true
+  "Erlang.sets" "subtract" 2 -> true
   "Erlang.maps" "keys" 1 -> true
   "Erlang.maps" "values" 1 -> true
   "Erlang.maps" "to_list" 1 -> true
@@ -1333,6 +1341,21 @@
   "Erlang.lists" "keyfind" [Key Position List] Context -> (st.list-keyfind Key Position List Context)
   "Erlang.lists" "keymember" [Key Position List] Context ->
     (st.list-keymember (st.list-keyfind Key Position List Context))
+  "Erlang.sets" "new" [[ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"]]] [ev-nil]]] _ ->
+    [ok [ev-map []]]
+  "Erlang.sets" "from_list" [List [ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"]]] [ev-nil]]] Context ->
+    (st.map-from-keys List [ev-nil] Context [])
+  "Erlang.sets" "size" [[ev-map Pairs]] _ -> (st.map-size-result Pairs)
+  "Erlang.sets" "is_element" [Key [ev-map Pairs]] Context -> (st.map-key-result Key Pairs Context)
+  "Erlang.sets" "is_subset" [[ev-map Left] [ev-map Right]] Context ->
+    (st.set-subset Left Right Context)
+  "Erlang.sets" "union" [[ev-map Left] [ev-map Right]] Context ->
+    (st.set-operation union (st.visible Left) (st.visible Right) Context)
+  "Erlang.sets" "intersection" [[ev-map Left] [ev-map Right]] Context ->
+    (st.set-operation intersection (st.visible Left) (st.visible Right) Context)
+  "Erlang.sets" "subtract" [[ev-map Left] [ev-map Right]] Context ->
+    (st.set-operation subtract (st.visible Left) (st.visible Right) Context)
+  "Erlang.sets" _ _ _ -> [blocked "set representation or options are unsupported"]
   "Erlang.maps" "keys" [Input] Context -> (st.map-enumerate keys Input Context)
   "Erlang.maps" "values" [Input] Context -> (st.map-enumerate values Input Context)
   "Erlang.maps" "to_list" [Input] Context -> (st.map-enumerate pairs Input Context)
@@ -2148,6 +2171,34 @@
 (define st.map-enumerate-prepend
   Value [ok Tail] -> [ok [ev-cons Value Tail]]
   _ Blocked -> Blocked)
+
+(define st.set-subset
+  [] _ _ -> (st.bool yes)
+  [[Key _] | More] Right Context ->
+    (st.set-subset-found (st.map-find Key Right Context) More Right Context))
+(define st.set-subset-found
+  [found _] More Right Context -> (st.set-subset More Right Context)
+  absent _ _ _ -> (st.bool no)
+  unknown _ _ _ -> [blocked "symbolic set membership is undecided"])
+
+(define st.set-nil-values?
+  [] -> true
+  [[_ [ev-nil]] | More] -> (st.set-nil-values? More)
+  _ -> false)
+(define st.set-operation
+  Mode [visible Left] [visible Right] Context ->
+    (if (and (st.set-nil-values? Left) (st.set-nil-values? Right))
+      (if (= Mode union) [ok [ev-map (append Right Left)]]
+        (st.set-filter Left Right Mode Context []))
+      [blocked "set map must hold nil values"])
+  _ _ _ _ -> [blocked "symbolic set membership is undecided"])
+(define st.set-filter
+  [] _ _ _ Acc -> [ok [ev-map (reverse Acc)]]
+  [[Key Value] | More] Right Mode Context Acc ->
+    (let Hit (st.map-find Key Right Context)
+      (if (= Hit unknown) [blocked "symbolic set membership is undecided"]
+        (st.set-filter More Right Mode Context
+          (if (= (= Hit absent) (= Mode subtract)) [[Key Value] | Acc] Acc)))))
 
 (define st.map-size
   Pairs -> (st.map-size-visible (st.visible Pairs)))

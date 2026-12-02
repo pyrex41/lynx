@@ -102,6 +102,30 @@ class TermHelpersTests(unittest.TestCase):
             '[ok [ev-atom error]] [ok [ev-int 2]] [ok [ev-int 3]]]',
         )
 
+    def test_version_two_sets_preserve_exact_membership(self):
+        out = self.eval(
+            '(let Options [ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"]]] [ev-nil]] '
+            '     Elements [ev-cons [ev-int "1"] [ev-cons [ev-float jfalse "1023" "0"] '
+            '              [ev-cons [ev-int "1"] [ev-nil]]]] '
+            '     Left (hd (tl (st.builtin "Erlang.sets" "from_list" [Elements Options] []))) '
+            '     Right [ev-map [[[ev-int "1"] [ev-nil]]]] '
+            '     Union (hd (tl (st.builtin "Erlang.sets" "union" [Left Right] []))) '
+            '     Intersection (hd (tl (st.builtin "Erlang.sets" "intersection" [Left Right] []))) '
+            '     Difference (hd (tl (st.builtin "Erlang.sets" "subtract" [Left Right] []))) '
+            '  [(st.builtin "Erlang.sets" "new" [Options] []) '
+            '   (st.builtin "Erlang.sets" "size" [Union] []) '
+            '   (st.builtin "Erlang.sets" "is_element" [[ev-int "1"] Intersection] []) '
+            '   (st.builtin "Erlang.sets" "is_element" [[ev-int "1"] Difference] []) '
+            '   (st.builtin "Erlang.sets" "is_element" [[ev-float jfalse "1023" "0"] Difference] []) '
+            '   (st.builtin "Erlang.sets" "is_subset" [Right Left] []) '
+            '   (st.builtin "Erlang.sets" "is_subset" [Left Right] []) '
+            '   (st.builtin "Erlang.sets" "new" [[ev-nil]] [])])'
+        )
+        self.assertTrue(out.startswith(
+            '[[ok [ev-map []]] [ok [ev-int 2]] [ok [ev-atom true]] [ok [ev-atom false]] '
+            '[ok [ev-atom true]] [ok [ev-atom true]] [ok [ev-atom false]] [blocked'
+        ), out)
+
     def test_map_enumeration_requires_order_independent_results(self):
         first = '[[ev-atom "a"] [ev-int "1"]]'
         shadow = '[[ev-atom "a"] [ev-int "9"]]'

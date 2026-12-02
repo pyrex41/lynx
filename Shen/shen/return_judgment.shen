@@ -87,6 +87,18 @@
                   (sj.substitute Name [ev-var Fresh] Body) Step)))))))
   Files Allowed Refinements Context Facts Goal [use-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.induction-hypothesis? Fresh Negative Goal Refinements Context)
+  Files Allowed Refinements Context Facts Goal
+    [cases-integer-bound Variable Bound BelowProof AtLeastProof] ->
+    (and (sj.integer-witness? [ev-var Variable] Refinements)
+      (and (string? Bound)
+        (and (sr.decimal? Bound)
+          (let Cut (sr.canonical-int Bound)
+            (and (= Bound Cut)
+              (and (= (sn.integer-cut Variable Cut Refinements) unknown)
+                (and (sj.derive-scoped Files Allowed [[integer-bound Variable Cut below] | Refinements]
+                       Context Facts Goal BelowProof)
+                     (sj.derive-scoped Files Allowed [[integer-bound Variable Cut at-least] | Refinements]
+                       Context Facts Goal AtLeastProof))))))))
   Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
          (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))

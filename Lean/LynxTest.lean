@@ -31,3 +31,4 @@ import LynxTest.Shen
 import LynxTest.ShenConcurrent
 import LynxTest.ShenConcurrentMachine
 import LynxTest.ShenConcurrentRefinement
+import LynxTest.ShenSingleRootSimulation

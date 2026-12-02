@@ -44,7 +44,9 @@ or prove its event parser correct.
 
 The ten loaded `cr.replay` driver and routing definitions have checked source
 identity and a bounded clause interpreter, including repeated-variable event
-matching. Kernel lemmas cover individual routing, fuel, wrong-event, terminal
+matching. For the portable event grammar, encoded equality is proved exactly
+equivalent to typed event equality, including for a selected source-dispatch
+branch. Kernel lemmas cover individual routing, fuel, wrong-event, terminal
 and recursive-decrement behavior. Step decoding, generated helper callbacks,
 and the induction relating the entire driver run to `sourceReplay` are still
 proof obligations; the individual routing lemmas do not prove that relation.

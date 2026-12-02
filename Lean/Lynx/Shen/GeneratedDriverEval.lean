@@ -1,6 +1,7 @@
 module
 
 public import Lynx.Shen.GeneratedDriverSource
+public import Lynx.Shen.PortableEventEquality
 
 /-! Bounded interpretation of the source-linked diagnostic driver clauses.
 External operations are callbacks; their semantic contracts are separate. -/
@@ -15,7 +16,7 @@ namespace Lynx.Shen.GeneratedShenSyntax
 @[expose] public def bindDriver (name : String) (value : SValue) (bindings : Bindings) : Option Bindings :=
   match lookup name bindings with
   | none => some ((name, value) :: bindings)
-  | some previous => if previous == value then some bindings else none
+  | some previous => if samePortableEvent previous value then some bindings else none
 
 mutual
   @[expose] public def matchDriver (pattern : Syntax) (value : SValue) (bindings : Bindings) : Option Bindings :=
@@ -61,6 +62,14 @@ end
     | some bindings => some (clause.body, bindings)
     | none => chooseDriverClause rest args
 
+/-- The only source-level equality expression compares a trace with `[]`.
+Repeated event variables are checked separately by `samePortableEvent`. -/
+@[expose] public def driverEquals (left right : SValue) : Bool :=
+  match left, right with
+  | .list [], .list [] => true
+  | _, .list [] => false
+  | x, y => samePortableEvent x y
+
 @[expose] public def boolValue (value : Bool) : SValue := .symbol (if value then "true" else "false")
 
 mutual
@@ -82,10 +91,7 @@ mutual
         let .list xs ← evalDriver external fuel left bindings | none
         let .list ys ← evalDriver external fuel right bindings | none
         pure (.list (xs ++ ys))
-      | .ifEqual left right yes no => do
-        let x ← evalDriver external fuel left bindings
-        let y ← evalDriver external fuel right bindings
-        evalDriver external fuel (if x == y then yes else no) bindings
+      | .ifEqual .. => none
       | .call "if" [test, yes, no] => do
         let condition ← evalDriver external fuel test bindings
         match condition with
@@ -95,7 +101,7 @@ mutual
       | .call "=" [left, right] => do
         let x ← evalDriver external fuel left bindings
         let y ← evalDriver external fuel right bindings
-        pure (boolValue (x == y))
+        pure (boolValue (driverEquals x y))
       | .call ">" [left, right] => do
         let .integer x ← evalDriver external fuel left bindings | none
         let .integer y ← evalDriver external fuel right bindings | none

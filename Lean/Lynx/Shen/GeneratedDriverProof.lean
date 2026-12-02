@@ -50,7 +50,7 @@ public theorem source_transition_missing (external : String → List SValue → 
     matchDriver, matchDriverList, evalDriver]
 
 public theorem source_event_mismatch (external : String → List SValue → Option SValue)
-    (fuel : Nat) (actual expected next : SValue) (different : (actual == expected) = false) :
+    (fuel : Nat) (actual expected next : SValue) (different : samePortableEvent actual expected = false) :
     runDriverSource external (fuel + 2) "cr.event-matches?"
       [.list [.symbol "found", .list [.symbol "transition", actual, next]], expected] = some (.symbol "false") := by
   rw [driver_source_run]
@@ -59,7 +59,7 @@ public theorem source_event_mismatch (external : String → List SValue → Opti
     matchDriverArgs, matchDriver, matchDriverList, bindDriver, lookup, evalDriver, different]
 
 public theorem source_event_match (external : String → List SValue → Option SValue)
-    (fuel : Nat) (event next : SValue) (same : (event == event) = true) :
+    (fuel : Nat) (event next : SValue) (same : samePortableEvent event event = true) :
     runDriverSource external (fuel + 2) "cr.event-matches?"
       [.list [.symbol "found", .list [.symbol "transition", event, next]], event] = some (.symbol "true") := by
   rw [driver_source_run]
@@ -161,7 +161,7 @@ public theorem source_replay_route (external : String → List SValue → Option
     (trace state goal : SValue) (depth : Int) :
     runDriverSource external (fuel + 10) "cr.replay" [trace, state, goal, .integer depth] =
       (callDriver external (fuel + 7) "crg.decision"
-        [boolValue (trace == .list []), boolValue (depth > 0), .symbol "true", .symbol "true", .symbol "true"]).bind
+        [boolValue (driverEquals trace (.list [])), boolValue (depth > 0), .symbol "true", .symbol "true", .symbol "true"]).bind
         (fun route => callDriver external (fuel + 8) "cr.start-route" [route, trace, state, goal, .integer depth]) := by
   rw [driver_source_run]
   conv =>
@@ -170,6 +170,6 @@ public theorem source_replay_route (external : String → List SValue → Option
     simp [driverProcedures, replayProcedure, chooseDriverClause, matchDriverArgs, matchDriver,
       bindDriver, lookup, evalDriver]
   cases callDriver external (fuel + 7) "crg.decision"
-    [boolValue (trace == .list []), boolValue (depth > 0), .symbol "true", .symbol "true", .symbol "true"] <;> rfl
+    [boolValue (driverEquals trace (.list [])), boolValue (depth > 0), .symbol "true", .symbol "true", .symbol "true"] <;> rfl
 
 end Lynx.Shen.GeneratedShenSyntax

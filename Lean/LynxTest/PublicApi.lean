@@ -17,7 +17,7 @@ public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedDriverProof
+public import Lynx.Shen.GeneratedDriverEventProof
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1126,6 +1126,12 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.Clause.body",
   "Lynx.Shen.GeneratedShenSyntax.Clause.mk",
   "Lynx.Shen.GeneratedShenSyntax.Clause.patterns",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent.exit",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent.handle",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent.receive",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent.self",
+  "Lynx.Shen.GeneratedShenSyntax.PortableEvent.send",
   "Lynx.Shen.GeneratedShenSyntax.Procedure",
   "Lynx.Shen.GeneratedShenSyntax.Procedure.clauses",
   "Lynx.Shen.GeneratedShenSyntax.Procedure.mk",
@@ -1162,6 +1168,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.codeEncoding",
   "Lynx.Shen.GeneratedShenSyntax.dispatchProcedure",
   "Lynx.Shen.GeneratedShenSyntax.dispatchSource",
+  "Lynx.Shen.GeneratedShenSyntax.driverEquals",
   "Lynx.Shen.GeneratedShenSyntax.driverProcedures",
   "Lynx.Shen.GeneratedShenSyntax.driverSource0",
   "Lynx.Shen.GeneratedShenSyntax.driverSource1",
@@ -1187,7 +1194,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.finishedProcedure",
   "Lynx.Shen.GeneratedShenSyntax.handleRule",
   "Lynx.Shen.GeneratedShenSyntax.handleSource",
-  "Lynx.Shen.GeneratedShenSyntax.instBEqSValue",
+  "Lynx.Shen.GeneratedShenSyntax.instDecidableEqPortableEvent",
+  "Lynx.Shen.GeneratedShenSyntax.instReprPortableEvent",
   "Lynx.Shen.GeneratedShenSyntax.instReprRule",
   "Lynx.Shen.GeneratedShenSyntax.instReprSValue",
   "Lynx.Shen.GeneratedShenSyntax.instReprSyntax",
@@ -1209,6 +1217,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.matchPrefix",
   "Lynx.Shen.GeneratedShenSyntax.modeledCall",
   "Lynx.Shen.GeneratedShenSyntax.nextProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.portableEventEncoding",
+  "Lynx.Shen.GeneratedShenSyntax.portableEventMeaning",
   "Lynx.Shen.GeneratedShenSyntax.procedureSourceMatches",
   "Lynx.Shen.GeneratedShenSyntax.queueEncoding",
   "Lynx.Shen.GeneratedShenSyntax.receiveProcedure",
@@ -1230,6 +1240,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.runDriverSource",
   "Lynx.Shen.GeneratedShenSyntax.runReceiveSource",
   "Lynx.Shen.GeneratedShenSyntax.runSource",
+  "Lynx.Shen.GeneratedShenSyntax.samePortableEvent",
   "Lynx.Shen.GeneratedShenSyntax.selectProcedure",
   "Lynx.Shen.GeneratedShenSyntax.selectSource",
   "Lynx.Shen.GeneratedShenSyntax.selectValue",

@@ -1484,6 +1484,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayDecision.test",
   "Lynx.Shen.ReturnGoal",
   "Lynx.Shen.ReturnGoal.Holds",
+  "Lynx.Shen.ReturnGoal.Specializes",
   "Lynx.Shen.ReturnGoal.allIntegers",
   "Lynx.Shen.ReturnGoal.allNonnegativeIntegers",
   "Lynx.Shen.ReturnGoal.allTerms",

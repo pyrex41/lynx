@@ -169,6 +169,25 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [] [["n" integer]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'true')
         self.check(f'(sj.check-context [] [] [["n" bound]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'false')
 
+    def test_batched_universal_elimination_checks_every_domain_and_exact_conclusion(self):
+        argument = '[ev-add [ev-var "n"] [ev-int "1"]]'
+        body = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-var "i"] [ev-int "1"]]] [ev-atom "true"]]'
+        quantified = f'[forall "unused" [forall-integer "i" {body}]]'
+        goal = f'[returns "Erlang.erlang" "is_integer" [{argument}] [ev-atom "true"]]'
+        for refinement, conclusion, witnesses, expected in (
+            ('integer', goal, '[[ev-nil] [ev-var "n"]]', 'true'),
+            ('bound', goal, '[[ev-nil] [ev-var "n"]]', 'false'),
+            ('integer', goal.replace('"true"', '"false"'), '[[ev-nil] [ev-var "n"]]', 'false'),
+            ('integer', goal, '[[ev-nil]]', 'false'),
+            ('integer', goal, '[[ev-nil] [ev-var "n"] [ev-nil]]', 'false'),
+        ):
+            with self.subTest(refinement=refinement, conclusion=conclusion, witnesses=witnesses):
+                self.check(
+                    f'(sj.check-context [] [] [["n" {refinement}]] [{quantified}] {conclusion} '
+                    f'[forall-elim-many {quantified} {witnesses} [hypothesis]])',
+                    expected,
+                )
+
     def test_append_uses_only_checked_matching_recursive_facts(self):
         tail = '[returns "Erlang.erlang" "++" [[ev-var "tail"] [ev-var "right"]] [ev-var "joined"]]'
         whole = '[returns "Erlang.erlang" "++" [[ev-cons [ev-var "head"] [ev-var "tail"]] [ev-var "right"]] [ev-cons [ev-var "head"] [ev-var "joined"]]]'

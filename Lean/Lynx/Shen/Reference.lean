@@ -169,6 +169,26 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
       · exact assumptions _ member
   | evaluate evaluated => exact evaluationSound _ evaluated
 
+/-- A sequence of universal instantiations relates the original proposition
+to the exact final proposition. Each constructor consumes one typed witness. -/
+public inductive ReturnGoal.Specializes {Atom : Type} : ReturnGoal Atom → ReturnGoal Atom → Prop where
+  | done : Specializes goal goal
+  | term (value : Term) : Specializes (body value) goal → Specializes (.allTerms body) goal
+  | integer (value : Int) : Specializes (body value) goal → Specializes (.allIntegers body) goal
+  | nonnegative (value : Int) : 0 ≤ value →
+      Specializes (body value) goal → Specializes (.allNonnegativeIntegers body) goal
+
+/-- Batched universal elimination is derivable from the individual rules. -/
+public theorem ReturnGoal.Specializes.derive {Atom : Type} {evaluates : Atom → Prop}
+    {context : List (ReturnGoal Atom)} {source goal : ReturnGoal Atom}
+    (specialization : source.Specializes goal) (proof : ReturnProof evaluates context source) :
+    ReturnProof evaluates context goal := by
+  induction specialization with
+  | done => exact proof
+  | term value _ ih => exact ih (.allTermsElim (value := value) proof)
+  | integer value _ ih => exact ih (.allIntegersElim (value := value) proof)
+  | nonnegative _ nonnegative _ ih => exact ih (.allNonnegativeIntegersElim nonnegative proof)
+
 /-- Soundness of the two-base-case induction rule, with earlier return
 propositions in scope only in the recursive branch. -/
 public theorem ReturnProof.nonnegativeInductionFromTwoSound {Atom : Type} {evaluates returns : Atom → Prop}

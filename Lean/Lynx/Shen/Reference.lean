@@ -62,4 +62,44 @@ public theorem Evaluation.blocked_didReturn_false {α : Type} (reason : String) 
     (Evaluation.blocked reason : Evaluation α).didReturn ≠ true := by
   simp [Evaluation.didReturn]
 
+/-- An atom represents a claim that a specific call successfully returns a
+specific value. The interpretation supplies the call semantics. -/
+public inductive ReturnGoal (Atom : Type) where
+  | returns (claim : Atom)
+  | implies (premise conclusion : ReturnGoal Atom)
+
+@[expose] public def ReturnGoal.Holds (returns : Atom → Prop) : ReturnGoal Atom → Prop
+  | .returns claim => returns claim
+  | .implies premise conclusion => premise.Holds returns → conclusion.Holds returns
+
+/-- Derivation rules for the scoped return judgment. The evaluator may
+establish only an approved atomic return claim. -/
+public inductive ReturnProof {Atom : Type} (evaluates : Atom → Prop) :
+    List (ReturnGoal Atom) → ReturnGoal Atom → Prop where
+  | hypothesis : goal ∈ context → ReturnProof evaluates context goal
+  | intro : ReturnProof evaluates (premise :: context) conclusion →
+      ReturnProof evaluates context (.implies premise conclusion)
+  | apply : ReturnProof evaluates context (.implies premise conclusion) →
+      ReturnProof evaluates context premise → ReturnProof evaluates context conclusion
+  | evaluate : evaluates claim → ReturnProof evaluates context (.returns claim)
+
+/-- Every checked derivation preserves truth under sound atomic evaluation
+and the assumptions in its own context. -/
+public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Prop}
+    {context : List (ReturnGoal Atom)} {goal : ReturnGoal Atom}
+    (proof : ReturnProof evaluates context goal)
+    (evaluationSound : ∀ claim, evaluates claim → returns claim)
+    (assumptions : ∀ premise ∈ context, premise.Holds returns) : goal.Holds returns := by
+  induction proof with
+  | hypothesis member => exact assumptions _ member
+  | intro _ ih =>
+      intro premise
+      apply ih
+      intro goal member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact premise
+      · exact assumptions _ member
+  | apply _ _ ihFunction ihArgument => exact ihFunction assumptions (ihArgument assumptions)
+  | evaluate evaluated => exact evaluationSound _ evaluated
+
 end Lynx.Shen

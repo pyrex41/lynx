@@ -236,18 +236,20 @@ checker can establish; it never becomes an assumed return value or an
 Erlang exception. Successful proofs remain universally quantified over the
 law arguments, rather than bounded by a list length or an integer magnitude.
 
-This backend does not yet provide general induction, recursive fixed-point
-proofs, higher-order dispatch, mutable environments, concurrent processes,
-bitstrings, floating-point computation, or all Erlang BIFs.
-Unsupported source constructs fail explicitly. The former independent
-integer-list prototype is not used to narrow or reinterpret these laws.
+The checker supports structural list induction and scoped hypotheses. The
+`sum_append` certificate proves the existing append law for arbitrary
+integer lists. The higher-order fixture uses list induction and cases over
+a checked set of callbacks. Concrete bitstring and floating-point operations
+have partial coverage, and pure mutually recursive definitions can evaluate
+finite calls. Unsupported terms and unresolved symbolic operations block
+verification.
 
-Pure mutual groups can execute finite instances. That capability does not
-supply an induction rule for proving arbitrary recursive inputs. For example,
-the original singleton-sum law is supported, but the blog's unrestricted
-integer-list `sum_append` theorem still needs proof infrastructure that has
-not been ported. Shen/JIT 0.13's SMT/refinement facilities are not used by this
-checker and do not automatically provide that missing bridge.
+Concurrent execution has a separate single-process send-and-receive model.
+The Lean audit proves that a bounded terminal witness in this fragment can
+establish `Lynx.reachable` for the corresponding translated result. The
+executable Shen verifier still lacks checked witness replay and certificate
+acceptance for `reaches` laws. General stateful and concurrent verification
+remain open.
 
 ## Validation
 
@@ -333,10 +335,10 @@ An engineering estimate is **about 80% remaining**, with a **75–90% range**,
 for full Lynx functionality and comparable proof assurance. This is a judgment
 by work package, not a measured fraction derived from 42 runtime entrypoints.
 The original frontend integration and current pure runtime slice are working.
-The major gaps are general proof derivations and induction, higher-order
-dispatch, state, concurrency, floats/bitstrings/full term ordering, remaining
-runtime libraries, and a mechanically checked soundness or refinement argument.
-The detailed audit is `evaluation/audit/coverage-v2.json`.
+The remaining gaps include broader recursive proofs, higher-order and term
+coverage, state and concurrency, remaining runtime libraries, and executable
+refinement for the Shen checker. The 42-entrypoint estimate and
+`evaluation/audit/coverage-v2.json` describe the earlier port milestone.
 
 ## Trust boundary
 

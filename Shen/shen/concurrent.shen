@@ -130,7 +130,7 @@
     (if (string? Name)
       [[transition [spawn Id Next] [configuration (+ Next 1)
         (append (cc.replace Id [process Id [[Name [pid Next]] | Env] More Queue Mailbox running] Processes)
-                [[process Next Env Child [] [] running]])]]]
+                [[process Next (cc.capture-env Env) Child [] [] running]])]]]
       [[unsupported "invalid spawn binder"]])
   Id Env [[spawn-monitor Name Child] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
@@ -138,7 +138,7 @@
         (append (cc.replace Id
                   [process Id [[Name [tuple [[pid Next] [reference Next]]]] | Env]
                     More Queue Mailbox running] Processes)
-                [[process Next [[monitor Id [reference Next]] | Env] Child [] [] running]])]]]
+                [[process Next [[monitor Id [reference Next]] | (cc.capture-env Env)] Child [] [] running]])]]]
       [[unsupported "invalid spawn-monitor binder"]])
   Id Env [[send Name Destination Message] | More] Queue Mailbox Next Processes ->
     (cc.send-values (cc.value Destination Env) (cc.value Message Env)
@@ -222,6 +222,11 @@
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ _ _ _ _ _ _ _ _ _ -> [[unsupported "exit-send target is not a PID"]])
+\\ A monitor belongs to the process record, outside closure captures.
+(define cc.capture-env
+  [[monitor _ _] | More] -> (cc.capture-env More)
+  [Binding | More] -> [Binding | (cc.capture-env More)]
+  [] -> [])
 (define cc.monitor-info
   [[monitor Parent Reference] | _] -> [found [Parent Reference]]
   [_ | More] -> (cc.monitor-info More)

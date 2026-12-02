@@ -193,6 +193,14 @@
       "otp_outcome": "true",
       "shen": "[[self \"root\"] [spawn-monitor \"first_ref\" [[return [literal [atom \"done\"]]]]] [spawn-monitor \"second_ref\" [[return [literal [atom \"done\"]]]]] [receive \"first_down\" [equals [literal [tuple [[atom \"DOWN\"] [reference 1] [atom \"process\"] [pid 1] [atom \"normal\"]]]]]] [receive \"second_down\" [equals [literal [tuple [[atom \"DOWN\"] [reference 2] [atom \"process\"] [pid 2] [atom \"normal\"]]]]]] [return [literal [atom \"true\"]]] ]",
       "otp": "begin {Pid1,Ref1}=spawn_monitor(fun()->ok end), {Pid2,Ref2}=spawn_monitor(fun()->ok end), receive {'DOWN',Ref1,process,Pid1,normal}->ok end, receive {'DOWN',Ref2,process,Pid2,normal}->ok end, Ref1 =/= Ref2 end"
+    },
+    {
+      "name": "spawn_monitor_does_not_monitor_an_unmonitored_grandchild",
+      "model_outcomes": [
+        "clean"
+      ],
+      "shen": "[[spawn-monitor \"child_ref\" [[spawn \"grandchild\" [[return [literal [atom \"done\"]]]]] [return [literal [atom \"done\"]]]]] [receive \"child_down\" [equals [literal [tuple [[atom \"DOWN\"] [reference 1] [atom \"process\"] [pid 1] [atom \"normal\"]]]]]] [receive-zero \"extra\" [equals [literal [tuple [[atom \"DOWN\"] [reference 1] [atom \"process\"] [pid 2] [atom \"normal\"]]]]] [literal [atom \"clean\"]]] [return [variable \"extra\"]]]",
+      "otp": "begin {Pid,Ref}=spawn_monitor(fun()->spawn(fun()->ok end),ok end), receive {'DOWN',Ref,process,Pid,normal}->ok end, receive {'DOWN',Ref,process,_,_}->unexpected after 0->clean end end"
     }
   ]
 }

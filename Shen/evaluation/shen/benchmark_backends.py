@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare uncached verifier protocols on the same original three sum laws.
+"""Compare uncached verifier protocols on identical translated laws.
 
 Cold means a fresh verifier process with already-built libraries and warm OS
 file caches. Warm means repeated requests to a retained verifier process; the
@@ -48,6 +48,21 @@ def statistics_for(values):
             "samples_ms": values}
 
 
+def erase_proofs(request):
+    result = copy.deepcopy(request)
+    for file in result["files"]:
+        for declaration in file["contents"]:
+            if declaration.get("kind") == "theorem":
+                declaration.pop("proof", None)
+    return result
+
+
+def law_names(request):
+    return sorted((file["module"], f'{law["name"]}/{len(law["params"])}')
+                  for file in request["files"] for law in file["contents"]
+                  if law.get("kind") == "theorem")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=20)
@@ -62,6 +77,8 @@ def main():
                         default=Path(os.environ.get("LYNX_SHEN_CHECKER",
                             PROJECT / "Shen/build/checker/lynx-shen-checker")),
                         help="explicit Yggdrasil checker executable passed as LYNX_SHEN_CHECKER")
+    parser.add_argument("--lean-request", type=Path, help="optional Lean verification request")
+    parser.add_argument("--shen-request", type=Path, help="matching Shen verification request")
     parser.add_argument("--output", type=Path, default=HERE / "benchmark-results.json")
     args = parser.parse_args()
     if args.rounds < 1:
@@ -72,27 +89,43 @@ def main():
     baseline_sha256 = hashlib.sha256(baseline_path.read_bytes()).hexdigest() if baseline_path.is_file() else None
     if args.output.resolve() == baseline_path.resolve():
         parser.error("--output must not overwrite immutable benchmark-results-baseline.json")
-    fixture = PROJECT / "test/fixtures/translations/sum.json"
-    lean_request = json.loads(fixture.read_text())
-    lean_request.update(command="verify", options={})
-    shen_request = copy.deepcopy(lean_request)
-    certificates = {
-        "sum_empty": "(normalize)",
-        "sum_singleton": '(cases-integer "x" (normalize) (vacuous))',
-        "sum_empty_again": '(use "Erlang.sum.laws" "sum_empty" 0)',
-    }
-    for file in shen_request["files"]:
-        for declaration in file["contents"]:
-            if declaration.get("kind") == "theorem":
-                declaration["proof"]["source"] = certificates[declaration["name"]]
-    # Independently ensure that only theorem proof strings differ.
-    def erase_proofs(request):
-        result = copy.deepcopy(request)
-        for file in result["files"]:
+    if bool(args.lean_request) != bool(args.shen_request):
+        parser.error("--lean-request and --shen-request must be supplied together")
+    if args.lean_request and not args.current_only:
+        parser.error("paired requests require --current-only")
+
+    if args.lean_request:
+        fixture = args.lean_request
+        lean_request = json.loads(fixture.read_text())
+        shen_request = json.loads(args.shen_request.read_text())
+        for request in (lean_request, shen_request):
+            if (set(request) - {"version", "files", "command", "options"}
+                    or request.get("command", "verify") != "verify"
+                    or request.get("options", {}) != {}):
+                parser.error("paired inputs must be verify requests without custom options")
+            request.update(command="verify", options={})
+        workload = f"paired requests from {fixture.name} and {args.shen_request.name}"
+    else:
+        fixture = PROJECT / "test/fixtures/translations/sum.json"
+        lean_request = json.loads(fixture.read_text())
+        lean_request.update(command="verify", options={})
+        shen_request = copy.deepcopy(lean_request)
+        certificates = {
+            "sum_empty": "(normalize)",
+            "sum_singleton": '(cases-integer "x" (normalize) (vacuous))',
+            "sum_empty_again": '(use "Erlang.sum.laws" "sum_empty" 0)',
+        }
+        for file in shen_request["files"]:
             for declaration in file["contents"]:
-                declaration.pop("proof", None)
-        return result
-    assert erase_proofs(lean_request) == erase_proofs(shen_request)
+                if declaration.get("kind") == "theorem":
+                    declaration["proof"]["source"] = certificates[declaration["name"]]
+        workload = "original upstream sum.json"
+
+    if erase_proofs(lean_request) != erase_proofs(shen_request):
+        parser.error("the requests must differ only in theorem proof payloads")
+    expected_laws = law_names(lean_request)
+    if not expected_laws:
+        parser.error("the benchmark requires at least one law")
 
     configurations = []
     base_env = dict(os.environ)
@@ -123,12 +156,17 @@ def main():
 
     samples = {entry["name"]: {"fresh_process": [], "retained_process": []}
                for entry in configurations}
+    expected_modules = sorted(file["module"] for file in lean_request["files"])
+
     def checked(runner, entry):
         result = runner.request(entry["request"])
         reports = [m for m in result["messages"] if "module" in m]
-        assert len(reports) == len(lean_request["files"]), result
-        assert all(m["status"] == "ok" and not m.get("cached", False) for m in reports), result
-        assert sum(len(m.get("theorems", [])) for m in reports) == 3, result
+        report_modules = sorted(report["module"] for report in reports)
+        actual_laws = sorted((report["module"], theorem["name"])
+                             for report in reports for theorem in report.get("theorems", []))
+        if (report_modules != expected_modules or actual_laws != expected_laws
+                or any(m["status"] != "ok" or m.get("cached", False) for m in reports)):
+            raise RuntimeError(f"Unexpected verification result for {entry['name']}: {result}")
         return result
 
     # Untimed warmup populates file caches without keeping any proof results.
@@ -157,8 +195,11 @@ def main():
             runner.close()
 
     result = {
-        "workload": "original upstream sum.json: 6 function definitions, 3 laws",
+        "workload": workload,
+        "laws": expected_laws,
         "fixture_sha256": hashlib.sha256(fixture.read_bytes()).hexdigest(),
+        "shen_request_sha256": hashlib.sha256(args.shen_request.read_bytes()).hexdigest()
+                               if args.shen_request else None,
         "checker_source_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                   for p in sorted((PROJECT / "Shen/shen").glob("*.shen"))},
         "protocol_adapter_sha256": hashlib.sha256((PROJECT / "Shen/scripts/runner.py").read_bytes()).hexdigest(),
@@ -176,7 +217,7 @@ def main():
                     for name, modes in samples.items()},
         "configuration": [{"name": x["name"], "version": x["version"], "command": x["command"]}
                           for x in configurations],
-        "limitations": ["Small common subset only; does not measure general proof search or induction",
+        "limitations": ["Measures the supplied laws and proof payloads",
                         "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
                         "Existing Shen adapter re-launches checker per request, even in retained_process mode",
                         "Single virtual machine, not a controlled hardware benchmark"],

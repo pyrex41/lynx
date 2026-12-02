@@ -127,7 +127,9 @@ def apply_fixture():
         "kind": "bind", "vars": [var(0)], "computation": returned(callback),
         "body": {"kind": "fun_call", "function": var(0), "args": [], "span": []},
         "span": []}
-    source["contents"].append(definition("target", 0, returned(atom("true"))))
+    source["contents"].append(definition("target", 0, local("target_helper")))
+    source["contents"].append(
+        definition("target_helper", 0, remote("is_integer", integer(7))))
     laws["contents"][0]["ensures"]["dispatches"] = True
     laws["contents"][0]["table"] = "Erlang.program.fun_table"
     entry = {"module": "subject", "name": "callback", "captures": [], "args": [],
@@ -220,17 +222,61 @@ class KernelBoundaryTests(unittest.TestCase):
         for field, bad_value in (("purity", "sequential"), ("dispatches", True)):
             with self.subTest(target_field=field):
                 misleading = copy.deepcopy(program)
-                target = next(item for item in misleading["files"][0]["contents"]
-                              if item.get("name") == "target")
-                target[field] = bad_value
+                helper = next(item for item in misleading["files"][0]["contents"]
+                              if item.get("name") == "target_helper")
+                helper[field] = bad_value
                 self.rejected(misleading, node("apply-normalize"))
 
         nested = copy.deepcopy(program)
-        target = next(item for item in nested["files"][0]["contents"]
-                      if item.get("name") == "target")
-        nested["files"][0]["contents"].append(definition("target2", 0, returned(atom("true"))))
-        target["body"] = remote("target2", module="Erlang.subject")
+        helper = next(item for item in nested["files"][0]["contents"]
+                      if item.get("name") == "target_helper")
+        helper["body"] = local("hidden")
+        hidden = definition("hidden", 0, returned(atom("true")))
+        hidden["purity"] = "sequential"
+        nested["files"][0]["contents"].append(hidden)
         self.rejected(nested, node("apply-normalize"))
+
+        nested_dispatch = copy.deepcopy(nested)
+        hidden = next(item for item in nested_dispatch["files"][0]["contents"]
+                      if item.get("name") == "hidden")
+        hidden["purity"] = "pure"
+        hidden["dispatches"] = True
+        self.rejected(nested_dispatch, node("apply-normalize"))
+
+        cycle = copy.deepcopy(program)
+        helper = next(item for item in cycle["files"][0]["contents"]
+                      if item.get("name") == "target_helper")
+        helper["body"] = {"kind": "orelse", "span": [],
+                          "left": returned(atom("true")),
+                          "right": local("target_helper")}
+        self.verified(cycle, node("apply-normalize"))
+
+        unsupported_builtin = copy.deepcopy(program)
+        helper = next(item for item in unsupported_builtin["files"][0]["contents"]
+                      if item.get("name") == "target_helper")
+        helper["body"] = remote("put", atom("key"), integer(1))
+        self.rejected(unsupported_builtin, node("apply-normalize"))
+
+        imported = copy.deepcopy(program)
+        source = imported["files"][0]
+        source["imports"].append("Erlang.utility")
+        target_helper = next(item for item in source["contents"]
+                             if item.get("name") == "target_helper")
+        target_helper["body"] = remote("inc", integer(7), module="Erlang.utility")
+        imported["files"].insert(2, {
+            "module": "Erlang.utility", "file": "utility.erl", "imports": ["Erlang.erlang"],
+            "contents": [definition("inc", 1,
+                                     remote("is_integer", var(0), module="Erlang.erlang"))],
+        })
+        self.verified(imported, node("apply-normalize"))
+        no_import = copy.deepcopy(imported)
+        no_import["files"][0]["imports"].remove("Erlang.utility")
+        self.rejected(no_import, node("apply-normalize"))
+        no_table_import = copy.deepcopy(program)
+        program_file = next(file for file in no_table_import["files"]
+                            if file["module"] == "Erlang.program")
+        program_file["imports"].remove("Erlang.subject")
+        self.rejected(no_table_import, node("apply-normalize"))
 
         quantified = copy.deepcopy(program)
         quantified["files"][0]["contents"][0]["params"] = [var(0)]

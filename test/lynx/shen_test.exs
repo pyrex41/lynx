@@ -237,11 +237,13 @@ defmodule Lynx.ShenTest do
 
       map([], _Function) -> [];
       map([Head | Tail], Function) -> [Function(Head) | map(Tail, Function)].
+      increment(Value) -> Value + 1.
 
       ensures() ->
           Identity = map([1, 2], fun(X) -> X end),
           Wrapped = map([1, 2], fun(X) -> {X} end),
-          is_list(Identity) andalso is_list(Wrapped).
+          Incremented = map([1, 2], fun(X) -> increment(X) end),
+          is_list(Identity) andalso is_list(Wrapped) andalso Incremented == [2, 3].
       """, context.tmp_dir)
 
     {:module, ^module} = :code.load_binary(module, String.to_charlist("fixture"), beam)

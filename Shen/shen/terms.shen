@@ -1771,11 +1771,13 @@
 (define st.float-to-binary-short
   Sign "0" "0" -> (st.byte-string (st.string-codes (if (= Sign jtrue) "-0.0" "0.0")))
   Sign Exponent Fraction ->
-    (let Exact (st.short-exact (sn.float-dyadic jfalse Exponent Fraction))
+    (let Dyadic (sn.float-dyadic jfalse Exponent Fraction)
+         Exact (st.short-exact Dyadic)
          Digits (hd Exact)
          Scale (hd (tl Exact))
          DecimalExponent (+ (- (length (sn.chars Digits)) 1) Scale)
-         Shortest (st.shortest-digits Digits Scale Exponent Fraction DecimalExponent 1)
+         Window (st.short-window Dyadic Exponent Fraction)
+         Shortest (st.shortest-digits Digits Scale Window DecimalExponent 1)
          Stripped (st.short-strip-zeros (hd Shortest) (hd (tl Shortest)) 20)
          Text (st.short-render (hd Stripped) (hd (tl Stripped)) DecimalExponent
                                (= (sn.compare-int Exponent "1076") lt))
@@ -1805,13 +1807,31 @@
 (define st.short-zeroes
   0 -> ""
   Count -> (cn "0" (st.short-zeroes (- Count 1))))
+\\ Round-to-nearest selects the original float between its two midpoints.
+\\ At normal powers of two above the smallest normal, the lower gap halves.
+\\ Both ties are included exactly when the original significand is even.
+(define st.short-window
+  [dyadic _ Magnitude Power] Exponent Fraction ->
+    (let QuarterUnits (sn.double-mag (sn.double-mag Magnitude))
+         LowerGap (if (and (= Fraction "0") (= (sn.compare-int Exponent "1") gt)) "1" "2")
+         Scale (- Power 2)
+         Lower (st.short-exact [dyadic jfalse (sn.sub-mag QuarterUnits LowerGap) Scale])
+         Upper (st.short-exact [dyadic jfalse (sn.add-mag QuarterUnits "2") Scale])
+         Even (= (hd (tl (sn.div-mag Magnitude "2"))) "0")
+      [Lower Upper Even]))
+
 (define st.short-roundtrips
-  Digits Shift Exponent Fraction ->
-    (st.short-roundtrips-result (sn.decimal-to-float jfalse Digits (st.signed-small-decimal Shift))
-                                Exponent Fraction))
-(define st.short-roundtrips-result
-  [ok [ev-float jfalse Exponent Fraction]] Exponent Fraction -> true
-  _ _ _ -> false)
+  Digits Shift [[Lower LowerScale] [Upper UpperScale] Inclusive] ->
+    (let LowerOrder (st.decimal-magnitude-order Digits Shift Lower LowerScale)
+         UpperOrder (st.decimal-magnitude-order Digits Shift Upper UpperScale)
+      (and (or (= LowerOrder gt) (and Inclusive (= LowerOrder eq)))
+           (or (= UpperOrder lt) (and Inclusive (= UpperOrder eq))))))
+
+(define st.decimal-magnitude-order
+  Left LeftScale Right RightScale ->
+    (if (>= LeftScale RightScale)
+      (sn.mag-compare (cn Left (st.short-zeroes (- LeftScale RightScale))) Right)
+      (sn.mag-compare Left (cn Right (st.short-zeroes (- RightScale LeftScale))))))
 (define st.signed-small-decimal
   Number -> (if (< Number 0) (cn "-" (sn.small-decimal (- 0 Number)))
                  (sn.small-decimal Number)))
@@ -1823,20 +1843,26 @@
               (and (= Compare eq) (= (hd (tl (sn.div-mag Lower "2"))) "0")))
         [Lower Shift] [Upper Shift])))
 (define st.shortest-digits
-  Digits Scale Exponent Fraction DecimalExponent Count ->
+  Digits Scale Window DecimalExponent Count ->
     (if (> Count 17) [Digits Scale]
-      (let Shift (+ (- DecimalExponent Count) 1)
-           Scaled (st.short-scaled Digits Scale Shift)
-           Lower (hd Scaled)
-           Remainder (hd (tl Scaled))
-           Divisor (hd (tl (tl Scaled)))
-           Upper (sn.add-mag Lower "1")
-           LowerOK (st.short-roundtrips Lower Shift Exponent Fraction)
-           UpperOK (st.short-roundtrips Upper Shift Exponent Fraction)
-        (if LowerOK
-          (if UpperOK (st.short-nearest Lower Upper Remainder Divisor Shift) [Lower Shift])
-          (if UpperOK [Upper Shift]
-            (st.shortest-digits Digits Scale Exponent Fraction DecimalExponent (+ Count 1)))))))
+      (let Candidate (st.short-candidate Digits Scale Window DecimalExponent Count)
+        (if (= Candidate missing)
+          (st.shortest-digits Digits Scale Window DecimalExponent (+ Count 1))
+          Candidate))))
+
+(define st.short-candidate
+  Digits Scale Window DecimalExponent Count ->
+    (let Shift (+ (- DecimalExponent Count) 1)
+         Scaled (st.short-scaled Digits Scale Shift)
+         Lower (hd Scaled)
+         Remainder (hd (tl Scaled))
+         Divisor (hd (tl (tl Scaled)))
+         Upper (sn.add-mag Lower "1")
+         LowerOK (st.short-roundtrips Lower Shift Window)
+         UpperOK (st.short-roundtrips Upper Shift Window)
+      (if LowerOK
+        (if UpperOK (st.short-nearest Lower Upper Remainder Divisor Shift) [Lower Shift])
+        (if UpperOK [Upper Shift] missing))))
 (define st.short-strip-zeros
   Digits Shift 0 -> [Digits Shift]
   Digits Shift Count ->
@@ -2160,6 +2186,7 @@
   Item List Context -> (st.list-member-search Item List Context no))
 
 (define st.list-member-search
+  _ [ev-nil] _ unknown -> [blocked "symbolic membership equality is undecided"]
   _ [ev-nil] _ Result -> (sr.truth-result Result)
   Item [ev-cons Head Tail] Context Result ->
     (st.list-member-head (sr.equal Item Head Context true) Item Tail Context Result)

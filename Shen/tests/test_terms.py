@@ -37,6 +37,22 @@ class TermHelpersTests(unittest.TestCase):
         self.assertEqual(actual.strip(), '[[123 5 1000] [1 0 1000] [0 123 1000] '
                                         '[0 123 10000] [123000 0 1]]')
 
+    def test_short_format_midpoint_ties_agree_with_exact_decimal_conversion(self):
+        for fraction, expected_tie in (("0", "true"), ("1", "false"), ("2", "true")):
+            with self.subTest(fraction=fraction):
+                actual = self.eval(f'''
+                  (let Exponent "1023"
+                       Fraction "{fraction}"
+                       Window (st.short-window (sn.float-dyadic jfalse Exponent Fraction) Exponent Fraction)
+                       Matches (/. Endpoint
+                         (let Digits (hd Endpoint) Shift (hd (tl Endpoint))
+                              Parsed (sn.decimal-to-float jfalse Digits (st.signed-small-decimal Shift))
+                              RoundsBack (= Parsed [ok [ev-float jfalse Exponent Fraction]])
+                           [(st.short-roundtrips Digits Shift Window) RoundsBack]))
+                    (map Matches [(hd Window) (hd (tl Window))]))
+                ''')
+                self.assertEqual(actual.strip(), f"[[{expected_tie} {expected_tie}] [{expected_tie} {expected_tie}]]")
+
     def test_size_counts_only_complete_bytes_or_tuple_arity(self):
         for operand, expected in (('[ev-tuple [[ev-nil] [ev-nil]]]', '[ok [ev-int 2]]'),
                                   ('[ev-bitstring ["255" "128"] "1"]', '[ok [ev-int 1]]'),

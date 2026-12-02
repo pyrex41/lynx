@@ -206,4 +206,40 @@ public theorem lookupReturnFact_sound {Key Value : Type} [DecidableEq Key]
           exact valid fact (List.mem_cons_of_mem _ member)
         · simpa [lookupReturnFact, same] using found
 
+/-- Symbolic integer expressions used by the return normalizer. -/
+public inductive IntegerExpression where
+  | literal (value : Int)
+  | variable (name : String)
+  | add (left right : IntegerExpression)
+
+@[expose] public def IntegerExpression.denote (env : String → Int) : IntegerExpression → Int
+  | .literal value => value
+  | .variable name => env name
+  | .add left right => left.denote env + right.denote env
+
+/-- Fold integer literals and associate nested additions to the right. -/
+@[expose] public def IntegerExpression.normalizeAdd :
+    IntegerExpression → IntegerExpression → IntegerExpression
+  | .literal 0, right => right
+  | left, .literal 0 => left
+  | .add a b, right => normalizeAdd a (normalizeAdd b right)
+  | .literal a, .literal b => .literal (a + b)
+  | left, right => .add left right
+termination_by structural left _ => left
+
+public theorem IntegerExpression.normalizeAdd_sound (env : String → Int)
+    (left right : IntegerExpression) :
+    (left.normalizeAdd right).denote env = left.denote env + right.denote env := by
+  fun_induction normalizeAdd left right <;> simp_all [denote, Int.add_assoc]
+
+/-- A normalized symbolic integer still denotes the same integer under every
+assignment. Typing and scope checking precede normalization in the checker. -/
+@[expose] public def IntegerExpression.normalize : IntegerExpression → IntegerExpression
+  | .add left right => normalizeAdd left.normalize right.normalize
+  | other => other
+
+public theorem IntegerExpression.normalize_sound (env : String → Int)
+    (term : IntegerExpression) : term.normalize.denote env = term.denote env := by
+  induction term <;> simp_all [normalize, denote, normalizeAdd_sound]
+
 end Lynx.Shen

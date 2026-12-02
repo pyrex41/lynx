@@ -43,3 +43,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.sound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.listInductionSound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.lookupReturnFact_sound #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerExpression.normalize_sound #[``propext, ``Quot.sound]

@@ -1,0 +1,77 @@
+{
+  "workload": "examples/sum.exs: sum_empty and sum_append",
+  "source_sha256": "cd2d8ec40ac7ecc2ad199d1b99f7436c34d3a2a3c7928acbcac98205821ee689",
+  "certificate_sha256": "74336c3c7af23a67299f07777b8085c9967094e527abb1cb033f85f0616d9d2a",
+  "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",
+  "excluded": "toolchain setup and one initial Mix compile",
+  "cache": "verification cache disabled, one untimed warmup per backend",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.43",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "lean": {
+      "samples": 8,
+      "median_ms": 3557.9496225,
+      "min_ms": 2670.994097,
+      "max_ms": 4553.131403,
+      "p95_ms": 4553.131403,
+      "samples_ms": [
+        3816.917048,
+        3919.694114,
+        4553.131403,
+        4246.621737,
+        2675.230443,
+        2823.61905,
+        2670.994097,
+        3298.982197
+      ]
+    },
+    "shen_host": {
+      "samples": 8,
+      "median_ms": 1554.95473,
+      "min_ms": 837.496045,
+      "max_ms": 2233.429241,
+      "p95_ms": 2233.429241,
+      "samples_ms": [
+        2233.429241,
+        1713.455861,
+        1959.659041,
+        1598.085212,
+        837.496045,
+        838.490352,
+        885.441815,
+        1511.824248
+      ]
+    },
+    "shen_native": {
+      "samples": 8,
+      "median_ms": 894.489325,
+      "min_ms": 706.115444,
+      "max_ms": 2390.190543,
+      "p95_ms": 2390.190543,
+      "samples_ms": [
+        1887.631576,
+        962.828555,
+        1223.803843,
+        2390.190543,
+        706.115444,
+        721.239877,
+        729.631821,
+        826.150095
+      ]
+    }
+  },
+  "source_commit": "9933262",
+  "native_checker_build_commit": "8d4e0ef",
+  "toolchain": {
+    "otp": "29.1.2",
+    "elixir": "1.20.4",
+    "lean": "4.36.0",
+    "shen_jit": "0.13"
+  },
+  "limitations": [
+    "Other validation work ran on the same host during sampling."
+  ]
+}

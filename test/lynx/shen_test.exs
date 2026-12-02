@@ -143,6 +143,24 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "a translated sequential law observes stable self and fresh references" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        pid = self()
+        first = make_ref()
+        :erlang.put(first, pid)
+        second = make_ref()
+        stored = :erlang.get(first)
+        is_pid(stored) and is_reference(second) and self() === stored and first !== second
+      end
+      """)
+
+    law = %{name: {:reference_identity, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

@@ -26,6 +26,19 @@ example : ((Lynx.Shen.RootStepSpec.run [.handle, .receive]
     (.live [] [.receive "received" (.equals (.literal hello)), .returnValue (.literal hello)] [later] [hello])).map Prod.fst).head? =
     some (.handle 0 0 later) := by decide
 
+/-- Omitting the queue append or changing the destination breaks the send
+transformation checked against the source rule. -/
+example : Lynx.Shen.SendRuleSpec.execute ⟨0, 0, .bindMessage .input, .input⟩
+    [] "sent" "hello" [] [] [] ≠
+      (Event.send 0 0 hello, .live [("sent", hello)] [] [hello] []) := by
+  simp [Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment,
+    Lynx.Shen.SendRuleSpec.evalQueue, hello]
+example : Lynx.Shen.SendRuleSpec.execute ⟨0, 1, .bindMessage .input, .appendMessage .input⟩
+    [] "sent" "hello" [] [] [] ≠
+      (Event.send 0 0 hello, .live [("sent", hello)] [] [hello] []) := by
+  simp [Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment,
+    Lynx.Shen.SendRuleSpec.evalQueue, hello]
+
 /-- The same portable witness replays through the generated root interpreter. -/
 private theorem replayed : Lynx.Shen.GeneratedRootReplay.replay 5 initial LynxTest.SelfRoundtripReplay.trace = some final := by rfl
 
@@ -37,9 +50,11 @@ theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.SendRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.RootStepSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedRootReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenGeneratedRootReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_send_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.canonical_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.generated_steps_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.replay_eq

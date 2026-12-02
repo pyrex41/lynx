@@ -46,5 +46,21 @@
     "receive",
     "return",
     "handle"
-  ]
+  ],
+  "send_transform": {
+    "source": 0,
+    "target": 0,
+    "environment": {
+      "op": "bind_message",
+      "tail": {
+        "op": "environment"
+      }
+    },
+    "queue": {
+      "op": "append_message",
+      "tail": {
+        "op": "queue"
+      }
+    }
+  }
 }

@@ -107,3 +107,26 @@ class ReplayGenerationTests(unittest.TestCase):
         duplicate["root_rules"][0] = duplicate["root_rules"][1]
         with self.assertRaises(ValueError):
             generator.render(duplicate)
+
+    def test_send_ast_mutations_change_both_targets_and_wrong_type_fails(self):
+        import copy
+        import importlib.util
+        import json
+
+        path = ROOT / "Shen/scripts/generate_single_root_replay_ops.py"
+        spec = importlib.util.spec_from_file_location("replay_ops_generator", path)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        original = json.loads((ROOT / "Shen/spec/single_root_replay_ops.json").read_text())
+        old_shen, old_lean = generator.render(original)
+        for key, replacement in (("queue", {"op": "queue"}),
+                                 ("environment", {"op": "environment"}), ("target", 1)):
+            changed = copy.deepcopy(original)
+            changed["send_transform"][key] = replacement
+            new_shen, new_lean = generator.render(changed)
+            self.assertNotEqual(old_shen, new_shen)
+            self.assertNotEqual(old_lean, new_lean)
+        broken = copy.deepcopy(original)
+        broken["send_transform"]["queue"] = {"op": "environment"}
+        with self.assertRaises(ValueError):
+            generator.render(broken)

@@ -124,7 +124,37 @@ portable replay differential also passes. Generation freshness checks cover the
 rule program and both generated targets; a mutation test swaps rule order and
 requires both targets to change. `sd.decode`, initial-state construction, JSON
 transport and decision-input adapters remain separate dependencies. The rule
-names and ordering are shared data, but the generator's per-rule Shen templates
+names and ordering are shared data, but the non-send Shen rule bodies and send instruction-pattern wrapper
 are handwritten and not proved to implement the Lean rule interpreter. A
 source-language semantics or verified code generator is still needed before
 trusting actual Shen execution or enabling theorem acceptance.
+
+## Shared typed send transformation
+
+The send rule's event and next-state expressions now come from the shared
+`send_transform` tree rather than a handwritten Shen rule body. The plan
+specifies the source/target IDs, a typed environment expression, and a typed
+queue expression. The latter two can refer to their input or recursively bind
+the message / append a message. The generator validates the expression sorts
+and emits both a Lean `SendRuleSpec.Plan` and the corresponding Shen send body.
+The outer Shen instruction pattern and the other scheduler rule bodies remain
+fixed templates.
+
+The Lean interpreter evaluates the generated plan. `generated_send_eq`
+proves its event, lexical binding, queue and continuation equal the source
+model's send step for every scoped input; the root-rule interpreter now uses
+that plan directly. Its existing ordered-step, replay equivalence and actual
+Lynx reachability proofs continue to hold. Kernel-checked mutation examples
+show that omitting the queue append or changing the target violates the
+required step. Generator tests also mutate binding, queue and target, require
+both target files to change, and reject an ill-typed expression. Freshness is
+checked by `generate_single_root_replay_ops.py --check` or `--check-shen` in a
+Shen-only export.
+
+The pinned differential still compares generated Shen, the independent
+`cc.steps` and both Lean models on 29 states / 24 ordered branches; the 225-case
+portable replay comparison also passes. This is not a proof that the Python
+generator preserves the AST semantics in Shen, or that Shen execution implements
+the emitted source. Event/input encoding, instruction-pattern recognition,
+JSON decoding, non-send rule bodies, and the broader scheduler remain explicit
+trust boundaries. No theorem acceptance is enabled.

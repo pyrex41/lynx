@@ -2,6 +2,7 @@ module
 
 public import Lynx.Shen.SingleRootReplay
 public import Lynx.Shen.SingleRootReplayGenerated
+public import Lynx.Shen.RootStepSpec
 
 /-! Replay through the generated first-order root rule program. The Lean
 interpreter is related to the established source model below; the semantics of

@@ -18,6 +18,13 @@ public inductive Value where
   | pid (id : Nat)
   deriving Repr, DecidableEq, BEq
 
+/-- The concrete value equality used by selective receive is reflexive. -/
+public theorem value_beq_self (v : Value) : (v == v) = true := by
+  cases v with
+  | atom name => change (name == name) = true; simp
+  | integer value => change (value == value) = true; simp
+  | pid id => change (id == id) = true; simp
+
 public inductive Expr where
   | literal (value : Value)
   | variable (name : String)

@@ -288,23 +288,84 @@
          Encoded (sn.add-mag SignBits (sn.add-mag ExponentBits Fraction))
          NewBits (st.integer-segment-bits Encoded 64 Little)
       (sc.append-segment-bits NewBits More Env Bits))
-  [width Width] [float _ _ _] _ _ _ _ ->
-    (if (element? Width ["16" "32"])
-      [blocked "narrow float segment encoding is unsupported"]
-      [error "error" [ev-atom "badarg"]])
   [width "64"] [integer Integer] Little More Env Bits ->
     (sc.add-float-segment-status [width "64"] (sc.float-conversion (sn.integer-to-float Integer))
       Little More Env Bits)
-  [width Width] [integer _] _ _ _ _ ->
-    (if (element? Width ["16" "32"])
-      [blocked "narrow float segment encoding is unsupported"]
-      [error "error" [ev-atom "badarg"]])
   [width _] invalid _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   [width _] not-integer _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   [width _] unknown _ _ _ _ -> [blocked "float segment value is symbolic"]
+  [width Width] Value Little More Env Bits ->
+    (if (element? Width ["16" "32"])
+      (let Size (sn.small-from-mag Width)
+           Dyadic (st.narrow-float-value Value Size)
+           Encoded (st.narrow-float-encode Dyadic Size)
+        (sc.add-narrow-float-status Encoded Width Little More Env Bits))
+      [error "error" [ev-atom "badarg"]])
   oversized _ _ _ _ _ -> [blocked "bitstring construction exceeds the supported width"]
   unknown _ _ _ _ _ -> [blocked "float segment size is symbolic"]
   invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+(define st.narrow-float-value
+  [float Sign Exponent Fraction] _ -> (sn.float-dyadic Sign Exponent Fraction)
+  [integer Integer] 32 ->
+    (if (and (not (= (sn.compare-int Integer "-576460752303423488") lt))
+             (= (sn.compare-int Integer "576460752303423488") lt))
+      [dyadic (if (= (sn.sign Integer) "-") jtrue jfalse) (sn.mag Integer) 0]
+      (sn.float-converted (sn.integer-to-float Integer)))
+  [integer Integer] _ -> (sn.float-converted (sn.integer-to-float Integer))
+  unknown _ -> unknown
+  _ _ -> invalid)
+(define st.narrow-float-encode
+  [dyadic Sign "0" _] Width -> [encoded (st.narrow-float-sign Sign Width)]
+  [dyadic Sign Magnitude Power] Width ->
+    (let Params (st.narrow-float-params Width)
+         Precision (hd Params)
+         Minimum (hd (tl Params))
+         Maximum (hd (tl (tl Params)))
+         Bias (hd (tl (tl (tl Params))))
+         Exponent (+ Power (- (length (sn.bits-mag Magnitude)) 1))
+      (if (< Exponent Minimum)
+        (let Fraction (sn.round-quotient Magnitude "1" (+ Power (- 0 Minimum) Precision))
+          (if (= Fraction (st.pow2-decimal Precision))
+            (st.narrow-float-pack Sign 1 "0" Precision Width)
+            (st.narrow-float-pack Sign 0 Fraction Precision Width)))
+        (if (> Exponent Maximum)
+          [encoded (st.narrow-float-infinity Sign Width)]
+          (let Significand (sn.round-quotient Magnitude "1" (+ Power (- 0 Exponent) Precision))
+               Carry (= Significand (st.pow2-decimal (+ Precision 1)))
+               ResultExponent (if Carry (+ Exponent 1) Exponent)
+               ResultSignificand (if Carry (st.pow2-decimal Precision) Significand)
+            (if (> ResultExponent Maximum)
+              [encoded (st.narrow-float-infinity Sign Width)]
+              (st.narrow-float-pack Sign (+ ResultExponent Bias)
+                (sn.sub-mag ResultSignificand (st.pow2-decimal Precision))
+                Precision Width))))))
+  invalid _ -> invalid
+  unknown _ -> unknown)
+(define st.narrow-float-params
+  16 -> [10 -14 15 15]
+  32 -> [23 -126 127 127])
+(define st.narrow-float-sign
+  jtrue Width -> (st.pow2-decimal (- Width 1))
+  _ _ -> "0")
+(define st.narrow-float-infinity
+  Sign Width ->
+    (let Params (st.narrow-float-params Width)
+         ExponentBits (if (= Width 16) 5 8)
+      (sn.add-mag (st.narrow-float-sign Sign Width)
+        (sn.left-shift-mag (sn.sub-mag (st.pow2-decimal ExponentBits) "1")
+                           (hd Params)))))
+(define st.narrow-float-pack
+  Sign Exponent Fraction Precision Width ->
+    (let ExponentValue (sn.small-decimal Exponent)
+         ExponentPart (sn.left-shift-mag ExponentValue Precision)
+         Magnitude (sn.add-mag ExponentPart Fraction)
+      [encoded (sn.add-mag (st.narrow-float-sign Sign Width) Magnitude)]))
+(define sc.add-narrow-float-status
+  [encoded Encoded] Width Little More Env Bits ->
+    (sc.append-segment-bits
+      (st.integer-segment-bits Encoded (sn.small-from-mag Width) Little) More Env Bits)
+  invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  unknown _ _ _ _ _ -> [blocked "float segment value is symbolic"])
 (define sc.binary-size-value
   [ev-int Size] -> [sized Size]
   [ev-add _ _] -> unknown

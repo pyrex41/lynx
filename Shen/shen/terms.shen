@@ -804,7 +804,9 @@
               (if (= Width 0)
                 (st.match-float-value [ev-float jfalse "0" "0"]
                   (sr.get Segment "value") More Bits SizeEnv)
-                (if (element? Width [16 32]) unknown no)))))))
+                (if (element? Width [16 32])
+                  (st.match-narrow-float-bits Segment More Bits Little SizeEnv Width)
+                  no)))))))
   unknown _ _ _ _ -> unknown
   invalid _ _ _ _ -> no)
 (define st.match-float64-bits
@@ -821,6 +823,41 @@
         (if (= Exponent "2047") no
           (st.match-float-value [ev-float Sign Exponent Fraction]
             (sr.get Segment "value") More Remaining SizeEnv)))))
+(define st.match-narrow-float-bits
+  Segment More Bits Little SizeEnv Width ->
+    (if (< (length Bits) Width) no
+      (let Params (st.narrow-float-params Width)
+           Precision (hd Params)
+           ExponentBits (if (= Width 16) 5 8)
+           Prefix (st.take-count Width Bits)
+           Remaining (st.drop-count Width Bits)
+           Encoded (st.decode-segment Prefix jfalse Little)
+           ExpAndFrac (sn.div-mag Encoded (st.pow2-decimal Precision))
+           SignAndExp (sn.div-mag (hd ExpAndFrac) (st.pow2-decimal ExponentBits))
+           Exponent (hd (tl SignAndExp))
+           Sign (if (= (hd SignAndExp) "1") jtrue jfalse)
+           Fraction (hd (tl ExpAndFrac))
+        (if (= Exponent (sn.sub-mag (st.pow2-decimal ExponentBits) "1")) no
+          (let Value (st.widen-float-fields Sign Exponent Fraction Width)
+            (st.match-float-value Value (sr.get Segment "value") More Remaining SizeEnv))))))
+(define st.widen-float-fields
+  Sign "0" "0" _ -> [ev-float Sign "0" "0"]
+  Sign "0" Fraction Width ->
+    (let Params (st.narrow-float-params Width)
+         Precision (hd Params)
+         Minimum (hd (tl Params))
+         FractionWidth (length (sn.bits-mag Fraction))
+         Exponent (+ Minimum (- 0 Precision) FractionWidth 1022)
+         Significand (sn.left-shift-mag Fraction (- 53 FractionWidth))
+         Fraction64 (sn.sub-mag Significand "4503599627370496")
+      [ev-float Sign (sn.small-decimal Exponent) Fraction64])
+  Sign Exponent Fraction Width ->
+    (let Params (st.narrow-float-params Width)
+         Precision (hd Params)
+         Bias (hd (tl (tl (tl Params))))
+         Binary64Exponent (+ (- (sn.small-from-mag Exponent) Bias) 1023)
+         Fraction64 (sn.left-shift-mag Fraction (- 52 Precision))
+      [ev-float Sign (sn.small-decimal Binary64Exponent) Fraction64]))
 (define st.match-float-value
   Value Pattern More Remaining SizeEnv ->
     (let Match (if (= (sr.get Pattern "kind") "var")

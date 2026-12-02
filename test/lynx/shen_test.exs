@@ -398,6 +398,14 @@ defmodule Lynx.ShenTest do
         :erlang.get_keys() === [:gamma, :beta, :alpha]
       end
 
+      def separate_dictionary() do
+        :erlang.put(:left, 2)
+        :erlang.put(:right, 3)
+        entries = :erlang.get()
+        length(entries) === 2 and :lists.member({:left, 2}, entries) and
+          :lists.member({:right, 3}, entries)
+      end
+
       defp populate() do
         :erlang.put(:alpha, 1)
         :erlang.put(:beta, 1)
@@ -408,6 +416,10 @@ defmodule Lynx.ShenTest do
     law = %{name: {:dictionary_orders, []}, ensures: :all_keys, proof: "(all-dictionary-orders)"}
     opts = [backend: :shen, cache: false]
     reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    conditional = %{law | ensures: :separate_dictionary} |> Map.put(:requires, :fixed_order)
+    reports = Lynx.verify(beam, [conditional], opts)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
     for invalid <- [%{law | proof: "(normalize)"}, %{law | ensures: :fixed_order}] do

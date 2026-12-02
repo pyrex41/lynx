@@ -18,7 +18,7 @@ public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedClosedReverse
+public import Lynx.Shen.GeneratedClosedDecision
 public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer

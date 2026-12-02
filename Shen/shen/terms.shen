@@ -892,6 +892,8 @@
   "Erlang.binary" "split" 3 -> true
   "Erlang.lists" "reverse" 2 -> true
   "Erlang.lists" "member" 2 -> true
+  "Erlang.lists" "keyfind" 3 -> true
+  "Erlang.lists" "keymember" 3 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -1041,6 +1043,9 @@
     (st.binary-search Subject Pattern Options split Context)
   "Erlang.lists" "reverse" [List Tail] Context -> (st.reverse-list List Tail Context)
   "Erlang.lists" "member" [Item List] Context -> (st.list-member Item List Context)
+  "Erlang.lists" "keyfind" [Key Position List] Context -> (st.list-keyfind Key Position List Context)
+  "Erlang.lists" "keymember" [Key Position List] Context ->
+    (st.list-keymember (st.list-keyfind Key Position List Context))
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -1452,6 +1457,40 @@
   yes _ _ _ -> [ok [ev-atom "true"]]
   no Item Tail Context -> (st.list-member Item Tail Context)
   _ _ _ _ -> [blocked "symbolic membership equality is undecided"])
+
+(define st.list-keymember
+  [ok [ev-tuple _]] -> [ok [ev-atom "true"]]
+  Result -> Result)
+
+(define st.list-keyfind
+  Key [ev-int Position] List Context ->
+    (if (and (not (= (sn.compare-int Position "1") lt))
+             (= (sn.compare-int Position "576460752303423488") lt))
+      (st.list-find-key Key Position List Context)
+      [error "error" [ev-atom "badarg"]])
+  _ Position _ Context ->
+    (if (= (sr.integer-status Position Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic tuple position is undecided"]))
+
+(define st.list-find-key
+  _ _ [ev-nil] _ -> [ok [ev-atom "false"]]
+  Key Position [ev-cons [ev-tuple Items] Tail] Context ->
+    (if (= (sn.compare-int Position (sn.small-decimal (length Items))) gt)
+      (st.list-find-key Key Position Tail Context)
+      (let Index (- (sn.small-from-mag Position) 1)
+           Item (hd (st.drop-count Index Items))
+        (st.list-found-key (sr.equal Item Key Context false) Items Key Position Tail Context)))
+  Key Position [ev-cons Head Tail] Context ->
+    (if (st.undecided-shape? Head Context) [blocked "symbolic tuple shape is undecided"]
+      (st.list-find-key Key Position Tail Context))
+  _ _ [ev-var Name] Context ->
+    (st.symbolic-list-error Name Context "symbolic key search list is undecided")
+  _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.list-found-key
+  yes Items _ _ _ _ -> [ok [ev-tuple Items]]
+  no _ Key Position Tail Context -> (st.list-find-key Key Position Tail Context)
+  _ _ _ _ _ _ -> [blocked "symbolic tuple key equality is undecided"])
 
 (define st.list-length
   [ev-nil] _ -> [ok [ev-int "0"]]

@@ -152,6 +152,24 @@ class TermHelpersTests(unittest.TestCase):
             '[error error [ev-atom badarg]] [blocked symbolic membership equality is undecided]]',
         )
 
+    def test_list_key_search_checks_otp_position_bounds_and_returns_first_match(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.lists" "keyfind" '
+            ' [[ev-atom "k"] [ev-int "2"] [ev-cons [ev-atom "skip"] '
+            ' [ev-cons [ev-tuple [[ev-int "1"] [ev-atom "k"]]] [ev-atom "tail"]]]] []) '
+            '(st.builtin "Erlang.lists" "keymember" '
+            ' [[ev-atom "k"] [ev-int "1"] [ev-cons [ev-tuple [[ev-atom "k"]]] [ev-nil]]] []) '
+            '(st.builtin "Erlang.lists" "keyfind" '
+            ' [[ev-atom "k"] [ev-int "576460752303423487"] [ev-nil]] []) '
+            '(st.builtin "Erlang.lists" "keyfind" '
+            ' [[ev-atom "k"] [ev-int "576460752303423488"] [ev-nil]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-tuple [[ev-int 1] [ev-atom k]]]] [ok [ev-atom true]] '
+            '[ok [ev-atom false]] [error error [ev-atom badarg]]]',
+        )
+
     def test_node_queries_distinguish_local_identity_from_invalid_and_symbolic_inputs(self):
         out = self.eval(
             '[(st.builtin "Erlang.erlang" "node" [] []) '

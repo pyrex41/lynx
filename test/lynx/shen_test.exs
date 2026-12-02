@@ -225,10 +225,14 @@ defmodule Lynx.ShenTest do
       compile_elixir("""
       def reversed(list, tail), do: :lists.reverse(list, tail)
       def member(item, list), do: :lists.member(item, list)
+      def keyfind(key, pos, list), do: :lists.keyfind(key, pos, list)
+      def keymember(key, pos, list), do: :lists.keymember(key, pos, list)
 
       def ensures() do
         reversed([1, 2], :tail) === [2, 1 | :tail] and
-          member(1, [1 | :tail]) and not member(:"1", [1])
+          member(1, [1 | :tail]) and not member(:"1", [1]) and
+          keyfind(:k, 2, [:skip, {1, :k}, {2, :k}]) === {1, :k} and
+          keymember(:k, 2, [:skip, {1, :k}]) and not keymember(:k, 3, [{1, :k}])
       end
       """)
 

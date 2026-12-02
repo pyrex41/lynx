@@ -22,22 +22,34 @@ improper tail or a non-list raises `badarg`. -/
   | _, _ => .error (.error (.atom "badarg"))
 
 /-- The first tuple whose element at a position compares equal to a key, or
-`false`. Elements that are not tuples, or are shorter, are skipped. -/
+`false`. Elements that are not tuples, or are shorter, are skipped. OTP's 64-bit
+BEAM requires a positive small-integer position. -/
 @[expose] def «keyfind/3» (key position : Term) : Term → Except Exception Term
   | .nil => match position with
-    | .integer index => if index ≥ 1 then .ok Term.false else .error (.error (.atom "badarg"))
+    | .integer index => if 1 ≤ index ∧ index < 2 ^ 59 then .ok Term.false else .error (.error (.atom "badarg"))
     | _ => .error (.error (.atom "badarg"))
   | .cons head tail =>
     match position with
     | .integer index =>
-      if index < 1 then .error (.error (.atom "badarg")) else
+      if 1 ≤ index ∧ index < 2 ^ 59 then
       match head with
       | .tuple elements =>
         match elements[index.toNat - 1]? with
         | some element =>
-          if Term.equal (Term.fuel element key) element key then .ok head else «keyfind/3» key position tail
+          -- The small-integer key path in OTP compares a float field against
+          -- the key rounded to binary64. Reversing the operands can differ.
+          let comparisonKey :=
+            match key, element with
+            | .integer n, .float _ =>
+              if -(2 ^ 59) ≤ n ∧ n < 2 ^ 59 then
+                ((Term.FiniteFloat.ofInt n).map Term.float).getD key
+              else key
+            | _, _ => key
+          if Term.equal (Term.fuel element comparisonKey) element comparisonKey then .ok head
+          else «keyfind/3» key position tail
         | none => «keyfind/3» key position tail
       | _ => «keyfind/3» key position tail
+      else .error (.error (.atom "badarg"))
     | _ => .error (.error (.atom "badarg"))
   | _ => .error (.error (.atom "badarg"))
 

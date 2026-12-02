@@ -45,6 +45,18 @@ theorem member_improper :
 theorem member_non_list :
     «member/2» (.atom "a") (.atom "foo") = .error (.error (.atom "badarg")) := rfl
 
+theorem keyfind_position_requires_a_positive_small_integer :
+    «keyfind/3» (.atom "a") (.integer (2 ^ 59 - 1)) .nil = .ok Term.false ∧
+    «keyfind/3» (.atom "a") (.integer (2 ^ 59)) .nil = .error (.error (.atom "badarg")) := by
+  constructor <;> cbv
+
+theorem keyfind_rounds_a_small_integer_key_when_the_tuple_field_is_float :
+    let float : Term := .float ⟨false, 1076, 0⟩
+    let integer : Term := .integer 9007199254740993
+    «keyfind/3» integer (.integer 1) (.cons (.tuple #[float]) .nil) = .ok (.tuple #[float]) ∧
+    «keyfind/3» float (.integer 1) (.cons (.tuple #[integer]) .nil) = .ok Term.false := by
+  constructor <;> cbv
+
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Modules.Erlang.lists
   LynxTest.ProofAudit.checkModule `LynxTest.Modules.Lists

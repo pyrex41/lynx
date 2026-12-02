@@ -990,6 +990,8 @@
   "Erlang.erlang" "--" 2 -> true
   "Erlang.elixir_erl_pass" "no_parens_remote" 2 -> true
   "Erlang.elixir_erl_pass" "parens_map_field" 2 -> true
+  "Erlang.math" "floor" 1 -> true
+  "Erlang.math" "ceil" 1 -> true
   "Erlang.binary" "encode_unsigned" 1 -> true
   "Erlang.binary" "last" 1 -> true
   "Erlang.binary" "match" 2 -> true
@@ -1136,6 +1138,8 @@
     (if (st.undecided-shape? Value Context) [blocked "symbolic Elixir field receiver is undecided"]
       (st.elixir-field-error [[ev-atom "badmap"] Value]))
   "Erlang.elixir_erl_pass" "parens_map_field" [_ Value] _ -> [ok Value]
+  "Erlang.math" "floor" [Value] _ -> (sn.math-round "floor" Value)
+  "Erlang.math" "ceil" [Value] _ -> (sn.math-round "ceil" Value)
   "Erlang.binary" "encode_unsigned" [[ev-int Digits]] _ ->
     (let N (sn.canonical Digits)
       (if (= (sn.sign N) "-") [error "error" [ev-atom "badarg"]]

@@ -450,6 +450,24 @@
         (sn.add-mag Q "1")
         Q)))
 
+(define sn.math-round
+  Op [ev-int Integer] -> (sn.math-round-converted Op (sn.integer-to-float Integer))
+  Op [ev-float Sign Exponent Fraction] ->
+    (if (= (sn.compare-int Exponent "1075") lt)
+      (sn.math-round-result Sign (sn.round-float Op Sign Exponent Fraction))
+      [ok [ev-float Sign Exponent Fraction]])
+  _ Value ->
+    (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]
+      [blocked "math rounding requires a concrete number"]))
+
+(define sn.math-round-converted
+  Op [ok Value] -> (sn.math-round Op Value)
+  _ _ -> (sn.bad))
+
+(define sn.math-round-result
+  Sign [ok [ev-int "0"]] -> (sn.subnormal-result Sign "0")
+  _ [ok [ev-int Integer]] -> (sn.float-pack-result (sn.integer-to-float Integer)))
+
 (define sn.round-float
   Op Sign Exponent Fraction ->
     (let Negative (= Sign jtrue)

@@ -204,6 +204,22 @@ class TermHelpersTests(unittest.TestCase):
             '[blocked symbolic Elixir field receiver is undecided] [ok [ev-int 4]]]',
         )
 
+    def test_math_rounding_returns_floats_and_preserves_negative_zero(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.math" "ceil" [[ev-float jtrue "1021" "0"]] []) '
+            '(st.builtin "Erlang.math" "floor" [[ev-float jtrue "1021" "0"]] []) '
+            '(st.builtin "Erlang.math" "floor" [[ev-float jtrue "0" "0"]] []) '
+            '(st.builtin "Erlang.math" "floor" [[ev-int "9007199254740993"]] []) '
+            f'(st.builtin "Erlang.math" "ceil" [[ev-int "{2**1024}"]] []) '
+            '(st.builtin "Erlang.math" "floor" [[ev-atom "invalid"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-float jtrue 0 0]] [ok [ev-float jtrue 1023 0]] '
+            '[ok [ev-float jtrue 0 0]] [ok [ev-float jfalse 1076 0]] '
+            '[error error [ev-atom badarith]] [error error [ev-atom badarg]]]',
+        )
+
     def test_binary_to_float_uses_exact_decimal_rounding_and_rejects_bad_syntax(self):
         import math
         import struct

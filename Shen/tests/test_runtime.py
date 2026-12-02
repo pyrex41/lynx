@@ -328,5 +328,39 @@ class RuntimeBoundaryTests(unittest.TestCase):
                                          remote("is_function", var(0)))), rejected=True)
 
 
+    def test_integer_witness_refines_a_nested_return_fact(self):
+        program = fixture(1, bind(local("helper", var(0)), "v",
+                                  bind(remote("+", var("v"), integer(1)), "sum",
+                                       remote("is_integer", var("sum")))),
+                          extra_definitions=[definition("helper", 1, returned(var(0)))])
+        data_path = self.directory / "integer_witness.sexp"
+        data_path.write_text(sexp(json_data(program)) + "\n")
+        probe_path = self.directory / "integer_witness.shen"
+        probe_path.write_text("""
+(define rt.witness-probe
+  Request ->
+    (let Valid (sr.validate Request)
+         Files (sr.files Request)
+         Args [[ev-var "x"]]
+         Goal [returns "Erlang.subject" "ensures" Args [ev-atom "true"]]
+         Allowed [Goal [returns "Erlang.subject" "helper" Args [ev-atom "true"]]]
+         Exist [exists-integer "v" [returns "Erlang.subject" "helper" Args [ev-var "v"]]]
+         Fact [returns "Erlang.subject" "helper" Args [ev-var "fresh"]]
+         Proof [exists-integer-elim Exist "fresh" [exists-integer-evaluate]
+                  [with-fact Fact [hypothesis] [evaluate]]]
+      (sj.check-context Files Allowed [["x" integer]] [] Goal Proof)))
+""")
+        expression = ('(do (set *hush* false) (pr (rt.witness-probe (lj.decode-json '
+                      '(hd (read-from-string-unprocessed (read-file-as-string "'
+                      + str(data_path) + '")))))))')
+        command = [str(HOST), "eval", "-q"]
+        for source in MODULES:
+            command += ["-l", str(SHEN / "shen" / source)]
+        result = subprocess.run(command + ["-l", str(probe_path), "-e", expression],
+                                capture_output=True, text=True, cwd=ROOT, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "true", result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

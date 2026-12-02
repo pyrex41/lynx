@@ -12,6 +12,7 @@
   [returns Module Name Args _] ->
     (and (string? Module) (and (string? Name) (sj.list? Args)))
   [exists Name Body] -> (and (string? Name) (sj.proposition? Body))
+  [exists-integer Name Body] -> (and (string? Name) (sj.proposition? Body))
   [implies Antecedent Consequent] ->
     (and (sj.proposition? Antecedent) (sj.proposition? Consequent))
   _ -> false)
@@ -33,6 +34,22 @@
     (and (not (sj.occurs? Name Args))
       (and (sj.allowed-call? Module Call Args Allowed)
         (sj.success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts))))
+  Files Allowed Refinements Context Facts [exists-integer Name Body] [exists-integer-intro Value Proof] ->
+    (and (sj.integer-witness? Value Refinements)
+      (and (sj.capture-free? Name Value Body)
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          (sj.substitute Name Value Body) Proof)))
+  Files Allowed Refinements _ Facts [exists-integer Name [returns Module Call Args [ev-var Name]]] [exists-integer-evaluate] ->
+    (and (not (sj.occurs? Name Args))
+      (and (sj.allowed-call? Module Call Args Allowed)
+        (sj.integer-success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts) Refinements)))
+  Files Allowed Refinements Context Facts Goal [exists-integer-elim [exists-integer Name Body] Fresh Proof Next] ->
+    (and (string? Fresh)
+      (and (sj.proposition? [exists-integer Name Body])
+        (and (not (sj.occurs? Fresh [Goal Allowed Refinements Context Facts [exists-integer Name Body]]))
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists-integer Name Body] Proof)
+            (sj.derive-scoped Files Allowed [[Fresh integer] | Refinements]
+              [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
   Files Allowed Refinements Context Facts Goal [exists-elim [exists Name Body] Fresh Proof Next] ->
     (and (string? Fresh)
       (and (sj.proposition? [exists Name Body])
@@ -71,7 +88,19 @@
   [ok _] -> true
   _ -> false)
 
+(define sj.integer-witness?
+  [ev-add Left Right] Refinements ->
+    (and (sj.integer-witness? Left Refinements) (sj.integer-witness? Right Refinements))
+  Value Refinements -> (= (sr.integer-status Value Refinements) yes))
+
+(define sj.integer-success?
+  [ok Value] Refinements -> (= (sr.integer-status Value Refinements) yes)
+  _ _ -> false)
+
 (define sj.capture-free?
+  Name _ [exists-integer Name _] -> true
+  Name Value [exists-integer Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
   Name _ [exists Name _] -> true
   Name Value [exists Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
@@ -82,6 +111,9 @@
 \\ Replace free symbolic values, respecting existential binders.
 (define sj.substitute
   Name Value [ev-var Name] -> Value
+  Name _ [exists-integer Name Body] -> [exists-integer Name Body]
+  Name Value [exists-integer Binder Body] ->
+    [exists-integer Binder (sj.substitute Name Value Body)]
   Name _ [exists Name Body] -> [exists Name Body]
   Name Value [exists Binder Body] ->
     [exists Binder (sj.substitute Name Value Body)]
@@ -93,6 +125,7 @@
   Name Name -> true
   Name [ev-var Name] -> true
   Name [exists Name _] -> true
+  Name [exists-integer Name _] -> true
   Name [First | Rest] -> (or (sj.occurs? Name First) (sj.occurs? Name Rest))
   _ _ -> false)
 

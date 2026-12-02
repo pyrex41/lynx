@@ -81,3 +81,21 @@ class ReturnJudgmentTests(unittest.TestCase):
         fixed_point = f'[exists "x" [returns {call} [ev-var "x"]]]'
         self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] '
                    f'{fixed_point} [exists-evaluate])', 'false')
+
+    def test_integer_existentials_check_type_and_scope(self):
+        call = '"Erlang.erlang" "+" [[ev-var "x"] [ev-int "1"]]'
+        allowed = f'[returns {call} [ev-atom "true"]]'
+        integer = f'[exists-integer "v" [returns {call} [ev-var "v"]]]'
+        proof = f'[exists-integer-elim {integer} "fresh" [exists-integer-evaluate] [exists-integer-intro [ev-var "fresh"] [hypothesis]]]'
+        self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {integer} {proof})', 'true')
+        self.check(f'(sj.check-context [] [{allowed}] [] [] {integer} {proof})', 'false')
+        self.check(f'(sj.check-context [] [{allowed}] [["x" integer] ["fresh" bound]] [] {integer} {proof})', 'false')
+        bool_call = '"Erlang.erlang" "is_integer" [[ev-int "1"]]'
+        bool_allowed = f'[returns {bool_call} [ev-atom "true"]]'
+        false_integer = f'[exists-integer "v" [returns {bool_call} [ev-var "v"]]]'
+        self.check(f'(sj.check [] [{bool_allowed}] {false_integer} [exists-integer-evaluate])', 'false')
+        self.check(f'(sj.check [] [{bool_allowed}] {false_integer} [exists-integer-intro [ev-atom "true"] [evaluate]])', 'false')
+        self.check(f'(sj.check [] [{bool_allowed}] {false_integer} [exists-integer-intro [ev-add [ev-atom "true"] [ev-int "1"]] [hypothesis]])', 'false')
+        escaped = f'[returns {call} [ev-var "fresh"]]'
+        self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {escaped} '
+                   f'[exists-integer-elim {integer} "fresh" [exists-integer-evaluate] [hypothesis]])', 'false')

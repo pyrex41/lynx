@@ -68,6 +68,9 @@ public theorem comparisonCut (value cut : Int) :
 public theorem singletonInterval (value lower : Int) (lo : lower ≤ value)
     (hi : value < lower + 1) : value = lower := by omega
 
+public theorem intervalExcludes (value candidate : Int)
+    (outside : value < candidate ∨ candidate + 1 ≤ value) : value ≠ candidate := by omega
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

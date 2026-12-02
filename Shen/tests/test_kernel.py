@@ -1319,6 +1319,16 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(1, body=body, requires=remote("is_integer", var())), proof)
         self.rejected(fixture(1, body=body), proof)
 
+    def test_integer_bounds_exclude_zero_without_choosing_a_width(self):
+        body = {"kind": "nonzero_width", "size": var(), "body": returned(atom("true")), "span": []}
+        requirement = {"kind": "andalso", "left": remote("is_integer", var()),
+                       "right": remote(">=", var(), integer(1)), "span": []}
+        proof = node("cases-integer", "x0", node("cases-integer-bound", "x0", "1",
+                     node("vacuous"), node("normalize")), node("vacuous"))
+        self.verified(fixture(1, body=body, requires=requirement), proof)
+        requirement["right"]["args"][1] = integer(0)
+        self.rejected(fixture(1, body=body, requires=requirement), proof)
+
     def test_pooled_literals_cannot_change_contents_or_capture_variables(self):
         first = {"kind": "tuple", "elements": [integer(1)], "pooled": "table", "span": []}
         second = dict(first, span=[1])

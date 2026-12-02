@@ -70,12 +70,37 @@
     (let FieldsOK (sk.fields! Helper ["name" "purity" "dispatches"])
          Name (sr.get Helper "name")
          NameOK (sk.require (sk.name? Name) "invalid law helper name")
-         PureOK (sk.require
-                  (and (element? (sr.get Helper "purity") ["pure" "sequential"])
-                       (= (sr.get-or Helper "dispatches" jfalse) jfalse))
-                  "Shen backend currently checks pure direct law helpers")
+         Purity (sr.get Helper "purity")
+         PurityOK (sk.require (element? Purity ["pure" "sequential"])
+                              "unsupported law helper purity")
+         Dispatches (sr.get-or Helper "dispatches" jfalse)
+         DispatchesOK (sk.require (element? Dispatches [jtrue jfalse])
+                                  "law helper dispatches marker must be boolean")
+         ApplyPurityOK (if (= Dispatches jtrue)
+                   (sk.require (= Purity "pure") "dispatching law helpers must be pure")
+                   true)
          Module (sk.resolve Files File Name Arity)
+         Definition (sr.lookup-def Files Module Name Arity)
+         DefinitionPurity (sk.require (= (sr.get Definition "purity") Purity)
+                                      "law helper purity marker does not match its definition")
+         DefinitionDispatches (sk.require (= (sr.get-or Definition "dispatches" jfalse) Dispatches)
+                                          "law helper dispatches marker does not match its definition")
+         ApplyOK (if (= Dispatches jtrue)
+                   (sk.require (sk.apply-helper? Files Module)
+                               "dispatching helper requires a pure apply dispatcher table")
+                   true)
          [Module Name]))
+
+(define sk.apply-helper?
+  Files Module ->
+    (and (= (sr.get-or (sk.file Files Module) "dispatcher_purity" "") "apply")
+         (= (st.fun-table-count Files) 1)
+         (not (= (st.fun-keys Files) []))))
+
+(define sk.helper-dispatches
+  _ none _ -> jfalse
+  Files [Module Name] Params ->
+    (sr.get-or (sr.lookup-def Files Module Name (length Params)) "dispatches" jfalse))
 
 (define sk.requirement
   _ _ missing _ -> none
@@ -90,7 +115,7 @@
   Files File Declaration ->
     (let FieldsOK
            (sk.fields! Declaration
-             ["kind" "name" "params" "requires" "ensures" "proof" "span" "trust"])
+             ["kind" "name" "params" "requires" "ensures" "proof" "span" "trust" "table"])
          TrustOK (sk.require (= (sr.get-or Declaration "trust" "kernel") "kernel")
                              "native-trusting laws are not supported by the Shen checker")
          Module (sr.get File "module")
@@ -101,6 +126,15 @@
          Arity (length Params)
          Requirement (sk.requirement Files File (sr.get-or Declaration "requires" missing) Arity)
          Expectation (sk.helper Files File (sr.get Declaration "ensures") Arity)
+         TableOK (sk.require
+                   (or (= (sr.get-or Declaration "table" missing) missing)
+                       (= (sr.get Declaration "table") "Erlang.program.fun_table"))
+                   "law function table must be Erlang.program.fun_table")
+         DispatchTableOK (sk.require
+                   (and (= (sk.helper-dispatches Files Requirement Params) jfalse)
+                     (or (= (sk.helper-dispatches Files Expectation Params) jfalse)
+                       (= (sr.get-or Declaration "table" missing) "Erlang.program.fun_table")))
+                   "dispatching law helper requires Erlang.program.fun_table")
          ProofOK (sk.proof-field! (sr.get Declaration "proof"))
          [law [Module Name Arity] Params Requirement Expectation]))
 
@@ -167,6 +201,23 @@
 (define sk.eval-helper
   Files [Module Name] Params Refinements ->
     (sr.eval-call Files Module Name (sk.arguments Params Refinements) Refinements 1000))
+
+\\ In the accepted apply subset, validated table entries are all pure and do
+\\ not dispatch again. Lean's Dispatcher.pure therefore calls them at depth
+\\ zero and at every larger depth without consuming `inner`.
+(define sk.apply-depth
+  Files ->
+    (if (and (= (st.fun-table-count Files) 1)
+             (not (= (st.fun-keys Files) []))) 0 missing))
+
+(define sk.eval-apply-helper
+  Files [Module Name] ->
+    (sr.eval-call Files Module Name [] [[apply-dispatch] ] 1000))
+
+(define sk.law-dispatches?
+  Files [law _ Params Requirement Expectation] ->
+    (or (= (sk.helper-dispatches Files Expectation Params) jtrue)
+        (= (sk.helper-dispatches Files Requirement Params) jtrue)))
 
 (define sk.returned-true?
   [ok [ev-atom "true"]] -> true
@@ -235,7 +286,17 @@
   Files Law Checked Refinements Context Proof ->
     (if (ss.effectful-files? Files)
       (sk.sequential-rule Files Law Refinements Proof)
-      (sk.pure-rule Files Law Checked Refinements Context Proof)))
+      (if (sk.law-dispatches? Files Law)
+        (sk.apply-rule Files Law Refinements Proof)
+        (sk.pure-rule Files Law Checked Refinements Context Proof))))
+
+(define sk.apply-rule
+  Files [law _ [] none Expectation] [] [apply-normalize] ->
+    (and (= (sk.helper-dispatches Files Expectation []) jtrue)
+      (let Depth (sk.apply-depth Files)
+        (and (= Depth 0)
+          (sk.returned-true? (sk.eval-apply-helper Files Expectation)))))
+  _ _ _ _ -> false)
 
 (define sk.sequential-rule
   Files [law _ [] _ Expectation] [] [normalize] ->
@@ -254,7 +315,8 @@
         (append Refinements (sk.bound-parameters Params)) Context
         (sk.return-goal Premise Conclusion) Proof))
   Files [law _ Params _ Expectation] _ Refinements _ [normalize] ->
-    (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))
+    (and (= (sk.helper-dispatches Files Expectation Params) jfalse)
+         (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements)))
   _ [law _ _ none _] _ _ _ [vacuous] -> false
   Files [law _ Params Requirement _] _ Refinements _ [vacuous] ->
     (sr.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements) Refinements)

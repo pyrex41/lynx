@@ -192,6 +192,47 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 
+  @tag :tmp_dir
+  test "closed pure callbacks verify at the finite apply depth through Lynx.verify", context do
+    {module, beam} =
+      compile_erlang!("""
+      -module(shen_higher_order_closed).
+      -export([map/2, ensures/0]).
+
+      map([], _Function) -> [];
+      map([Head | Tail], Function) -> [Function(Head) | map(Tail, Function)].
+
+      ensures() ->
+          Identity = map([1, 2], fun(X) -> X end),
+          Wrapped = map([1, 2], fun(X) -> {X} end),
+          is_list(Identity) andalso is_list(Wrapped).
+      """, context.tmp_dir)
+
+    {:module, ^module} = :code.load_binary(module, String.to_charlist("fixture"), beam)
+    assert apply(module, :ensures, [])
+
+    reports =
+      Lynx.verify(
+        beam,
+        [%{name: {:closed_callbacks, []}, ensures: :ensures, proof: "(apply-normalize)"}],
+        backend: :shen,
+        cache: false
+      )
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(reports, &(&1.module == "Erlang.program"))
+
+    direct_reports =
+      Lynx.verify(
+        beam,
+        [%{name: {:closed_callbacks, []}, ensures: :ensures, proof: "(normalize)"}],
+        backend: :shen,
+        cache: false
+      )
+
+    assert Enum.any?(direct_reports, &(&1.status == :error)), inspect(direct_reports, pretty: true)
+  end
+
   test "ported arithmetic, maps, tuples and catches verify from live Elixir Core" do
     {module, beam} =
       compile_elixir("""
@@ -274,6 +315,16 @@ defmodule Lynx.ShenTest do
       Code.compile_string("defmodule #{name} do\n@compile :debug_info\n#{body}\nend\n")
 
     {module, beam}
+  end
+
+  defp compile_erlang!(source, directory) do
+    path = Path.join(directory, "shen_higher_order_closed.erl")
+    File.write!(path, source)
+
+    case :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors]) do
+      {:ok, module, beam} -> {module, beam}
+      other -> flunk("could not compile Erlang fixture: #{inspect(other)}")
+    end
   end
 end
 

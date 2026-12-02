@@ -336,7 +336,7 @@
 
 (define sr.content!
   "theorem" _ _ _ -> true
-  "fun_table" Node Files _ -> (st.fun-table! Node Files)
+  "fun_table" Node Files Module -> (st.fun-table! Node Files Module)
   "mutual" Node Files Module -> (sc.mutual! Node Files Module)
   "def" Node Files Module ->
     (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "dispatches" "span"])
@@ -398,6 +398,8 @@
          Definitions (sr.require (sr.unique? (sr.def-keys (sr.defs Files))) "duplicate function")
          FunctionEntries (sr.require (sr.unique? (st.fun-keys Files))
                                       "duplicate function table entry")
+         FunctionTables (sr.require (<= (st.fun-table-count Files) 1)
+                                      "only Erlang.program.fun_table is supported")
       (sr.files! Files Files)))
 
 \\ Symbolic values have no imposed source types. Case refinements only say
@@ -651,9 +653,9 @@
         [blocked "malformed function arity"]
       (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (if (= Arity (st.count-decimal (length Args) "0"))
-        (sr.dynamic-entry (st.find-fun-entry Module Name Arity Files)
-          [ev-function External Module Name Arity Captures] Captures Args
-          Files Context (- Fuel 1))
+        (sr.dynamic-dispatch Files
+          [ev-function External Module Name Arity Captures] Module Name Arity Captures Args
+          Context Fuel)
         (sr.badarity [ev-function External Module Name Arity Captures] Args)))))
   Files [ev-var Name] _ Context _ ->
     [blocked "symbolic function application is undecided"]
@@ -665,6 +667,16 @@
   _ [ev-tuple Values] _ _ _ -> (sr.badfun [ev-tuple Values])
   _ [ev-map Pairs] _ _ _ -> (sr.badfun [ev-map Pairs])
   _ Function _ _ _ -> [blocked "symbolic function application is undecided"])
+
+(define sr.dynamic-dispatch
+  Files Function Module Name Arity Captures Args Context Fuel ->
+    (let Entry (st.find-fun-entry Module Name Arity Files)
+      (if (= Entry missing)
+        (sr.badfun Function)
+        (if (sr.apply-dispatch? Context)
+          (let ApplySafe (st.apply-fun-entry! Entry Files)
+            (sr.dynamic-entry Entry Function Captures Args Files Context (- Fuel 1)))
+          (sr.dynamic-entry Entry Function Captures Args Files Context (- Fuel 1))))))
 
 (define sr.dynamic-entry
   missing Function _ _ _ _ _ -> (sr.badfun Function)

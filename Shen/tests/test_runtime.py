@@ -642,6 +642,37 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    module="Erlang.higher_order", name="map",
                    expected=node("blocked", "symbolic function application is undecided"))
 
+    def test_dispatch_rejects_tables_outside_the_immutable_program_table(self):
+        callbacks = {"-map_returns_list_requires/2-fun-0-",
+                     "-map_returns_list_requires/2-fun-1-"}
+        program = trimmed_fixture("higher_order", "higher_order", callbacks | {"map"}, callbacks)
+        program_file = next(file for file in program["files"] if file["module"] == "Erlang.program")
+        table = next(item for item in program_file["contents"] if item["kind"] == "fun_table")
+
+        with self.subTest("extra table"):
+            extra = copy.deepcopy(program)
+            extra_program = next(file for file in extra["files"] if file["module"] == "Erlang.program")
+            extra_program["contents"].append(copy.deepcopy(table))
+            self.probe(extra, rejected=True)
+
+        with self.subTest("misplaced table"):
+            misplaced = copy.deepcopy(program)
+            source = next(file for file in misplaced["files"] if file["module"] == "Erlang.higher_order")
+            source["contents"].append(copy.deepcopy(table))
+            self.probe(misplaced, rejected=True)
+
+    def test_dispatch_rejects_mislabeled_transitive_callback_dependencies(self):
+        callbacks = {"-map_returns_list_requires/2-fun-0-",
+                     "-map_returns_list_requires/2-fun-1-"}
+        program = trimmed_fixture("higher_order", "higher_order", callbacks | {"map"}, callbacks)
+        source = next(file for file in program["files"] if file["module"] == "Erlang.higher_order")
+        callback = next(item for item in source["contents"]
+                        if item.get("name") == "-map_returns_list_requires/2-fun-1-")
+
+        callback["purity"] = "sequential"
+        callback["body"] = remote("put", atom("key"), integer(1))
+        self.probe(program, rejected=True)
+
     def test_dispatch_binds_real_leanj_function_captures(self):
         callback = "-make/1-fun-0-"
         program = trimmed_fixture("functions", "functions", {"make", callback}, {callback})

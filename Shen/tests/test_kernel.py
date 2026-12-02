@@ -116,6 +116,29 @@ def fixture(arity=0, body=None, requires=None, extra_definitions=()):
     ]}
 
 
+def apply_fixture():
+    program = fixture()
+    source, laws = program["files"]
+    source["dispatcher_purity"] = "apply"
+    callback = {"kind": "function", "external": False, "module": "subject",
+                "name": "callback", "arity": 0, "captures": [], "span": []}
+    source["contents"][0]["dispatches"] = True
+    source["contents"][0]["body"] = {
+        "kind": "bind", "vars": [var(0)], "computation": returned(callback),
+        "body": {"kind": "fun_call", "function": var(0), "args": [], "span": []},
+        "span": []}
+    source["contents"].append(definition("target", 0, returned(atom("true"))))
+    laws["contents"][0]["ensures"]["dispatches"] = True
+    laws["contents"][0]["table"] = "Erlang.program.fun_table"
+    entry = {"module": "subject", "name": "callback", "captures": [], "args": [],
+             "body": remote("target", module="Erlang.subject"), "purity": "pure", "span": []}
+    program["files"].append({
+        "module": "Erlang.program", "file": "program.lean", "imports": ["Erlang.subject"],
+        "contents": [{"kind": "fun_table", "name": "fun_table", "entries": [entry], "span": []}],
+    })
+    return program
+
+
 def key_table(program, certificate=None):
     return [[file["module"], declaration["name"], len(declaration["params"]),
              node("normalize") if certificate is None else certificate]
@@ -175,6 +198,54 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(program)
         comparison["args"][1] = integer(0)
         self.rejected(program)
+
+    def test_apply_certificate_is_closed_exact_and_callback_targets_are_checked(self):
+        program = apply_fixture()
+        self.verified(program, node("apply-normalize"))
+
+        for certificate in (node("normalize"), node("vacuous"),
+                            node("returns", node("refl"))):
+            with self.subTest(certificate=certificate):
+                self.rejected(program, certificate)
+
+        wrong_table = copy.deepcopy(program)
+        wrong_table["files"][1]["contents"][0]["table"] = "Erlang.other.fun_table"
+        self.rejected(wrong_table, node("apply-normalize"))
+
+        extra_table = copy.deepcopy(program)
+        extra_table["files"][-1]["contents"].append(
+            {"kind": "fun_table", "name": "fun_table", "entries": [], "span": []})
+        self.rejected(extra_table, node("apply-normalize"))
+
+        for field, bad_value in (("purity", "sequential"), ("dispatches", True)):
+            with self.subTest(target_field=field):
+                misleading = copy.deepcopy(program)
+                target = next(item for item in misleading["files"][0]["contents"]
+                              if item.get("name") == "target")
+                target[field] = bad_value
+                self.rejected(misleading, node("apply-normalize"))
+
+        nested = copy.deepcopy(program)
+        target = next(item for item in nested["files"][0]["contents"]
+                      if item.get("name") == "target")
+        nested["files"][0]["contents"].append(definition("target2", 0, returned(atom("true"))))
+        target["body"] = remote("target2", module="Erlang.subject")
+        self.rejected(nested, node("apply-normalize"))
+
+        quantified = copy.deepcopy(program)
+        quantified["files"][0]["contents"][0]["params"] = [var(0)]
+        quantified["files"][1]["contents"][0]["params"] = ["x"]
+        ensured = next(item for item in quantified["files"][0]["contents"]
+                       if item.get("name") == "ensures")
+        ensured["params"] = [var(0)]
+        self.rejected(quantified, node("apply-normalize"))
+
+        precondition = copy.deepcopy(program)
+        precondition["files"][0]["contents"].append(
+            definition("requires", 0, returned(atom("true"))))
+        precondition["files"][1]["contents"][0]["requires"] = {
+            "name": "requires", "purity": "pure"}
+        self.rejected(precondition, node("apply-normalize"))
 
     def test_original_upstream_sum_fixture(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())

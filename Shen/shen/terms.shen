@@ -109,14 +109,59 @@
          Checked (sr.comp! Body Binders Files (st.source-module Module))
       [[Module Name (length Args)]]))
 
+\\ A bounded callback target may only return a structural value. Following a
+\\ direct remote call into source code requires checking the actual definition,
+\\ not trusting its purity marker; this subset excludes any transitive calls,
+\\ effects, or nested dispatch by construction.
+(define st.pure-callback-target!
+  Body Files ->
+    (let Module (sr.get Body "module")
+         Name (sr.get Body "name")
+         Args (sr.array (sr.get Body "args"))
+         Source (sr.require (and (not (sr.runtime-builtin? Module Name (length Args)))
+                                 (sr.has-def? Files Module Name (length Args)))
+                            "function table callback must target a source definition")
+         Definition (sr.lookup-def Files Module Name (length Args))
+         Pure (sr.require (= (sr.get Definition "purity") "pure")
+                          "function table callback target is not pure")
+         NoDispatch (sr.require (= (sr.get-or Definition "dispatches" jfalse) jfalse)
+                                "function table callback target dispatches")
+         Params (sr.binders (sr.array (sr.get Definition "params")))
+         Return (sr.get Definition "body")
+         ReturnKind (sr.require (= (sr.get Return "kind") "return")
+                                "function table callback target must return a value directly")
+         Values (sr.array (sr.get Return "values"))
+         Single (sr.require (= (length Values) 1)
+                            "function table callback target must return one value")
+      (sr.value! (hd Values) Params)))
+
+(define st.apply-fun-entry!
+  Entry Files ->
+    (let Pure (sr.require (= (sr.get Entry "purity") "pure")
+                          "apply dispatcher selected a non-pure table entry")
+         NoDispatch (sr.require (= (sr.get-or Entry "dispatches" jfalse) jfalse)
+                                "apply dispatcher selected a nested-dispatch table entry")
+         Body (sr.get Entry "body")
+         Direct (sr.require (and (= (sr.get Body "kind") "remote_call")
+                                 (= (sr.get Body "purity") "pure"))
+                            "apply dispatcher selected an unsupported table body")
+      (st.pure-callback-target! Body Files)))
+
+(define sr.apply-dispatch?
+  [[apply-dispatch] | _] -> true
+  _ -> false)
+
 (define st.fun-entries!
   [] _ -> []
   [Entry | More] Files -> (append (st.fun-entry! Entry Files) (st.fun-entries! More Files)))
 
 (define st.fun-table!
-  Node Files ->
+  Node Files Module ->
     (let Fields (sr.fields! Node ["kind" "name" "entries" "span"])
-         Name (sr.require (sr.names? [(sr.get Node "name")]) "invalid function table name")
+         Path (sr.require (= Module "Erlang.program")
+                          "function tables are only supported in Erlang.program")
+         Name (sr.require (= (sr.get Node "name") "fun_table")
+                          "only Erlang.program.fun_table is supported")
          Entries (sr.array (sr.get Node "entries"))
          Keys (st.fun-entries! Entries Files)
       (sr.require (sr.unique? Keys) "duplicate function table entry")))
@@ -139,19 +184,35 @@
   [File | More] ->
     (append (st.fun-keys-in (sr.array (sr.get File "contents"))) (st.fun-keys More)))
 
+(define st.fun-table-count-in
+  [] -> 0
+  [Node | More] ->
+    (if (= (sr.get Node "kind") "fun_table")
+      (+ 1 (st.fun-table-count-in More))
+      (st.fun-table-count-in More)))
+(define st.fun-table-count
+  [] -> 0
+  [File | More] ->
+    (+ (st.fun-table-count-in (sr.array (sr.get File "contents")))
+       (st.fun-table-count More)))
+
 (define st.find-fun-entry
+  Module Name Arity Files ->
+    (st.find-program-fun-entry Module Name Arity Files))
+(define st.find-program-fun-entry
   _ _ _ [] -> missing
   Module Name Arity [File | More] ->
-    (st.find-fun-in-content Module Name Arity
-      (sr.array (sr.get File "contents")) More))
+    (if (= (sr.get File "module") "Erlang.program")
+      (st.find-fun-in-content Module Name Arity (sr.array (sr.get File "contents")))
+      (st.find-program-fun-entry Module Name Arity More)))
 (define st.find-fun-in-content
-  Module Name Arity [] More -> (st.find-fun-entry Module Name Arity More)
-  Module Name Arity [Node | Rest] More ->
+  _ _ _ [] -> missing
+  Module Name Arity [Node | Rest] ->
     (if (= (sr.get Node "kind") "fun_table")
       (let Entry (st.find-fun-in-entries Module Name Arity
                     (sr.array (sr.get Node "entries")))
-        (if (= Entry missing) (st.find-fun-in-content Module Name Arity Rest More) Entry))
-      (st.find-fun-in-content Module Name Arity Rest More)))
+        (if (= Entry missing) (st.find-fun-in-content Module Name Arity Rest) Entry))
+      (st.find-fun-in-content Module Name Arity Rest)))
 (define st.find-fun-in-entries
   _ _ _ [] -> missing
   Module Name Arity [Entry | More] ->

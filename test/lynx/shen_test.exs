@@ -86,6 +86,42 @@ defmodule Lynx.ShenTest do
            )
   end
 
+  test "map-order verification shares the source requirement's order with its expectation" do
+    {module, beam} =
+      compile_elixir("""
+      def input(), do: %{a: 1, b: 2}
+      def ordered_keys(), do: :maps.keys(input()) === [:a, :b]
+      def matching_values(), do: :maps.values(input()) === [1, 2]
+      def reversed_values(), do: :maps.values(input()) === [2, 1]
+      """)
+
+    ordered = apply(module, :ordered_keys, [])
+    assert apply(module, :matching_values, []) == ordered
+    assert apply(module, :reversed_values, []) == not ordered
+
+    law = %{
+      name: {:matching_order, []},
+      requires: :ordered_keys,
+      ensures: :matching_values,
+      proof: "(all-map-orders)"
+    }
+
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(report.theorems, &(&1.name == "matching_order/0"))
+           end)
+
+    wrong = %{law | name: {:wrong_order, []}, ensures: :reversed_values}
+    reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(report.diagnostics, &String.contains?(&1.message, ".laws.wrong_order/0"))
+           end),
+           inspect(reports, pretty: true)
+  end
+
   test "a sequential Core case keeps state and uses its guard" do
     {_module, beam} =
       compile_elixir("""

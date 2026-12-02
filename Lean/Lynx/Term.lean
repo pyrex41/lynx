@@ -102,6 +102,13 @@ public def reachable (computation : Result α) (outcome : Outcome α) : Prop :=
   ∃ elapsed events last, Concurrent.Run (.start {} computation elapsed) events last ∧
     Concurrent.Terminal last outcome
 
+/-- A concrete terminal run witnesses reachability. -/
+public theorem reachable_of_run (computation : Result α) {outcome : Outcome α}
+    {elapsed : PID → Nat → Nat} {events : List Concurrent.Event} {last : Concurrent.Config α}
+    (run : Concurrent.Run (.start {} computation elapsed) events last)
+    (terminal : Concurrent.Terminal last outcome) : reachable computation outcome :=
+  ⟨elapsed, events, last, run, terminal⟩
+
 /-- A run that follows a schedule reaches its outcome. Prove `found` with
 `lynx_witness`, which finds the schedule in Lean's interpreter, so that the
 kernel only follows it. -/

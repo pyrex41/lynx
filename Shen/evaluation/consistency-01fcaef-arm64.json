@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "claim": "Finite differential agreement on the supplied law corpus; not formal semantic equivalence or a checker soundness proof",
+  "case_count": 358,
+  "expected_true": 206,
+  "expected_false": 152,
+  "corpus_sha256": "f5f5a80554c92fece3a4b06e8f8b9b69b39438f51b79f1b3737417b9124aa631",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "runtime.shen": "ad2b24decf76bd3470ac52f2362c693f5d51b9b2aab62a67180c7173cff902a5",
+    "numeric.shen": "7ae865887a7ba54c2677f484b886f259f6c9a1bd29da8b822a23537baa894379",
+    "terms.shen": "37be8fdc6e355c55d875d4049f15c2ba10195cbf020e6667fb650691fbd5d736",
+    "logic.shen": "dc9fc2638e87c256f215d50b4bd562e7cd892dbb0d8e78f547d4b720fb0979d4",
+    "control.shen": "3ec108aad4fac6b384a0db0e5e43017e7e1af44852aa9e89db02002a932917bd",
+    "sequential.shen": "83e24dc21e3526279f4030f6b7626b893c9b84c1f7896a0de1df68779555b519",
+    "return_judgment.shen": "71728fe40ed9b1b6fa932bfef74a6ef1e4c276375f9cb7425b100f705d44733c",
+    "kernel.shen": "f8752d4a19e212374a5eda102ea534f04e31988988cf483404b00284879900b3",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+  },
+  "summary": {
+    "lean": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_host": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_native": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    }
+  },
+  "cross_backend_mismatch_ids": [],
+  "lean_negative_cases_with_setup_or_declaration_errors": [],
+  "shen_rejections_outside_theorem_check": {
+    "shen_host": [],
+    "shen_native": []
+  },
+  "all_expected": true,
+  "report_sha256": {
+    "lean": "3f02856419bfbe99c49cc0d2d448637ebc61d68039d8e2fc67b5b00a0b336f0d",
+    "shen_host": "0774a6b12788c368a5ff4df8a1725db4d4e41122e09301f15ae990af73f6c6bf",
+    "shen_native": "c9027dba5b413fee26a02c0d6af57dec5841579c0625044a590377896d83c7eb"
+  },
+  "closed_baseline_arithmetic_gaps": [
+    "addition_missing_folding_0",
+    "addition_missing_folding_1",
+    "addition_missing_folding_2",
+    "addition_missing_folding_3"
+  ],
+  "source_revision": "01fcaef1ee9f55504061e9d64e201f3d6d8370d1",
+  "environment": {
+    "architecture": "aarch64",
+    "distribution": "Debian 13",
+    "lean": "4.36.0",
+    "shen_jit": "0.13",
+    "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  }
+}

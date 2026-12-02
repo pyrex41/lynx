@@ -74,3 +74,10 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {existential} {proof})', 'true')
         self.check(f'(sj.check-context [] [{allowed}] [] [] {existential} {proof})', 'false')
         self.check(f'(sj.check-context [] [{allowed}] [["fresh" integer] ["x" integer]] [] {existential} {proof})', 'false')
+
+    def test_evaluation_cannot_bind_its_own_input_as_the_result(self):
+        call = '"Erlang.erlang" "+" [[ev-var "x"] [ev-int "1"]]'
+        allowed = f'[returns {call} [ev-atom "true"]]'
+        fixed_point = f'[exists "x" [returns {call} [ev-var "x"]]]'
+        self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] '
+                   f'{fixed_point} [exists-evaluate])', 'false')

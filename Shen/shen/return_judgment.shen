@@ -30,8 +30,9 @@
       (sj.derive-scoped Files Allowed Refinements Context Facts
         (sj.substitute Name Value Body) Proof))
   Files Allowed Refinements _ Facts [exists Name [returns Module Call Args [ev-var Name]]] [exists-evaluate] ->
-    (and (sj.allowed-call? Module Call Args Allowed)
-      (sj.success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)))
+    (and (not (sj.occurs? Name Args))
+      (and (sj.allowed-call? Module Call Args Allowed)
+        (sj.success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts))))
   Files Allowed Refinements Context Facts Goal [exists-elim [exists Name Body] Fresh Proof Next] ->
     (and (string? Fresh)
       (and (sj.proposition? [exists Name Body])

@@ -12,6 +12,100 @@ open Lynx.Shen.ConcurrentMachine Lynx.Shen.SingleRootSimulation
 open Lynx.Shen.SingleRootReplay Lynx.Shen.GeneratedRootReplay
 open Lynx.Shen.RootStepSpec Lynx.Shen.SingleRootReplayGenerated
 
+/-- A successful portable event comparison cannot hide a different encoding. -/
+public theorem portable_comparison_reflects (actual expected : SValue)
+    (equal : samePortableEvent actual expected = true) : actual = expected := by
+  unfold samePortableEvent at equal
+  split at equal <;> simp_all
+
+/-- A found source transition with a different event is rejected before recursion. -/
+public theorem driver_selected_mismatch (external : String → List SValue → Option SValue) (fuel : Nat)
+    (actual expected next more goal depth : SValue)
+    (different : samePortableEvent actual expected = false)
+    (decision : external "crg.decision"
+      [.symbol "false", .symbol "true", .symbol "true", .symbol "true", .symbol "false"] = some (.symbol "mismatch")) :
+    callDriver external (fuel + 12) "cr.selected"
+      [.list [.symbol "found", .list [.symbol "transition", actual, next]], expected, more, goal, depth] =
+      some (.list [.symbol "rejected", .symbol "transition-mismatch"]) := by
+  conv =>
+    lhs
+    unfold callDriver
+    simp [driverProcedures, replayProcedure, startRouteProcedure, stepFoundProcedure,
+      nextProcedure, stepRouteProcedure, transitionFoundProcedure, eventMatchesProcedure, selectedProcedure,
+      chooseDriverClause, matchDriverArgs, matchDriver, matchDriverList, bindDriver, lookup, evalDriver]
+  have found : callDriver external (fuel + 8) "cr.transition-found?"
+      [.list [.symbol "found", .list [.symbol "transition", actual, next]]] = some (.symbol "true") := by rfl
+  have eventH := source_event_mismatch external (fuel + 6) actual expected next different
+  rw [driver_source_run] at eventH
+  have routed : callDriver external (fuel + 9) "crg.decision"
+      [.symbol "false", .symbol "true", .symbol "true", .symbol "true", .symbol "false"] = some (.symbol "mismatch") := by
+    change external "crg.decision" _ = _
+    exact decision
+  rw [found, eventH]
+  simp only [Option.bind_some]
+  rw [routed]
+  rfl
+
+/-- A missing indexed source transition is rejected before recursion. -/
+public theorem driver_selected_missing (external : String → List SValue → Option SValue) (fuel : Nat)
+    (expected more goal depth : SValue)
+    (decision : external "crg.decision"
+      [.symbol "false", .symbol "true", .symbol "true", .symbol "false", .symbol "false"] = some (.symbol "mismatch")) :
+    callDriver external (fuel + 12) "cr.selected"
+      [.symbol "missing", expected, more, goal, depth] =
+      some (.list [.symbol "rejected", .symbol "transition-mismatch"]) := by
+  conv =>
+    lhs
+    unfold callDriver
+    simp [driverProcedures, replayProcedure, startRouteProcedure, stepFoundProcedure,
+      nextProcedure, stepRouteProcedure, transitionFoundProcedure, eventMatchesProcedure, selectedProcedure,
+      chooseDriverClause, matchDriverArgs, matchDriver, matchDriverList, bindDriver, lookup, evalDriver]
+  have found := source_transition_missing external (fuel + 6)
+  rw [driver_source_run] at found
+  have matched : callDriver external (fuel + 8) "cr.event-matches?" [.symbol "missing", expected] = some (.symbol "false") := by rfl
+  have routed : callDriver external (fuel + 9) "crg.decision"
+      [.symbol "false", .symbol "true", .symbol "true", .symbol "false", .symbol "false"] = some (.symbol "mismatch") := by
+    change external "crg.decision" _ = _
+    exact decision
+  rw [found, matched]
+  simp only [Option.bind_some]
+  rw [routed]
+  rfl
+
+/-- Expose the actual selected source branch after decoding and dispatch.
+The pick result remains data, so this equation also covers missing choices. -/
+public theorem driver_step_to_selection (external : String → List SValue → Option SValue)
+    (fuel depth : Nat) (step state goal index expected : SValue) (more steps : List SValue)
+    (decision : external "crg.decision" [.symbol "false", .symbol "true", .symbol "true", .symbol "true", .symbol "true"] = some (.symbol "continue-step"))
+    (decode : external "cr.step" [step] = some (.list [.symbol "found", index, expected]))
+    (dispatch : external "crg.steps" [state] = some (.list steps)) :
+    runDriverSource external (fuel + 20) "cr.replay" [.list (step :: more), state, goal, .integer (depth + 1)] =
+      (external "crg.pick" [index, .list steps]).bind
+        (fun picked => callDriver external (fuel + 12) "cr.selected" [picked, expected, .list more, goal, .integer (depth + 1)]) := by
+  rw [driver_source_run]
+  have h1 := driver_replay_continue external (fuel + 8) depth step state goal more decision
+  simp only [Nat.add_assoc] at h1
+  rw [h1]
+  have h2 := driver_start_step external (fuel + 8) step state goal (.integer (depth + 1)) more
+  simp only [Nat.add_assoc] at h2
+  rw [h2]
+  have hstep : callDriver external (fuel + 15) "cr.step" [step] = some (.list [.symbol "found", index, expected]) := by
+    change external "cr.step" [step] = _
+    exact decode
+  have hsteps : callDriver external (fuel + 15) "crg.steps" [state] = some (.list steps) := by
+    change external "crg.steps" [state] = _
+    exact dispatch
+  rw [hstep, hsteps]
+  simp only [Option.bind_some]
+  have h3 := driver_next_valid external (fuel + 4) index expected (.list steps) (.list more) goal (.integer (depth + 1)) decision
+  simp only [Nat.add_assoc] at h3
+  rw [h3]
+  have h4 := source_step_selection external (fuel + 4) index expected (.list steps) (.list more) goal (.integer (depth + 1))
+  rw [driver_source_run] at h4
+  simp only [Nat.add_assoc] at h4
+  rw [h4]
+  rfl
+
 /-- A selected encoded position came from a typed branch at the same index. -/
 public theorem encodeMany_get_inv (code : List Instruction → List SValue)
     (branches : List (Event × LocalState)) (values : List SValue)
@@ -74,6 +168,14 @@ public theorem encodeOne_portable_inv (branch : Event × LocalState) (event : Po
       stateEncoding, liveEncoding, valueEncoding]
   all_goals cases ‹Value› <;> simp_all
   all_goals cases ‹Value› <;> simp_all
+
+/-- Every encodable typed branch has the source driver's transition shape. -/
+public theorem encodeOne_transition_shape (branch : Event × LocalState) (encoded : SValue)
+    (h : encodeOne codeEncoding branch = some encoded) :
+    ∃ event next, encoded = .list [.symbol "transition", event, next] := by
+  rcases branch with ⟨event, state⟩
+  cases event <;> cases state <;> simp_all [encodeOne, branchEncoding]
+  all_goals subst encoded; exact ⟨_, _, rfl⟩
 
 /-- A source-selected portable transition determines the typed transition and
 its complete successor state. -/

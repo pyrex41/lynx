@@ -1,4 +1,5 @@
 # LYNX_DEBUG=lean LYNX_CACHE=0 mix run examples/elixir/integer.exs
+# LYNX_BACKEND=shen mix run examples/elixir/integer.exs  # zero-divisor law
 # Prove the installed Integer module, translated from BEAM debug information.
 # Checked against Elixir 1.21.0-dev (f6478e5), Erlang/OTP 29.1.2.
 # Source reference: ../elixir/lib/elixir/lib/integer.ex.
@@ -8,6 +9,7 @@ ExUnit.start()
 defmodule IntegerProofsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
+  @moduletag skip: System.get_env("LYNX_BACKEND") == "shen"
   require Integer
 
   def division_contract(dividend, divisor) do
@@ -28,36 +30,6 @@ defmodule IntegerProofsTest do
       remainder >= 0 and remainder < divisor
     else
       remainder > divisor and remainder <= 0
-    end
-  end
-
-  def zero_divisor_raises(dividend),
-    do: mod_zero_raises(dividend) and floor_zero_raises(dividend) and ceil_zero_raises(dividend)
-
-  def mod_zero_raises(dividend) do
-    try do
-      Integer.mod(dividend, 0)
-      false
-    catch
-      :error, :badarith -> true
-    end
-  end
-
-  def floor_zero_raises(dividend) do
-    try do
-      Integer.floor_div(dividend, 0)
-      false
-    catch
-      :error, :badarith -> true
-    end
-  end
-
-  def ceil_zero_raises(dividend) do
-    try do
-      Integer.ceil_div(dividend, 0)
-      false
-    catch
-      :error, :badarith -> true
     end
   end
 
@@ -224,21 +196,6 @@ defmodule IntegerProofsTest do
           modulo, ceil, reconstruction, positive, show b < a.fmod b by omega,
           show a.fmod b ≤ 0 by omega, Erlang.erlang.«=:=/2»]
       """
-
-    law zero_divisor_raises_badarith(dividend),
-      requires: is_integer(dividend),
-      expects: zero_divisor_raises(dividend),
-      proof: ~LEAN"""
-      cases dividend <;> simp [«zero_divisor_raises_badarith:requires/1»,
-        Erlang.erlang.«is_integer/1»] at requires
-      rename_i a
-      by_cases negative : a < 0 <;>
-        simp [«zero_divisor_raises_badarith:ensures/1», «zero_divisor_raises/1»,
-          «mod_zero_raises/1», «floor_zero_raises/1», «ceil_zero_raises/1»,
-          Elixir.Integer.«mod/2», Elixir.Integer.«floor_div/2», Elixir.Integer.«ceil_div/2»,
-          Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«xor/2»,
-          Lynx.Exception.classTerm, Lynx.Exception.reason, negative]
-      """
   end
 
   def divides(divisor, integer) do
@@ -402,5 +359,67 @@ defmodule IntegerProofsTest do
             Erlang.erlang.«band/2», mask, choice, Erlang.erlang.«==/2»,
             Erlang.erlang.«not/1», Erlang.erlang.«=:=/2»]
       """
+  end
+end
+
+defmodule IntegerZeroDivisionProofsTest do
+  use ExUnit.Case, async: true
+  @backend if System.get_env("LYNX_BACKEND") == "shen", do: :shen, else: :lean
+  use Lynx.Case, backend: @backend
+  @moduletag skip: @backend == :shen and not function_exported?(Integer, :ceil_div, 2)
+
+  def zero_divisor_raises(dividend),
+    do: mod_zero_raises(dividend) and floor_zero_raises(dividend) and ceil_zero_raises(dividend)
+
+  def mod_zero_raises(dividend) do
+    try do
+      Integer.mod(dividend, 0)
+      false
+    catch
+      :error, :badarith -> true
+    end
+  end
+
+  def floor_zero_raises(dividend) do
+    try do
+      Integer.floor_div(dividend, 0)
+      false
+    catch
+      :error, :badarith -> true
+    end
+  end
+
+  def ceil_zero_raises(dividend) do
+    try do
+      Integer.ceil_div(dividend, 0)
+      false
+    catch
+      :error, :badarith -> true
+    end
+  end
+
+  @zero_divisor_proof (if @backend == :shen do
+                         File.read!(
+                           Path.expand("../../Shen/proofs/integer_zero_division.sexp", __DIR__)
+                         )
+                       else
+                         ~LEAN"""
+                           cases dividend <;> simp [«zero_divisor_raises_badarith:requires/1»,
+                             Erlang.erlang.«is_integer/1»] at requires
+                           rename_i a
+                           by_cases negative : a < 0 <;>
+                             simp [«zero_divisor_raises_badarith:ensures/1», «zero_divisor_raises/1»,
+                               «mod_zero_raises/1», «floor_zero_raises/1», «ceil_zero_raises/1»,
+                               Elixir.Integer.«mod/2», Elixir.Integer.«floor_div/2», Elixir.Integer.«ceil_div/2»,
+                               Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«xor/2»,
+                               Lynx.Exception.classTerm, Lynx.Exception.reason, negative]
+                         """
+                       end)
+
+  laws "Integer division by zero" do
+    law zero_divisor_raises_badarith(dividend),
+      requires: is_integer(dividend),
+      expects: zero_divisor_raises(dividend),
+      proof: @zero_divisor_proof
   end
 end

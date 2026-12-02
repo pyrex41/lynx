@@ -1450,8 +1450,13 @@ defmodule Lynx.ShenTest do
     example = Path.expand("../../examples/elixir/integer.exs", __DIR__)
     {:__block__, _, expressions} = Code.string_to_quoted!(File.read!(example), file: example)
 
-    {:defmodule, _, [_name, [do: {:__block__, _, body}]]} =
-      Enum.find(expressions, &match?({:defmodule, _, _}, &1))
+    {:defmodule, _, [_, [do: {:__block__, _, body}]]} =
+      Enum.find(expressions, fn expression ->
+        match?(
+          {:defmodule, _, [{:__aliases__, _, [:IntegerZeroDivisionProofsTest]}, _]},
+          expression
+        )
+      end)
 
     names = [:zero_divisor_raises, :mod_zero_raises, :floor_zero_raises, :ceil_zero_raises]
 
@@ -1483,7 +1488,7 @@ defmodule Lynx.ShenTest do
       name: {:zero_divisor_raises_badarith, [Lynx.var(:dividend)]},
       requires: :requires,
       ensures: :ensures,
-      proof: ~S|(cases-integer "dividend" (cases-integer-sign "dividend" (normalize) (normalize)) (vacuous))|
+      proof: File.read!(Path.expand("../../Shen/proofs/integer_zero_division.sexp", __DIR__))
     }
 
     assert Enum.all?(Lynx.verify(beam, [law], backend: :shen, cache: false), &(&1.status == :ok))

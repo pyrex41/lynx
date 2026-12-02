@@ -119,3 +119,19 @@ required by these scripts. If a baseline file is present beside the benchmark
 script, its SHA-256 is recorded; the script refuses to overwrite it. Benchmark
 results are separate output artifacts and should be retained alongside the
 command, tool versions, and machine details for review.
+
+## Measure the original sum example end to end
+
+```sh
+python3 Shen/evaluation/shen/benchmark_frontend.py \
+  --shen-host "$LYNX_SHEN_HOST" \
+  --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --rounds 8 \
+  --output /tmp/lynx-sum-frontend.json
+```
+
+This benchmark runs the original `sum_empty` and quantified `sum_append`
+laws through the public Lynx DSL. It measures a fresh Mix process, example
+compilation, frontend translation, and verification with the result cache
+disabled. It warms up each backend and excludes the initial Mix build.
+The ARM64 report for revision `2da9254` includes every timing sample.

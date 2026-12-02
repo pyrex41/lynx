@@ -1103,15 +1103,26 @@ defmodule Lynx.ShenTest do
       end
 
       def wrong(codepoint), do: :erlang.size(prepend(0x1F600, prepend(codepoint, <<0, 255>>))) === 7
-      def binary_tail(tail), do: is_binary(tail)
-
-      def grows(tail) do
-        binary = prepend(0x1F600, tail)
-        byte_size(binary) === byte_size(tail) + 4 and bit_size(binary) === bit_size(tail) + 32 and
-          :erlang.size(binary) === :erlang.size(tail) + 4
+      def requires_growth(codepoint, tail) do
+        is_binary(tail) and is_integer(codepoint) and codepoint >= 0 and codepoint < 0x110000 and
+          (codepoint < 0xD800 or codepoint >= 0xE000)
       end
 
-      def wrong_growth(tail), do: byte_size(prepend(0x1F600, tail)) === byte_size(tail) + 3
+      def grows(codepoint, tail) do
+        bytes = cond do
+          codepoint < 128 -> 1
+          codepoint < 2048 -> 2
+          codepoint < 65536 -> 3
+          true -> 4
+        end
+        binary = prepend(codepoint, tail)
+        byte_size(binary) === byte_size(tail) + bytes and
+          bit_size(binary) === bit_size(tail) + bytes * 8 and
+          :erlang.size(binary) === :erlang.size(tail) + bytes
+      end
+
+      def wrong_growth(codepoint, tail),
+        do: byte_size(prepend(codepoint, tail)) === byte_size(tail) + 3
 
       defp prepend(codepoint, tail), do: <<codepoint::utf8, tail::binary>>
       """)
@@ -1134,14 +1145,30 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
 
     growth = %{
-      name: {:utf8_growth, [Lynx.var(:tail)]},
-      requires: :binary_tail,
+      name: {:utf8_growth, [Lynx.var(:codepoint), Lynx.var(:tail)]},
+      requires: :requires_growth,
       ensures: :grows,
-      proof: ~S|(cases-bitstring "tail" (normalize) (vacuous) (vacuous))|
+      proof: ~S"""
+      (cases-bitstring "tail"
+        (cases-integer "codepoint"
+          (cases-integer-bound "codepoint" "0" (vacuous)
+            (cases-integer-bound "codepoint" "128" (normalize)
+              (cases-integer-bound "codepoint" "2048" (normalize)
+                (cases-integer-bound "codepoint" "55296" (normalize)
+                  (cases-integer-bound "codepoint" "57344" (vacuous)
+                    (cases-integer-bound "codepoint" "65536" (normalize)
+                      (cases-integer-bound "codepoint" "1114112" (normalize) (vacuous))))))))
+          (vacuous))
+        (vacuous) (vacuous))
+      """
     }
 
-    assert apply(module, :grows, [<<255, 0, 1>>])
-    refute apply(module, :wrong_growth, [<<255, 0, 1>>])
+    for scalar <- [0, 127, 128, 2047, 2048, 0xD7FF, 0xE000, 65535, 65536, 0x10FFFF] do
+      assert apply(module, :grows, [scalar, <<>>])
+      assert apply(module, :grows, [scalar, <<255, 0, 1>>])
+    end
+
+    refute apply(module, :wrong_growth, [0x1F600, <<255, 0, 1>>])
     assert Enum.all?(Lynx.verify(beam, [growth], opts), &(&1.status == :ok))
     assert Enum.any?(Lynx.verify(beam, [%{growth | ensures: :wrong_growth}], opts), &(&1.status == :error))
   end

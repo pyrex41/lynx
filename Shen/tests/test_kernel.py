@@ -341,6 +341,51 @@ class KernelBoundaryTests(unittest.TestCase):
         parameterized["files"][0]["imports"].append("Erlang.maps")
         self.rejected(parameterized, node("all-map-orders"))
 
+    def test_all_map_orders_preserves_the_original_requirement_per_assignment(self):
+        def key_equality(entries, expected):
+            keys = remote("keys", map_literal(entries), module="Erlang.maps")
+            expected_list = {"kind": "nil", "span": []}
+            for value in reversed(expected):
+                expected_list = {"kind": "cons", "head": value,
+                                 "tail": expected_list, "span": []}
+            return bind(keys, "order", remote("==", var("order"), expected_list))
+
+        first = [(atom("a"), integer(1)), (atom("b"), integer(2))]
+        same_map_requirement = key_equality(first, [atom("a"), atom("b")])
+        same_map = fixture(body=key_equality(first, [atom("a"), atom("b")]),
+                           requires=same_map_requirement)
+        same_map["files"][0]["imports"].append("Erlang.maps")
+        # The requirement is true for one iteration order and false for the
+        # other. The conclusion is false in the latter order, so the checker
+        # must apply the original implication under each shared assignment.
+        self.verified(same_map, node("all-map-orders"))
+
+        wrong_same_map = copy.deepcopy(same_map)
+        wrong_same_map["files"][0]["contents"][0]["body"] = key_equality(
+            first, [atom("b"), atom("a")])
+        self.rejected(wrong_same_map, node("all-map-orders"))
+
+        second = [(atom("c"), integer(3)), (atom("d"), integer(4))]
+        separate_maps = fixture(
+            body=key_equality(second, [atom("c"), atom("d")]),
+            requires=key_equality(first, [atom("a"), atom("b")]))
+        separate_maps["files"][0]["imports"].append("Erlang.maps")
+        # The conclusion's map has an independent enumeration choice. Its
+        # reverse order violates the conclusion while the premise is true.
+        self.rejected(separate_maps, node("all-map-orders"))
+
+        exceptional_requirement = fixture(
+            body=returned(atom("false")),
+            requires={"kind": "raise", "class": "error",
+                      "reason": atom("badarg"), "span": []})
+        self.verified(exceptional_requirement, node("all-map-orders"))
+        blocked_requirement = fixture(
+            body=returned(atom("true")),
+            requires=remote("mc_iterator", atom("not_a_map"),
+                            module="Erlang.erts_internal"))
+        blocked_requirement["files"][0]["imports"].append("Erlang.erts_internal")
+        self.rejected(blocked_requirement, node("all-map-orders"))
+
     def test_all_map_orders_discovers_enumeration_of_comprehension_output(self):
         program = json.loads((ROOT / "test/fixtures/translations/named_locals.json").read_text())
         source = next(file for file in program["files"] if file["module"] == "Erlang.named_locals")

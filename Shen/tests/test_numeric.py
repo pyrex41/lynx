@@ -122,6 +122,25 @@ class NumericPrimitiveTests(unittest.TestCase):
         symbolic = self.expr('(sn.builtin "bnot" [[ev-var "x"]] [])')
         self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
 
+    def test_binary_bitwise_operations_match_unbounded_signed_integer_semantics(self):
+        rng = random.Random(0xB17B17)
+        cases = [(0, 0), (-1, 0), (-1, -1), (7, -3), (-7, 3),
+                 (2**257 + 37, -(2**223 + 11)),
+                 (-(2**300 + 99), -(2**199 + 3))]
+        cases.extend((rng.randrange(-(2**240), 2**240),
+                      rng.randrange(-(2**240), 2**240)) for _ in range(12))
+        for a, b in cases:
+            for op, oracle in (("band", lambda: a & b),
+                               ("bor", lambda: a | b),
+                               ("bxor", lambda: a ^ b)):
+                with self.subTest(op=op, a=a, b=b):
+                    self.assert_int_result(op, (a, b), oracle())
+
+        noninteger = self.expr('(sn.builtin "band" [[ev-int "3"] [ev-nil]] [])')
+        self.assertIn('[error error [ev-atom badarith]]', noninteger, noninteger)
+        symbolic = self.expr('(sn.builtin "bxor" [[ev-var "x"] [ev-int "7"]] [])')
+        self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
+
     def test_concrete_nonintegers_are_badarith_unknowns_block(self):
         for value in ('[ev-atom "x"]', '[ev-nil]', '[ev-cons [ev-int "1"] [ev-nil]]',
                       '[ev-tuple []]', '[ev-map []]'):

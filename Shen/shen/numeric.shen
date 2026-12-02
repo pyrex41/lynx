@@ -94,6 +94,7 @@
   "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
   "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
   "bnot" 1 -> true
+  "band" 2 -> true "bor" 2 -> true "bxor" 2 -> true
   _ _ -> false)
 (define sn.bad -> [error "error" [ev-atom "badarith"]])
 (define sn.numeric
@@ -109,6 +110,9 @@
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
+  "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
+  "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
+  "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "<" (sn.compare-int A B))
@@ -178,6 +182,41 @@
         (if WantRem
           [ok [ev-int (if (= R "0") "0" (if (= (sn.sign A) "-") (cn "-" R) R))]]
           [ok [ev-int (if (= Q "0") "0" (if (= (sn.sign A) (sn.sign B)) Q (cn "-" Q)))]]))))))
+(define sn.bits-mag
+  "0" -> []
+  N -> (let QR (sn.div-mag N "2")
+        [(sn.digit (pos (hd (tl QR)) 0)) | (sn.bits-mag (hd QR))]))
+(define sn.pad-bits
+  [] 0 -> []
+  [] Width -> [0 | (sn.pad-bits [] (- Width 1))]
+  [B | More] Width -> [B | (sn.pad-bits More (- Width 1))])
+(define sn.bits-not
+  [] -> []
+  [0 | More] -> [1 | (sn.bits-not More)]
+  [1 | More] -> [0 | (sn.bits-not More)])
+(define sn.bits-plus-one
+  [] -> [1]
+  [0 | More] -> [1 | More]
+  [1 | More] -> [0 | (sn.bits-plus-one More)])
+(define sn.signed-bits
+  N Width -> (let Bits (sn.pad-bits (sn.bits-mag (sn.mag N)) Width)
+    (if (= (sn.sign N) "-") (sn.pad-bits (sn.bits-plus-one (sn.bits-not Bits)) Width) Bits)))
+(define sn.bits-op
+  [] [] _ -> []
+  [A | As] [B | Bs] "and" -> [(if (and (= A 1) (= B 1)) 1 0) | (sn.bits-op As Bs "and")]
+  [A | As] [B | Bs] "or" -> [(if (or (= A 1) (= B 1)) 1 0) | (sn.bits-op As Bs "or")]
+  [A | As] [B | Bs] "xor" -> [(if (not (= A B)) 1 0) | (sn.bits-op As Bs "xor")])
+(define sn.bits-value
+  [] -> "0"
+  [B | More] -> (sn.add-signed (sn.multiply-mag (sn.bits-value More) "2") (sn.digit-string B)))
+(define sn.bitwise
+  A B Op -> (let A (sn.canonical A) B (sn.canonical B)
+    (let ABits (sn.bits-mag (sn.mag A)) BBits (sn.bits-mag (sn.mag B))
+    (let Width (+ 1 (if (> (length ABits) (length BBits)) (length ABits) (length BBits)))
+    (let Result (sn.bits-op (sn.signed-bits A Width) (sn.signed-bits B Width) Op)
+      (if (= (hd (sn.rev Result [])) 0) (sn.bits-value Result)
+        (let Magnitude (sn.bits-value (sn.pad-bits (sn.bits-plus-one (sn.bits-not Result)) Width))
+          (if (= Magnitude "0") "0" (cn "-" Magnitude)))))))))
 (define sn.div-mag
   A B -> (sn.div-loop (sn.chars A) B "" ""))
 (define sn.div-loop

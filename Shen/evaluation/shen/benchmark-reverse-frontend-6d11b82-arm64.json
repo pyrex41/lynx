@@ -1,0 +1,73 @@
+{
+  "source_revision": "6d11b82abe1a08b49825c706f5b69d8d679b137e",
+  "toolchains": {
+    "lean": "4.36.0",
+    "shen_jit": "0.13",
+    "otp": "29.1.2",
+    "elixir": "1.20.4"
+  },
+  "workload": "examples/reverse.exs: reverse_empty and reverse_list",
+  "source_sha256": "09057008e1268c7bdfc3087901875b88992c39b0ad8263ae9a5d4eaaca11ea60",
+  "certificate_sha256": "fa7887633d7eed5c78cd0444817e76ea828672ab864a19846bdd6e490bc824b7",
+  "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",
+  "excluded": "toolchain setup and one initial Mix compile",
+  "cache": "verification cache disabled, one untimed warmup per backend",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.43",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "lean": {
+      "samples": 8,
+      "median_ms": 1660.3115684999998,
+      "min_ms": 1601.522198,
+      "max_ms": 1680.825652,
+      "p95_ms": 1680.825652,
+      "samples_ms": [
+        1662.494448,
+        1658.128689,
+        1628.899546,
+        1666.392373,
+        1601.522198,
+        1666.124122,
+        1651.547759,
+        1680.825652
+      ]
+    },
+    "shen_host": {
+      "samples": 8,
+      "median_ms": 507.4743945,
+      "min_ms": 495.325598,
+      "max_ms": 533.102051,
+      "p95_ms": 533.102051,
+      "samples_ms": [
+        522.033945,
+        505.551703,
+        499.732024,
+        518.182603,
+        495.325598,
+        497.419394,
+        509.397086,
+        533.102051
+      ]
+    },
+    "shen_native": {
+      "samples": 8,
+      "median_ms": 419.031879,
+      "min_ms": 408.986838,
+      "max_ms": 459.5134,
+      "p95_ms": 459.5134,
+      "samples_ms": [
+        415.262851,
+        411.871428,
+        459.5134,
+        422.03374,
+        428.089043,
+        417.988731,
+        420.075027,
+        408.986838
+      ]
+    }
+  }
+}

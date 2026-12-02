@@ -1,6 +1,40 @@
 defmodule Lynx.CoreToLeanjTest do
   use ExUnit.Case, async: true
 
+  test "literal zero-width generators retain the width check around the modeled exception" do
+    source = Path.expand("../fixtures/translations/named_locals.erl", __DIR__)
+
+    assert {:ok, :named_locals, beam} =
+             :compile.file(String.to_charlist(source), [:binary, :debug_info])
+
+    callback = fn calls, _, _, _, _, funs -> {{:pure, false}, funs, calls} end
+
+    assert {:ok, functions, _, _, _} =
+             core_translate(
+               :named_locals,
+               protocol_definitions(beam),
+               [{:zero_generator, 1}],
+               callback
+             )
+
+    assert Enum.any?(functions, fn
+             {_,
+              %{
+                translation: %{
+                  "body" => %{
+                    "kind" => "nonzero_width",
+                    "size" => %{"kind" => "integer", "value" => 0},
+                    "body" => %{"kind" => "raise", "reason" => %{"value" => "badarg"}}
+                  }
+                }
+              }} ->
+               true
+
+             _ ->
+               false
+           end)
+  end
+
   test "cutoffs retain the signature without traversing the original body" do
     body = :cerl.c_primop(:cerl.c_atom(:unsupported_body), [])
     defs = definitions([definition(:entry, body)])

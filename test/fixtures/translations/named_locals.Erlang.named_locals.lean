@@ -587,7 +587,9 @@ def «-sized_generator/2-lc$^0/1-/2» (_3 : Lynx.Term) (_0 : Lynx.Term) :
 termination_by sizeOf _3
 
 def «-zero_generator/1-lc$^0/1-/1» (_2 : Lynx.Term) : Except Lynx.Exception Lynx.Term :=
-  Except.error (Lynx.Exception.error (Lynx.Term.atom "badarg"))
+  if lynxNonzero : Lynx.Term.Bitstring.zeroWidth (Lynx.Term.integer 0) = Bool.true then
+    Except.error (Lynx.Exception.error (Lynx.Term.atom "badarg"))
+  else Except.error (Lynx.Exception.error (Lynx.Term.atom "badarg"))
 
 def «-binary_comprehension/1-lbc$^0/2-/2» (_5 : Lynx.Term) (_4 : Lynx.Term) :
     Except Lynx.Exception Lynx.Term :=

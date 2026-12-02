@@ -472,7 +472,11 @@ translate_definition(Name, Anno, Vars, Definition, State0) ->
         {function, Body} ->
             {Translated, Next} = expression(Body, State1),
             TranslatedBody = lists:foldr(fun(Size, Acc) ->
-                node(~"nonzero_width", Anno, #{~"size" => variable(Size), ~"body" => Acc})
+                Width = case Size of
+                    #c_literal{anno = WidthAnno, val = 0} -> node(~"integer", WidthAnno, #{~"value" => 0});
+                    #c_var{} -> variable(Size)
+                end,
+                node(~"nonzero_width", Anno, #{~"size" => Width, ~"body" => Acc})
             end, Translated, proplists:get_value(lynx_nonzero_widths, Anno, [])),
             {node(~"def", Anno, #{
                 ~"name" => function_name(Name),
@@ -1107,11 +1111,9 @@ receive_loop(#c_letrec{defs = [{#c_var{name = Loop}, #c_fun{vars = [], body = #c
 receive_loop(_) ->
     false.
 
-%% Erlang repeats a bitstring generator forever when its pattern consumes no
-%% bits. Comprehensions raise badarg instead: patterns whose widths are all zero
-%% literals always raise, and variable widths that may be zero are checked on
-%% each iteration. The checks also give Lean the facts to prove that the loop
-%% consumes bits.
+%% Preserve zero-width generator checks in leanJ. The Lean runtime model uses
+%% badarg here and relies on the check to prove progress in the remaining loop.
+%% The marker also lets backends distinguish this case from a source exception.
 generator_widths(Anno, #c_fun{body = #c_case{clauses = Clauses} = Case} = Fun) ->
     case lists:member(list_comprehension, Anno) of
         true ->
@@ -1129,7 +1131,8 @@ generator_widths(Anno, #c_fun{body = #c_case{clauses = Clauses} = Case} = Fun) -
                     Fun#c_fun{anno = cerl:get_ann(Fun) ++ [{lynx_nonzero_widths, Variables}]};
                 {_, _Literals} ->
                     %% Literal zero widths never consume bits, even from an empty input.
-                    Fun#c_fun{body = cerl:ann_c_call(cerl:get_ann(Case), cerl:c_atom(erlang),
+                    Fun#c_fun{anno = cerl:get_ann(Fun) ++ [{lynx_nonzero_widths, [cerl:c_int(0)]}],
+                              body = cerl:ann_c_call(cerl:get_ann(Case), cerl:c_atom(erlang),
                                                      cerl:c_atom(error), [cerl:c_atom(badarg)])}
             end;
         false ->

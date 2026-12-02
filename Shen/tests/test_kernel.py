@@ -1390,6 +1390,11 @@ class KernelBoundaryTests(unittest.TestCase):
                 "handler": remote("=:=", var("reason"), atom("badarg")), "span": []}
         self.rejected(fixture(body=zero, extra_definitions=definitions))
 
+        literal_definitions = [definition for definition in translated["files"][0]["contents"]
+                               if "zero_generator" in definition.get("name", "")]
+        literal_zero = dict(zero, computation=local("zero_generator", item))
+        self.rejected(fixture(body=literal_zero, extra_definitions=literal_definitions))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

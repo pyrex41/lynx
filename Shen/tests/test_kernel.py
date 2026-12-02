@@ -662,6 +662,110 @@ class KernelBoundaryTests(unittest.TestCase):
         mapper["purity"] = "sequential"
         self.rejected(mislabeled, higher_order_apply_proof())
 
+    def test_apply_map_list_rejects_source_ast_shape_mutations(self):
+        original = json.loads((ROOT / "test/fixtures/translations/higher_order.json").read_text())
+        certificate = higher_order_apply_proof()
+        self.verified(original, certificate)
+
+        def definitions(program, module):
+            file = next(file for file in program["files"] if file["module"] == module)
+            return file["contents"]
+
+        def definition(program, module, name):
+            return next(item for item in definitions(program, module)
+                        if item.get("kind") == "def" and item.get("name") == name)
+
+        mutations = []
+
+        def mutate(label, edit):
+            program = copy.deepcopy(original)
+            edit(program)
+            mutations.append((label, program))
+
+        def wrong_callback_node(program):
+            callback = definition(program, "Erlang.higher_order", "map")["body"]["cases"][1]["body"]["computation"]
+            callback["kind"] = "remote_call"
+            callback["module"] = "Erlang.erlang"
+            callback["name"] = "apply"
+            callback.pop("function")
+
+        mutate("callback is no longer the source fun_call", wrong_callback_node)
+
+        def wrong_recursive_target(program):
+            bind_body = definition(program, "Erlang.higher_order", "map")["body"]["cases"][1]["body"]["body"]
+            bind_body["computation"]["name"] = "reverse"
+
+        mutate("cons clause recurses to another function", wrong_recursive_target)
+
+        def wrong_nil_result(program):
+            nil_clause = definition(program, "Erlang.higher_order", "map")["body"]["cases"][0]
+            nil_clause["body"]["values"] = [atom("not_nil")]
+
+        mutate("nil clause does not return nil", wrong_nil_result)
+
+        def wrong_map_dispatch_marker(program):
+            definition(program, "Erlang.higher_order", "map")["dispatches"] = False
+
+        mutate("map dispatch marker is missing", wrong_map_dispatch_marker)
+
+        def wrong_requirement_operator(program):
+            definition(program, "Erlang.higher_order", "map_returns_list_requires")["body"]["kind"] = "orelse"
+
+        mutate("requirement is not andalso", wrong_requirement_operator)
+
+        def wrong_list_predicate(program):
+            predicate = definition(program, "Erlang.higher_order", "map_returns_list_requires")["body"]["left"]
+            predicate["name"] = "is_list"
+
+        mutate("requirement left operand is not proper_list", wrong_list_predicate)
+
+        def wrong_member_source(program):
+            member = definition(program, "Erlang.higher_order", "map_returns_list_requires")["body"]["right"]["body"]["body"]
+            member["name"] = "delete"
+
+        mutate("requirement right operand is not lists:member", wrong_member_source)
+
+        def wrong_callback_candidate(program):
+            member = definition(program, "Erlang.higher_order", "map_returns_list_requires")["body"]["right"]["body"]["body"]
+            member["args"][1]["head"]["name"] = "not_a_callback"
+
+        mutate("member candidate is not the mapped callback", wrong_callback_candidate)
+
+        def wrong_ensure_predicate(program):
+            check = definition(program, "Erlang.higher_order", "map_returns_list_ensures")["body"]["body"]
+            check["name"] = "is_integer"
+
+        mutate("expectation is not is_list", wrong_ensure_predicate)
+
+        def wrong_ensure_map_input(program):
+            map_call = definition(program, "Erlang.higher_order", "map_returns_list_ensures")["body"]["computation"]
+            map_call["args"][0] = var(1)
+
+        mutate("expectation maps a different input", wrong_ensure_map_input)
+
+        def extra_dispatch_table(program):
+            program["files"].append({
+                "module": "Erlang.extra_program",
+                "file": "extra_program.lean",
+                "imports": [],
+                "contents": [{"kind": "fun_table", "name": "other_table", "entries": []}],
+            })
+
+        mutate("dispatcher has another program table", extra_dispatch_table)
+
+        def impure_callback_entry(program):
+            table = next(entry for file in program["files"] if file["module"] == "Erlang.program"
+                         for item in file["contents"] if item.get("kind") == "fun_table"
+                         for entry in item["entries"]
+                         if entry["name"] == "-map_returns_list_requires/2-fun-1-")
+            table["purity"] = "sequential"
+
+        mutate("callback table entry is not pure", impure_callback_entry)
+
+        for label, program in mutations:
+            with self.subTest(label=label):
+                self.rejected(program, certificate)
+
     def test_original_upstream_sum_fixture(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
         table = [

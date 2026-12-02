@@ -3,6 +3,7 @@ defmodule Lynx.Integration.TranslationTest do
 
   @lean_dir Path.expand("../../../Lean", __DIR__)
   @translations_dir Path.expand("../../fixtures/translations", __DIR__)
+  @higher_order_bridge Path.join(@translations_dir, "higher_order_apply_map_bridge.lean")
 
   for fixture <- Path.wildcard(Path.join(@translations_dir, "*.erl")) do
     @tag timeout: to_timeout(minute: 10)
@@ -37,11 +38,13 @@ defmodule Lynx.Integration.TranslationTest do
       assert left_file == right_file
     end
 
+    debug = if Path.basename(fixture) == "higher_order.erl", do: :olean, else: :lean
+
     updates =
       Lynx.Commands.verify!(@lean_dir, files,
         check_source: true,
         debug_dir: tmp_dir,
-        debug: :lean
+        debug: debug
       )
 
     assert length(updates) == length(files)
@@ -54,6 +57,35 @@ defmodule Lynx.Integration.TranslationTest do
       right_file = File.read!(Path.rootname(fixture) <> "." <> module <> ".lean")
       assert left_file == right_file
     end
+
+    if Path.basename(fixture) == "higher_order.erl" do
+      verify_higher_order_apply_bridge(tmp_dir)
+    end
+  end
+
+  defp verify_higher_order_apply_bridge(tmp_dir) do
+    assert {0, _output} =
+             Lynx.Commands.lake(@lean_dir, [
+               "build",
+               "Lynx.Shen.ApplyMapList",
+               "LynxTest.ProofAudit"
+             ])
+
+    assert File.regular?(Path.join(tmp_dir, "Erlang/higher_order.olean"))
+    assert File.regular?(Path.join(tmp_dir, "Erlang/program.olean"))
+
+    bridge = Path.join(tmp_dir, "higher_order_apply_map_bridge.lean")
+    File.cp!(@higher_order_bridge, bridge)
+
+    {status, output} =
+      System.cmd(
+        "lake",
+        ["--dir", @lean_dir, "env", "lean", "-R", tmp_dir, bridge],
+        env: [{"LEAN_PATH", tmp_dir}],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
   end
 
   defp without_spans(value) when is_map(value) do

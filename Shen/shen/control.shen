@@ -60,7 +60,7 @@
       (and (sc.values! Args Env)
            (sr.callee! Files Module (sr.get Node "name") (length Args))))
   "remote_call" Node Env Files _ ->
-    (let F (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
+    (let F (sr.fields! Node ["kind" "module" "name" "args" "purity" "dispatches" "span"])
          Args (sr.array (sr.get Node "args"))
       (and (ss.remote-purity! Node)
         (and (sc.values! Args Env)

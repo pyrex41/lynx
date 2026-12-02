@@ -537,6 +537,43 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  @tag :tmp_dir
+  test "closed explicit apply and make_fun use only the translated dispatcher", context do
+    {module, beam} =
+      compile_erlang!("""
+      -module(shen_explicit_apply).
+      -export([inc/1, ensures/0, missing/0]).
+
+      inc(X) -> X + 1.
+      invoke(Module, Name, Args) -> erlang:apply(Module, Name, Args).
+      invoke_fun(Fun, Args) -> erlang:apply(Fun, Args).
+      capture(Module, Name, Arity) -> erlang:make_fun(Module, Name, Arity).
+      bad_arguments(Fun, Args) ->
+          try invoke_fun(Fun, Args) of _ -> false catch error:badarg -> true end.
+      missing() -> invoke(?MODULE, absent, [2]) =:= 3.
+
+      ensures() ->
+          Fun = capture(?MODULE, inc, 1),
+          invoke(?MODULE, inc, [2]) =:= 3 andalso invoke_fun(Fun, [4]) =:= 5 andalso
+              erlang:fun_info_mfa(Fun) =:= {?MODULE, inc, 1} andalso
+              bad_arguments(Fun, [4 | improper]).
+      """, context.tmp_dir)
+
+    {:module, ^module} = :code.load_binary(module, ~c"fixture", beam)
+    assert apply(module, :ensures, [])
+
+    law = %{name: {:explicit_calls, []}, ensures: :ensures, proof: "(apply-normalize)"}
+    opts = [backend: :shen, cache: false, dynamic: [{module, :inc, 1}]]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    rejected = Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts)
+    assert Enum.any?(rejected, &(&1.status == :error)), inspect(rejected, pretty: true)
+
+    missing = Lynx.verify(beam, [%{law | ensures: :missing}], opts)
+    assert Enum.any?(missing, &(&1.status == :error)), inspect(missing, pretty: true)
+  end
+
   defp compile_elixir(body) do
     name = "LynxShenLive#{System.unique_integer([:positive, :monotonic])}"
     # Mix's test compiler may disable debug information globally. Lynx needs

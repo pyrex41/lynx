@@ -193,8 +193,9 @@
 (define st.pure-call!
   Files Module Name Arity Seen ->
     (if (sr.runtime-builtin? Module Name Arity)
-      (sr.require (not (ss.primitive? Module Name Arity))
-                  "pure callback closure reaches a sequential primitive")
+      (sr.require (and (not (ss.primitive? Module Name Arity))
+                       (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity))))
+                  "pure callback closure reaches a sequential or dispatching primitive")
       (st.pure-closure! Files Module Name Arity Seen)))
 
 (define st.apply-fun-entry!

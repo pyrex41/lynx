@@ -257,6 +257,12 @@
          Name (sr.get Node "name")
          Arity (length (sr.array (sr.get Node "args")))
          Purity (sr.get Node "purity")
+         Dispatches (sr.get-or Node "dispatches" jfalse)
+         DispatchOK (sr.require (element? Dispatches [jtrue jfalse])
+                                 "remote call dispatch marker must be boolean")
+         Named (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity))
+         NamedOK (sr.require (or (not Named) (= Dispatches jtrue))
+                              "explicit dynamic call requires a dispatch marker")
       (sr.require
         (if (ss.primitive? Module Name Arity) (= Purity "sequential")
           (or (= Purity "pure")
@@ -276,13 +282,21 @@
                    (or (sb.builtin? Name Arity)
                        (st.builtin? "Erlang.erlang" Name Arity))))
 
+(define sr.named-dispatch?
+  "apply" 2 -> true
+  "apply" 3 -> true
+  "make_fun" 3 -> true
+  _ _ -> false)
+
 (define sr.runtime-builtin?
-  "Erlang.erlang" Name Arity -> (or (ss.primitive? "Erlang.erlang" Name Arity) (sr.builtin? Name Arity))
+  "Erlang.erlang" Name Arity ->
+    (or (sr.named-dispatch? Name Arity)
+        (or (ss.primitive? "Erlang.erlang" Name Arity) (sr.builtin? Name Arity)))
   Module Name Arity -> (st.builtin? Module Name Arity))
 
 (define sr.callee!
   _ "Erlang.erlang" Name Arity ->
-    (sr.require (or (ss.primitive? "Erlang.erlang" Name Arity) (sr.builtin? Name Arity)) "unsupported Erlang runtime primitive")
+    (sr.require (sr.runtime-builtin? "Erlang.erlang" Name Arity) "unsupported Erlang runtime primitive")
   Files Module Name Arity ->
     (sr.require (or (sr.runtime-builtin? Module Name Arity)
                     (sr.has-def? Files Module Name Arity))
@@ -303,7 +317,7 @@
          Values (sr.values! Args Env)
       (sr.callee! Files Module (sr.get Node "name") (length Args)))
   "remote_call" Node Env Files _ ->
-    (let Fields (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
+    (let Fields (sr.fields! Node ["kind" "module" "name" "args" "purity" "dispatches" "span"])
          Pure (ss.remote-purity! Node)
          Args (sr.array (sr.get Node "args"))
          Values (sr.values! Args Env)
@@ -637,7 +651,10 @@
 (define sr.eval-call-original
   Files Module Name Args Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (if (= Module "Erlang.erlang") (sr.builtin Name Args Context)
+      (if (= Module "Erlang.erlang")
+        (if (sr.named-dispatch? Name (length Args))
+          (sr.named-dispatch Files Name Args Context Fuel)
+          (sr.builtin Name Args Context))
         (if (st.builtin? Module Name (length Args)) (st.builtin Module Name Args Context)
         (let Definition (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Definition "params")) Args)
@@ -681,6 +698,67 @@
   Function Args ->
     [error "error" [ev-tuple [[ev-atom "badarity"]
       [ev-tuple [Function (sr.term-list Args)]]]]])
+
+(define sr.named-dispatch
+  Files Name Args Context Fuel ->
+    (if (sr.apply-dispatch? Context)
+      (sr.named-dispatch-args Files Name Args Context Fuel)
+      [blocked "explicit dynamic calls require a checked dispatcher"]))
+
+(define sr.named-dispatch-args
+  Files "apply" [Function Arguments] Context Fuel ->
+    (sr.apply-arguments Files Function (sr.collect-arguments Arguments Context []) Context Fuel)
+  Files "apply" [[ev-atom Module] [ev-atom Name] Arguments] Context Fuel ->
+    (sr.apply-named-arguments Files Module Name (sr.collect-arguments Arguments Context []) Context Fuel)
+  _ "apply" [Module Name _] Context _ ->
+    (sr.named-target-error Module Name Context)
+  Files "make_fun" [[ev-atom Module] [ev-atom Name] [ev-int Arity]] _ _ ->
+    (if (= (sn.sign Arity) "-") [error "error" [ev-atom "badarg"]]
+      (sr.named-function Files Module Name Arity))
+  _ "make_fun" [[ev-atom _] [ev-atom _] Arity] Context _ ->
+    (if (= (sr.integer-status Arity Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic function arity is undecided"])
+  _ "make_fun" [Module Name _] Context _ ->
+    (sr.named-target-error Module Name Context))
+
+(define sr.named-target-error
+  Module Name Context ->
+    (if (and (sr.atom-possible? Module Context) (sr.atom-possible? Name Context))
+      [blocked "symbolic function identity is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define sr.atom-possible?
+  [ev-atom _] _ -> true
+  Value Context -> (st.undecided-shape? Value Context))
+
+(define sr.collect-arguments
+  [ev-nil] _ Acc -> [arguments (sn.rev Acc [])]
+  [ev-cons Head Tail] Context Acc -> (sr.collect-arguments Tail Context [Head | Acc])
+  Value Context _ ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic argument list is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define sr.apply-arguments
+  Files Function [arguments Args] Context Fuel -> (sr.dynamic-call Files Function Args Context Fuel)
+  _ _ Result _ _ -> Result)
+
+(define sr.apply-named-arguments
+  Files Module Name [arguments Args] Context Fuel ->
+    (sr.apply-named-function Files (sr.named-function Files Module Name (sn.small-decimal (length Args)))
+      Args Context Fuel)
+  _ _ _ Result _ _ -> Result)
+
+(define sr.apply-named-function
+  Files [ok Function] Args Context Fuel -> (sr.dynamic-call Files Function Args Context Fuel)
+  _ Result _ _ _ -> Result)
+
+(define sr.named-function
+  Files Module Name Arity ->
+    (let Entry (st.find-fun-entry Module Name Arity Files)
+      (if (= Entry missing) [blocked "function is absent from the program table"]
+        (if (= (sr.array (sr.get Entry "captures")) [])
+          [ok [ev-function jtrue Module Name Arity []]]
+          [blocked "named function table entry has captures"]))))
 
 (define sr.dynamic-call
   Files [ev-function External Module Name Arity Captures] Args Context Fuel ->

@@ -1,54 +1,60 @@
 #!/usr/bin/env python3
-"""Force kernel checking of the loaded rule sources, including mutations.
+"""Fresh kernel checks of actual loaded sources and specific mutations.
 
-Lake does not track include_str input files, so this audit invokes lean directly.
+Lake does not track include_str inputs, so invoke Lean directly each time.
 """
+import json
 from pathlib import Path
-import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "Lean"
-MODULE = Path("Lean/Lynx/Shen/GeneratedShenSource.lean")
-RULES = ("single_root_replay_self.shen", "single_root_replay_return.shen",
-         "single_root_replay_send.shen", "single_root_replay_handle.shen")
+MODULE = ROOT / "Lean/Lynx/Shen/GeneratedShenSource.lean"
+RULES = {
+    "self": "single_root_replay_self.shen",
+    "return": "single_root_replay_return.shen",
+    "send": "single_root_replay_send.shen",
+    "handle": "single_root_replay_handle.shen",
+}
+MUTATIONS = (
+    ("self", "[self 0]", "[send 0]"),
+    ("return", "[exit 0", "[self 0"),
+    ("send", "[pid 0]", "[pid 1]"),
+    ("send", "[process 0", "[process 1"),
+    ("send", "(append Queue", "(append []"),
+    ("handle", "[signal 0", "[signal 1"),
+    ("handle", "(append Mailbox", "(append []"),
+    ("handle", "_ -> []", "_ -> [bad]"),
+)
 
 
-def check(path: Path, success: bool) -> None:
-    result = subprocess.run(["lake", "env", "lean", str(path)], cwd=LEAN,
-                            text=True, capture_output=True)
-    if (result.returncode == 0) != success:
-        raise RuntimeError(f"unexpected Lean result for {path}:\n{result.stdout}{result.stderr}")
+def check(path: Path) -> None:
+    subprocess.run(["lake", "env", "lean", str(path)], cwd=LEAN, check=True)
 
 
 def main() -> None:
-    check(ROOT / MODULE, True)
+    # Check the *actual* source inputs, independently of cached Lake outputs.
+    check(MODULE)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        (root / MODULE.parent).mkdir(parents=True)
-        target = root / MODULE
-        shutil.copyfile(ROOT / MODULE, target)
-        rules = root / "Shen/shen"
-        rules.mkdir(parents=True)
-        for name in RULES:
-            shutil.copyfile(ROOT / "Shen/shen" / name, rules / name)
-        check(target, True)
-        for name, before, after in ((RULES[0], "[self 0]", "[send 0]"),
-                                    (RULES[1], "[exit 0", "[self 0"),
-                                    (RULES[2], "[pid 0]", "[pid 1]"),
-                                    (RULES[2], "[process 0", "[process 1"),
-                                    (RULES[2], "(append Queue", "(append []"),
-                                    (RULES[3], "[signal 0", "[signal 1"),
-                                    (RULES[3], "(append Mailbox", "(append []"),
-                                    (RULES[3], "_ -> []", "_ -> [bad]")):
-            path = rules / name
-            original = path.read_text()
-            assert before in original
-            path.write_text(original.replace(before, after, 1))
-            check(target, False)
-            path.write_text(original)
-    print("kernel checked all four loaded rules; all eight source mutations rejected")
+        lines = ["module", "import Lynx.Shen.GeneratedShenSyntax",
+                 "open Lynx.Shen.GeneratedShenSyntax", "set_option maxRecDepth 100000",
+                 "set_option maxHeartbeats 0"]
+        for index, (name, before, after) in enumerate(MUTATIONS):
+            original = (ROOT / "Shen/shen" / RULES[name]).read_text()
+            if before not in original:
+                raise ValueError(f"mutation anchor missing: {name}: {before}")
+            mutated = root / f"rule-{index}.shen"
+            mutated.write_text(original.replace(before, after, 1))
+            # Prove each changed source is rejected, rather than treating an
+            # arbitrary Lean failure as evidence of a failed source check.
+            lines += [f"example : sourceMatches (include_str {json.dumps(str(mutated))}) {name}Rule = false := by",
+                      "  decide +kernel"]
+        batch = root / "Mutations.lean"
+        batch.write_text("\n".join(lines) + "\n")
+        check(batch)
+    print(f"kernel checked actual sources and rejected {len(MUTATIONS)} mutations")
 
 
 if __name__ == "__main__":

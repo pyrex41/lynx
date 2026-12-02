@@ -10,7 +10,8 @@ proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
 from the repository root. The audit invokes Lean directly on the source module,
-then recompiles copies with each rule mutated and requires all to fail. This
+then kernel-checks a batch of theorems that each mutated rule fails the
+source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
 build alone can overlook a changed Shen file. Run the generator's `--check` as
 well to verify deterministic artifact freshness.

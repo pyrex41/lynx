@@ -133,7 +133,7 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
              'erlang:system_info(otp_release), "OTP_VERSION"]), '
              '{ok, Version} = file:read_file(Path), io:put_chars(Version), halt().'],
             capture_output=True, text=True, cwd=ROOT, timeout=30, check=True)
-        self.assertEqual(version.stdout.strip(), pack["otp_version"])
+        self.assertIn(version.stdout.strip(), pack["otp_versions"])
 
         helper = """
 (define cc.otp-results

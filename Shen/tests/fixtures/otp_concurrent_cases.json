@@ -1,5 +1,5 @@
 {
-  "otp_version": "27.3.4.1",
+  "otp_versions": ["27.3.4.1", "29.1.2"],
   "cases": [
     {
       "name": "same_sender_fifo",

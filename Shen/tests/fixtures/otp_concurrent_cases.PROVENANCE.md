@@ -1,7 +1,8 @@
 # OTP process case pack
 
 The replayable cases in `otp_concurrent_cases.json` were checked against
-Erlang/OTP 27.3.4.1 (ERTS 15.2.7), from the pinned toolchain. The pack covers
+Erlang/OTP 27.3.4.1 (ERTS 15.2.7) and Erlang/OTP 29.1.2 (ERTS 17.1.1).
+The pack covers
 per-sender FIFO delivery, selective receive preserving an earlier unmatched
 message, the two permitted first-message outcomes from competing senders, and
 self-directed `erlang:exit/2` with ordinary, `normal`, and `kill` reasons. The self-exit

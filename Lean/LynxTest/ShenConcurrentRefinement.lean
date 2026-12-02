@@ -46,3 +46,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.receive_global
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_send_receive_run
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_send_receive_correspondence
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_request_and_handle
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_queued

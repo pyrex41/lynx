@@ -496,4 +496,27 @@ public theorem self_send_receive_correspondence
   apply ReferenceRun.step (receive_global sentEnv received rest [] [message] message message [] chosen next).1
   exact .refl
 
+/-- A nontrapping process that requests OTP-style `exit/2` on itself waits
+for its own queued exit signal. That signal terminates it even for `normal`,
+and converts `kill` to `killed`. These are the request and handling obligations
+for the exploratory Shen self-exit instruction. -/
+public theorem self_exit_request_and_handle (state : State) (id : Lynx.PID) (reason : Lynx.Term)
+    (next : Lynx.Term → Lynx.Result Lynx.Term) (nontrapping : (state.process id).trapExit = false) :
+    state.request id next (.exit id reason true) =
+        .wait .exit (state.send id id (.exit reason false true)) ∧
+      state.handle id (some .exit) ⟨id, .exit reason false true⟩ =
+        (state, none, some (if isKill reason then .atom "killed" else reason)) := by
+  constructor
+  · simp [State.request, nontrapping]
+  · simp [State.handle, State.exitSignal, nontrapping]
+
+/-- The exit signal is appended after the ordinary messages already queued
+for the single live root. -/
+public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (reason : Lynx.Term) :
+    ((state queue mailbox).send [] [] (.exit reason false true)).process [] =
+      { record queue mailbox with
+        queue := (record queue mailbox).queue ++ [⟨[], .exit reason false true⟩] } := by
+  simp [State.send, State.enqueue, State.process, State.record, State.set,
+    insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq, state, record]
+
 end Lynx.Shen.ConcurrentRefinement

@@ -201,12 +201,44 @@ example : structuralCallMatcher
 
 example : structuralCallMatcher
     ⟨"Erlang.sample", "identity", [.map []]⟩
-    ⟨"Erlang.sample", "identity", [.map []]⟩ = false := by
+    ⟨"Erlang.sample", "identity", [.map []]⟩ = true := by
   decide
 
 example : structuralCallMatcher
     ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 1)]]⟩
     ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 2)]]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity",
+      [.map [(.atom "key", .integer 1), (.atom "key", .integer 2)]]⟩
+    ⟨"Erlang.sample", "identity",
+      [.map [(.atom "key", .integer 1), (.atom "key", .integer 2)]]⟩ = true := by
+  decide
+
+/-- Raw map matching preserves entry order, even when the map's visible value
+would be unchanged. -/
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity",
+      [.map [(.atom "a", .integer 1), (.atom "b", .integer 2)]]⟩
+    ⟨"Erlang.sample", "identity",
+      [.map [(.atom "b", .integer 2), (.atom "a", .integer 1)]]⟩ = false := by
+  decide
+
+/-- Shadowed duplicate entries remain part of a raw fact key. -/
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity",
+      [.map [(.atom "key", .integer 1), (.atom "key", .integer 2)]]⟩
+    ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 2)]]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity",
+      [.map [(.map [(.atom "nested-key", .integer 3)],
+        .tuple #[.map [(.atom "nested-value", .integer 4)]])]]⟩
+    ⟨"Erlang.sample", "identity",
+      [.map [(.map [(.atom "nested-key", .integer 3)],
+        .tuple #[.map [(.atom "nested-value", .integer 4)]])]]⟩ = true := by
   decide
 
 

@@ -86,9 +86,10 @@ end
 mutual
   /-- Exact structural equality on integers, atoms, nil, conses, tuples,
   functions (including every capture), finite floats, bitstrings, pids, and
-  references. Float fields are exact, so signed zero remains distinct. Maps
-  stay outside: `sr.equal` uses visible map entries, while `sr.return-fact`
-  keys use raw structural terms, so those equality rules cannot be conflated. -/
+  references, plus maps as their ordered raw entry lists. Float fields are
+  exact, so signed zero remains distinct. This map matcher reflects
+  `sr.return-fact` key matching; guard-level `sr.equal` uses visible entries
+  and remains a separate relation. -/
   @[expose] public def structuralTermMatches : Term → Term → Bool
     | .integer left, .integer right => decide (left = right)
     | .float left, .float right =>
@@ -104,6 +105,7 @@ mutual
     | .function le lm ln la lc, .function re rm rn ra rc =>
         decide (le = re) && decide (lm = rm) && decide (ln = rn) && decide (la = ra) &&
           structuralArgumentsMatch lc.toList rc.toList
+    | .map left, .map right => structuralEntriesMatch left right
     | .bitstring leftBytes leftBits _, .bitstring rightBytes rightBits _ =>
         decide (leftBytes = rightBytes) && decide (leftBits = rightBits)
     | _, _ => false
@@ -113,6 +115,14 @@ mutual
     | [], [] => true
     | left :: lefts, right :: rights =>
         structuralTermMatches left right && structuralArgumentsMatch lefts rights
+    | _, _ => false
+  termination_by structural left => left
+
+  @[expose] public def structuralEntriesMatch : List (Term × Term) → List (Term × Term) → Bool
+    | [], [] => true
+    | (leftKey, leftValue) :: leftRest, (rightKey, rightValue) :: rightRest =>
+        structuralTermMatches leftKey rightKey && structuralTermMatches leftValue rightValue &&
+          structuralEntriesMatch leftRest rightRest
     | _, _ => false
   termination_by structural left => left
 end
@@ -164,8 +174,10 @@ public theorem structuralTermMatches_sound : ∀ {first second : Term},
   | .reference _, second, same | .pid _, second, same => by
       cases second <;> simp_all [structuralTermMatches, decide_eq_true_eq]
   | .nil, second, same => by cases second <;> simp_all [structuralTermMatches]
-  | .map _, second, same => by
-      cases second <;> simp_all [structuralTermMatches]
+  | .map entries, second, same => by
+      cases second <;> simp only [structuralTermMatches, Bool.false_eq_true] at same
+      rename_i otherEntries
+      exact congrArg Term.map (structuralEntriesMatch_sound same)
   | .bitstring bytes lastBits valid, second, same => by
       cases second with
       | bitstring bytes' lastBits' valid' =>
@@ -187,6 +199,17 @@ public theorem structuralArgumentsMatch_sound : ∀ {first second : List Term},
       rw [structuralTermMatches_sound same.1, structuralArgumentsMatch_sound same.2]
   | [], _ :: _, same | _ :: _, [], same => by
       simp [structuralArgumentsMatch] at same
+
+public theorem structuralEntriesMatch_sound : ∀ {first second : List (Term × Term)},
+    structuralEntriesMatch first second = true → first = second
+  | [], [], _ => rfl
+  | (key, value) :: rest, (key', value') :: rest', same => by
+      simp only [structuralEntriesMatch, Bool.and_eq_true] at same
+      rcases same with ⟨⟨keyMatch, valueMatch⟩, restMatch⟩
+      rw [structuralTermMatches_sound keyMatch, structuralTermMatches_sound valueMatch,
+        structuralEntriesMatch_sound restMatch]
+  | [], _ :: _, same | _ :: _, [], same => by
+      simp [structuralEntriesMatch] at same
 end
 
 /-- Every successful structural matcher result identifies the full resolved

@@ -1367,6 +1367,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ScopedReturnFacts.lookupScopedCallFact",
   "Lynx.Shen.ScopedReturnFacts.structuralArgumentsMatch",
   "Lynx.Shen.ScopedReturnFacts.structuralCallMatcher",
+  "Lynx.Shen.ScopedReturnFacts.structuralEntriesMatch",
   "Lynx.Shen.ScopedReturnFacts.structuralTermMatches",
   "Lynx.Shen.SendRuleSpec.EnvironmentExpr",
   "Lynx.Shen.SendRuleSpec.EnvironmentExpr.bindMessage",

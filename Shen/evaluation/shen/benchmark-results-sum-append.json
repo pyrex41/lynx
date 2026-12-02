@@ -1,0 +1,200 @@
+{
+  "workload": "paired requests from lynx-sum-lean-request.json and lynx-sum-shen-request.json",
+  "laws": [
+    [
+      "Elixir.SumProofsTest.laws",
+      "sum_append/2"
+    ],
+    [
+      "Elixir.SumProofsTest.laws",
+      "sum_empty/0"
+    ]
+  ],
+  "fixture_sha256": "1d3f6a532cf266abff786dc8c97dbdd59dec440dfff73c01c80b2241d07b7349",
+  "shen_request_sha256": "6f9500a3e297c8c25d9b144e7444f4af4f9cf8610b4fddeca677cfef9819350c",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "control.shen": "07eca5a8d6446520cf9b8b3d51a143f1a7865dc1d41128ccc29e5017c277f49f",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94",
+    "kernel.shen": "805d00f61bc82f4cb4b2b9efea0ad5c77c738ceb5b3b58c61d93edcadad491bd",
+    "logic.shen": "dc9fc2638e87c256f215d50b4bd562e7cd892dbb0d8e78f547d4b720fb0979d4",
+    "numeric.shen": "7ae865887a7ba54c2677f484b886f259f6c9a1bd29da8b822a23537baa894379",
+    "return_judgment.shen": "71728fe40ed9b1b6fa932bfef74a6ef1e4c276375f9cb7425b100f705d44733c",
+    "runtime.shen": "bdfa433969dea9767dacdb10e3960eb0f3ae0a47e7aed0accc9450b78f39851a",
+    "terms.shen": "e5bef54d8e7c85c64818d5d8270bc5b4fb89118b7694d2bb77cd193e5c22db74"
+  },
+  "protocol_adapter_sha256": "6f763364ce17ade1cfa63873ebe32560aeff3aeac8da4e22a005902914965b16",
+  "lean_runner_sha256": "d2318c6002466343c640045ed6441a105cb6f18776e35c7998cccc778b7cf88a",
+  "native_checker_sha256": "080b927840669fbdfb76bd14e2aece8e915baa237ea2e7db0674bfd5db98fc34",
+  "comparison_baseline": {
+    "path": "/repo/Shen/evaluation/shen/benchmark-results-baseline.json",
+    "sha256": "b8c6fd9737fd0f344669a8e8949e853bbf9a33b865fb3f16b52946785d4236af",
+    "immutable": true
+  },
+  "program_and_predicates_identical": true,
+  "only_proof_payloads_differ": true,
+  "measured_boundary": "JSON verification protocol; includes verifier startup for fresh_process, excludes toolchain build and shared Erlang/Elixir frontend",
+  "cache": "proof result cache unused; OS file caches warmed",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-x86_64-with-glibc2.41",
+    "cpu_count": 10,
+    "physical_host_arch": "arm64",
+    "guest_execution": "linux/amd64 emulation under OrbStack"
+  },
+  "rounds": 8,
+  "results": {
+    "shen_jit_0.13_host": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 399.4515445,
+        "min_ms": 394.626256,
+        "max_ms": 419.186131,
+        "p95_ms": 419.186131,
+        "samples_ms": [
+          395.085544,
+          394.626256,
+          398.629812,
+          397.697069,
+          412.759926,
+          419.186131,
+          411.544448,
+          400.273277
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 236.8019975,
+        "min_ms": 228.448962,
+        "max_ms": 245.047533,
+        "p95_ms": 245.047533,
+        "samples_ms": [
+          245.047533,
+          239.403135,
+          236.687477,
+          228.448962,
+          236.916518,
+          241.076671,
+          236.227395,
+          231.775868
+        ]
+      }
+    },
+    "shen_jit_0.13_yggdrasil": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 281.523281,
+        "min_ms": 273.119992,
+        "max_ms": 311.806273,
+        "p95_ms": 311.806273,
+        "samples_ms": [
+          273.119992,
+          293.832311,
+          275.396644,
+          279.998695,
+          311.806273,
+          289.154722,
+          283.047867,
+          279.105713
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 115.9031215,
+        "min_ms": 112.277425,
+        "max_ms": 125.019842,
+        "p95_ms": 125.019842,
+        "samples_ms": [
+          114.641501,
+          121.932435,
+          112.584799,
+          112.277425,
+          117.164742,
+          119.456069,
+          114.107211,
+          125.019842
+        ]
+      }
+    },
+    "lean_4.36.0": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 3380.578002,
+        "min_ms": 3322.869974,
+        "max_ms": 3525.487505,
+        "p95_ms": 3525.487505,
+        "samples_ms": [
+          3344.681743,
+          3325.561789,
+          3432.664608,
+          3322.869974,
+          3476.891185,
+          3525.487505,
+          3416.474261,
+          3334.303154
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 1115.835294,
+        "min_ms": 1091.17552,
+        "max_ms": 1225.252666,
+        "p95_ms": 1225.252666,
+        "samples_ms": [
+          1091.17552,
+          1107.11301,
+          1120.617382,
+          1091.672144,
+          1113.089157,
+          1144.363597,
+          1225.252666,
+          1118.581431
+        ]
+      }
+    }
+  },
+  "configuration": [
+    {
+      "name": "shen_jit_0.13_host",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/lynx-bench-project/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "shen_jit_0.13_yggdrasil",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/tmp/lynx-bench-project/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "lean_4.36.0",
+      "version": "Lean 4.36.0",
+      "command": [
+        "/tmp/lynx-bench-build/.lake/build/bin/Lynx-Runner"
+      ]
+    }
+  ],
+  "limitations": [
+    "Measures the supplied laws and proof payloads",
+    "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
+    "Existing Shen adapter re-launches checker per request, even in retained_process mode",
+    "Single virtual machine, not a controlled hardware benchmark"
+  ],
+  "source_revision": "49a24fa",
+  "reproduce_from_repo_root": [
+    "python3",
+    "Shen/evaluation/shen/benchmark_backends.py",
+    "--current-only",
+    "--rounds",
+    "8",
+    "--lean-request",
+    "Shen/evaluation/shen/sum-append/lean-request.json",
+    "--shen-request",
+    "Shen/evaluation/shen/sum-append/shen-request.json"
+  ]
+}

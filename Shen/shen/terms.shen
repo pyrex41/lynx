@@ -216,7 +216,9 @@
   "Erlang.erlang" "is_boolean" [V] _ -> (st.known-shape-bool V boolean)
   "Erlang.erlang" "is_list" [[ev-nil]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_list" [[ev-cons _ _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_list" [[ev-var _]] _ -> [blocked "symbolic list predicate is undecided"]
+  "Erlang.erlang" "is_list" [[ev-var Name]] Context ->
+    (if (= (sr.refinement Name Context) nonlist) [ok [ev-atom "false"]]
+        [blocked "symbolic list predicate is undecided"])
   "Erlang.erlang" "is_list" [_] _ -> [ok [ev-atom "false"]]
   "Erlang.erlang" "is_number" [[ev-int _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-add _ _]] _ -> [ok [ev-atom "true"]]

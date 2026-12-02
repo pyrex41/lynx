@@ -214,6 +214,18 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(program, node("cases-integer", "x0", node("normalize"), node("normalize")))
         self.rejected(program, node("cases-integer", "x0", node("normalize"), node("vacuous")))
 
+    def test_list_split_is_exhaustive_and_requires_fresh_names(self):
+        program = fixture(1, remote("is_list", var()), remote("is_list", var()))
+        split = node("cases-list", "x0", "head", "tail",
+                     node("normalize"), node("normalize"), node("vacuous"))
+        self.verified(program, split)
+        self.rejected(program, node("cases-list", "x0", "head", "tail",
+                                    node("normalize"), node("normalize"), node("normalize")))
+        self.rejected(fixture(1, remote("is_list", var())), split)
+        for head, tail in (("x0", "tail"), ("head", "x0"), ("same", "same")):
+            self.rejected(program, node("cases-list", "x0", head, tail,
+                                        node("normalize"), node("normalize"), node("vacuous")))
+
     def test_integer_case_requires_both_actual_branches(self):
         program = fixture(1, remote("is_integer", var()), remote("is_integer", var()))
         proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))

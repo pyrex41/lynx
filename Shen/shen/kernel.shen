@@ -147,13 +147,21 @@
   Key [_ | More] -> (sk.certificate Key More)
   _ [] -> (simple-error "missing proof certificate"))
 
+\\ Constructor refinements carry actual symbolic arguments, not assumptions
+\\ supplied to the evaluator by a certificate.
+(define sk.argument
+  Name [[Name [value Value]] | _] -> Value
+  Name [_ | More] -> (sk.argument Name More)
+  Name [] -> [ev-var Name])
+
 (define sk.arguments
-  [] -> []
-  [Name | More] -> [[ev-var Name] | (sk.arguments More)])
+  [] _ -> []
+  [Name | More] Refinements ->
+    [(sk.argument Name Refinements) | (sk.arguments More Refinements)])
 
 (define sk.eval-helper
   Files [Module Name] Params Refinements ->
-    (sr.eval-call Files Module Name (sk.arguments Params) Refinements 1000))
+    (sr.eval-call Files Module Name (sk.arguments Params Refinements) Refinements 1000))
 
 (define sk.returned-true?
   [ok [ev-atom "true"]] -> true
@@ -200,6 +208,24 @@
                      [[Variable integer] | Refinements] IntegerProof)
              (sk.rule Files [law Key Params Requirement Expectation] Checked
                      [[Variable noninteger] | Refinements] OtherProof))))
+  \\ The third branch includes every non-nil, non-cons Term, including
+  \\ integers, atoms, tuples, maps and runtime-only constructors. Fresh
+  \\ head/tail names denote arbitrary Terms, including improper tails.
+  Files [law Key Params Requirement Expectation] Checked Refinements
+    [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
+    (and (element? Variable Params)
+      (and (not (sk.refined? Variable Refinements))
+        (and (sk.names? [Head Tail])
+          (and (not (element? Head Params))
+            (and (not (element? Tail Params))
+              (and (not (sk.refined? Head Refinements))
+                (and (not (sk.refined? Tail Refinements))
+                  (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                         [[Variable [value [ev-nil]]] | Refinements] NilProof)
+                    (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                           [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] ConsProof)
+                         (sk.rule Files [law Key Params Requirement Expectation] Checked
+                           [[Variable nonlist] | Refinements] OtherProof))))))))))
   _ Law Checked _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
   _ _ _ _ _ -> false)

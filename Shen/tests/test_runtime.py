@@ -1498,7 +1498,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(symbolic_input, [value("var", "input")], expected=node(
             "blocked", "symbolic maps:filter input is undecided"))
 
-    def test_maps_intersect_with_uses_checked_callback_and_left_map_orders(self):
+    def test_maps_intersect_with_uses_checked_callbacks_in_each_shared_key_order(self):
         program = fixture()
         source = program["files"][0]
         source["imports"].append("Erlang.maps")
@@ -1549,20 +1549,22 @@ class RuntimeBoundaryTests(unittest.TestCase):
         program["files"][0]["contents"][0]["body"] = call
         left_pairs = [[value("atom", "b"), value("int", "8")],
                       [value("atom", "a"), value("int", "3")]]
-        selected_left = node("map-order-assignment", left_pairs, left_pairs)
+        right_pairs = [[value("atom", "b"), value("int", "10")],
+                       [value("atom", "a"), value("int", "1")]]
+        order_key = node("map-combine-order", "intersect_with", left_pairs, right_pairs)
+        calls = [[key, left, right] for (key, left), (_, right) in zip(left_pairs, right_pairs)]
+        selected_left = node("map-order-assignment", order_key, calls)
         result = value("map", [[value("atom", "b"), value("int", "-2")],
                                 [value("atom", "a"), value("int", "2")]])
         self.probe(program, refinements=[selected_left], expected=ok(result))
         self.probe(program, refinements=[node("map-order-search")],
-                   expected=node("need-map-order", left_pairs, left_pairs))
-        self.probe(program, expected=node(
-            "blocked", "maps:intersect_with order is unspecified"))
+                   expected=node("need-map-order", order_key, calls))
+        self.probe(program, expected=node("blocked", "map callback order is unspecified"))
 
         call["args"][0] = {**combiner, "name": "intersect_order_callback"}
         self.probe(program, refinements=[selected_left],
                    expected=node("error", "error", value("atom", "first_b")))
-        reversed_left = list(reversed(left_pairs))
-        reverse_assignment = node("map-order-assignment", left_pairs, reversed_left)
+        reverse_assignment = node("map-order-assignment", order_key, list(reversed(calls)))
         self.probe(program, refinements=[reverse_assignment],
                    expected=node("error", "error", value("atom", "first_a")))
 
@@ -1599,7 +1601,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    name="intersect_symbolic_right", expected=node(
                        "blocked", "symbolic right map input is undecided"))
 
-    def test_maps_merge_with_uses_checked_callback_and_right_map_orders(self):
+    def test_maps_merge_with_uses_checked_callbacks_in_each_shared_key_order(self):
         program = fixture()
         source = program["files"][0]
         source["imports"].append("Erlang.maps")
@@ -1648,23 +1650,25 @@ class RuntimeBoundaryTests(unittest.TestCase):
         right_pairs = [[value("atom", "right_only"), value("int", "5")],
                        [value("atom", "b"), value("int", "10")],
                        [value("atom", "a"), value("int", "1")]]
-        selected_right = node("map-order-assignment", right_pairs, right_pairs)
+        order_key = node("map-combine-order", "merge_with", left_pairs, right_pairs)
+        calls = [[key, left, right]
+                 for (key, left), (_, right) in zip(left_pairs[1:], right_pairs[1:])]
+        selected_right = node("map-order-assignment", order_key, calls)
         expected = value("map", [
-            [value("atom", "right_only"), value("int", "5")],
             [value("atom", "b"), value("int", "-2")],
             [value("atom", "a"), value("int", "2")],
+            [value("atom", "right_only"), value("int", "5")],
             *left_pairs,
         ])
         self.probe(program, refinements=[selected_right], expected=ok(expected))
         self.probe(program, refinements=[node("map-order-search")],
-                   expected=node("need-map-order", right_pairs, right_pairs))
-        self.probe(program, expected=node("blocked", "maps:merge_with order is unspecified"))
+                   expected=node("need-map-order", order_key, calls))
+        self.probe(program, expected=node("blocked", "map callback order is unspecified"))
 
         call["args"][0] = {**combiner, "name": "merge_order_callback"}
         self.probe(program, refinements=[selected_right],
                    expected=node("error", "error", value("atom", "first_b")))
-        reversed_right = list(reversed(right_pairs))
-        reverse_assignment = node("map-order-assignment", right_pairs, reversed_right)
+        reverse_assignment = node("map-order-assignment", order_key, list(reversed(calls)))
         self.probe(program, refinements=[reverse_assignment],
                    expected=node("error", "error", value("atom", "first_a")))
 

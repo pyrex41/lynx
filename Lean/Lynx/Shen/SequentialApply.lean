@@ -66,4 +66,21 @@ public theorem apply_sequential {table : Term.FunTable} {moduleName functionName
   simpa only [Erlang.erlang.«apply/2», Term.properList?_list, dispatch_result] using
     call_sequential entry external captures arguments.toArray (by simpa using size) depth env choices
 
+/-- Named application uses the table entry of the exact module, function and
+arity and then shares the caller's environment just like direct application. -/
+public theorem apply_named_sequential {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Array Term → Term.Fun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.effectful fun _ => body))
+    (arguments : List Term) (size : arguments.length = arity)
+    (depth : Nat) (env : Environment) (choices : List ScheduleChoice) :
+    (Erlang.erlang.«apply/3» (Dispatcher.ofTable table (depth + 1))
+      (.atom moduleName) (.atom functionName) (Term.list arguments) : Result).run env choices =
+      (body #[] arguments.toArray).run env choices := by
+  have resolved : (Dispatcher.ofTable table (depth + 1)).resolve
+      (.atom moduleName) (.atom functionName) arguments.length =
+        some (.function true moduleName functionName arity #[]) := by
+    simp [Dispatcher.ofTable, Dispatcher.step, Dispatcher.named, size, entry]
+  simpa only [Erlang.erlang.«apply/3», Term.properList?_list, resolved, dispatch_result] using
+    call_sequential entry true #[] arguments.toArray (by simpa using size) depth env choices
+
 end Lynx.Shen.SequentialApply

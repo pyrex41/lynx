@@ -461,7 +461,7 @@ defmodule Lynx.ShenTest do
   end
 
   test "closed sequential callbacks share the dictionary with their caller" do
-    {_module, beam} =
+    {module, beam} =
       compile_elixir("""
       def ensures() do
         :erlang.put(:counter, 1)
@@ -473,11 +473,15 @@ defmodule Lynx.ShenTest do
 
         invoke(callback, 2) === 1 and apply_once(callback, 3) === 2 and
           :erlang.get(:counter) === 3 and catches(raises) and
-          apply_once(callback, 5) === 4 and :erlang.get(:counter) === 5
+          apply_once(callback, 5) === 4 and invoke_named(__MODULE__, :store, [6]) === 5 and
+          apply_once(capture(__MODULE__, :store, 1), 7) === 6 and :erlang.get(:counter) === 7
       end
 
+      def store(value), do: :erlang.put(:counter, value)
       defp invoke(callback, value), do: callback.(value)
       defp apply_once(callback, value), do: :erlang.apply(callback, [value])
+      defp invoke_named(module, name, args), do: :erlang.apply(module, name, args)
+      defp capture(module, name, arity), do: :erlang.make_fun(module, name, arity)
 
       defp catches(callback) do
         try do
@@ -490,7 +494,7 @@ defmodule Lynx.ShenTest do
       """)
 
     law = %{name: {:effectful_callback, []}, ensures: :ensures, proof: "(apply-normalize)"}
-    opts = [backend: :shen, cache: false]
+    opts = [backend: :shen, cache: false, dynamic: [{module, :store, 1}]]
     reports = Lynx.verify(beam, [law], opts)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     assert Enum.any?(Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts), &(&1.status == :error))

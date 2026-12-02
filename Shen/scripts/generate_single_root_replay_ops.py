@@ -8,6 +8,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SPEC = ROOT / "Shen/spec/single_root_replay_ops.json"
 SHEN = ROOT / "Shen/shen/single_root_replay_generated.shen"
 LEAN = ROOT / "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"
+SHEN_SELF = ROOT / "Shen/shen/single_root_replay_self.shen"
+SHEN_RETURN = ROOT / "Shen/shen/single_root_replay_return.shen"
 
 
 TESTS = {"empty": ("empty", "Empty"), "fuel_positive": ("fuelPositive", "FuelPositive"),
@@ -266,6 +268,21 @@ def render(spec):
     return shen, lean
 
 
+def split_root_rules(source):
+    """Separate two loaded rule bodies so Lean can inspect exact source files."""
+    output = {}
+    for name in ("self", "return"):
+        header = "(define crg.root-" + name + "\n"
+        if source.count(header) != 1:
+            raise ValueError("expected exactly one generated root rule")
+        start = source.index(header)
+        terminator = "\n  _ -> [])\n"
+        end = source.index(terminator, start) + len(terminator)
+        output[name] = source[start:end]
+        source = source[:start] + source[end:]
+    return source, output["self"], output["return"]
+
+
 def unique_object(pairs):
     result = {}
     for key, value in pairs:
@@ -278,10 +295,11 @@ def unique_object(pairs):
 def main():
     spec = json.loads(SPEC.read_text(), object_pairs_hook=unique_object)
     shen, lean = render(spec)
-    outputs = [(SHEN, shen), (LEAN, lean)]
+    shen, self_rule, return_rule = split_root_rules(shen)
+    outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_RETURN, return_rule), (LEAN, lean)]
     if sys.argv[1:] in (["--check"], ["--check-shen"]):
         if sys.argv[1:] == ["--check-shen"]:
-            outputs = [(SHEN, shen)]
+            outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_RETURN, return_rule)]
         stale = [str(path.relative_to(ROOT)) for path, content in outputs if not path.exists() or path.read_text() != content]
         if stale:
             raise SystemExit("stale replay operations: " + ", ".join(stale))

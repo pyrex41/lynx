@@ -129,6 +129,8 @@ def generated_steps(configs):
     expression = "(do (set *hush* false) (pr (ca.json (gra.records " + oracle_audit.shen(configs) + "))))"
     result = subprocess.run([HOST, "eval", "-q", "-l", str(ROOT / "Shen/shen/concurrent.shen"),
                              "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
+                             "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
+                             "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                              "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"),
                              "-l", str(ROOT / "Shen/tests/generated_root_audit.shen"), "-e", expression],
                             cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)

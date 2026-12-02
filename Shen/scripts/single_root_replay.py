@@ -26,6 +26,8 @@ def run(request_path, certificate_path, host, fuel):
                "-l", str(ROOT / "Shen/shen/concurrent.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_probe.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay.shen"), "-e", expression]
     completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
     output = completed.stdout.strip().splitlines()[-1].strip()

@@ -52,6 +52,8 @@ class ReplayGenerationTests(unittest.TestCase):
             for relative in ("Shen/scripts/generate_single_root_replay_ops.py",
                              "Shen/spec/single_root_replay_ops.json",
                              "Shen/shen/single_root_replay_generated.shen",
+                             "Shen/shen/single_root_replay_self.shen",
+                             "Shen/shen/single_root_replay_return.shen",
                              "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"):
                 shutil.copyfile(ROOT / relative, root / relative)
             script = root / "Shen/scripts/generate_single_root_replay_ops.py"

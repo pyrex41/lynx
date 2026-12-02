@@ -13,10 +13,6 @@
 (define crg.decrement
   N -> (if (> N 0) (- N 1) 0))
 
-(define crg.root-self
-  [configuration 1 [[process 0 Env [[self Name] | More] Queue Mailbox running]]] ->
-    [[transition [self 0] [configuration 1 [[process 0 [[Name [pid 0]] | Env] More Queue Mailbox running]]]]]
-  _ -> [])
 
 (define crg.root-send
   [configuration 1 [[process 0 Env [[send Name [literal [pid 0]] [literal [atom Message]]] | More] Queue Mailbox running]]] ->
@@ -41,11 +37,6 @@
     (crg.received (crg.select Mailbox [atom Pattern]) Env Name More Queue Mailbox)
   _ -> [])
 
-(define crg.root-return
-  [configuration 1 [[process 0 Env [[return [literal [atom Result]]]] Queue Mailbox running]]] ->
-    [[transition [exit 0 [atom Result]] [configuration 1
-      [[process 0 Env [] Queue Mailbox [done [atom Result]]]]]]]
-  _ -> [])
 
 (define crg.root-handle
   [configuration 1 [[process 0 Env Code [[signal 0 Message] | Queue] Mailbox running]]] ->

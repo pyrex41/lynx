@@ -372,6 +372,31 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  @tag :process_dictionary_exact_numeric_values
+  test "process dictionary value lookup distinguishes integer and float exactly" do
+    {module, beam} =
+      compile_elixir("""
+      def observed_keys() do
+        :erlang.put(:lynx_integer_value, 1)
+        :erlang.put(:lynx_float_value, 1.0)
+        {:erlang.get_keys(1), :erlang.get_keys(1.0)}
+      end
+
+      def exact_value_keys(), do: observed_keys() === {[:lynx_integer_value], [:lynx_float_value]}
+      """)
+
+    law = %{name: {:exact_value_keys, []}, ensures: :exact_value_keys, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    parent = self()
+    tag = make_ref()
+
+    spawn(fn -> send(parent, {tag, apply(module, :observed_keys, [])}) end)
+
+    assert_receive {^tag, {[:lynx_integer_value], [:lynx_float_value]}}, 1_000
+  end
+
   test "a translated sequential law observes stable self and fresh references" do
     {_module, beam} =
       compile_elixir("""

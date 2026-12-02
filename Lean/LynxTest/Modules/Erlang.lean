@@ -566,6 +566,15 @@ theorem process_dictionary_numeric_types_are_distinct :
             [(.float floatOne, .atom "float"), (.integer 1, .atom "integer")] }) := by
   rfl
 
+theorem process_dictionary_get_keys_uses_exact_value_equality :
+    let env : Environment := {
+      pdict := [(.atom "float_key", .float floatOne), (.atom "integer_key", .integer 1)] }
+    «get_keys/1» noFunctions (.integer 1) env =
+      (.ok (.cons (.atom "integer_key") .nil), env) ∧
+    «get_keys/1» noFunctions (.float floatOne) env =
+      (.ok (.cons (.atom "float_key") .nil), env) := by
+  repeat' first | apply And.intro | rfl
+
 theorem process_dictionary_queries :
     let env : Environment := {
       pdict := [(.atom "a", .integer 1), (.atom "b", .integer 1)] }

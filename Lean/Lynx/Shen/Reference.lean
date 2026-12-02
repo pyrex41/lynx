@@ -67,10 +67,12 @@ specific value. The interpretation supplies the call semantics. -/
 public inductive ReturnGoal (Atom : Type) where
   | returns (claim : Atom)
   | implies (premise conclusion : ReturnGoal Atom)
+  | both (left right : ReturnGoal Atom)
 
 @[expose] public def ReturnGoal.Holds (returns : Atom → Prop) : ReturnGoal Atom → Prop
   | .returns claim => returns claim
   | .implies premise conclusion => premise.Holds returns → conclusion.Holds returns
+  | .both left right => left.Holds returns ∧ right.Holds returns
 
 /-- Derivation rules for the scoped return judgment. The evaluator may
 establish only an approved atomic return claim. -/
@@ -81,6 +83,10 @@ public inductive ReturnProof {Atom : Type} (evaluates : Atom → Prop) :
       ReturnProof evaluates context (.implies premise conclusion)
   | apply : ReturnProof evaluates context (.implies premise conclusion) →
       ReturnProof evaluates context premise → ReturnProof evaluates context conclusion
+  | bothIntro : ReturnProof evaluates context left → ReturnProof evaluates context right →
+      ReturnProof evaluates context (.both left right)
+  | bothLeft : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context left
+  | bothRight : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context right
   | evaluate : evaluates claim → ReturnProof evaluates context (.returns claim)
 
 /-- Every checked derivation preserves truth under sound atomic evaluation
@@ -100,6 +106,9 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
       · exact premise
       · exact assumptions _ member
   | apply _ _ ihFunction ihArgument => exact ihFunction assumptions (ihArgument assumptions)
+  | bothIntro _ _ ihLeft ihRight => exact ⟨ihLeft assumptions, ihRight assumptions⟩
+  | bothLeft _ ih => exact (ih assumptions).1
+  | bothRight _ ih => exact (ih assumptions).2
   | evaluate evaluated => exact evaluationSound _ evaluated
 
 /-- A certificate may assume the tail goal in the cons branch. All other

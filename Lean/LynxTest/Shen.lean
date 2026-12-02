@@ -16,6 +16,11 @@ example (result : Lynx.Shen.Evaluation Term) (didReturn : result.didReturn = tru
 example (reason : String) :
     (Lynx.Shen.Evaluation.blocked reason : Lynx.Shen.Evaluation Term).didReturn = false := rfl
 
+example (left right : Lynx.Shen.ReturnGoal Term) :
+    Lynx.Shen.ReturnProof (fun _ => False) [] (.implies (.both left right) (.both right left)) :=
+  .intro (.bothIntro (.bothRight (.hypothesis (List.mem_cons_self ..)))
+    (.bothLeft (.hypothesis (List.mem_cons_self ..))))
+
 end LynxTest.Shen
 
 run_cmd do

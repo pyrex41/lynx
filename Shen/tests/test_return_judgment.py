@@ -99,3 +99,11 @@ class ReturnJudgmentTests(unittest.TestCase):
         escaped = f'[returns {call} [ev-var "fresh"]]'
         self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {escaped} '
                    f'[exists-integer-elim {integer} "fresh" [exists-integer-evaluate] [hypothesis]])', 'false')
+
+    def test_integer_witness_literal_must_be_canonical(self):
+        claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        goal = f'[exists-integer "n" [implies {claim} {claim}]]'
+        for value, expected in (('[ev-int "2"]', 'true'), ('[ev-int "02"]', 'false'),
+                                ('[ev-int "bad"]', 'false'), ('[ev-int 2]', 'false')):
+            self.check(f'(sj.check [] [] {goal} [exists-integer-intro {value} [intro [hypothesis]]])',
+                       expected)

@@ -89,12 +89,16 @@
   _ -> false)
 
 (define sj.integer-witness?
+  [ev-int Digits] _ ->
+    (and (string? Digits)
+      (and (sr.decimal? Digits) (= Digits (sr.canonical-int Digits))))
+  [ev-var Name] Refinements -> (= (sr.refinement Name Refinements) integer)
   [ev-add Left Right] Refinements ->
     (and (sj.integer-witness? Left Refinements) (sj.integer-witness? Right Refinements))
-  Value Refinements -> (= (sr.integer-status Value Refinements) yes))
+  _ _ -> false)
 
 (define sj.integer-success?
-  [ok Value] Refinements -> (= (sr.integer-status Value Refinements) yes)
+  [ok Value] Refinements -> (sj.integer-witness? Value Refinements)
   _ _ -> false)
 
 (define sj.capture-free?

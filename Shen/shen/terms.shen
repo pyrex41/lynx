@@ -1110,6 +1110,7 @@
   "Erlang.erlang" "map_size" 1 -> true
   "Erlang.erlang" "map_get" 2 -> true
   "Erlang.erlang" "is_map_key" 2 -> true
+  "Erlang.erlang" "is_port" 1 -> true
   "Erlang.erlang" "is_pid" 1 -> true
   "Erlang.erlang" "is_reference" 1 -> true
   "Erlang.erlang" "node" 0 -> true
@@ -1186,6 +1187,9 @@
   \\ definitions in Guards.lean have the same exact-key/error semantics.
   "Erlang.erlang" "map_get" Args Context -> (st.builtin "Erlang.maps" "get" Args Context)
   "Erlang.erlang" "is_map_key" Args Context -> (st.builtin "Erlang.maps" "is_key" Args Context)
+  "Erlang.erlang" "is_port" [V] Context ->
+    (if (or (= (sr.integer-status V Context) yes) (= (sr.float-status V Context) yes))
+      (st.bool no) (st.known-shape-bool V port))
   "Erlang.erlang" "is_pid" [V] _ -> (st.known-shape-bool V pid)
   "Erlang.erlang" "is_reference" [V] _ -> (st.known-shape-bool V reference)
   "Erlang.erlang" "node" [] _ -> [ok [ev-atom "nonode@nohost"]]

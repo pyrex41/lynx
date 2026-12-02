@@ -239,6 +239,26 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(fixture(1, remote("is_number", var(0))), proof)
         self.rejected(fixture(1, remote("is_integer", var(0)), requirement), proof)
 
+    def test_port_guard_preserves_unconstrained_arguments(self):
+        def not_port(argument):
+            return {
+                "kind": "bind", "vars": [var("result")],
+                "computation": remote("is_port", argument),
+                "body": remote("=:=", var("result"), atom("false")), "span": [],
+            }
+
+        self.verified(fixture(body=not_port(integer(8))))
+        self.verified(fixture(body=not_port(atom("ordinary"))))
+        clause = fixture(1, not_port(var(0)), remote("is_integer", var(0)))
+        split = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+        self.verified(clause, split)
+
+        arbitrary = fixture(1, not_port(var(0)))
+        self.rejected(arbitrary)
+        self.rejected(arbitrary, node("cases-integer", "x0", node("normalize"), node("normalize")))
+        self.rejected(fixture(1, returned(atom("false")), remote("is_port", var(0))),
+                      node("vacuous"))
+
     def test_binary_builtins_from_translated_remote_calls(self):
         encoded = remote("encode_unsigned", integer(2**64 + 255), module="Erlang.binary")
         last = remote("last", var("binary"), module="Erlang.binary")

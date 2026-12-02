@@ -932,6 +932,24 @@ class KernelBoundaryTests(unittest.TestCase):
         body = {**catches_badarith, "computation": remote("+", var(), integer(1))}
         self.rejected(fixture(arity=1, requires=requires, body=body), proof)
 
+    def test_refinements_preserve_numeric_conversions_and_unary_plus(self):
+        is_float = remote("is_float", var())
+        returns_identity = bind(remote("+", var()), "result", remote("=:=", var("result"), var()))
+        float_proof = node("cases-float", "x0", node("normalize"), node("vacuous"))
+        self.verified(fixture(arity=1, requires=is_float, body=returns_identity), float_proof)
+
+        is_bitstring = remote("is_bitstring", var())
+        bits_proof = node("cases-bitstring", "x0", node("normalize"), node("normalize"), node("vacuous"))
+        for operator in ("abs", "float", "ceil", "floor", "round", "trunc"):
+            with self.subTest(operator=operator):
+                body = {
+                    "kind": "try", "vars": [var("result")],
+                    "computation": remote(operator, var()),
+                    "body": returned(atom("false")), "exception_vars": [var("class"), var("reason")],
+                    "handler": remote("=:=", var("reason"), atom("badarg")), "span": [],
+                }
+                self.verified(fixture(arity=1, requires=is_bitstring, body=body), bits_proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

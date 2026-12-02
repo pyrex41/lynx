@@ -158,9 +158,9 @@
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
   "+" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "+" [Value] Context ->
-    (if (= (sr.integer-status Value Context) yes) [ok Value]
-      (if (sr.nonnumeric? Value) (sn.bad)
-        [blocked "unary plus requires a known integer case"]))
+    (if (or (= (sr.integer-status Value Context) yes) (= (sr.float-status Value Context) yes))
+      [ok Value]
+      [blocked "unary plus requires a known numeric case"])
   "+" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A B)]]
   "+" [Left Right] Context -> (sn.add Left Right Context)
   "-" [[ev-int A]] _ -> [ok [ev-int (sn.negate A)]]
@@ -182,17 +182,17 @@
     where (element? Op ["-" "*"])
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
   "abs" [[ev-float _ Exp Fraction]] _ -> [ok [ev-float jfalse Exp Fraction]]
-  "abs" [Value] _ -> (sn.rounding-unknown Value)
+  "abs" [Value] Context -> (sn.rounding-unknown Value Context)
   "float" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "float" [[ev-int Integer]] _ -> (sn.integer-to-float Integer)
-  "float" [Value] _ ->
-    (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]
+  "float" [Value] Context ->
+    (if (sr.nonnumeric-in-context? Value Context) [error "error" [ev-atom "badarg"]]
       [blocked "float conversion requires a concrete number"])
   Op [[ev-float Sign Exp Fraction]] _ -> (sn.round-float Op Sign Exp Fraction)
     where (element? Op ["floor" "ceil" "round" "trunc"])
   Op [Value] Context ->
     (if (= (sr.integer-status Value Context) yes) [ok Value]
-      (sn.rounding-unknown Value))
+      (sn.rounding-unknown Value Context))
     where (element? Op ["floor" "ceil" "round" "trunc"])
   Op [[ev-var Name] [ev-int Bound]] Context ->
     (sn.cut-comparison Op Name Bound Context)
@@ -270,8 +270,8 @@
         (or (sr.nonnumeric-in-context? Value Context)
             (sn.badarith-args? More Context IntegerOnly))))
 (define sn.rounding-unknown
-  Value ->
-    (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]
+  Value Context ->
+    (if (sr.nonnumeric-in-context? Value Context) [error "error" [ev-atom "badarg"]]
       [blocked "rounding requires a known numeric case"]))
 (define sn.multiply
   A B -> (let A (sn.canonical A) B (sn.canonical B)

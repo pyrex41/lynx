@@ -2,7 +2,8 @@ module
 
 import Lynx.Shen.ApplyMapList
 import Lynx.Shen.ApplyMapListJson
-import LynxTest.Fixtures.HigherOrderJson
+public meta import LynxTest.Fixtures.HigherOrderJson
+import Lean
 import Erlang.higher_order
 import Erlang.program
 public meta import LynxTest.ProofAudit
@@ -11,11 +12,11 @@ public meta import LynxTest.ProofAudit
 kept unchanged. `FixtureSourceShape` records the exact generated Lean
 equations for the map clauses, requires helper, ensures helper, and the two
 pure dispatcher calls. The translation integration test checks that the JSON and Lean outputs are
-regenerated from the same Erlang source, and the captured Lean Json value is
-regenerated from that exact JSON. The kernel JSON decoder checks the relevant
-map/callback/contract shape; this file proves the actual generated Lean source
-equations and joins the two checks explicitly. The decoder accepts only this
-normalized fixture slice, not alpha-renamed binders. -/
+regenerated from the same Erlang source. The elaborator below parses the actual
+JSON bytes and compares them with the captured Lean Json value. The kernel JSON
+decoder checks the relevant map/callback/contract shape; this file proves the
+actual generated Lean source equations and joins the checked results. The
+decoder accepts only this normalized fixture slice, not alpha-renamed binders. -/
 
 namespace Erlang.higher_order.applyMapBridge
 
@@ -224,6 +225,12 @@ theorem generated_fixture_law_from_input (input callback : Term)
 end Erlang.higher_order.applyMapBridge
 
 run_cmd do
+  let bytes ← IO.FS.readFile "test/fixtures/translations/higher_order.json"
+  let parsed ← match Lean.Json.parse bytes with
+    | .ok value => pure value
+    | .error message => throwError s!"invalid higher_order.json: {message}"
+  unless parsed == LynxTest.HigherOrderJson.fixture do
+    throwError "captured HigherOrderJson.fixture differs from higher_order.json"
   LynxTest.ProofAudit.checkModule `higher_order_apply_map_bridge
     #[``propext, ``Classical.choice, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration

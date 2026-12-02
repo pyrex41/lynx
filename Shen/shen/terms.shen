@@ -1588,12 +1588,13 @@
       (if (= Kind invalid) invalid
         (if (= Kind unknown) unknown
           (if (= Kind short) (st.float-option-status More true SawOther Context)
-            (st.float-option-status More SawShort true Context)))))
+            (if (= Kind compact) (st.float-option-status More SawShort SawOther Context)
+              (st.float-option-status More SawShort true Context))))))
   Options _ _ Context ->
     (if (st.undecided-shape? Options Context) unknown invalid))
 (define st.float-option-kind
   [ev-atom "short"] _ -> short
-  [ev-atom "compact"] _ -> valid
+  [ev-atom "compact"] _ -> compact
   [ev-tuple [[ev-atom "decimals"] [ev-int Digits]]] _ ->
     (if (and (not (= (sn.compare-int Digits "0") lt))
              (not (= (sn.compare-int Digits "253") gt))) valid invalid)

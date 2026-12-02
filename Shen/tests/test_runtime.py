@@ -48,6 +48,10 @@ def float_term(negative, exponent, fraction):
 
 def float_term_from_python(number):
     bits = int.from_bytes(struct.pack(">d", number), "big")
+    return float_term_from_bits(bits)
+
+
+def float_term_from_bits(bits):
     return float_term(bool(bits >> 63), (bits >> 52) & 0x7ff, bits & ((1 << 52) - 1))
 
 
@@ -198,6 +202,15 @@ class RuntimeBoundaryTests(unittest.TestCase):
                            [float_term_from_python(number), options],
                            expected=ok(value("bitstring", [str(byte) for byte in text.encode("ascii")], "0")))
 
+        short_text = value("bitstring", [str(byte) for byte in b"1.0"], "0")
+        for option_list in (
+            value("cons", value("atom", "short"), value("cons", value("atom", "compact"), value("nil"))),
+            value("cons", value("atom", "compact"), value("cons", value("atom", "short"), value("nil"))),
+            value("cons", value("atom", "short"), value("cons", value("atom", "short"), value("nil"))),
+        ):
+            self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                       [float_term_from_python(1.0), option_list], expected=ok(short_text))
+
         badarg = node("error", "error", value("atom", "badarg"))
         self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
                    [float_term_from_python(1.0), value("cons",
@@ -220,8 +233,6 @@ class RuntimeBoundaryTests(unittest.TestCase):
                   value("nil")),
             value("cons", value("tuple", [value("atom", "scientific"), value("int", "3")]),
                   value("nil")),
-            value("cons", value("atom", "short"),
-                  value("cons", value("atom", "compact"), value("nil"))),
         )
         for unsupported in unsupported_options:
             self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
@@ -232,6 +243,75 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    expected=node("blocked", "float_to_binary options are symbolic"))
         self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
                    [value("int", "1"), options], expected=badarg)
+
+    def test_float_to_binary_short_deterministic_otp27_raw_bit_samples(self):
+        # Captured from Erlang/OTP 27.3.4.1 float_to_binary(F, [short]); the
+        # fixed raw IEEE-754 encodings make this a reproducible differential set.
+        examples = (
+            (11253261400860483118, "-5.5827568689990926e-173"),
+            (215949157385857699, "3.0537659474789933e-294"),
+            (16171447351782428407, "-3.059362794757153e156"),
+            (16651367480202511684, "-3.749069742891281e188"),
+            (4365585768930793142, "7.520469405980396e-17"),
+            (4358263859181091149, "2.3994372751296832e-17"),
+            (5562363800934273421, "7.193307558112124e63"),
+            (10289163178346922238, "-2.0310083164304059e-237"),
+            (15759498863435527915, "-9.092269802474969e128"),
+            (12041985802785446537, "-2.87807947340396e-120"),
+            (2868113052781220305, "5.865912245417365e-117"),
+            (10366818195388115407, "-3.05318587587329e-232"),
+            (12655907134146453837, "-3.173520901718678e-79"),
+            (5727266730904013450, "7.728572685314439e74"),
+            (12431319714803885084, "-3.1340409430281516e-94"),
+            (9191480922728706018, "2.6947843718784392e306"),
+            (4140014713205697058, "6.25138433920356e-32"),
+            (12472866105027784900, "-1.880951774433579e-91"),
+            (5347425055366144220, "3.196324623684356e49"),
+            (2088193838217598704, "4.4308226359474674e-169"),
+            (10072944714571440716, "-7.171318354985517e-252"),
+            (11849639404743642861, "-4.04513440947417e-133"),
+            (15623320416437616062, "-6.933402154690111e119"),
+            (6953460067490614383, "6.790292459457857e156"),
+            (3210292042076816881, "4.381816981294992e-94"),
+            (3696599845457632679, "1.407997851129436e-61"),
+            (14499444610467492728, "-5.4358518274796335e44"),
+            (8723213253187905733, "1.3450355449777058e275"),
+            (3731589713921502875, "3.1450895584246406e-59"),
+            (6077594444704752514, "2.046524884660357e98"),
+            (17507750755005672302, "-6.561914735463231e245"),
+            (1832504215866765208, "3.4891081251606945e-186"),
+            (1, "5.0e-324"),
+            (2, "1.0e-323"),
+            (4503599627370495, "2.225073858507201e-308"),
+            (4503599627370496, "2.2250738585072014e-308"),
+            (4607182418800017407, "0.9999999999999999"),
+            (4607182418800017408, "1.0"),
+            (4845873199050653696, "9.007199254740992e15"),
+            (4845873199050653697, "9.007199254740994e15"),
+            (9218868437227405311, "1.7976931348623157e308"),
+            (9223372036854775808, "-0.0"),
+        )
+        options = cons(atom("short"), nil())
+        for bits, text in examples:
+            with self.subTest(bits=bits):
+                self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                           [float_term_from_bits(bits), value("cons", value("atom", "short"),
+                                                        value("nil"))],
+                           expected=ok(value("bitstring", [str(byte) for byte in text.encode("ascii")], "0")))
+
+    def test_float_to_binary_option_ranges_match_otp27(self):
+        call = fixture(2, remote("float_to_binary", var(0), var(1)))
+        number = float_term_from_python(1.0)
+        badarg = node("error", "error", value("atom", "badarg"))
+        for kind, valid_edge, invalid_edge in (("decimals", 253, 254),
+                                                ("scientific", 249, 250)):
+            valid = value("cons", value("tuple", [value("atom", kind), value("int", str(valid_edge))]),
+                          value("nil"))
+            invalid = value("cons", value("tuple", [value("atom", kind), value("int", str(invalid_edge))]),
+                            value("nil"))
+            self.probe(call, [number, valid],
+                       expected=node("blocked", "float_to_binary option is not supported yet"))
+            self.probe(call, [number, invalid], expected=badarg)
 
     def test_frontend_binary64_float_segments_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())

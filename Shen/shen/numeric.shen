@@ -93,6 +93,7 @@
   "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true
   "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
   "min" 2 -> true "max" 2 -> true
+  "float" 1 -> true
   "floor" 1 -> true "ceil" 1 -> true "round" 1 -> true "trunc" 1 -> true
   "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
   "bnot" 1 -> true
@@ -117,6 +118,11 @@
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
   "abs" [[ev-float _ Exp Fraction]] _ -> [ok [ev-float jfalse Exp Fraction]]
   "abs" [Value] _ -> (sn.rounding-unknown Value)
+  "float" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
+  "float" [[ev-int Integer]] _ -> (sn.integer-to-float Integer)
+  "float" [Value] _ ->
+    (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]
+      [blocked "float conversion requires a concrete number"])
   Op [[ev-float Sign Exp Fraction]] _ -> (sn.round-float Op Sign Exp Fraction)
     where (element? Op ["floor" "ceil" "round" "trunc"])
   Op [Value] Context ->
@@ -274,6 +280,41 @@
   N Count -> (sn.left-shift-mag (sn.double-mag N) (- Count 1)))
 \\ A finite binary64 is a signed significand times a power of two.
 \\ Compare integer values using decimal string arithmetic without host floats.
+(define sn.integer-to-float
+  "0" -> [ok [ev-float jfalse "0" "0"]]
+  Integer ->
+    (let Magnitude (sn.mag Integer)
+         Sign (if (= (sn.sign Integer) "-") jtrue jfalse)
+      (if (> (length (sn.chars Magnitude)) 309)
+        [error "error" [ev-atom "badarg"]]
+        (let Bits (sn.bits-mag Magnitude)
+             Width (length Bits)
+          (if (> Width 1024) [error "error" [ev-atom "badarg"]]
+            (sn.integer-to-float-encode Sign Width (sn.integer-significand Bits Width)))))))
+
+(define sn.integer-significand
+  Bits Width ->
+    (if (<= Width 53)
+      (sn.left-shift-mag (sn.bits-value Bits) (- 53 Width))
+      (sn.round-significand Bits (- Width 53) false)))
+
+\\ Round the retained 53 bits to nearest, breaking ties toward an even low bit.
+(define sn.round-significand
+  [Guard | Retained] 1 Sticky ->
+    (let Significand (sn.bits-value Retained)
+      (if (and (= Guard 1) (or Sticky (= (hd Retained) 1)))
+        (sn.add-mag Significand "1")
+        Significand))
+  [Bit | Rest] Count Sticky ->
+    (sn.round-significand Rest (- Count 1) (or Sticky (= Bit 1))))
+
+(define sn.integer-to-float-encode
+  Sign Width "9007199254740992" -> (sn.integer-to-float-encode Sign (+ Width 1) "4503599627370496")
+  _ 1025 _ -> [error "error" [ev-atom "badarg"]]
+  Sign Width Significand ->
+    [ok [ev-float Sign (sn.small-decimal (+ Width 1022))
+                  (sn.sub-mag Significand "4503599627370496")]])
+
 (define sn.round-float
   Op Sign Exponent Fraction ->
     (let Negative (= Sign jtrue)

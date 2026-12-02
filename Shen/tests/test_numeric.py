@@ -209,6 +209,22 @@ class NumericPrimitiveTests(unittest.TestCase):
                 self.assertEqual(self.expr(expression).strip(),
                                  "[" + " ".join(f"[ok [ev-int {n}]]" for n in expected) + "]")
 
+    def test_integer_to_binary64_rounds_ties_even_and_rejects_overflow(self):
+        max_finite = (2**53 - 1) << 971
+        overflow_tie = max_finite + 2**970
+        cases = (0, -1, 2**52 + 1, 2**53 + 1, 2**53 + 3, -(2**53 + 3), 2**54 - 1,
+                 2**100 + 2**47 + 1, max_finite, overflow_tie - 1, overflow_tie, 2**1024)
+        for integer in cases:
+            try:
+                bits = int.from_bytes(struct.pack(">d", float(integer)), "big")
+            except OverflowError:
+                expected = "[error error [ev-atom badarg]]"
+            else:
+                sign = "jtrue" if bits >> 63 else "jfalse"
+                expected = f"[ok [ev-float {sign} {(bits >> 52) & 2047} {bits & ((1 << 52) - 1)}]]"
+            with self.subTest(integer=integer):
+                self.assertEqual(self.call("float", str(integer)).strip(), expected)
+
     def test_float_sign_operations_preserve_the_binary64_zero_encoding(self):
         expression = ('[(sn.builtin "+" [[ev-float jtrue "0" "0"]] []) '
                       '(sn.builtin "-" [[ev-float jtrue "0" "0"]] []) '

@@ -438,6 +438,32 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "explicit set version options survive live translation" do
+    {module, beam} =
+      compile_elixir("""
+      def ensures() do
+        options = [:unused, {:version, 2}, {:version, 1}]
+        empty = :sets.new(options)
+        elements = :sets.from_list([1, 1.0, 1], options)
+        :sets.size(empty) === 0 and :sets.size(elements) === 2 and
+          :sets.is_element(1, elements) and :sets.is_element(1.0, elements)
+      end
+
+      def collapsed(), do: not ensures()
+      """)
+
+    assert apply(module, :ensures, []) == true
+    assert apply(module, :collapsed, []) == false
+
+    law = %{name: {:explicit_set_version, []}, ensures: :ensures, proof: "(normalize)"}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    invalid = %{law | ensures: :collapsed}
+    assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+  end
+
   test "closed pure callbacks preserve the surrounding sequential dictionary" do
     {module, beam} =
       compile_elixir("""

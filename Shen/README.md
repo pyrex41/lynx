@@ -245,11 +245,12 @@ finite calls. Unsupported terms and unresolved symbolic operations block
 verification.
 
 Concurrent execution has a separate single-process send-and-receive model.
-The Lean audit proves that a bounded terminal witness in this fragment can
-establish `Lynx.reachable` for the corresponding translated result. The
-executable Shen verifier still lacks checked witness replay and certificate
-acceptance for `reaches` laws. General stateful and concurrent verification
-remain open.
+The Lean audit proves that an exact terminal replay for this fragment
+establishes `Lynx.reachable` for the corresponding translated result.
+The [Shen witness replay tool](tests/single_root_replay.md) checks the same
+portable fixture in diagnostic mode. Accepting `reaches` certificates in the
+Shen verifier still requires a correspondence proof for the executable replay.
+General stateful and concurrent verification remain open.
 
 ## Validation
 

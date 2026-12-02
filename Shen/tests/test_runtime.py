@@ -1309,6 +1309,25 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, module="Erlang.functions", name="call_bad_capture",
                    expected=node("blocked", "function capture count does not match table entry"))
 
+    def test_maps_next_preserves_shared_iterator_cases(self):
+        program = fixture(1, remote("next", var(0), module="Erlang.maps"))
+        none = value("atom", "none")
+        key = value("atom", "key")
+        tuple_iterator = value("tuple", [key, value("int", "42"), value("atom", "arbitrary_tail")])
+        self.probe(program, [none], expected=ok(none))
+        self.probe(program, [tuple_iterator], expected=ok(tuple_iterator))
+        self.probe(program, [value("tuple", [key, none])],
+                   expected=node("error", "error", value("atom", "badarg")))
+
+        nil = value("nil")
+        pair_list = value("cons", value("tuple", [key, none]), nil)
+        otp_iterator = value("cons", value("int", "0"), value("map", [[key, none]]))
+        for iterator in (nil, pair_list, otp_iterator):
+            self.probe(program, [iterator],
+                       expected=node("blocked", "maps:next list iterator differs between Lean and OTP"))
+        self.probe(program, [value("var", "iterator")],
+                   expected=node("blocked", "symbolic maps:next iterator is undecided"))
+
     def test_maps_fold_uses_checked_function_table_and_blocks_model_mismatches(self):
         program = fixture()
         source = program["files"][0]

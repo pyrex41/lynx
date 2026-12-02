@@ -1158,6 +1158,7 @@
   "Erlang.maps" "keys" 1 -> true
   "Erlang.maps" "values" 1 -> true
   "Erlang.maps" "to_list" 1 -> true
+  "Erlang.maps" "next" 1 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -1410,6 +1411,14 @@
   "Erlang.maps" "remove" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
   "Erlang.maps" "from_keys" [Keys Value] Context -> (st.map-from-keys Keys Value Context [])
   "Erlang.maps" "from_list" [List] Context -> (st.map-from-list List Context)
+  "Erlang.maps" "next" [[ev-atom "none"]] _ -> [ok [ev-atom "none"]]
+  "Erlang.maps" "next" [[ev-tuple [Key Value Rest]]] _ -> [ok [ev-tuple [Key Value Rest]]]
+  "Erlang.maps" "next" [[ev-nil]] _ -> [blocked "maps:next list iterator differs between Lean and OTP"]
+  "Erlang.maps" "next" [[ev-cons _ _]] _ -> [blocked "maps:next list iterator differs between Lean and OTP"]
+  "Erlang.maps" "next" [Input] Context ->
+    (if (st.undecided-shape? Input Context)
+      [blocked "symbolic maps:next iterator is undecided"]
+      [error "error" [ev-atom "badarg"]])
   "Erlang.maps" "fold" [_ _ _] _ -> [blocked "maps:fold requires checked source callback dispatch"]
   "Erlang.maps" "filter" [_ _] _ -> [blocked "maps:filter requires checked source callback dispatch"]
   "Erlang.maps" "intersect_with" [_ _ _] _ ->

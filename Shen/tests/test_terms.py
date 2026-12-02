@@ -78,6 +78,12 @@ class TermHelpersTests(unittest.TestCase):
                         '(st.visible [[[ev-int "1"] [ev-atom "first"]] '
                         '[[ev-int "1"] [ev-atom "later"]]])]')
         self.assertIn('first', out)
+
+    def test_mc_refill_does_not_accept_a_forged_pair_list(self):
+        out = self.eval('(st.builtin "Erlang.erts_internal" "mc_refill" '
+                        '[[ev-cons [ev-tuple [[ev-atom "a"] [ev-int "1"]]] [ev-nil]]] [])')
+        self.assertIn('[blocked', out)
+        self.assertNotIn('[ok [ev-tuple', out)
         self.assertNotIn('later', out)
 
     def test_map_update_take_and_merge_respect_visible_bindings(self):

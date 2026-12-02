@@ -223,6 +223,58 @@
   [ok [ev-atom "true"]] -> true
   _ -> false)
 
+\\ Universal, on-demand exploration of every reachable map iteration order.
+\\ Each recursive call re-evaluates the original zero-arity helper. A missing
+\\ choice is the only condition that branches; every leaf must return true.
+(define sk.map-orders
+  Files [Module Name] ->
+    (sk.map-orders-eval Files Module Name [[map-order-search]] 512 1000))
+(define sk.map-orders-eval
+  Files Module Name Context Remaining Fuel ->
+    (if (or (<= Remaining 0) (<= Fuel 0)) [failed budget]
+      (let Result (sk.map-orders-result
+                    (sr.eval-call Files Module Name [] Context Fuel)
+                    Files Module Name Context (- Remaining 1) Fuel)
+        (sk.map-orders-charge Result))))
+(define sk.map-orders-charge
+  [checked Runs] -> [checked (+ 1 Runs)]
+  [failed Reason] -> [failed Reason]
+  _ -> [failed evaluator])
+(define sk.map-orders-result
+  [ok [ev-atom "true"]] _ _ _ _ _ _ -> [checked 0]
+  [need-map-order Key Visible] Files Module Name Context Remaining Fuel ->
+    (if (> (length Visible) 6) [failed map-size]
+      (let Permutations (st.map-permutations Visible)
+        (sk.map-orders-branches Permutations Key Files Module Name Context Remaining Fuel 0)))
+  [ok [ev-atom "false"]] _ _ _ _ _ _ -> [failed false]
+  [blocked Message] _ _ _ _ _ _ -> [failed [blocked Message]]
+  [error _ _] _ _ _ _ _ _ -> [failed error]
+  [ok _] _ _ _ _ _ _ -> [failed unexpected]
+  _ _ _ _ _ _ _ -> [failed leaf])
+(define sk.map-orders-branches
+  [] _ _ _ _ _ _ _ Used -> [checked Used]
+  [Permutation | More] Key Files Module Name Context Remaining Fuel Used ->
+    (if (<= Remaining 0) [failed branch-budget]
+      (let Result (sk.map-orders-eval Files Module Name
+                     [[map-order-assignment Key Permutation] | Context] Remaining Fuel)
+        (sk.map-orders-next Result More Key Files Module Name Context Remaining Fuel Used))))
+(define sk.map-orders-next
+  [checked ChildRuns] More Key Files Module Name Context Remaining Fuel Used ->
+    (let NextRemaining (- Remaining ChildRuns)
+      (if (<= NextRemaining 0) [failed branch-budget]
+        (let Rest (sk.map-orders-branches More Key Files Module Name Context
+                      NextRemaining Fuel (+ Used ChildRuns))
+          (sk.map-orders-accumulate Rest))))
+  [failed Reason] _ _ _ _ _ _ _ _ _ -> [failed Reason]
+  _ _ _ _ _ _ _ _ _ _ -> [failed child])
+(define sk.map-orders-accumulate
+  [checked Runs] -> [checked Runs]
+  [failed Reason] -> [failed Reason]
+  _ -> [failed branch])
+(define sk.map-orders-verified?
+  [checked _] -> true
+  _ -> false)
+
 (define sk.refined?
   _ [] -> false
   Name [[Name _] | _] -> true
@@ -307,6 +359,9 @@
   _ _ _ _ -> false)
 
 (define sk.pure-rule
+  Files [law [_ _ 0] [] none Expectation] _ [] [] [all-map-orders] ->
+    (and (= (sk.helper-dispatches Files Expectation []) jfalse)
+      (sk.map-orders-verified? (sk.map-orders Files Expectation)))
   Files [law _ Params Requirement Expectation] _ Refinements Context [returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)

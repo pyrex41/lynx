@@ -74,8 +74,19 @@ def integer(value):
     return {"kind": "integer", "value": value, "span": []}
 
 
+def map_literal(entries):
+    return {"kind": "map",
+            "entries": [{"key": key, "value": value} for key, value in entries],
+            "span": []}
+
+
 def returned(value):
     return {"kind": "return", "values": [value], "span": []}
+
+
+def bind(computation, name, body):
+    return {"kind": "bind", "vars": [var(name)], "computation": computation,
+            "body": body, "span": []}
 
 
 def remote(name, *args, module="Erlang.erlang"):
@@ -301,6 +312,69 @@ class KernelBoundaryTests(unittest.TestCase):
                 self.verified(fixture(body=body))
                 compare["args"][1] = binary(incorrect)
                 self.rejected(fixture(body=body))
+
+    def test_all_map_orders_checks_every_reachable_permutation(self):
+        entries = [(atom("a"), integer(1)), (atom("b"), integer(1))]
+        identical_values = {
+            "kind": "bind", "vars": [var("values")],
+            "computation": remote("values", map_literal(entries), module="Erlang.maps"),
+            "body": remote("==", var("values"),
+                           {"kind": "cons", "head": integer(1),
+                            "tail": {"kind": "cons", "head": integer(1),
+                                     "tail": {"kind": "nil", "span": []}},
+                            "span": []}),
+            "span": [],
+        }
+        program = fixture(body=identical_values)
+        program["files"][0]["imports"].append("Erlang.maps")
+        self.verified(program, node("all-map-orders"))
+
+        ordered_values = copy.deepcopy(identical_values)
+        ordered_values["computation"]["args"][0] = map_literal(
+            [(atom("a"), integer(1)), (atom("b"), integer(2))])
+        ordered_values["body"]["args"][1]["tail"]["head"] = integer(2)
+        failing = fixture(body=ordered_values)
+        failing["files"][0]["imports"].append("Erlang.maps")
+        self.rejected(failing, node("all-map-orders"))
+
+        parameterized = fixture(1, remote("values", var(0), module="Erlang.maps"))
+        parameterized["files"][0]["imports"].append("Erlang.maps")
+        self.rejected(parameterized, node("all-map-orders"))
+
+    def test_all_map_orders_discovers_enumeration_of_comprehension_output(self):
+        program = json.loads((ROOT / "test/fixtures/translations/named_locals.json").read_text())
+        source = next(file for file in program["files"] if file["module"] == "Erlang.named_locals")
+        source["contents"] = [definition for definition in source["contents"]
+                              if definition.get("name") in {
+                                  "map_to_map", "-map_to_map/1-lc$^0/1-"}]
+        source["imports"] = ["Erlang.erlang", "Erlang.erts_internal", "Erlang.maps"]
+        table_file = next(file for file in program["files"] if file["module"] == "Erlang.program")
+        table_file["contents"][0]["entries"] = []
+
+        entries = [(atom("a"), integer(1)), (atom("b"), integer(2))]
+        transformed = bind(
+            local("map_to_map", map_literal(entries)), "transformed",
+            bind(remote("keys", var("transformed"), module="Erlang.maps"), "keys",
+                 bind(remote("length", var("keys")), "count",
+                      remote("==", var("count"), integer(2)))))
+        source["contents"].append(definition("ensure", 0, transformed))
+        program["files"].append({
+            "module": "Erlang.named_locals.laws", "file": "map_orders_test.erl",
+            "imports": ["Erlang.named_locals"],
+            "contents": [theorem("law", [], ensures="ensure")],
+        })
+        self.verified(program, node("all-map-orders"))
+        self.rejected(program, node("normalize"))
+
+        ordered = copy.deepcopy(program)
+        ensure = next(definition for definition in ordered["files"][0]["contents"]
+                      if definition.get("name") == "ensure")
+        ensure["body"]["body"]["body"] = remote("=:=", var("keys"), {
+            "kind": "cons", "head": atom("a"),
+            "tail": {"kind": "cons", "head": atom("b"),
+                     "tail": {"kind": "nil", "span": []}}, "span": [],
+        })
+        self.rejected(ordered, node("all-map-orders"))
 
     def test_apply_certificate_is_closed_exact_and_callback_targets_are_checked(self):
         program = apply_fixture()

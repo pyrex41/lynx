@@ -1359,8 +1359,8 @@
   "Erlang.sets" "subtract" [[ev-map Left] [ev-map Right]] Context ->
     (st.set-operation subtract (st.visible Left) (st.visible Right) Context)
   "Erlang.sets" _ _ _ -> [blocked "set representation or options are unsupported"]
-  "Erlang.erts_internal" "mc_iterator" [[ev-map Pairs]] _ ->
-    (st.map-generator (st.visible Pairs))
+  "Erlang.erts_internal" "mc_iterator" [[ev-map Pairs]] Context ->
+    (st.map-generator Pairs (st.visible Pairs) Context)
   "Erlang.erts_internal" "mc_iterator" [_] _ ->
     [blocked "map generator input is not a known map"]
   "Erlang.erts_internal" "mc_refill" [_] _ ->
@@ -2269,15 +2269,68 @@
     (if (= Actual unknown) [blocked "symbolic number predicate is undecided"]
         [ok [ev-atom "false"]])))
 (define st.map-generator
-  [visible []] -> [ok [ev-atom "none"]]
-  [visible [[Key Value]]] -> [ok [ev-tuple [Key Value [ev-atom "none"]]]]
-  _ -> [blocked "map generator order or visible keys are undecided"])
+  _ [visible []] _ -> [ok [ev-atom "none"]]
+  _ [visible [[Key Value]]] _ -> [ok [ev-tuple [Key Value [ev-atom "none"]]]]
+  _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
+  Pairs [visible Visible] Context ->
+    (let Selection (st.map-order-assignment Pairs Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+          [blocked "map generator order or visible keys are undecided"])
+        (st.map-generator-ordered [visible Selection]))))
+(define st.map-generator-ordered
+  [visible Pairs] -> [ok (st.map-generator-chain Pairs)])
+(define st.map-generator-chain
+  [] -> [ev-atom "none"]
+  [[Key Value] | More] -> [ev-tuple [Key Value (st.map-generator-chain More)]])
+(define st.map-permutations
+  [] -> [[]]
+  [Head | More] -> (st.map-permute-insertions (st.map-permutations More) Head))
+(define st.map-permute-insertions
+  [] _ -> []
+  [Permutation | More] Value ->
+    (append (st.map-insert-everywhere Value Permutation)
+            (st.map-permute-insertions More Value)))
+(define st.map-insert-everywhere
+  Value [] -> [[Value]]
+  Value [Head | More] ->
+    [[Value | [Head | More]] | (st.map-insert-after-head Head (st.map-insert-everywhere Value More))])
+(define st.map-insert-after-head
+  _ [] -> []
+  Head [Permutation | More] -> [[Head | Permutation] | (st.map-insert-after-head Head More)])
 
 \\ Map enumeration order is unspecified. Only return a list when its
 \\ projection is identical for every permutation of the visible bindings.
 (define st.map-enumerate
-  Kind [ev-map Pairs] _ -> (st.map-enumerate-visible Kind (st.visible Pairs))
+  Kind [ev-map Pairs] Context ->
+    (st.map-enumerate-select Kind Pairs (st.visible Pairs) Context)
   _ Input Context -> (st.map-input-error Input Context))
+(define st.map-enumerate-select
+  _ _ [visible []] _ -> [ok [ev-nil]]
+  Kind _ [visible [Only]] _ -> (st.map-enumerate-visible Kind [visible [Only]])
+  _ _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
+  Kind Pairs [visible Visible] Context ->
+    (let Selection (st.map-order-assignment Pairs Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+          (st.map-enumerate-visible Kind [visible Visible]))
+        (st.map-project-selected Kind Selection))))
+  Kind unknown _ -> [blocked "symbolic map key comparison is undecided"]
+(define st.map-order-search?
+  [[map-order-search] | _] -> true
+  [_ | More] -> (st.map-order-search? More)
+  [] -> false)
+(define st.map-order-assignment
+  Pairs [[map-order-assignment Key Permutation] | More] ->
+    (if (= Key Pairs) Permutation
+      (st.map-order-assignment Pairs More))
+  Pairs [_ | More] -> (st.map-order-assignment Pairs More)
+  _ [] -> missing)
+(define st.map-project-selected
+  _ [] -> [ok [ev-nil]]
+  Kind [[Key Value] | More] ->
+    (st.map-enumerate-prepend (st.map-projection Kind Key Value)
+      (st.map-project-selected Kind More)))
 (define st.map-enumerate-visible
   _ [visible []] -> [ok [ev-nil]]
   Kind [visible [[Key Value]]] ->

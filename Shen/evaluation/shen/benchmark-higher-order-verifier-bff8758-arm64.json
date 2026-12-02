@@ -1,0 +1,190 @@
+{
+  "workload": "paired requests from lynx-higher-lean.json and lynx-higher-shen.json",
+  "laws": [
+    [
+      "Erlang.higher_order.laws",
+      "map_returns_list/2"
+    ]
+  ],
+  "fixture_sha256": "2709c99fc3945374bb26620aa37007dfdfdd0bee2d421f7869b0ac25dc7d9742",
+  "shen_request_sha256": "93bb38dba4ee4c095bcc40a64c8bc4567086ffef21a9ab4a116153ac7ce663d3",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "concurrent.shen": "ac77aae245d9836edb30cdf97926000216e4bdb46078b7cfbed7f2ccdd5892cb",
+    "control.shen": "a793e9507b6d653358ae4aaf86896daec2b382f85b20a112d9f3a577d9586856",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94",
+    "kernel.shen": "0acbd1bbf92962aa8236a8b8d8d32ba5616314df947d960ec7f41c8cc21e1fff",
+    "logic.shen": "dc9fc2638e87c256f215d50b4bd562e7cd892dbb0d8e78f547d4b720fb0979d4",
+    "numeric.shen": "0835e6e01e2e90cf1c377a5fc544fcd82034fe691d36b3487eb9f2fc85d39fab",
+    "return_judgment.shen": "77d9b1c46d863d42095466a421ee9dacab571774d9e8252225997d6c01e8573c",
+    "runtime.shen": "84decd56810dadfd97d3e2ab94a817f7ff18327b4605a0588223d17b6648e8ea",
+    "sequential.shen": "52c7764e060b7b95e55694ce77a047ddceb8d1e37981e7fe335d2bb26409cfbf",
+    "single_root_probe.shen": "351d79aa2eb76bd7b3eda82de10c9d3ca5e3a615ae76affdad63bf3bbc14494c",
+    "terms.shen": "856523a8754050597223353876cdba02e43c160db3a9b6db8f22cb62e102dc13"
+  },
+  "protocol_adapter_sha256": "de72f12df6fcbd002515f35b6e8e6293bbc13b742302910ff6f8e6798f097f10",
+  "lean_runner_sha256": "f2f19748ff97121329803df5b940949e50eb899ffdfd76fcc10ec8663a4f7bad",
+  "native_checker_sha256": "380bb14dc1c7ed1769725024329435a82e5ebbc573665733130ecfd40111f979",
+  "comparison_baseline": {
+    "path": "/work/Shen/evaluation/shen/benchmark-results-baseline.json",
+    "sha256": "b8c6fd9737fd0f344669a8e8949e853bbf9a33b865fb3f16b52946785d4236af",
+    "immutable": true
+  },
+  "program_and_predicates_identical": true,
+  "only_proof_payloads_differ": true,
+  "measured_boundary": "JSON verification protocol; includes verifier startup for fresh_process, excludes toolchain build and shared Erlang/Elixir frontend",
+  "cache": "proof result cache unused; OS file caches warmed",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.41",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "shen_jit_0.13_host": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 136.5514895,
+        "min_ms": 131.616076,
+        "max_ms": 142.472892,
+        "p95_ms": 142.472892,
+        "samples_ms": [
+          131.965776,
+          139.348453,
+          132.323101,
+          137.003031,
+          131.616076,
+          142.472892,
+          140.360396,
+          136.099948
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 112.208008,
+        "min_ms": 106.071749,
+        "max_ms": 119.838517,
+        "p95_ms": 119.838517,
+        "samples_ms": [
+          111.578374,
+          112.327061,
+          119.838517,
+          113.674268,
+          110.089928,
+          106.071749,
+          112.088955,
+          118.868337
+        ]
+      }
+    },
+    "shen_jit_0.13_yggdrasil": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 46.481861499999994,
+        "min_ms": 42.932295,
+        "max_ms": 48.563259,
+        "p95_ms": 48.563259,
+        "samples_ms": [
+          47.192741,
+          46.877244,
+          42.932295,
+          45.499437,
+          48.563259,
+          46.086479,
+          43.946112,
+          46.967106
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 24.580099,
+        "min_ms": 22.954723,
+        "max_ms": 27.545569,
+        "p95_ms": 27.545569,
+        "samples_ms": [
+          23.923783,
+          27.545569,
+          22.954723,
+          26.504354,
+          24.693121,
+          26.70019,
+          23.164226,
+          24.467077
+        ]
+      }
+    },
+    "lean_4.36.0": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 1570.5054145,
+        "min_ms": 1512.274527,
+        "max_ms": 1639.159971,
+        "p95_ms": 1639.159971,
+        "samples_ms": [
+          1512.274527,
+          1580.1845,
+          1567.842474,
+          1639.159971,
+          1549.594439,
+          1576.546216,
+          1549.548904,
+          1573.168355
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 1252.9638905,
+        "min_ms": 1186.037759,
+        "max_ms": 1297.0708,
+        "p95_ms": 1297.0708,
+        "samples_ms": [
+          1186.037759,
+          1247.971609,
+          1297.0708,
+          1190.265102,
+          1257.956172,
+          1267.914055,
+          1193.288558,
+          1277.095345
+        ]
+      }
+    }
+  },
+  "configuration": [
+    {
+      "name": "shen_jit_0.13_host",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/work/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "shen_jit_0.13_yggdrasil",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/work/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "lean_4.36.0",
+      "version": "Lean 4.36.0",
+      "command": [
+        "/work/Lean/.lake/build/bin/Lynx-Runner"
+      ]
+    }
+  ],
+  "limitations": [
+    "Measures the supplied laws and proof payloads",
+    "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
+    "Existing Shen adapter re-launches checker per request, even in retained_process mode",
+    "Single virtual machine, not a controlled hardware benchmark"
+  ],
+  "revision": "bff8758",
+  "architecture": "aarch64",
+  "published_shen_certificate": "Shen/proofs/higher_order.sexp",
+  "published_shen_certificate_sha256": "1b2b197a5699e5d4774bf6df35966fd4022427d5fe945e05aec3cafdb97b0445",
+  "shen_request_generation": "Load test/fixtures/translations/higher_order.json. Replace the law proof.source with the S-expression from Shen/tests/test_kernel.py higher_order_apply_proof(), rendering Symbol as a token, str as a JSON string, and list as a parenthesized sequence. Serialize with json.dumps without a final newline."
+}

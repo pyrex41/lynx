@@ -245,6 +245,41 @@
 (define sn.left-shift-mag
   N 0 -> N
   N Count -> (sn.left-shift-mag (sn.double-mag N) (- Count 1)))
+\\ A finite binary64 is a signed significand times a power of two.
+\\ Compare integer values using decimal string arithmetic without host floats.
+(define sn.equal-integer-float
+  Integer _ "0" "0" -> (if (= Integer "0") yes no)
+  _ _ "0" _ -> no
+  Integer Sign Exponent Fraction ->
+    (if (or (= Integer "0") (not (= (= (sn.sign Integer) "-") (= Sign jtrue))))
+      no
+      (let Power (- (sn.small-from-mag Exponent) 1075)
+           Magnitude (sn.mag Integer)
+           Significand (sn.add-mag Fraction "4503599627370496")
+        (if (< Power -52) no
+          (let Equal (if (< Power 0)
+                        (= (sn.left-shift-mag Magnitude (- 0 Power)) Significand)
+                        (= Magnitude (sn.left-shift-mag Significand Power)))
+            (if Equal yes no))))))
+
+\\ OTP keyfind casts small integer keys to binary64 before matching float fields.
+(define sn.round-small-float-key
+  Integer ->
+    (let Rounded (sn.round-small-float-mag (sn.mag Integer) "18014398509481984" "2")
+      (if (= (sn.sign Integer) "-") (cn "-" Rounded) Rounded)))
+
+(define sn.round-small-float-mag
+  Magnitude Ceiling Unit ->
+    (if (= (sn.mag-compare Magnitude Ceiling) lt)
+      (let QR (sn.div-mag Magnitude Unit)
+           Q (hd QR)
+           TwiceR (sn.double-mag (hd (tl QR)))
+           Half (sn.mag-compare TwiceR Unit)
+           Odd (= (hd (tl (sn.div-mag Q "2"))) "1")
+           N (if (or (= Half gt) (and (= Half eq) Odd)) (sn.add-mag Q "1") Q)
+        (sn.multiply-mag N Unit))
+      (sn.round-small-float-mag Magnitude (sn.double-mag Ceiling) (sn.double-mag Unit))))
+
 (define sn.left-shift
   N Count -> (let Value (sn.canonical N)
     (if (= (sn.mag Value) "0") [ok [ev-int "0"]]

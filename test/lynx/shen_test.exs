@@ -241,6 +241,29 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated finite floats preserve comparisons and literal patterns" do
+    {_module, beam} =
+      compile_elixir("""
+      def match_float(1.5), do: :matched
+      def match_float(_), do: :other
+      def loose(x, y), do: x == y
+      def keyfind(key, field), do: :lists.keyfind(key, 1, [{field}])
+
+      def ensures() do
+        limit = 9_007_199_254_740_992.0
+        integer = 9_007_199_254_740_993
+
+        match_float(1.5) === :matched and match_float(1) === :other and
+          is_float(limit) and is_number(limit) and not loose(integer, limit) and
+          keyfind(integer, limit) === {limit} and keyfind(limit, integer) === false
+      end
+      """)
+
+    law = %{name: {:finite_float, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

@@ -416,6 +416,7 @@
   [ev-add _ _] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
+  [ev-float _ _ _] _ -> no
   [ev-atom _] _ -> no
   [ev-nil] _ -> no
   [ev-cons _ _] _ -> no
@@ -477,6 +478,12 @@
   [ev-pid _] [ev-pid _] _ _ -> no
   [ev-reference _] [ev-reference _] _ _ -> no
   [ev-int A] [ev-int B] _ _ -> (if (= A B) yes no)
+  [ev-float _ "0" "0"] [ev-float _ "0" "0"] _ false -> yes
+  [ev-float _ _ _] [ev-float _ _ _] _ _ -> no
+  [ev-int Integer] [ev-float Sign Exponent Fraction] _ false ->
+    (sn.equal-integer-float Integer Sign Exponent Fraction)
+  [ev-float Sign Exponent Fraction] [ev-int Integer] _ false ->
+    (sn.equal-integer-float Integer Sign Exponent Fraction)
   [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
   [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
     (if (and (= ABits BBits) (= A B)) yes no)
@@ -493,6 +500,7 @@
     (if (sr.definitely-distinct? Left Right Context Exact) no unknown))
 
 (define sr.shape
+  [ev-float _ _ _] -> float
   [ev-int _] -> integer
   [ev-add _ _] -> integer
   [ev-atom _] -> atom
@@ -510,13 +518,20 @@
   Left Right Context Exact ->
     (let L (sr.shape Left)
          R (sr.shape Right)
-      (or (and (not (= L unknown)) (and (not (= R unknown)) (not (= L R))))
+      (or (and (not (= L unknown))
+               (and (not (= R unknown))
+                    (and (not (= L R)) (or Exact (not (sr.mixed-number-shapes? L R))))))
         (if Exact
           (or (and (= (sr.integer-status Left Context) yes)
                    (= (sr.integer-status Right Context) no))
               (and (= (sr.integer-status Right Context) yes)
                    (= (sr.integer-status Left Context) no)))
           false))))
+
+(define sr.mixed-number-shapes?
+  integer float -> true
+  float integer -> true
+  _ _ -> false)
 
 (define sr.builtin
   "is_integer" [Value] Context -> (sr.truth-result (sr.integer-status Value Context))

@@ -1,6 +1,14 @@
 \\ Tuple and map support for the conservative Lynx term runtime.
 
 (define st.value-kind!
+  "float" Node _ ->
+    (let Fields (sr.fields! Node ["kind" "negative" "exponent" "fraction" "span"])
+         Sign (sr.require (element? (sr.get Node "negative") [jtrue jfalse])
+                          "float negative flag must be boolean")
+         Exponent (sr.integer (sr.get Node "exponent"))
+         Fraction (sr.integer (sr.get Node "fraction"))
+      (and (st.float-field! Exponent "2047" "float exponent must fit the finite binary64 range")
+           (st.float-field! Fraction "4503599627370496" "float fraction must fit 52 bits")))
   "bitstring" Node _ ->
     (let Fields (sr.fields! Node ["kind" "bytes" "last_bits" "span"])
          Bytes (sr.array (sr.get Node "bytes"))
@@ -373,7 +381,15 @@
            (and (sr.value! (sr.get Entry "value") Env) (st.json-pairs! More Env))))
   _ _ -> (sr.fail "malformed map entries"))
 
+(define st.float-field!
+  Value Limit Message ->
+    (sr.require (and (not (= (sn.sign Value) "-"))
+                     (= (sn.compare-int Value Limit) lt)) Message))
+
 (define st.eval-value-kind
+  "float" Node _ ->
+    [ev-float (sr.get Node "negative") (sr.integer (sr.get Node "exponent"))
+              (sr.integer (sr.get Node "fraction"))]
   "bitstring" Node _ ->
     [ev-bitstring (st.bitstring-bytes (sr.array (sr.get Node "bytes")))
                   (sr.integer (sr.get Node "last_bits"))]
@@ -397,6 +413,7 @@
   _ _ -> (sr.fail "malformed map entries"))
 
 (define st.pattern-kind
+  "float" Node -> (do (st.value-kind! "float" Node []) [])
   "bitstring" Node -> (do (st.value-kind! "bitstring" Node []) [])
   "bitstring_pattern" Node ->
     (let Fields (sr.fields! Node ["kind" "segments" "span"])
@@ -777,6 +794,8 @@
           [utf Value (st.drop-count 32 Bits)] no))))
 
 (define st.match-kind
+  "float" Pattern Value Context ->
+    (sr.match-status (sr.equal (st.eval-value-kind "float" Pattern []) Value Context true))
   "wildcard" _ _ _ -> [matched []]
   "alias" Pattern Value Context ->
     (let Alias (sr.binder (sr.get Pattern "var"))
@@ -877,6 +896,7 @@
   "Erlang.erlang" "is_map" 1 -> true
   "Erlang.erlang" "is_boolean" 1 -> true
   "Erlang.erlang" "is_number" 1 -> true
+  "Erlang.erlang" "is_float" 1 -> true
   "Erlang.erlang" "hd" 1 -> true
   "Erlang.erlang" "tl" 1 -> true
   "Erlang.erlang" "length" 1 -> true
@@ -938,6 +958,8 @@
     (if (= (sr.refinement Name Context) nonlist) [ok [ev-atom "false"]]
         [blocked "symbolic list predicate is undecided"])
   "Erlang.erlang" "is_list" [_] _ -> [ok [ev-atom "false"]]
+  "Erlang.erlang" "is_float" [V] _ -> (st.known-shape-bool V float)
+  "Erlang.erlang" "is_number" [[ev-float _ _ _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-int _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-add _ _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-var _]] _ -> [blocked "symbolic number predicate is undecided"]
@@ -1479,13 +1501,22 @@
       (st.list-find-key Key Position Tail Context)
       (let Index (- (sn.small-from-mag Position) 1)
            Item (hd (st.drop-count Index Items))
-        (st.list-found-key (sr.equal Item Key Context false) Items Key Position Tail Context)))
+        (st.list-found-key (st.list-key-equal Key Item Context) Items Key Position Tail Context)))
   Key Position [ev-cons Head Tail] Context ->
     (if (st.undecided-shape? Head Context) [blocked "symbolic tuple shape is undecided"]
       (st.list-find-key Key Position Tail Context))
   _ _ [ev-var Name] Context ->
     (st.symbolic-list-error Name Context "symbolic key search list is undecided")
   _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.list-key-equal
+  [ev-int Key] [ev-float Sign Exponent Fraction] _ ->
+    (let Integer (if (and (= (sn.mag-compare (sn.mag Key) "9007199254740992") gt)
+             (and (not (= (sn.compare-int Key "-576460752303423488") lt))
+                  (= (sn.compare-int Key "576460752303423488") lt)))
+      (sn.round-small-float-key Key) Key)
+      (sn.equal-integer-float Integer Sign Exponent Fraction))
+  Key Item Context -> (sr.equal Item Key Context false))
 
 (define st.list-found-key
   yes Items _ _ _ _ -> [ok [ev-tuple Items]]

@@ -188,6 +188,33 @@ class KernelBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "rejected", result)
         return result
 
+    def test_binary64_constants_preserve_exact_and_loose_equality(self):
+        def float_literal(negative, exponent, fraction):
+            return {"kind": "float", "negative": negative, "exponent": exponent,
+                    "fraction": fraction, "span": []}
+
+        positive_zero = float_literal(False, 0, 0)
+        negative_zero = float_literal(True, 0, 0)
+        limit = float_literal(False, 1076, 0)
+        for op, left, right, accepted in (
+            ("==", positive_zero, negative_zero, True),
+            ("=:=", positive_zero, negative_zero, False),
+            ("==", integer(0), negative_zero, True),
+            ("==", integer(2**53), limit, True),
+            ("==", integer(2**53 + 1), limit, False),
+            ("=:=", integer(2**53), limit, False),
+            ("==", integer(0), float_literal(False, 0, 1), False),
+            ("==", integer(-1), float_literal(True, 1023, 0), True),
+        ):
+            with self.subTest(op=op, left=left, right=right):
+                program = fixture(body=remote(op, left, right))
+                (self.verified if accepted else self.rejected)(program)
+
+        invalid = float_literal(False, 2047, 0)
+        self.rejected(fixture(body=remote("is_float", invalid)))
+        invalid = float_literal(False, 0, 2**52)
+        self.rejected(fixture(body=remote("is_float", invalid)))
+
     def test_binary_builtins_from_translated_remote_calls(self):
         encoded = remote("encode_unsigned", integer(2**64 + 255), module="Erlang.binary")
         last = remote("last", var("binary"), module="Erlang.binary")

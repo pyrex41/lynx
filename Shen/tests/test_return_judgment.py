@@ -188,6 +188,25 @@ class ReturnJudgmentTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_batched_specialization_normalizes_only_a_final_atomic_return(self):
+        add = '[ev-add [ev-var "i"] [ev-int "1"]]'
+        body = f'[returns "Erlang.erlang" "is_integer" [{add}] [ev-atom "true"]]'
+        quantified = f'[forall-integer "i" [forall "unused" {body}]]'
+        normalized = body.replace(add, '[ev-int "3"]')
+        partial = body.replace('[ev-var "i"]', '[ev-int "2"]')
+        for goal, witnesses, expected in (
+            (f'[forall "unused" {partial}]', '[[ev-int "2"]]', 'true'),
+            (f'[forall "unused" {normalized}]', '[[ev-int "2"]]', 'false'),
+            (normalized, '[[ev-int "2"] [ev-nil]]', 'true'),
+            (normalized.replace('"is_integer"', '"is_float"'), '[[ev-int "2"] [ev-nil]]', 'false'),
+        ):
+            with self.subTest(goal=goal, witnesses=witnesses):
+                self.check(
+                    f'(sj.check-context [] [] [] [{quantified}] {goal} '
+                    f'[forall-elim-many {quantified} {witnesses} [hypothesis]])',
+                    expected,
+                )
+
     def test_append_uses_only_checked_matching_recursive_facts(self):
         tail = '[returns "Erlang.erlang" "++" [[ev-var "tail"] [ev-var "right"]] [ev-var "joined"]]'
         whole = '[returns "Erlang.erlang" "++" [[ev-cons [ev-var "head"] [ev-var "tail"]] [ev-var "right"]] [ev-cons [ev-var "head"] [ev-var "joined"]]]'

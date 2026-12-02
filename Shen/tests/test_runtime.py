@@ -779,6 +779,17 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, [value("int", "1"), value("int", "2")],
                    expected=ok(value("int", "2")))
 
+    def test_generated_source_identifiers_do_not_alias_numeric_or_textual_names(self):
+        index = 2**100 + 1
+        generated = {"generated": index}
+        params = [var(index), var(str(index)), var(generated)]
+        program = fixture(3, returned(var(generated)))
+        program["files"][0]["contents"][0]["params"] = params
+        self.probe(program, [value("int", "1"), value("int", "2"), value("int", "3")],
+                   expected=ok(value("int", "3")))
+        generated["extra"] = 0
+        self.probe(program, rejected=True)
+
     def test_unicode_atom_names_cannot_collide_in_json_transport(self):
         # Shen/JIT's n->string emits a raw byte for codepoints below 256.
         # A decoder must encode UTF-8 explicitly: U+00C4 U+008D and U+010D

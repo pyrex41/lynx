@@ -119,10 +119,14 @@
 (define sr.files
   Request -> (sr.array (sr.get Request "files")))
 
-\\ Numeric and textual variable names are distinct in leanJ. Do not turn
-\\ a source identifier into a proof variable, or substitute inside its value.
+\\ Numeric, textual and generated variable names have distinct namespaces.
+\\ Keep source identifiers separate from proof variables.
 (define sr.var-id
   [ji Text] -> [num (sr.integer [ji Text])]
+  [jo [["generated" Index]]] ->
+    (let Id (sr.integer Index)
+         Natural (sr.require (sr.digits? Id) "generated variable index must be nonnegative")
+      [generated Id])
   Name -> (if (string? Name) [str Name] (sr.fail "invalid source variable name")))
 
 (define sr.binder

@@ -296,6 +296,23 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "the installed Float.ratio implementation verifies for signed zero and subnormals" do
+    {_module, beam} =
+      compile_elixir("""
+      def ratio_from_encoding(<<value::float>>), do: Float.ratio(value)
+
+      def ensures() do
+        Float.ratio(-2.5) === {-5, 2} and Float.ratio(-0.0) === {0, 1} and
+          ratio_from_encoding(<<1::64>>) === {1, :erlang.bsl(1, 1074)}
+      end
+      """)
+
+    law = %{name: {:float_ratio, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(reports, &(&1.module == "Elixir.Float"))
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

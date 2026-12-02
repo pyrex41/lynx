@@ -755,6 +755,8 @@
   "Erlang.erlang" "map_size" 1 -> true
   "Erlang.erlang" "map_get" 2 -> true
   "Erlang.erlang" "is_map_key" 2 -> true
+  "Erlang.erlang" "is_pid" 1 -> true
+  "Erlang.erlang" "is_reference" 1 -> true
   "Erlang.erlang" "is_tuple" 1 -> true
   "Erlang.erlang" "is_atom" 1 -> true
   "Erlang.erlang" "is_list" 1 -> true
@@ -793,6 +795,8 @@
   \\ definitions in Guards.lean have the same exact-key/error semantics.
   "Erlang.erlang" "map_get" Args Context -> (st.builtin "Erlang.maps" "get" Args Context)
   "Erlang.erlang" "is_map_key" Args Context -> (st.builtin "Erlang.maps" "is_key" Args Context)
+  "Erlang.erlang" "is_pid" [V] _ -> (st.known-shape-bool V pid)
+  "Erlang.erlang" "is_reference" [V] _ -> (st.known-shape-bool V reference)
   "Erlang.erlang" "is_tuple" [V] _ -> (st.known-shape-bool V tuple)
   "Erlang.erlang" "is_map" [V] _ -> (st.known-shape-bool V map)
   "Erlang.erlang" "is_atom" [[ev-atom _]] _ -> [ok [ev-atom "true"]]

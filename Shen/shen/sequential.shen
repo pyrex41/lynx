@@ -78,10 +78,22 @@
   [ok Value] State -> [ok Value State]
   [error Class Reason] State -> [error Class Reason State]
   Other _ -> Other)
+(define ss.request
+  "self" [] State -> [ok [ev-pid "root"] State]
+  "make_ref" [] [sequential Dictionary Counter] ->
+    (let Next (st.decimal-increment Counter)
+      [ok [ev-reference Next] [sequential Dictionary Next]])
+  Name Args [sequential Dictionary Counter] ->
+    (ss.save-dictionary (ss.dictionary Name Args Dictionary) Counter))
+
+(define ss.save-dictionary
+  [ok Value Dictionary] Counter -> [ok Value [sequential Dictionary Counter]]
+  Other _ -> Other)
+
 (define ss.call
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Files Module Name Args State Fuel ->
-    (if (ss.primitive? Module Name (length Args)) (ss.dictionary Name Args State)
+    (if (ss.primitive? Module Name (length Args)) (ss.request Name Args State)
       (if (sr.runtime-builtin? Module Name (length Args))
         (ss.result (if (= Module "Erlang.erlang") (sr.builtin Name Args [])
                       (st.builtin Module Name Args [])) State)
@@ -205,4 +217,4 @@
   [error Class Reason _] -> [error Class Reason]
   Other -> Other)
 (define ss.helper
-  Files [Module Name] -> (ss.outcome (ss.call Files Module Name [] [] 1000)))
+  Files [Module Name] -> (ss.outcome (ss.call Files Module Name [] [sequential [] "0"] 1000)))

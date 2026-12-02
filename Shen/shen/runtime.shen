@@ -236,6 +236,8 @@
     (not (= (sr.find-def [Module Name Arity] (sr.defs Files)) missing)))
 
 (define ss.primitive?
+  "Erlang.erlang" "self" 0 -> true
+  "Erlang.erlang" "make_ref" 0 -> true
   "Erlang.erlang" "get" 0 -> true
   "Erlang.erlang" "get" 1 -> true
   "Erlang.erlang" "get_keys" 0 -> true
@@ -421,6 +423,8 @@
   [ev-map _] _ -> no
   [ev-bitstring _ _] _ -> no
   [ev-function _ _ _ _ _] _ -> no
+  [ev-pid _] _ -> no
+  [ev-reference _] _ -> no
   _ _ -> unknown)
 
 (define sr.refinement-status
@@ -435,6 +439,8 @@
   [ev-tuple _] -> true
   [ev-map _] -> true
   [ev-function _ _ _ _ _] -> true
+  [ev-pid _] -> true
+  [ev-reference _] -> true
   [ev-bitstring _ _] -> true
   _ -> false)
 
@@ -468,6 +474,8 @@
 \\ equate an integer and a float, even in the noninteger case of a split.
 (define sr.equal
   X X _ _ -> yes
+  [ev-pid _] [ev-pid _] _ _ -> no
+  [ev-reference _] [ev-reference _] _ _ -> no
   [ev-int A] [ev-int B] _ _ -> (if (= A B) yes no)
   [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
   [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
@@ -489,6 +497,8 @@
   [ev-map _] -> map
   [ev-bitstring _ _] -> bitstring
   [ev-function _ _ _ _ _] -> function
+  [ev-pid _] -> pid
+  [ev-reference _] -> reference
   _ -> unknown)
 
 (define sr.definitely-distinct?

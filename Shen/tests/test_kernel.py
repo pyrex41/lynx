@@ -462,6 +462,38 @@ class KernelBoundaryTests(unittest.TestCase):
         bad["files"][0]["contents"][0]["body"]["computation"]["name"] = "spawn"
         self.rejected(bad)
 
+    def test_sequential_self_and_reference_identity_survive_dictionary_operations(self):
+        def seq(name, *args):
+            call = remote(name, *args)
+            call["purity"] = "sequential"
+            return call
+
+        calls = [
+            (seq("self"), "pid"),
+            (seq("make_ref"), "first"),
+            (seq("put", var("first"), var("pid")), "previous"),
+            (seq("make_ref"), "second"),
+            (seq("get", var("first")), "stored"),
+            (seq("self"), "again"),
+            (remote("is_pid", var("stored")), "is_pid"),
+            (remote("is_reference", var("second")), "is_reference"),
+            (remote("=:=", var("again"), var("stored")), "same_pid"),
+            (remote("=/=", var("first"), var("second")), "different_refs"),
+        ]
+        actual = {"kind": "tuple", "elements": [var(name) for _, name in calls[-4:]], "span": []}
+        expected = {"kind": "tuple", "elements": [atom("true")] * 4, "span": []}
+        comparison = remote("=:=", actual, expected)
+        body = comparison
+        for call, name in reversed(calls):
+            body = {"kind": "bind", "vars": [var(name)], "computation": call,
+                    "body": body, "span": []}
+        program = fixture(body=body)
+        program["files"][0]["contents"][0]["purity"] = "sequential"
+        program["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
+        self.verified(program)
+        expected["elements"][-1] = atom("false")
+        self.rejected(program)
+
     def test_sequential_erase_all_and_errors_are_not_successes(self):
         def seq(name, *args):
             call = remote(name, *args)

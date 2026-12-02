@@ -173,6 +173,42 @@ defmodule Lynx.ShenIntegerInductionTest do
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 
+  @tag :tmp_dir
+  test "strong induction proves the first element for symbolic OTP sequence length", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+
+    law = %{
+      name: {:sequence_first, [Lynx.var(:n)]},
+      requires: :sequence_requires,
+      ensures: :sequence_first,
+      proof: sequence_first_certificate()
+    }
+
+    reports =
+      Lynx.verify(beam, [law],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "symbolic-sequence-first")
+      )
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    wrong_law = %{
+      law
+      | name: {:sequence_first_wrong, [Lynx.var(:n)]},
+        ensures: :sequence_first_wrong
+    }
+
+    wrong_reports =
+      Lynx.verify(beam, [wrong_law],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "symbolic-sequence-first-wrong")
+      )
+
+    assert Enum.any?(wrong_reports, &(&1.status == :error)), inspect(wrong_reports, pretty: true)
+  end
+
   defp certificate(call, branches) do
     proposition = ~s|(forall-nonnegative-integer "m" #{stop_returns(call, ~s|(ev-var "m")|)})|
 
@@ -242,6 +278,128 @@ defmodule Lynx.ShenIntegerInductionTest do
       )
 
     ~s|(forall-integer "x" (forall "tail" #{body}))|
+  end
+
+  defp sequence_first_certificate do
+    invariant = seq_first_invariant()
+    induction = seq_first_induction(invariant)
+    n = ~s|(ev-var "n")|
+    tail = ~s|(ev-nil)|
+    result = ~s|(ev-var "sequence_result")|
+    loop_fact = seq_loop_returns(n, n, tail, result)
+    pos = seq_first_positive(n)
+    nth = seq_first_nth(result)
+    exists = seq_first_exists(n, tail)
+    values = ~s|((ev-var "n") #{tail})|
+    implication = ~s|(implies #{pos} #{nth})|
+
+    application =
+      ~s|(exists-elim #{exists} "sequence_result"
+        (forall-elim-many #{invariant} #{values} (hypothesis))
+        (with-fact #{loop_fact} (and-left #{implication} (hypothesis))
+        (with-fact #{nth}
+          (apply #{pos} (and-right #{loop_fact} (hypothesis)) (evaluate-known))
+          (evaluate))))|
+
+    ~s|(cases-integer "n"
+      (cases-integer-bound "n" "1" (vacuous)
+        (returns (intro (with-aux #{invariant} #{induction} #{application}))))
+      (vacuous))|
+  end
+
+  defp seq_first_invariant do
+    body = seq_first_exists(~s|(ev-var "n")|, ~s|(ev-var "tail")|)
+    ~s|(forall-nonnegative-integer "n" (forall "tail" #{body}))|
+  end
+
+  defp seq_first_exists(n, tail) do
+    result = ~s|(ev-var "result")|
+    loop = seq_loop_returns(n, n, tail, result)
+    implication = ~s|(implies #{seq_first_positive(n)} #{seq_first_nth(result)})|
+    ~s|(exists "result" (and #{loop} #{implication}))|
+  end
+
+  defp seq_first_positive(n),
+    do: ~s|(returns "Erlang.erlang" ">" (#{n} (ev-int "0")) (ev-atom "true"))|
+
+  defp seq_first_nth(result),
+    do: ~s|(returns "Erlang.lists" "nth" ((ev-int "1") #{result}) (ev-int "1"))|
+
+  defp seq_first_induction(invariant) do
+    zero =
+      ~s|(forall-intro "base_tail"
+        (exists-intro (ev-var "base_tail") (and-intro (evaluate-known) (vacuous))))|
+
+    one_result = ~s|(ev-cons (ev-int "1") (ev-var "base_tail"))|
+
+    one =
+      ~s|(forall-intro "base_tail"
+        (exists-intro #{one_result}
+          (and-intro (evaluate-known) (intro (evaluate-known)))))|
+
+    direct2 = seq_first_direct(2)
+    direct3 = seq_first_direct(3)
+    direct4 = seq_first_direct(4)
+    general = seq_first_general(invariant)
+    below4 = ~s|(cases-integer-bound "k" "3" #{direct2} #{direct3})|
+    at_least4 = ~s|(cases-integer-bound "k" "5" #{direct4} #{general})|
+
+    step =
+      ~s|(forall-intro "step_tail"
+        (cases-integer-bound "k" "4" #{below4} #{at_least4}))|
+
+    ~s|(induct-nonnegative-integer-from-two "k" #{zero} #{one} #{step})|
+  end
+
+  defp seq_first_direct(length) do
+    tail = ~s|(ev-var "step_tail")|
+
+    result =
+      Enum.reduce(Enum.reverse(1..length), tail, fn value, rest ->
+        ~s|(ev-cons (ev-int "#{value}") #{rest})|
+      end)
+
+    ~s|(exists-intro #{result} (and-intro (evaluate-known) (intro (evaluate-known))))|
+  end
+
+  defp seq_first_general(invariant) do
+    recursive_n = ~s|(ev-add (ev-var "k") (ev-int "-4"))|
+    tail = ~s|(ev-var "step_tail")|
+
+    recursive_tail =
+      ~s|(ev-cons (ev-add (ev-var "k") (ev-int "-3"))
+        (ev-cons (ev-add (ev-var "k") (ev-int "-2"))
+          (ev-cons (ev-add (ev-var "k") (ev-int "-1")) (ev-cons (ev-var "k") #{tail}))))|
+
+    recursive_result = ~s|(ev-var "recursive_result")|
+
+    recursive_return =
+      seq_loop_returns(recursive_n, recursive_n, recursive_tail, recursive_result)
+
+    recursive_pos = seq_first_positive(recursive_n)
+    recursive_nth = seq_first_nth(recursive_result)
+    recursive_implication = ~s|(implies #{recursive_pos} #{recursive_nth})|
+    recursive_exists = seq_first_exists(recursive_n, recursive_tail)
+
+    ih_n = ~s|(forall-nonnegative-integer-elim #{invariant} #{recursive_n} (hypothesis))|
+    ih_tail = ~s|(forall-elim #{seq_first_tail_forall(recursive_n)} #{recursive_tail} #{ih_n})|
+
+    current_result = recursive_result
+
+    next =
+      ~s|(exists-intro #{current_result}
+        (with-fact #{recursive_return} (and-left #{recursive_implication} (hypothesis))
+          (and-intro (evaluate-known)
+            (intro
+              (apply #{recursive_pos}
+                (and-right #{recursive_return} (hypothesis))
+                (evaluate-known))))))|
+
+    ~s|(exists-elim #{recursive_exists} "recursive_result" #{ih_tail} #{next})|
+  end
+
+  defp seq_first_tail_forall(n) do
+    ~s|(forall "tail" #{seq_first_exists(n, ~s|(ev-var "tail")|)})|
   end
 
   defp seq_list_1_to_2_but_wrong do
@@ -366,9 +524,13 @@ defmodule Lynx.ShenIntegerInductionTest do
       path,
       """
       -module(shen_otp_sequence_content_probe).
-      -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0]).
+      -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0,
+               sequence_first/1, sequence_first_wrong/1, sequence_requires/1]).
       sequence_nth_matches() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 1.
       sequence_nth_mismatch() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 2.
+      sequence_first(N) -> lists:nth(1, lists:seq(1, N, 1)) =:= 1.
+      sequence_first_wrong(N) -> lists:nth(1, lists:seq(1, N, 1)) =:= 2.
+      sequence_requires(N) -> is_integer(N) andalso N >= 1.
       sequence_out_of_bounds() ->
         try lists:nth(3, lists:seq(1, 2, 1)) of
           _ -> false

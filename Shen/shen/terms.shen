@@ -768,6 +768,8 @@
   "Erlang.erlang" "length" 1 -> true
   "Erlang.erlang" "++" 2 -> true
   "Erlang.erlang" "--" 2 -> true
+  "Erlang.elixir_erl_pass" "no_parens_remote" 2 -> true
+  "Erlang.elixir_erl_pass" "parens_map_field" 2 -> true
   "Erlang.binary" "encode_unsigned" 1 -> true
   "Erlang.binary" "last" 1 -> true
   "Erlang.binary" "match" 2 -> true
@@ -890,6 +892,12 @@
   "Erlang.erlang" "setelement" [_ [ev-add _ _] _] _ -> [blocked "symbolic setelement tuple is undecided"]
   "Erlang.erlang" "setelement" _ _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "element" _ _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.elixir_erl_pass" "no_parens_remote" [[ev-map Pairs] Key] _ ->
+    (st.elixir-field-error [[ev-atom "badkey"] Key [ev-map Pairs]])
+  "Erlang.elixir_erl_pass" "no_parens_remote" [Value _] Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic Elixir field receiver is undecided"]
+      (st.elixir-field-error [[ev-atom "badmap"] Value]))
+  "Erlang.elixir_erl_pass" "parens_map_field" [_ Value] _ -> [ok Value]
   "Erlang.binary" "encode_unsigned" [[ev-int Digits]] _ ->
     (let N (sn.canonical Digits)
       (if (= (sn.sign N) "-") [error "error" [ev-atom "badarg"]]
@@ -967,6 +975,9 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.elixir-field-error
+  Reason -> [ok [ev-tuple [[ev-atom "error"] [ev-tuple Reason]]]])
 
 (define st.unsigned-bytes
   Digits Bytes ->

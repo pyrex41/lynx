@@ -132,6 +132,25 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('unicode-value', out)
         self.assertIn('absent', out)
 
+    def test_elixir_field_helpers_preserve_error_shape_and_block_unknown_receivers(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.elixir_erl_pass" "no_parens_remote" '
+            ' [[ev-map []] [ev-atom "field"]] []) '
+            '(st.builtin "Erlang.elixir_erl_pass" "no_parens_remote" '
+            ' [[ev-int "2"] [ev-atom "field"]] []) '
+            '(st.builtin "Erlang.elixir_erl_pass" "no_parens_remote" '
+            ' [[ev-var "receiver"] [ev-atom "field"]] []) '
+            '(st.builtin "Erlang.elixir_erl_pass" "parens_map_field" '
+            ' [[ev-atom "field"] [ev-int "4"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-tuple [[ev-atom error] [ev-tuple [[ev-atom badkey] '
+            '[ev-atom field] [ev-map []]]]]]] '
+            '[ok [ev-tuple [[ev-atom error] [ev-tuple [[ev-atom badmap] [ev-int 2]]]]]] '
+            '[blocked symbolic Elixir field receiver is undecided] [ok [ev-int 4]]]',
+        )
+
     def test_binary_encode_unsigned_and_last(self):
         out = self.eval(
             '[(st.builtin "Erlang.binary" "encode_unsigned" [[ev-int "0"]] []) '

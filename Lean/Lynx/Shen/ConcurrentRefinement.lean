@@ -664,4 +664,15 @@ public theorem monitored_child_down_handle (reason : Lynx.Term) :
       (handled.process []).monitoring = [] := by
   cases normal : isNormal reason <;> simp only [State.handle, normal] <;> exact ⟨rfl, rfl⟩
 
+/-- Two monitored spawns from the initial root allocate distinct references
+and leave both registrations live. -/
+public theorem root_two_monitored_children (queue mailbox : List ConcurrentMachine.Value) :
+    let (first, afterFirst) := (state queue mailbox).spawnWith [] { monitor := true }
+    let (second, afterSecond) := afterFirst.spawnWith [] { monitor := true }
+    first = [1] ∧ second = [2] ∧
+      (afterSecond.process []).monitoring = [([1], first), ([2], second)] ∧
+      (afterSecond.process first).monitors = [([1], [])] ∧
+      (afterSecond.process second).monitors = [([2], [])] := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 end Lynx.Shen.ConcurrentRefinement

@@ -59,3 +59,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.root_spawn_monitor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.monitored_child_down_fifo
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.monitored_child_down_handle
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.root_two_monitored_children

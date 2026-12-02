@@ -655,6 +655,50 @@ theorem process_info_after_kill_is_undefined :
       let _ ← «exit/2» dispatcher child (.atom "kill")
       «process_info/2» dispatcher child (.atom "registered_name"))) = true := by decide +kernel
 
+/-- Same-sender FIFO puts the payload ahead of the kill signal. After the relay
+unblocks the child, it can return before the signal is handled or be killed. -/
+private def relayKillRace : Result := do
+  let table := Dispatcher.ofTable [
+    { module := "test", name := "child", arity := 0, entry := .effectful fun _ _ _ => do
+        let _ ← «send/2» dispatcher (.pid []) (.atom "ready")
+        let _ ← receiveMatch (isAtom "go")
+        let _ ← receiveMatch (isAtom "before_exit")
+        pure (.atom "ok") },
+    { module := "test", name := "relay", arity := 0, entry := .effectful fun _ _ _ => do
+        let _ ← receiveMatch (isAtom "release")
+        let _ ← «send/2» dispatcher (.pid [1]) (.atom "go")
+        «send/2» dispatcher (.pid []) (.atom "ack") }] 1
+  let pair ← «spawn_monitor/1» table (.function false "test" "child" 0 #[])
+  let relay ← «spawn/1» table (.function false "test" "relay" 0 #[])
+  match pair with
+  | .tuple ⟨[child, _]⟩ =>
+    let _ ← receiveMatch (isAtom "ready")
+    let _ ← «send/2» dispatcher relay (.atom "release")
+    let ack ← receiveAny
+    let _ ← «send/2» dispatcher child (.atom "before_exit")
+    let _ ← «exit/2» dispatcher child (.atom "kill")
+    let message ← receiveAny
+    pure (.tuple #[ack, message])
+  | _ => pure .nil
+
+private def relayResult (reason : String) : Outcome Term :=
+  .ok (.tuple #[.atom "ack", down [1] [1] (.atom reason)])
+
+theorem relay_kill_race_has_only_the_two_down_reasons :
+    Concurrent.check (fun state => only (relayResult "normal") state.outcome ||
+      only (relayResult "killed") state.outcome) 80 (.start {} relayKillRace) = true := by
+  decide +kernel
+
+private def findsRelayOutcome (reason : String) : Bool :=
+  match Concurrent.counterexample (fun state => !(only (relayResult reason) state.outcome))
+      80 (.start {} relayKillRace) with
+  | some (_, .rejected last) => only (relayResult reason) last.outcome
+  | _ => false
+
+theorem relay_kill_race_has_both_down_reasons :
+    findsRelayOutcome "normal" = true ∧ findsRelayOutcome "killed" = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

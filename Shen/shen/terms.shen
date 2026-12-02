@@ -52,8 +52,6 @@
 (define st.bitstring-bytes
   [] -> []
   [Byte | More] -> [(sr.integer Byte) | (st.bitstring-bytes More)])
-(define st.small-byte
-  Byte -> (sn.small-from-mag Byte))
 (define st.pow2
   0 -> 1
   N -> (* 2 (st.pow2 (- N 1))))
@@ -65,7 +63,7 @@
   [] _ -> true
   Bytes LastBits ->
     (let Last (sr.integer (st.last Bytes))
-         Bits (st.small-byte LastBits)
+         Bits (sn.small-from-mag LastBits)
          Unused (- 8 Bits)
          Pair (sn.div-mag (sn.mag Last) (sn.small-decimal (st.pow2 Unused)))
       (= (hd (tl Pair)) "0")))
@@ -74,7 +72,7 @@
   Bytes "0" -> (sn.small-decimal (* (length Bytes) 8))
   Bytes LastBits ->
     (if (= (length Bytes) 0) "0"
-      (sn.small-decimal (+ (* (- (length Bytes) 1) 8) (st.small-byte LastBits)))))
+      (sn.small-decimal (+ (* (- (length Bytes) 1) 8) (sn.small-from-mag LastBits)))))
 
 (define st.json-pairs!
   [] _ -> true
@@ -147,12 +145,9 @@
 (define st.shape
   [ev-tuple _] -> tuple
   [ev-map _] -> map
-  [ev-bitstring _ _] -> bitstring
   Value -> (sr.shape Value))
 
 (define st.equal
-  [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
-    (if (and (= ABits BBits) (= A B)) yes no)
   [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal-list A B Context Exact)
   [ev-map A] [ev-map B] Context Exact -> (st.equal-map A B Context Exact)
   Left Right Context Exact -> (sr.equal Left Right Context Exact))

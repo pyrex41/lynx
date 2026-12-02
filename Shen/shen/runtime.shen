@@ -473,10 +473,10 @@
 (define sr.bitstring-status
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
-  Value Context Binary ->
+  Value _ _ ->
     (if (= (sr.shape Value) unknown) unknown no))
 (define sr.bitstring-arg-error
-  Name Value Context ->
+  Name Value _ ->
     (if (= (sr.shape Value) unknown)
       [blocked (cn Name " requires a known bitstring case")]
       [error "error" [ev-atom "badarg"]]))

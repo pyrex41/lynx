@@ -227,6 +227,8 @@
 (define ss.primitive?
   "Erlang.erlang" "get" 0 -> true
   "Erlang.erlang" "get" 1 -> true
+  "Erlang.erlang" "get_keys" 0 -> true
+  "Erlang.erlang" "get_keys" 1 -> true
   "Erlang.erlang" "put" 2 -> true
   "Erlang.erlang" "erase" 0 -> true
   "Erlang.erlang" "erase" 1 -> true

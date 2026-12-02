@@ -93,9 +93,13 @@ defmodule Lynx.ShenTest do
         first = :erlang.put(:lynx_key, 1)
         previous = :erlang.put(:lynx_key, 2)
         read = :erlang.get(:lynx_key)
+        keys = :erlang.get_keys()
+        matching_keys = :erlang.get_keys(2)
+        unmatched_keys = :erlang.get_keys("2")
         removed = :erlang.erase(:lynx_key)
         missing = :erlang.get(:lynx_key)
-        {first, previous, read, removed, missing} === {:undefined, 1, 2, 2, :undefined}
+        {first, previous, read, keys, matching_keys, unmatched_keys, removed, missing} ===
+          {:undefined, 1, 2, [:lynx_key], [:lynx_key], [], 2, :undefined}
       end
       """)
 

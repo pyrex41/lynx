@@ -41,9 +41,25 @@
 (define ss.entries
   [] -> [ev-nil]
   [[Key Value] | More] -> [ev-cons [ev-tuple [Key Value]] (ss.entries More)])
+(define ss.keys
+  [] -> [ev-nil]
+  [[Key _] | More] -> [ev-cons Key (ss.keys More)])
+(define ss.keys-with-value
+  _ [] -> [found [ev-nil]]
+  Value [[Key Stored] | More] ->
+    (ss.keys-with-value-match (sr.equal Value Stored [] true) Key Value More))
+(define ss.keys-with-value-match
+  yes Key Value More -> (ss.prepend-key (ss.keys-with-value Value More) Key)
+  no _ Value More -> (ss.keys-with-value Value More)
+  _ _ _ _ -> unknown)
+(define ss.prepend-key
+  [found Keys] Key -> [found [ev-cons Key Keys]]
+  _ _ -> unknown)
 (define ss.dictionary
   "get" [] State -> [ok (ss.entries State) State]
   "get" [Key] State -> (ss.get-result (ss.lookup Key State) State)
+  "get_keys" [] State -> [ok (ss.keys State) State]
+  "get_keys" [Value] State -> (ss.get-result (ss.keys-with-value Value State) State)
   "put" [Key Value] State -> (ss.put-result (ss.lookup Key State) (ss.remove Key State) Key Value)
   "erase" [] State -> [ok (ss.entries State) []]
   "erase" [Key] State -> (ss.erase-result (ss.lookup Key State) (ss.remove Key State))

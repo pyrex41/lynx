@@ -439,7 +439,7 @@ defmodule Lynx.ShenTest do
   end
 
   test "closed pure callbacks preserve the surrounding sequential dictionary" do
-    {_module, beam} =
+    {module, beam} =
       compile_elixir("""
       def ensures() do
         :erlang.put(:counter, 7)
@@ -453,6 +453,8 @@ defmodule Lynx.ShenTest do
       defp invoke(callback, value), do: callback.(value)
       defp apply_once(callback, value), do: :erlang.apply(callback, [value])
       """)
+
+    assert Task.await(Task.async(fn -> apply(module, :ensures, []) end)) == true
 
     law = %{name: {:sequential_callback, []}, ensures: :ensures, proof: "(apply-normalize)"}
     opts = [backend: :shen, cache: false]
@@ -498,6 +500,8 @@ defmodule Lynx.ShenTest do
           :erlang.get(:counter) === 3
       end
 
+      def wrong_nested_callback_result(), do: not nested_callbacks()
+
       def order_independent_keys() do
         keys = call_once(&write_and_read_keys/0)
         length(keys) === 2 and :lists.member(:counter, keys) and :lists.member(:other, keys)
@@ -527,6 +531,9 @@ defmodule Lynx.ShenTest do
       end
       """)
 
+    assert Task.await(Task.async(fn -> apply(module, :nested_callbacks, []) end)) == true
+    assert Task.await(Task.async(fn -> apply(module, :wrong_nested_callback_result, []) end)) == false
+
     law = %{name: {:effectful_callback, []}, ensures: :ensures, proof: "(apply-normalize)"}
     opts = [backend: :shen, cache: false, dynamic: [{module, :store, 1}]]
     reports = Lynx.verify(beam, [law], opts)
@@ -539,6 +546,9 @@ defmodule Lynx.ShenTest do
       reports = Lynx.verify(beam, [checked], opts)
       assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     end
+
+    invalid_nested = %{law | ensures: :wrong_nested_callback_result}
+    assert Enum.any?(Lynx.verify(beam, [invalid_nested], opts), &(&1.status == :error))
 
     for requires <- [:requires_writer, :requires_missing] do
       invalid = %{vacuous | requires: requires}

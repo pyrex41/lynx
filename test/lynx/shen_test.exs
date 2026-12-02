@@ -317,6 +317,41 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(reports, &(&1.module == "Elixir.Float"))
   end
 
+  test "translated functions expose MFA and preserve explicit exception classes" do
+    {_module, beam} =
+      compile_elixir("""
+      def identity(value), do: value
+      def mfa(fun), do: :erlang.fun_info_mfa(fun)
+
+      def caught(kind, trace) do
+        try do
+          :erlang.raise(kind, :failure, trace)
+        catch
+          class, reason -> {class, reason}
+        end
+      end
+
+      def error_reason(reason, arguments, options) do
+        try do
+          :erlang.error(reason, arguments, options)
+        catch
+          :error, message -> message
+        end
+      end
+
+      def ensures() do
+        mfa(&__MODULE__.identity/1) === {__MODULE__, :identity, 1} and
+          caught(:throw, [{:m, :f, 1}]) === {:throw, :failure} and
+          caught(:exit, [{:m, :f, 1, :invalid}]) === :badarg and
+          error_reason(:failure, :ignored, :ignored) === :failure
+      end
+      """)
+
+    law = %{name: {:runtime_metadata, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

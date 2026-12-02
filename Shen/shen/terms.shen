@@ -1081,6 +1081,10 @@
       (st.match-map-pattern More Pairs Context)))
 
 (define st.builtin?
+  "Erlang.erlang" "fun_info_mfa" 1 -> true
+  "Erlang.erlang" "error" 2 -> true
+  "Erlang.erlang" "error" 3 -> true
+  "Erlang.erlang" "raise" 3 -> true
   "Erlang.erlang" "is_function" 1 -> true
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
@@ -1146,6 +1150,15 @@
   _ _ _ -> false)
 
 (define st.builtin
+  "Erlang.erlang" "fun_info_mfa" [[ev-function _ Module Name Arity _]] _ ->
+    [ok [ev-tuple [[ev-atom Module] [ev-atom Name] [ev-int Arity]]]]
+  "Erlang.erlang" "fun_info_mfa" [Value] Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic function identity is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  "Erlang.erlang" "error" [Reason _] _ -> [error "error" Reason]
+  "Erlang.erlang" "error" [Reason _ _] _ -> [error "error" Reason]
+  "Erlang.erlang" "raise" [Class Reason Trace] Context ->
+    (st.raise-with-trace Class Reason Trace Context)
   "Erlang.erlang" "is_function" [Value] Context -> (st.is-function1 Value Context)
   "Erlang.erlang" "is_function" [Value Arity] Context ->
     (st.is-function2 Value Arity Context)
@@ -1330,6 +1343,52 @@
   "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
   "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
   _ _ _ _ -> (sr.fail "unsupported module passed to term builtin"))
+
+(define st.raise-with-trace
+  [ev-atom Class] Reason Trace Context ->
+    (if (element? Class ["error" "throw" "exit"])
+      (st.raise-trace-result (st.stacktrace-status Trace Context) Class Reason)
+      [ok [ev-atom "badarg"]])
+  Class _ Trace Context ->
+    (if (and (st.undecided-shape? Class Context)
+             (not (= (st.stacktrace-status Trace Context) no)))
+      [blocked "symbolic exception class is undecided"]
+      [ok [ev-atom "badarg"]]))
+
+(define st.raise-trace-result
+  yes Class Reason -> [error Class Reason]
+  no _ _ -> [ok [ev-atom "badarg"]]
+  _ _ _ -> [blocked "symbolic stacktrace is undecided"])
+
+(define st.stacktrace-status
+  [ev-nil] _ -> yes
+  [ev-cons Entry Rest] Context ->
+    (sr.and-status (st.stacktrace-entry Entry Context) (st.stacktrace-status Rest Context))
+  Value Context -> (if (st.undecided-shape? Value Context) unknown no))
+
+(define st.stacktrace-entry
+  [ev-tuple [Function _]] Context -> (st.stacktrace-shape Function function Context)
+  [ev-tuple [[ev-function _ _ _ _ _] _ Location]] Context ->
+    (st.stacktrace-location Location Context)
+  [ev-tuple [Module Function _]] Context ->
+    (if (st.undecided-shape? Module Context) unknown
+      (sr.and-status (st.stacktrace-shape Module atom Context)
+                     (st.stacktrace-shape Function atom Context)))
+  [ev-tuple [Module Function _ Location]] Context ->
+    (sr.and-status (st.stacktrace-shape Module atom Context)
+      (sr.and-status (st.stacktrace-shape Function atom Context)
+                     (st.stacktrace-location Location Context)))
+  Value Context -> (if (st.undecided-shape? Value Context) unknown no))
+
+(define st.stacktrace-location
+  [ev-nil] _ -> yes
+  [ev-cons _ _] _ -> yes
+  Value Context -> (if (st.undecided-shape? Value Context) unknown no))
+
+(define st.stacktrace-shape
+  Value Shape Context ->
+    (if (= (sr.shape Value) Shape) yes
+      (if (st.undecided-shape? Value Context) unknown no)))
 
 (define st.is-function1
   [ev-function _ _ _ _ _] _ -> [ok [ev-atom "true"]]

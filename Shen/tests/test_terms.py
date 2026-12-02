@@ -221,6 +221,25 @@ class TermHelpersTests(unittest.TestCase):
         forms = " ".join(f"(st.order {args[1:-1]})" for args in comparisons)
         self.assertEqual(self.eval(f"[{forms}]").strip(), "[lt lt lt lt lt eq lt unknown]")
 
+    def test_raise_stacktrace_validation_preserves_result_and_exception_classes(self):
+        frame = '[ev-tuple [[ev-atom "m"] [ev-atom "f"] [ev-int "1"]]]'
+        invalid_frame = '[ev-tuple [[ev-atom "m"] [ev-atom "f"] [ev-int "1"] [ev-int "0"]]]'
+        cases = (
+            (f'[ev-atom "throw"] [ev-atom "reason"] [ev-cons {frame} [ev-nil]]',
+             '[error throw [ev-atom reason]]'),
+            (f'[ev-atom "exit"] [ev-atom "reason"] [ev-cons {invalid_frame} [ev-nil]]',
+             '[ok [ev-atom badarg]]'),
+            (f'[ev-atom "error"] [ev-atom "reason"] [ev-cons {frame} [ev-atom "tail"]]',
+             '[ok [ev-atom badarg]]'),
+            ('[ev-atom "invalid"] [ev-atom "reason"] [ev-var "trace"]',
+             '[ok [ev-atom badarg]]'),
+            ('[ev-atom "error"] [ev-atom "reason"] [ev-var "trace"]',
+             '[blocked symbolic stacktrace is undecided]'),
+        )
+        for args, expected in cases:
+            self.assertEqual(self.eval(f'(st.builtin "Erlang.erlang" "raise" [{args}] [])').strip(),
+                             expected)
+
     def test_math_rounding_returns_floats_and_preserves_negative_zero(self):
         out = self.eval(
             '[(st.builtin "Erlang.math" "ceil" [[ev-float jtrue "1021" "0"]] []) '

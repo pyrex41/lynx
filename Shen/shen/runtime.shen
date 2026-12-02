@@ -514,6 +514,11 @@
   yes yes -> yes
   _ _ -> unknown)
 
+(define sr.atom-excluded?
+  Name Atom [[atom-excluded Name Atom] | _] -> true
+  Name Atom [_ | More] -> (sr.atom-excluded? Name Atom More)
+  _ _ [] -> false)
+
 \\ Equality is reflexive over arbitrary Erlang terms. Different symbolic
 \\ expressions are NOT evidence of inequality. Loose numeric equality may
 \\ equate an integer and a float, even in the noninteger case of a split.
@@ -529,6 +534,10 @@
   [ev-float Sign Exponent Fraction] [ev-int Integer] _ false ->
     (sn.equal-integer-float Integer Sign Exponent Fraction)
   [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
+  [ev-var Name] [ev-atom Atom] Context _ -> no
+    where (sr.atom-excluded? Name Atom Context)
+  [ev-atom Atom] [ev-var Name] Context _ -> no
+    where (sr.atom-excluded? Name Atom Context)
   [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
     (if (and (= ABits BBits) (= A B)) yes no)
   [ev-function AE AM AN AA AC] [ev-function BE BM BN BA BC] Context Exact ->

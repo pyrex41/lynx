@@ -190,6 +190,7 @@
 
 (define sk.expand-constructor
   [value [ev-nil]] _ _ -> [ev-nil]
+  [value [ev-atom Atom]] _ _ -> [ev-atom Atom]
   [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
     [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
   [tuple-fields Names] _ Refinements -> [ev-tuple (sk.arguments Names Refinements)]
@@ -554,6 +555,15 @@
                       [[Variable unaligned-bitstring] | Refinements] Context UnalignedProof)
              (sk.rule Files [law Key Params Requirement Expectation] Checked
                       [[Variable nonbitstring] | Refinements] Context OtherProof))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-atom Variable Atom EqualProof OtherProof] ->
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (string? Atom)
+        (and (not (sr.atom-excluded? Variable Atom Refinements))
+          (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                 [[Variable [value [ev-atom Atom]]] | Refinements] Context EqualProof)
+               (sk.rule Files [law Key Params Requirement Expectation] Checked
+                 [[atom-excluded Variable Atom] | Refinements] Context OtherProof)))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-tuple Variable Fields TupleProof OtherProof] ->
     (sk.tuple-branches Files [law Key Params Requirement Expectation]

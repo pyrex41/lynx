@@ -1232,6 +1232,21 @@ class KernelBoundaryTests(unittest.TestCase):
         for fields in (["left", "left"], ["x0", "right"]):
             self.rejected(program, node("cases-tuple", "x0", fields, node("normalize"), node("vacuous")))
 
+    def test_atom_splits_cover_distinct_literals_and_the_remaining_domain(self):
+        def supported_modes(first, second):
+            return {"kind": "match", "expressions": [var()], "span": [], "cases": [
+                {"patterns": [atom(first)], "body": returned(atom("true")), "span": []},
+                {"patterns": [atom(second)], "body": returned(atom("true")), "span": []},
+                {"patterns": [var(1)], "body": returned(atom("false")), "span": []},
+            ]}
+
+        modes = supported_modes("uppercase", "lowercase")
+        proof = node("cases-atom", "x0", "uppercase", node("normalize"),
+                     node("cases-atom", "x0", "lowercase", node("normalize"), node("vacuous")))
+        self.verified(fixture(1, body=modes, requires=modes), proof)
+        self.rejected(fixture(1, body=modes), proof)
+        self.rejected(fixture(1, body=modes, requires=supported_modes("uppercase", "titlecase")), proof)
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

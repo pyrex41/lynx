@@ -1089,6 +1089,8 @@
   "Erlang.erlang" "error" 2 -> true
   "Erlang.erlang" "error" 3 -> true
   "Erlang.erlang" "raise" 3 -> true
+  "Erlang.erlang" "throw" 1 -> true
+  "Erlang.erlang" "exit" 1 -> true
   "Erlang.erlang" "is_function" 1 -> true
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
@@ -1183,6 +1185,8 @@
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "error" [Reason _] _ -> [error "error" Reason]
   "Erlang.erlang" "error" [Reason _ _] _ -> [error "error" Reason]
+  "Erlang.erlang" "throw" [Reason] _ -> [error "throw" Reason]
+  "Erlang.erlang" "exit" [Reason] _ -> [error "exit" Reason]
   "Erlang.erlang" "raise" [Class Reason Trace] Context ->
     (st.raise-with-trace Class Reason Trace Context)
   "Erlang.erlang" "is_function" [Value] Context -> (st.is-function1 Value Context)

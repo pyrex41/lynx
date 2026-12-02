@@ -533,6 +533,37 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "registered erlang throw/1 and exit/1 preserve caught exception classes" do
+    {_module, beam} =
+      compile_elixir("""
+      def caught_throw(reason) do
+        try do
+          :erlang.throw(reason)
+        catch
+          class, value -> {class, value}
+        end
+      end
+
+      def caught_exit(reason) do
+        try do
+          :erlang.exit(reason)
+        catch
+          class, value -> {class, value}
+        end
+      end
+
+      def ensures() do
+        caught_throw(:sentinel) === {:throw, :sentinel} and
+          caught_exit(:sentinel) === {:exit, :sentinel}
+      end
+      """)
+
+    law = %{name: {:ensures, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(reports, &String.starts_with?(&1.module, "Elixir.LynxShenLive"))
+  end
+
   test "translated phash2 calls match the pinned OTP portable hash" do
     {_module, beam} =
       compile_elixir("""

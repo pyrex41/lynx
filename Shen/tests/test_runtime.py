@@ -1073,6 +1073,12 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(body=bind(raised, 0, returned(atom("true")))),
                    expected=node("error", "throw", value("atom", "sentinel")))
 
+    def test_erlang_throw_and_exit_preserve_their_exception_classes(self):
+        for bif, exception_class in (("throw", "throw"), ("exit", "exit")):
+            with self.subTest(bif=bif):
+                self.probe(fixture(body=remote(bif, atom("sentinel"))),
+                           expected=node("error", exception_class, value("atom", "sentinel")))
+
     def test_recursion_exhausts_fuel_without_becoming_an_exception(self):
         loop = definition("loop", 0, local("loop"))
         self.probe(fixture(body=local("loop"), extra_definitions=[loop]),

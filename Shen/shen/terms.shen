@@ -385,9 +385,18 @@
   N Text -> (st.count-decimal (- N 1) (st.decimal-increment Text)))
 (define st.list-append
   [ev-nil] Right _ -> [ok Right]
-  [ev-cons H T] Right Context -> (st.list-append-step (st.list-append T Right Context) H)
+  [ev-cons H T] Right Context -> (st.list-append-step (st.list-append-tail T Right Context) H)
   [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list append is undecided")
   _ _ _ -> [error "error" [ev-atom "badarg"]])
+\\ A proven exact return for this recursive tail call is a lexical rewrite.
+\\ The initial call still unfolds, even if a fact names that whole call.
+(define st.list-append-tail
+  Left Right Context ->
+    (st.list-append-tail-fact (sr.scoped-fact "Erlang.erlang" "++" [Left Right] Context)
+      Left Right Context))
+(define st.list-append-tail-fact
+  [found Value] _ _ _ -> [ok Value]
+  _ Left Right Context -> (st.list-append Left Right Context))
 (define st.list-append-step
   [ok Tail] Head -> [ok [ev-cons Head Tail]]
   Other _ -> Other)

@@ -168,3 +168,14 @@ class ReturnJudgmentTests(unittest.TestCase):
         goal = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-var "n"] [ev-int "1"]]] [ev-atom "true"]]'
         self.check(f'(sj.check-context [] [] [["n" integer]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'true')
         self.check(f'(sj.check-context [] [] [["n" bound]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'false')
+
+    def test_append_uses_only_checked_matching_recursive_facts(self):
+        tail = '[returns "Erlang.erlang" "++" [[ev-var "tail"] [ev-var "right"]] [ev-var "joined"]]'
+        whole = '[returns "Erlang.erlang" "++" [[ev-cons [ev-var "head"] [ev-var "tail"]] [ev-var "right"]] [ev-cons [ev-var "head"] [ev-var "joined"]]]'
+        refs = '[["head" bound] ["tail" bound] ["right" bound] ["joined" bound]]'
+        proof = f'[intro [with-fact {tail} [hypothesis] [evaluate-known]]]'
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {tail} {whole}] {proof})', 'true')
+        self.check(f'(sj.check-context [] [] {refs} [] {whole} [with-fact {tail} [hypothesis] [evaluate-known]])', 'false')
+        wrong = tail.replace('[ev-var "right"]', '[ev-var "head"]')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong} {whole}] [intro [with-fact {wrong} [hypothesis] [evaluate-known]]])', 'false')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {whole} {whole}] [intro [with-fact {whole} [hypothesis] [evaluate-known]]])', 'false')

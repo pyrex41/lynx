@@ -192,6 +192,7 @@
   "Erlang.erlang" "tl" 1 -> true
   "Erlang.erlang" "length" 1 -> true
   "Erlang.erlang" "++" 2 -> true
+  "Erlang.erlang" "--" 2 -> true
   "Erlang.maps" "get" 2 -> true
   "Erlang.maps" "find" 2 -> true
   "Erlang.maps" "is_key" 2 -> true
@@ -232,6 +233,7 @@
   "Erlang.erlang" "tl" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "length" [V] _ -> (st.list-length V)
   "Erlang.erlang" "++" [Left Right] _ -> (st.list-append Left Right)
+  "Erlang.erlang" "--" [Left Right] Context -> (st.list-subtract Left Right Context)
   "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
   "Erlang.erlang" "tuple_size" [_] _ -> [error "error" [ev-atom "badarg"]]
@@ -311,6 +313,45 @@
 (define st.list-append-step
   [ok Tail] Head -> [ok [ev-cons Head Tail]]
   Other _ -> Other)
+(define st.proper-list-status
+  [ev-nil] -> yes
+  [ev-cons _ Tail] -> (st.proper-list-tail (st.proper-list-status Tail))
+  [ev-var _] -> unknown
+  _ -> no)
+(define st.proper-list-tail
+  yes -> yes
+  no -> no
+  _ -> unknown)
+(define st.list-subtract
+  Left Right Context ->
+    (st.list-subtract-status (st.proper-list-status Left)
+                             (st.proper-list-status Right) Left Right Context))
+(define st.list-subtract-status
+  yes yes Left Right Context ->
+    (st.list-subtract-right Right Left Context)
+  no _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  _ no _ _ _ -> [error "error" [ev-atom "badarg"]]
+  _ _ _ _ _ -> [blocked "symbolic list subtraction is undecided"])
+(define st.list-subtract-right
+  [ev-nil] Left _ -> [ok Left]
+  [ev-cons Head Tail] Left Context ->
+    (st.list-subtract-next (st.list-remove-first Head Left Context) Tail Context)
+  _ _ _ -> [blocked "symbolic list subtraction is undecided"])
+(define st.list-subtract-next
+  [removed Left] Tail Context -> (st.list-subtract-right Tail Left Context)
+  unknown _ _ -> [blocked "symbolic list equality is undecided"])
+(define st.list-remove-first
+  _ [ev-nil] _ -> [removed [ev-nil]]
+  Value [ev-cons Head Tail] Context ->
+    (st.list-remove-compare (st.equal Value Head Context true) Value Head Tail Context))
+(define st.list-remove-compare
+  yes _ _ Tail _ -> [removed Tail]
+  no Value Head Tail Context ->
+    (st.list-remove-after (st.list-remove-first Value Tail Context) Head)
+  unknown _ _ _ _ -> unknown)
+(define st.list-remove-after
+  [removed Tail] Head -> [removed [ev-cons Head Tail]]
+  unknown _ -> unknown)
 (define st.map-from-list
   [ev-nil] _ -> [ok [ev-map []]]
   [ev-cons [ev-tuple [K V]] Tail] Context ->

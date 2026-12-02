@@ -97,6 +97,26 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('improper-tail', out)
         self.assertIn('true', out)
 
+    def test_list_subtraction_removes_first_exact_occurrence_per_rhs_item(self):
+        out = self.eval('(st.builtin "Erlang.erlang" "--" '
+                        '[[ev-cons [ev-int "1"] [ev-cons [ev-atom "1"] '
+                        '[ev-cons [ev-int "1"] [ev-nil]]]] '
+                        '[ev-cons [ev-int "1"] [ev-cons [ev-int "1"] [ev-nil]]]] [])')
+        self.assertEqual(out, '[ok [ev-cons [ev-atom 1] [ev-nil]]]\n')
+
+    def test_list_subtraction_blocks_symbolic_equality_and_lists(self):
+        out = self.eval('[(st.builtin "Erlang.erlang" "--" '
+                        '[[ev-cons [ev-var "x"] [ev-nil]] [ev-cons [ev-int "1"] [ev-nil]]] []) '
+                        '(st.builtin "Erlang.erlang" "--" [[ev-var "left"] [ev-nil]] [])]')
+        self.assertEqual(out.count('blocked'), 2)
+
+    def test_list_subtraction_rejects_improper_lists(self):
+        out = self.eval('[(st.builtin "Erlang.erlang" "--" '
+                        '[[ev-cons [ev-int "1"] [ev-atom "tail"]] [ev-nil]] []) '
+                        '(st.builtin "Erlang.erlang" "--" '
+                        '[[ev-nil] [ev-cons [ev-int "1"] [ev-atom "tail"]]] [])]')
+        self.assertEqual(out.count('badarg'), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

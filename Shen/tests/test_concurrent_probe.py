@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -20,6 +21,8 @@ EXIT_SEND_INTERLEAVING_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_interleav
 DEMONITOR_FLUSH_FIXTURE = ROOT / "Shen/tests/fixtures/demonitor_flush_request.json"
 TIMER_CANCEL_FIXTURE = ROOT / "Shen/tests/fixtures/timer_cancel_request.json"
 PERSISTENT_TERM_FIXTURE = ROOT / "Shen/tests/fixtures/persistent_term_request.json"
+sys.path.insert(0, str(ROOT / "Shen/scripts"))
+from concurrent_probe import shen_list_items
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -354,14 +357,14 @@ class ConcurrentProbeTests(unittest.TestCase):
         self.assertEqual(shen["root_receive_witnesses_shen"], "[[[atom visible]]]")
         traces = shen["scheduler_witnesses_shen"]
         for event in ("[persistent-stage 0 [atom lynx_probe_key]]",
-                      "[persistent-commit 0 [atom lynx_probe_key] [atom visible]]",
+                      "[persistent-commit 0 [atom lynx_probe_key]",
                       "[persistent-get 1 [atom lynx_probe_key]]",
                       "[persistent-stage-erase 0 [atom lynx_probe_key]]",
                       "[persistent-commit-erase 0 [atom lynx_probe_key]]"):
             self.assertIn(event, traces)
         self.assertLess(traces.index("[persistent-stage 0 [atom lynx_probe_key]]"),
-                        traces.index("[persistent-commit 0 [atom lynx_probe_key] [atom visible]]"))
-        self.assertLess(traces.index("[persistent-commit 0 [atom lynx_probe_key] [atom visible]]"),
+                        traces.index("[persistent-commit 0 [atom lynx_probe_key]"))
+        self.assertLess(traces.index("[persistent-commit 0 [atom lynx_probe_key]"),
                         traces.index("[spawn 0 1]"))
         self.assertLess(traces.index("[spawn 0 1]"),
                         traces.index("[persistent-get 1 [atom lynx_probe_key]]"))
@@ -392,13 +395,14 @@ class ConcurrentProbeTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         shen = json.loads(result.stdout)
         self.assertEqual(shen["status"], "explored")
+        self.assertGreater(shen["terminal_runs"], 0)
         self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
         self.assertEqual(shen["root_outcomes_shen"], "[[atom queued]]")
         traces = shen["scheduler_witnesses_shen"]
         staged_delivery = ("[persistent-stage 0 [atom lynx_queued_key]]",
                            "[send 1 0 [atom queued]]",
                            "[handle 0 1 [atom queued]]",
-                           "[persistent-commit 0 [atom lynx_queued_key] [atom queued]]")
+                           "[persistent-commit 0 [atom lynx_queued_key]]")
         for event in staged_delivery:
             self.assertIn(event, traces)
         offsets = [traces.index(event) for event in staged_delivery]
@@ -414,3 +418,106 @@ class ConcurrentProbeTests(unittest.TestCase):
             cwd=ROOT, text=True, capture_output=True, timeout=30)
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
         self.assertEqual(otp.stdout.strip().splitlines()[1], "runs=[queued]")
+
+    def test_persistent_writers_serialize_while_stage_is_pending(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(PERSISTENT_TERM_FIXTURE), "--module",
+             "Erlang.persistent_term_probe", "--function", "racing_puts",
+             "--host", str(HOST), "--fuel", "40"],
+            cwd=ROOT, text=True, capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertGreater(shen["terminal_runs"], 0)
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(shen["root_outcomes_shen"], "[[atom one] [atom two]]")
+        self.assertTrue(shen["persistent_serialization_invariant"],
+                        "every terminal scheduler trace must pair each persistent stage with its matching commit")
+        traces = shen["scheduler_witnesses_shen"]
+        self.assertIn("[persistent-commit", traces)
+        self.assertIn("[persistent-stage 1 [atom lynx_racing_key]]", traces)
+        self.assertIn("[persistent-stage 2 [atom lynx_racing_key]]", traces)
+        serial_updates = False
+        for trace in shen_list_items(traces):
+            events = shen_list_items(trace)
+            stages = [i for i, event in enumerate(events) if event.startswith("[persistent-stage ")]
+            commits = [i for i, event in enumerate(events) if event.startswith("[persistent-commit ")]
+            if len(stages) == 2 and len(commits) == 2 and stages[0] < commits[0] < stages[1] < commits[1]:
+                serial_updates = True
+                break
+        self.assertTrue(serial_updates,
+                        "expected at least one concrete terminal path with a commit between writer stages")
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/persistent_term_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Runs=lists:usort([Module:racing_puts()||_<-lists:seq(1,10000)]), '
+             'io:format("OTP=~s~none=~p~ntwo=~p~n",[erlang:system_info(otp_release),'
+             'lists:member(one,Runs),lists:member(two,Runs)]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=60)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        lines = otp.stdout.strip().splitlines()
+        self.assertTrue(lines[0].startswith("OTP="), otp.stdout)
+        observed = {name for line in lines[1:]
+                    for name, value in [line.split("=", 1)] if value == "true"}
+        shen_values = {outcome[len("[atom "):-1] for outcome in
+                       shen_list_items(shen["root_outcomes_shen"])
+                       if outcome.startswith("[atom ") and outcome.endswith("]")}
+        self.assertTrue(observed, otp.stdout)
+        self.assertTrue(observed <= shen_values, (observed, shen_values, otp.stdout))
+
+    def test_killed_staged_persistent_updater_still_commits(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(PERSISTENT_TERM_FIXTURE), "--module",
+             "Erlang.persistent_term_probe", "--function", "killed_while_staged",
+             "--host", str(HOST), "--fuel", "40"],
+            cwd=ROOT, text=True, capture_output=True, timeout=90)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(shen["root_outcomes_shen"],
+                         "[[tuple [[atom missing] [atom missing]]] "
+                         "[tuple [[atom missing] [atom published]]] "
+                         "[tuple [[atom published] [atom published]]]]")
+        traces = shen["scheduler_witnesses_shen"]
+        self.assertIn("[persistent-stage 1 [atom lynx_killed_key]]", traces)
+        self.assertIn("[monitor-down 1 0 [atom killed]]", traces)
+        self.assertIn("[persistent-commit 1 [atom lynx_killed_key]", traces)
+        self.assertTrue(shen["persistent_commit_after_root_exit"],
+                        "a pending staged commit must continue after the root exits")
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/persistent_term_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Runs=lists:usort([Module:killed_while_staged()||_<-lists:seq(1,1000)]), '
+             'io:format("OTP=~s~nmissing_missing=~p~nmissing_published=~p~npublished_published=~p~n",'
+             '[erlang:system_info(otp_release),lists:member({missing,missing},Runs),'
+             'lists:member({missing,published},Runs),lists:member({published,published},Runs)]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=90)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        lines = otp.stdout.strip().splitlines()
+        self.assertTrue(lines[0].startswith("OTP="), otp.stdout)
+        observed = {name for line in lines[1:]
+                    for name, value in [line.split("=", 1)] if value == "true"}
+        shen_values = {
+            "missing_missing" if "[atom missing] [atom missing]" in outcome else None
+            for outcome in shen_list_items(shen["root_outcomes_shen"])
+        }
+        shen_values |= {
+            "missing_published" if "[atom missing] [atom published]" in outcome else None
+            for outcome in shen_list_items(shen["root_outcomes_shen"])
+        }
+        shen_values |= {
+            "published_published" if "[atom published] [atom published]" in outcome else None
+            for outcome in shen_list_items(shen["root_outcomes_shen"])
+        }
+        shen_values.discard(None)
+        self.assertTrue(observed, otp.stdout)
+        self.assertTrue(observed <= shen_values, (observed, shen_values, otp.stdout))

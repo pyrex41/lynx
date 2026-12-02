@@ -26,6 +26,34 @@ handling, and commit, so the parked updater retains and handles the message.
 All 44 terminal schedules return `queued` with no incomplete paths. OTP also
 returned `queued` in 1,000 calls on both pinned releases.
 
+`racing_puts/0` starts two writers for one initially absent key, waits for both
+acknowledgments, and reads the final value. The diagnostic explores both final
+values, `one` and `two`. The terminal trace audit checks that each stage has
+a matching commit before the next stage. It reports 9,156 terminal schedules with no blocked,
+cutoff, or deadlock paths. OTP 27.3.4.1 and OTP 29.1.2 each returned `two` in
+10,000 calls in the pinned sample. The fixture exercises `one` in the Shen
+diagnostic.
+
+`killed_while_staged/0` erases its key, starts a monitored child that prepares
+a 50,000-integer value, signals readiness, then calls `persistent_term:put/2`.
+The root performs a zero-timeout receive before killing the child and reads
+the key twice after `DOWN`. That receive yields scheduler time in the OTP
+fixture and lets the diagnostic enumerate the kill/commit race. Shen explores
+`{missing,missing}`, `{missing,published}`, and `{published,published}` over
+274 terminal schedules, with no blocked, cutoff, or deadlock paths. Its
+diagnostic includes a witness where the child is killed and the root exits
+before the independent commit step publishes the staged value.
+
+In 1,000 pinned OTP calls, 27.3.4.1 sampled `{missing,missing}` and
+`{published,published}`; 29.1.2 sampled those plus `{missing,published}`.
+These are samples, so the test accepts any nonempty subset of the Shen
+outcomes. The large value makes the publication window observable without
+introducing an unsupported runtime BIF into the translated fixture. The bounded
+compiler recognizes only literal `lists:seq/2` ranges through 50,000 for this
+fixture and evaluates them as integer lists.
+
+These remain scheduler diagnostics only, with no connection to proof admission.
+
 The same source fixture returned `{visible,true,missing}` in 1,000 calls on
 both pinned OTP 27.3.4.1 and OTP 29.1.2. The fixture uses only BIFs present in
 both releases. `persistent_term:put_new/2` is exported on OTP 29.1.2 but not

@@ -120,6 +120,15 @@ class Compiler:
 
     def value(self, node, env):
         kind = node.get("kind")
+        if (kind == "remote_call" and node.get("module") == "Erlang.lists"
+                and node.get("name") == "seq" and node.get("purity") == "pure"):
+            args = node.get("args", [])
+            if (len(args) == 2 and all(arg.get("kind") == "integer" for arg in args)
+                    and all(type(arg.get("value")) is int for arg in args)):
+                start, end = (arg["value"] for arg in args)
+                if 0 <= start <= end <= 50000:
+                    return form("sequence", start, end)
+            raise Unsupported("lists:seq is outside the bounded persistent-term fixture")
         if kind == "var":
             key = variable(node)
             if key not in env:
@@ -218,6 +227,11 @@ class Compiler:
             target = module if kind == "local_call" else node.get("module")
             name = node.get("name")
             args = [self.value(arg, env) for arg in node.get("args", [])]
+            if target == "Erlang.lists" and name == "seq":
+                if node.get("purity") != "pure" or len(args) != 2:
+                    raise Unsupported("unsupported lists:seq call")
+                out = self.fresh()
+                return [form("builtin", out, "sequence", [self.term(arg) for arg in args])] + continuation(form("variable", out))
             if target == "Erlang.persistent_term":
                 if node.get("purity") != "concurrent":
                     raise Unsupported("unsupported persistent-term call purity")
@@ -425,7 +439,7 @@ def main():
             if result.returncode != 0:
                 raise Unsupported("explorer failed: " + result.stderr.strip())
             diagnostic = shen_list_items(result.stdout.strip().splitlines()[-1])
-            if len(diagnostic) != 5 or diagnostic[0] != "diagnostic":
+            if len(diagnostic) != 7 or diagnostic[0] != "diagnostic":
                 raise Unsupported("explorer returned an invalid diagnostic")
             summary = shen_list_items(diagnostic[1])
             if len(summary) != 6 or summary[0] != "summary":
@@ -436,7 +450,9 @@ def main():
                       "root_values_shen": summary[5],
                       "root_receive_witnesses_shen": diagnostic[2],
                       "root_outcomes_shen": diagnostic[3],
-                      "scheduler_witnesses_shen": diagnostic[4]}
+                      "scheduler_witnesses_shen": diagnostic[4],
+                      "persistent_commit_after_root_exit": diagnostic[5] == "yes",
+                      "persistent_serialization_invariant": diagnostic[6] == "yes"}
             print(json.dumps(result))
         else:
             print(json.dumps(probe(request, args.module, args.law, args.host, args.fuel)))

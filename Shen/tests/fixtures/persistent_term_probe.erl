@@ -1,5 +1,5 @@
 -module(persistent_term_probe).
--export([run/0, queued_signal/0]).
+-export([run/0, queued_signal/0, racing_puts/0, killed_while_staged/0]).
 
 run() ->
     Parent = self(),
@@ -20,3 +20,36 @@ queued_signal() ->
     Message = receive Value -> Value end,
     persistent_term:erase(lynx_queued_key),
     Message.
+
+racing_puts() ->
+    Parent = self(),
+    _ = persistent_term:erase(lynx_racing_key),
+    _ = spawn(fun() ->
+        persistent_term:put(lynx_racing_key, one),
+        erlang:send(Parent, done)
+    end),
+    _ = spawn(fun() ->
+        persistent_term:put(lynx_racing_key, two),
+        erlang:send(Parent, done)
+    end),
+    _ = receive First -> First end,
+    _ = receive Second -> Second end,
+    persistent_term:get(lynx_racing_key, missing).
+
+killed_while_staged() ->
+    _ = persistent_term:erase(lynx_killed_key),
+    Parent = self(),
+    Pair = spawn_monitor(fun() ->
+        Value = {lists:seq(1, 50000), published},
+        erlang:send(Parent, ready),
+        persistent_term:put(lynx_killed_key, Value),
+        receive _ -> ok end
+    end),
+    Pid = erlang:element(1, Pair),
+    _ = receive ready -> ready end,
+    _ = receive Value -> Value after 0 -> timeout end,
+    _ = erlang:exit(Pid, kill),
+    _ = receive Down -> Down end,
+    Before = persistent_term:get(lynx_killed_key, {empty, missing}),
+    After = persistent_term:get(lynx_killed_key, {empty, missing}),
+    {erlang:element(2, Before), erlang:element(2, After)}.

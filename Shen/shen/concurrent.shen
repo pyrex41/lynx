@@ -20,8 +20,17 @@
 (define cc.value
   [literal Value] _ -> (if (cc.term? Value) [found Value] [unknown "invalid literal"])
   [variable Name] Env -> (cc.lookup Name Env)
+  [sequence Start End] _ -> (cc.bounded-sequence Start End)
   [tuple Expressions] Env -> (cc.value-tuple (cc.values Expressions Env))
   _ _ -> [unknown "unsupported expression"])
+(define cc.sequence
+  Start End -> [nil] where (> Start End)
+  Start End -> [cons [integer Start] (cc.sequence (+ Start 1) End)])
+(define cc.bounded-sequence
+  Start End ->
+    (if (and (and (integer? Start) (integer? End))
+             (and (and (>= Start 0) (<= Start End)) (<= End 50000)))
+      [found (cc.sequence Start End)] [unknown "sequence outside probe bound"]))
 (define cc.value-tuple
   [found Values] -> [found [tuple Values]]
   [unknown Reason] -> [unknown Reason])
@@ -535,6 +544,8 @@
   [unknown Reason] _ -> [unknown Reason]
   _ [unknown Reason] -> [unknown Reason])
 (define cc.builtin
+  "sequence" [found [[integer Start] [integer End]]] ->
+    (cc.bounded-sequence Start End)
   "add" [found [[integer A] [integer B]]] ->
     (if (and (and (>= A -1000000000) (<= A 1000000000))
              (and (>= B -1000000000) (<= B 1000000000)))
@@ -577,7 +588,7 @@
   Processes Next -> (cc.persistent-steps-search [] Processes Next))
 (define cc.persistent-steps-search
   Prefix [[persistent Table [update Owner Key Value Name More Reply]] | Rest] Next ->
-    [[transition [persistent-commit Owner Key Value]
+    [[transition [persistent-commit Owner Key]
       [configuration Next (cc.persistent-commit-all Owner Name More Reply
         (cc.persistent-write Key Value Table)
         (append (reverse Prefix) [[persistent Table [update Owner Key Value Name More Reply]] | Rest]))]]]
@@ -619,8 +630,9 @@
   [integer _] -> yes
   [nil] -> yes
   [tuple Values] -> (cc.persistent-safe-list? Values)
-  [cons Head Tail] -> (and (= (cc.persistent-safe? Head) yes)
-                           (= (cc.persistent-safe? Tail) yes))
+  [cons Head Tail] ->
+    (if (and (= (cc.persistent-safe? Head) yes)
+             (= (cc.persistent-safe? Tail) yes)) yes no)
   _ -> no)
 (define cc.persistent-safe-list?
   [] -> yes
@@ -757,6 +769,45 @@
   [_ | More] Seen -> (cc.scheduler-witnesses-loop More Seen))
 (define cc.scheduler-witnesses-add
   Seen Trace -> (if (element? Trace Seen) Seen [Trace | Seen]))
+(define cc.persistent-commit-after-root-exit?
+  Results -> (cc.persistent-commit-after-root-exit-loop Results))
+(define cc.persistent-commit-after-root-exit-loop
+  [] -> no
+  [[terminal _ Trace] | More] ->
+    (if (= (cc.trace-commit-after-root-exit Trace no) yes) yes
+      (cc.persistent-commit-after-root-exit-loop More))
+  [_ | More] -> (cc.persistent-commit-after-root-exit-loop More))
+(define cc.trace-commit-after-root-exit
+  [] _ -> no
+  [[exit 0 _] | More] _ -> (cc.trace-commit-after-root-exit More yes)
+  [[persistent-commit _ _] | _] yes -> yes
+  [_ | More] SawExit -> (cc.trace-commit-after-root-exit More SawExit))
+(define cc.persistent-serialization-invariant?
+  Results -> (cc.persistent-serialization-results Results))
+(define cc.persistent-serialization-results
+  [] -> yes
+  [[terminal _ Trace] | More] ->
+    (if (= (cc.persistent-trace-serialized? Trace none) yes)
+      (cc.persistent-serialization-results More) no)
+  [_ | More] -> (cc.persistent-serialization-results More))
+(define cc.persistent-trace-serialized?
+  [] none -> yes
+  [] _ -> no
+  [[persistent-stage Owner Key] | More] none ->
+    (cc.persistent-trace-serialized? More [pending Owner Key put])
+  [[persistent-stage-erase Owner Key] | More] none ->
+    (cc.persistent-trace-serialized? More [pending Owner Key erase])
+  [[persistent-commit Owner Key] | More] [pending PendingOwner PendingKey put] ->
+    (if (= Owner PendingOwner)
+      (if (= Key PendingKey) (cc.persistent-trace-serialized? More none) no) no)
+  [[persistent-commit-erase Owner Key] | More] [pending PendingOwner PendingKey erase] ->
+    (if (= Owner PendingOwner)
+      (if (= Key PendingKey) (cc.persistent-trace-serialized? More none) no) no)
+  [[persistent-stage _ _] | _] _ -> no
+  [[persistent-stage-erase _ _] | _] _ -> no
+  [[persistent-commit _ _] | _] _ -> no
+  [[persistent-commit-erase _ _] | _] _ -> no
+  [_ | More] Pending -> (cc.persistent-trace-serialized? More Pending))
 (define cc.canonical-scheduler-trace
   [] -> []
   [Event | More] -> [(cc.canonical-scheduler-event Event) | (cc.canonical-scheduler-trace More)])
@@ -785,4 +836,6 @@
 (define cc.diagnostic
   State Fuel -> (let Results (cc.explore State Fuel)
     [diagnostic (cc.summarize Results) (cc.root-receive-witnesses Results)
-      (cc.root-outcome-witnesses Results) (cc.scheduler-witnesses Results)]))
+      (cc.root-outcome-witnesses Results) (cc.scheduler-witnesses Results)
+      (cc.persistent-commit-after-root-exit? Results)
+      (cc.persistent-serialization-invariant? Results)]))

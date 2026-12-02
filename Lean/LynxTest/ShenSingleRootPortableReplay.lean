@@ -25,6 +25,15 @@ assignments is a valid five-step witness. This is kernel reduction. -/
 theorem unique_fixture_indices :
     ((indices 5).filter fun indexes => check 5 initial (withIndices indexes) "hello").length = 1 := by decide
 
+/-- Mutating an invalid-step leaf into continue violates the intended
+control decision; this check is itself reduced by the kernel. -/
+example : Lynx.Shen.ReplayDecision.eval ⟨false, true, false, true, true⟩
+    (.leaf .continueStep) ≠ .invalidStep := by decide
+example : Lynx.Shen.SingleRootReplayGenerated.decision ⟨false, true, false, true, true⟩ =
+    .invalidStep := by rfl
+example : Lynx.Shen.SingleRootReplayGenerated.decrement 0 = 0 := by rfl
+example : Lynx.Shen.SingleRootReplayGenerated.decrement 4 = 3 := by rfl
+
 /-- The shared portable trace proves the actual generated function's reaches
 property through the portable-check equivalence theorem. -/
 theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠ none) :
@@ -41,6 +50,9 @@ end LynxTest.ShenSingleRootPortableReplay
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.SingleRootPortableReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenSingleRootPortableReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_decision_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_decrement_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_decrement_succ
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_pick_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_atomGoal_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.check_eq

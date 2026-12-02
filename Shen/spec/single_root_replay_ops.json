@@ -2,10 +2,42 @@
   "version": "single-root-replay-ops-v1",
   "pick": {
     "cases": [
-      {"index": 0, "position": 0},
-      {"index": 1, "position": 1}
+      {
+        "index": 0,
+        "position": 0
+      },
+      {
+        "index": 1,
+        "position": 1
+      }
     ],
     "default": "missing"
   },
-  "atom_goal": {"operation": "string_equal"}
+  "atom_goal": {
+    "operation": "string_equal"
+  },
+  "decision": {
+    "if": "empty",
+    "then": "terminal",
+    "else": {
+      "if": "fuel_positive",
+      "then": {
+        "if": "step_valid",
+        "then": {
+          "if": "branch_found",
+          "then": {
+            "if": "event_matches",
+            "then": "continue",
+            "else": "mismatch"
+          },
+          "else": "mismatch"
+        },
+        "else": "invalid_step"
+      },
+      "else": "fuel"
+    }
+  },
+  "decrement": {
+    "operation": "nat_predecessor"
+  }
 }

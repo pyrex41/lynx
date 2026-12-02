@@ -62,3 +62,36 @@ The Shen reader and runtime, JSON transport, remaining replay recursion,
 `sd.decode`, and `cc.steps` remain separate proof obligations. In particular,
 checking a hash or byte-for-byte regeneration detects stale artifacts but is
 not an operational-semantics theorem. Certificate acceptance remains disabled.
+
+## Shared replay-control decision tree
+
+The shared JSON specification also contains a first-order decision tree over
+five normalized Boolean inputs: whether the trace is empty, fuel is positive,
+the step is valid, a transition was found, and its event matches. Its leaves
+are terminal, fuel rejection, invalid-step rejection, transition mismatch, and
+continue. `Lynx.Shen.ReplayDecision` defines the tree and its Lean interpreter;
+the generator emits the Lean tree, corresponding nested Shen decisions, and a
+natural-number predecessor operation. The diagnostic Shen replay calls the
+generated decision at the initial, step-validation, and transition-selection
+stages, and uses the generated predecessor before recursion.
+
+`generated_decision_eq` checks all Boolean combinations against the intended
+control behavior, and the portable check's success branch calls the generated
+Lean decision and predecessor before recurring. Its existing all-state
+`check_eq` and reachability theorems still hold. A kernel test shows that
+changing an invalid-step leaf to continue violates the desired decision. The
+independent pinned executable test checks all 32 Boolean combinations and four
+predecessor values, and the 225-case full replay differential remains in place.
+Generator tests check that a decision-tree mutation changes both targets and
+that unknown predicates are rejected; `--check` and `--check-shen` detect stale
+outputs. The Lean source evaluates the generated tree rather than a second
+handwritten decision function.
+
+The spec-to-Shen generator and execution of its output are still not proved
+semantics-preserving. Its Boolean inputs are supplied by handwritten Shen
+adapters, and the source checker, certificate decoder, JSON transport,
+`cc.steps`, and recursive transition-state correspondence remain outside this
+shared first-order decision proof. The Lean recursion's rejection paths still
+use the established source-shaped definitions; the theorem checks the shared
+tree separately for all input combinations. This is not a general-purpose Shen
+interpreter or an acceptance rule.

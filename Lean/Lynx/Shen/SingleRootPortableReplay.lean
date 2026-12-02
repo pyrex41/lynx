@@ -28,6 +28,29 @@ public theorem generated_atomGoal_eq (actual expected : String) :
     SingleRootReplayGenerated.atomGoal actual expected = decide (actual = expected) := by
   by_cases equal : actual = expected <;> simp [SingleRootReplayGenerated.atomGoal, equal]
 
+/-- The generated first-order tree implements all replay-control decisions,
+including terminal, fuel, invalid step, missing branch, mismatch and continue. -/
+public theorem generated_decision_eq (input : ReplayDecision.Inputs) :
+    SingleRootReplayGenerated.decision input =
+      if input.empty then .terminal
+      else if !input.fuelPositive then .fuel
+      else if !input.stepValid then .invalidStep
+      else if !input.branchFound || !input.eventMatches then .mismatch
+      else .continueStep := by
+  cases input with
+  | mk empty fuelPositive stepValid branchFound eventMatches =>
+    cases empty <;> cases fuelPositive <;> cases stepValid <;> cases branchFound <;> cases eventMatches <;>
+      rfl
+
+/-- The generated predecessor saturates at zero for every natural number. -/
+public theorem generated_decrement_eq (fuel : Nat) :
+    SingleRootReplayGenerated.decrement fuel = fuel - 1 := by
+  cases fuel <;> rfl
+
+/-- A positive fuel budget decreases by exactly one in the generated code. -/
+public theorem generated_decrement_succ (fuel : Nat) :
+    SingleRootReplayGenerated.decrement (fuel + 1) = fuel := rfl
+
 /-- Event shapes admitted by `cr.event`: a single root and atom payloads. -/
 @[expose] public def eventAllowed : Event → Bool
   | .self 0 => true
@@ -49,7 +72,9 @@ fuel before taking a step, and require an exact atom result at termination. -/
   | fuel + 1, state, choice :: rest, goal =>
     if choice.index < 2 && eventAllowed choice.action then
       match SingleRootReplayGenerated.pick choice.index (SingleRootSourceModel.sourceSteps state) with
-      | some (actual, next) => if actual = choice.action then check fuel next rest goal else false
+      | some (actual, next) =>
+        if SingleRootReplayGenerated.decision ⟨false, true, true, true, decide (actual = choice.action)⟩ = .continueStep then
+          check (SingleRootReplayGenerated.decrement (fuel + 1)) next rest goal else false
       | none => false
     else false
 
@@ -81,8 +106,8 @@ public theorem check_eq (fuel : Nat) (state : LocalState) (choices : List Choice
           | some pair =>
             rcases pair with ⟨actual, next⟩
             by_cases equal : actual = choice.action
-            · simpa [check, valid, accepts, replay, generated_pick_eq, hi, he, found, equal] using ih fuel next
-            · simp [check, valid, accepts, replay, generated_pick_eq, hi, he, found, equal]
+            · simpa [check, valid, accepts, replay, generated_pick_eq, generated_decision_eq, SingleRootReplayGenerated.decrement, hi, he, found, equal] using ih fuel next
+            · simp [check, valid, accepts, replay, generated_pick_eq, generated_decision_eq, hi, he, found, equal]
       · simp [check, valid, accepts, replay, hi]
 
 /-- A positive portable check proves the same actual Lynx reachability result. -/

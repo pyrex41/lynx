@@ -36,17 +36,39 @@
   [found Goal] [ja Trace] State Fuel -> (cr.replay Trace State Goal Fuel)
   _ _ _ _ -> [rejected invalid-certificate])
 (define cr.replay
-  [] State Goal _ -> (cr.finished State Goal)
-  [_ | _] _ _ Fuel -> [rejected fuel] where (<= Fuel 0)
-  [Step | More] State Goal Fuel ->
+  Trace State Goal Fuel ->
+    (cr.start-route (crg.decision (= Trace []) (> Fuel 0) true true true) Trace State Goal Fuel))
+(define cr.start-route
+  terminal [] State Goal _ -> (cr.finished State Goal)
+  fuel [_ | _] _ _ _ -> [rejected fuel]
+  continue-step [Step | More] State Goal Fuel ->
     (cr.next (cr.step Step) (cc.steps State) More Goal Fuel)
-  _ _ _ _ -> [rejected invalid-certificate])
+  _ _ _ _ _ -> [rejected invalid-certificate])
+(define cr.step-found?
+  [found _ _] -> true
+  _ -> false)
 (define cr.next
-  [found Index Event] Steps More Goal Fuel ->
+  Step Steps More Goal Fuel ->
+    (cr.step-route (crg.decision false true (cr.step-found? Step) true true) Step Steps More Goal Fuel))
+(define cr.step-route
+  continue-step [found Index Event] Steps More Goal Fuel ->
     (cr.selected (crg.pick Index Steps) Event More Goal Fuel)
-  _ _ _ _ _ -> [rejected invalid-step])
+  invalid-step _ _ _ _ _ -> [rejected invalid-step]
+  _ _ _ _ _ _ -> [rejected invalid-step])
+(define cr.transition-found?
+  [found [transition _ _]] -> true
+  _ -> false)
+(define cr.event-matches?
+  [found [transition Event _]] Event -> true
+  _ _ -> false)
 (define cr.selected
-  [found [transition Event Next]] Event More Goal Fuel -> (cr.replay More Next Goal (- Fuel 1))
+  Selected Event More Goal Fuel ->
+    (cr.selection-route (crg.decision false true true (cr.transition-found? Selected)
+      (cr.event-matches? Selected Event)) Selected More Goal Fuel))
+(define cr.selection-route
+  continue-step [found [transition _ Next]] More Goal Fuel ->
+    (cr.replay More Next Goal (crg.decrement Fuel))
+  mismatch _ _ _ _ -> [rejected transition-mismatch]
   _ _ _ _ _ -> [rejected transition-mismatch])
 (define cr.finished
   [configuration _ [[process 0 _ _ _ _ [done [atom Actual]]]]] Goal ->

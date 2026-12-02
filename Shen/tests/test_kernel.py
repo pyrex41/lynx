@@ -514,6 +514,43 @@ class KernelBoundaryTests(unittest.TestCase):
         helper["body"] = bind(keys, "keys", remote("=:=", var("keys"), expected_order))
         self.rejected(program, node("all-map-orders"))
 
+    def test_effectful_dispatch_requires_matching_row_body_and_target_markers(self):
+        program = apply_fixture()
+        source, laws, table = program["files"]
+        source["dispatcher_purity"] = "sequential"
+        expectation, target, _ = source["contents"]
+        entry = table["contents"][0]["entries"][0]
+
+        writer = {"kind": "function", "external": False, "module": "subject",
+                  "name": "writer", "arity": 0, "captures": [], "span": []}
+        target["body"] = bind(returned(writer), 0, {
+            "kind": "fun_call", "function": var(0), "args": [], "span": [],
+        })
+        target["dispatches"] = True
+        entry["dispatches"] = True
+        entry["body"]["dispatches"] = True
+        write = dict(remote("put", atom("key"), integer(7)), purity="sequential")
+        source["contents"].append(dict(definition("write", 0, write), purity="sequential"))
+        table["contents"][0]["entries"].append({
+            **entry, "name": "writer", "dispatches": False, "purity": "sequential",
+            "body": dict(remote("write", module="Erlang.subject"), purity="sequential"),
+        })
+        read = dict(remote("get", atom("key")), purity="sequential")
+        expectation["body"] = bind(expectation["body"], 1, bind(
+            read, 2, remote("=:=", var(2), integer(7))))
+        expectation["purity"] = "sequential"
+        laws["contents"][0]["ensures"]["purity"] = "sequential"
+        proof = node("apply-normalize")
+        self.verified(program, proof)
+
+        for misleading in (entry, entry["body"], target):
+            with self.subTest(misleading=misleading["kind"] if "kind" in misleading else "row"):
+                misleading["dispatches"] = False
+                try:
+                    self.rejected(program, proof)
+                finally:
+                    misleading["dispatches"] = True
+
     def test_apply_certificate_is_closed_exact_and_callback_targets_are_checked(self):
         program = apply_fixture()
         self.verified(program, node("apply-normalize"))

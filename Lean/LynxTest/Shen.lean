@@ -61,6 +61,24 @@ example : (Term.mapEntries mapBindings).length == 2 :=
   Lynx.Shen.MapEntries.check_enumeration (entries := mapBindings)
     (property := fun order => order.length == 2) (by decide +kernel) (by decide +kernel)
 
+private def shadowedMapBindings : List (Term × Term) :=
+  mapBindings ++ [(.atom "a", .integer 9)]
+
+example : mapBindings.Perm (Term.mapEntries shadowedMapBindings) := by
+  apply Lynx.Shen.MapEntries.visible_permutation
+  · decide +kernel
+  · intro binding member
+    exact List.mem_append_left _ member
+  · intro key
+    simp only [mapBindings, shadowedMapBindings, List.cons_append, List.nil_append]
+    simp only [Term.mapLookup, List.find?_cons]
+    split <;> simp_all
+  · intro a ma b mb
+    simp only [shadowedMapBindings, mapBindings, List.cons_append, List.nil_append,
+      List.mem_cons, List.not_mem_nil, or_false] at ma mb
+    rcases ma with rfl | rfl | rfl <;> rcases mb with rfl | rfl | rfl <;>
+      intro hit <;> first | rfl | (exfalso; revert hit; decide +kernel)
+
 end LynxTest.Shen
 
 run_cmd do

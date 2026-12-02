@@ -45,6 +45,17 @@ private theorem nodup_of_distinct {entries : List (Term × Term)}
     (distinct : entries.Pairwise apart) : entries.Nodup :=
   distinct.imp fun h equal => by subst equal; exact h (by simp)
 
+private theorem lookup_hit {entries : List (Term × Term)} {key : Term}
+    (present : (Term.mapLookup entries key).isSome = true) :
+    ∃ entry ∈ entries, Term.compareExact (Term.fuel key entry.1) key entry.1 = .eq ∧
+      Term.mapLookup entries key = some entry.2 := by
+  unfold Term.mapLookup at present ⊢
+  simp only [Option.isSome_map] at present
+  obtain ⟨entry, found⟩ := Option.isSome_iff_exists.mp present
+  have hit := List.find?_some found
+  rw [Term.equalExact_eq_decide] at hit
+  exact ⟨entry, List.mem_of_find?_eq_some found, of_decide_eq_true hit, by rw [found]; rfl⟩
+
 /-- If original keys are all distinct, every opaque enumeration is a
 permutation of the original list of bindings. -/
 public theorem permutation {entries : List (Term × Term)}
@@ -58,16 +69,52 @@ public theorem permutation {entries : List (Term × Term)}
   intro member
   have present := lookup_present member
   rw [← Term.mapLookup_mapEntries] at present
-  change ((List.find? _ _).map Prod.snd).isSome = true at present
-  simp only [Option.isSome_map] at present
-  obtain ⟨entry', found⟩ := Option.isSome_iff_exists.mp present
-  have member' := List.mem_of_find?_eq_some found
-  have same : Term.compareExact (Term.fuel entry.1 entry'.1) entry.1 entry'.1 = .eq := by
-    have hit := List.find?_some found
-    rw [Term.equalExact_eq_decide] at hit
-    exact of_decide_eq_true hit
+  obtain ⟨entry', member', same, _⟩ := lookup_hit present
   have equal := exact_unique distinct member (Term.mem_of_mem_mapEntries member') same
   simpa [equal] using member'
+
+private theorem lookup_distinct_binding {entries : List (Term × Term)} {entry : Term × Term}
+    (distinct : entries.Pairwise apart) (member : entry ∈ entries) :
+    Term.mapLookup entries entry.1 = some entry.2 := by
+  obtain ⟨found, member', same, result⟩ := lookup_hit (lookup_present member)
+  have equal := exact_unique distinct member member' same
+  simpa only [← equal] using result
+
+/-- A visible list may drop shadowed entries. If it preserves lookups and
+each exact key has a single representation in the source, opaque enumeration
+produces a permutation of that visible list. -/
+public theorem visible_permutation {entries visible : List (Term × Term)}
+    (distinct : visible.Pairwise
+      (fun a b => Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 ≠ .eq))
+    (subset : visible ⊆ entries)
+    (preserved : ∀ key, Term.mapLookup visible key = Term.mapLookup entries key)
+    (sameKey : ∀ a ∈ entries, ∀ b ∈ entries,
+      Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 = .eq → a.1 = b.1) :
+    visible.Perm (Term.mapEntries entries) := by
+  apply (List.perm_ext_iff_of_nodup (nodup_of_distinct distinct)
+    (nodup_of_distinct (Term.mapEntries_distinct entries))).mpr
+  intro entry
+  constructor
+  · intro member
+    have present := lookup_present member
+    rw [preserved, ← Term.mapLookup_mapEntries] at present
+    obtain ⟨found, member', exactKey, _⟩ := lookup_hit present
+    have keys := sameKey entry (subset member) found (Term.mem_of_mem_mapEntries member') exactKey
+    have values : entry.2 = found.2 := Option.some.inj <|
+      (lookup_distinct_binding distinct member).symm.trans <|
+        (preserved entry.1).trans (keys ▸ Term.mapLookup_of_mem_mapEntries member')
+    have equal := Prod.ext keys values
+    simpa only [equal] using member'
+  · intro member
+    have present := lookup_present member
+    rw [Term.mapLookup_mapEntries, ← preserved] at present
+    obtain ⟨found, member', exactKey, _⟩ := lookup_hit present
+    have keys := sameKey entry (Term.mem_of_mem_mapEntries member) found (subset member') exactKey
+    have values : entry.2 = found.2 := Option.some.inj <|
+      (Term.mapLookup_of_mem_mapEntries member).symm.trans <|
+        (preserved entry.1).symm.trans (keys ▸ lookup_distinct_binding distinct member')
+    have equal := Prod.ext keys values
+    simpa only [equal] using member'
 
 /-- A successful exhaustive check covers the order used by the opaque Lean
 model for a map whose bindings already have distinct exact keys. -/

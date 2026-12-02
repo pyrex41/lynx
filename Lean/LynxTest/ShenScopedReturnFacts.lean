@@ -31,6 +31,15 @@ private def functionStructuralValuation : Nat → Term
   | 2 | 3 => .atom "capture"
   | _ => .nil
 
+private def finiteZero (negative : Bool) : Lynx.Term.FiniteFloat :=
+  ⟨negative, ⟨0, by decide⟩, ⟨0, by decide⟩⟩
+
+private def partialByte : Term :=
+  .bitstring ⟨#[128]⟩ 1 (by decide)
+
+private def fullByte : Term :=
+  .bitstring ⟨#[128]⟩ 0 (by decide)
+
 private def symbolicFunctionCall : StructuralCall :=
   ⟨"Erlang.sample", "apply", [.symbol 1]⟩
 
@@ -76,6 +85,48 @@ example : structuralCallMatcher
 example : structuralCallMatcher
     ⟨"Erlang.sample", "identity", [.integer 3, .nil]⟩
     ⟨"Erlang.sample", "identity", [.integer 3, .nil]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.float (finiteZero false)]⟩
+    ⟨"Erlang.sample", "identity", [.float (finiteZero false)]⟩ = true := by
+  decide
+
+/-- Exact representation matching distinguishes signed zero, even though the
+runtime's loose numeric equality treats both encodings as equal. -/
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.float (finiteZero false)]⟩
+    ⟨"Erlang.sample", "identity", [.float (finiteZero true)]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.pid [1, 2]]⟩
+    ⟨"Erlang.sample", "identity", [.pid [1, 2]]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.pid [1, 2]]⟩
+    ⟨"Erlang.sample", "identity", [.pid [1, 3]]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.reference [4, 5]]⟩
+    ⟨"Erlang.sample", "identity", [.reference [4, 5]]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.reference [4, 5]]⟩
+    ⟨"Erlang.sample", "identity", [.reference [4, 6]]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [partialByte]⟩
+    ⟨"Erlang.sample", "identity", [partialByte]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [partialByte]⟩
+    ⟨"Erlang.sample", "identity", [fullByte]⟩ = false := by
   decide
 
 example : structuralCallMatcher

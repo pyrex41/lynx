@@ -84,12 +84,19 @@ end
   ⟨call.moduleName, call.functionName, call.arguments.map (StructuralValue.denote valuation)⟩
 
 mutual
-  /-- Exact structural equality on integers, atoms, nil, conses, tuples, and
-  functions (including every capture). Floats and maps are deliberately outside
-  this matcher until their encoded representation is modeled here. -/
+  /-- Exact structural equality on integers, atoms, nil, conses, tuples,
+  functions (including every capture), finite floats, bitstrings, pids, and
+  references. Float fields are exact, so signed zero remains distinct. Maps
+  stay outside: `sr.equal` uses visible map entries, while `sr.return-fact`
+  keys use raw structural terms, so those equality rules cannot be conflated. -/
   @[expose] public def structuralTermMatches : Term → Term → Bool
     | .integer left, .integer right => decide (left = right)
+    | .float left, .float right =>
+        decide (left.negative = right.negative) && decide (left.exponent = right.exponent) &&
+          decide (left.fraction = right.fraction)
     | .atom left, .atom right => decide (left = right)
+    | .reference left, .reference right => decide (left = right)
+    | .pid left, .pid right => decide (left = right)
     | .nil, .nil => true
     | .cons leftHead leftTail, .cons rightHead rightTail =>
         structuralTermMatches leftHead rightHead && structuralTermMatches leftTail rightTail
@@ -97,6 +104,8 @@ mutual
     | .function le lm ln la lc, .function re rm rn ra rc =>
         decide (le = re) && decide (lm = rm) && decide (ln = rn) && decide (la = ra) &&
           structuralArgumentsMatch lc.toList rc.toList
+    | .bitstring leftBytes leftBits _, .bitstring rightBytes rightBits _ =>
+        decide (leftBytes = rightBytes) && decide (leftBits = rightBits)
     | _, _ => false
   termination_by structural left => left
 
@@ -139,12 +148,36 @@ public theorem structuralTermMatches_sound : ∀ {first second : Term},
       cases second <;> simp only [structuralTermMatches, Bool.and_eq_true,
         Bool.false_eq_true] at same
       rw [structuralTermMatches_sound same.1, structuralTermMatches_sound same.2]
-  | .integer value, second, same | .atom value, second, same => by
+  | .float value, second, same => by
+      cases second with
+      | float other =>
+          simp only [structuralTermMatches, Bool.and_eq_true,
+            decide_eq_true_eq] at same
+          cases value with
+          | mk negative exponent fraction =>
+              cases other with
+              | mk otherNegative otherExponent otherFraction =>
+                  rcases same with ⟨⟨rfl, rfl⟩, rfl⟩
+                  rfl
+      | _ => simp [structuralTermMatches] at same
+  | .integer _, second, same | .atom _, second, same
+  | .reference _, second, same | .pid _, second, same => by
       cases second <;> simp_all [structuralTermMatches, decide_eq_true_eq]
   | .nil, second, same => by cases second <;> simp_all [structuralTermMatches]
-  | .float _, second, same | .reference _, second, same | .pid _, second, same
-  | .map _, second, same | .bitstring _ _ _, second, same => by
+  | .map _, second, same => by
       cases second <;> simp_all [structuralTermMatches]
+  | .bitstring bytes lastBits valid, second, same => by
+      cases second with
+      | bitstring bytes' lastBits' valid' =>
+          simp only [structuralTermMatches, Bool.and_eq_true,
+            decide_eq_true_eq] at same
+          rcases same with ⟨bytesEq, lastBitsEq⟩
+          subst bytes'
+          subst lastBits'
+          have proofEq : valid = valid' := Subsingleton.elim _ _
+          cases proofEq
+          rfl
+      | _ => simp [structuralTermMatches] at same
 
 public theorem structuralArgumentsMatch_sound : ∀ {first second : List Term},
     structuralArgumentsMatch first second = true → first = second

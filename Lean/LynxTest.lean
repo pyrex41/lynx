@@ -72,3 +72,4 @@ import LynxTest.ShenSequentialApply
 import LynxTest.ShenCoreValueArity
 import LynxTest.ShenCoreValueAritySource
 import LynxTest.ShenExceptionTokenSource
+import LynxTest.ShenReplayTransport

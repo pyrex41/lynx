@@ -117,8 +117,15 @@
   _ _ [] -> unknown)
 
 (define sn.known-integer-cut
+  [integer-negation [ev-var Name]] Cut Context ->
+    (sn.reverse-integer-cut (sn.known-integer-cut Name (sn.add-signed "1" (sn.negate Cut)) Context))
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
+
+(define sn.reverse-integer-cut
+  below -> at-least
+  at-least -> below
+  unknown -> unknown)
 
 (define sn.cut-with-sign
   unknown negative-integer Cut -> (if (= (sn.compare-int Cut "0") lt) unknown below)
@@ -192,6 +199,9 @@
   "abs" [[ev-var Name]] Context -> [ok [ev-var Name]]
     where (and (= (sr.integer-status [ev-var Name] Context) yes)
                (= (sn.known-integer-cut Name "0" Context) at-least))
+  "abs" [[ev-var Name]] Context -> [ok (sn.negated-integer [ev-var Name])]
+    where (and (= (sr.integer-status [ev-var Name] Context) yes)
+               (= (sn.known-integer-cut Name "0" Context) below))
   "abs" [Value] Context -> (sn.rounding-unknown Value Context)
   "float" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "float" [[ev-int Integer]] _ -> (sn.integer-to-float Integer)

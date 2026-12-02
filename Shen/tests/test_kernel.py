@@ -997,6 +997,29 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(arity=1, requires=requires, body=twice), proof)
         self.rejected(fixture(arity=1, body=twice), proof)
 
+    def test_integer_negation_reverses_bounds_and_preserves_abs(self):
+        def requires(operator, bound):
+            return {
+                "kind": "andalso", "left": remote("is_integer", var()),
+                "right": remote(operator, var(), integer(bound)), "span": [],
+            }
+
+        from_five = node("cases-integer", "x0",
+                         node("cases-integer-bound", "x0", "5", node("vacuous"), node("normalize")),
+                         node("vacuous"))
+        negation = remote("-", var())
+        for comparison, verify in (("=<", self.verified), ("<", self.rejected)):
+            body = bind(negation, "n", remote(comparison, var("n"), integer(-5)))
+            verify(fixture(arity=1, requires=requires(">=", 5), body=body), from_five)
+
+        negative = node("cases-integer", "x0",
+                        node("cases-integer-sign", "x0", node("normalize"), node("vacuous")),
+                        node("vacuous"))
+        positive_negation = bind(negation, "n", remote(">", var("n"), integer(0)))
+        self.verified(fixture(arity=1, requires=requires("<", 0), body=positive_negation), negative)
+        abs_identity = bind(negation, "n", bind(remote("abs", var()), "a", remote("=:=", var("n"), var("a"))))
+        self.verified(fixture(arity=1, requires=requires("<", 0), body=abs_identity), negative)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

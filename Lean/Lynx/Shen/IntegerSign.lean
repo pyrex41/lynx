@@ -84,6 +84,17 @@ public theorem absNonnegative (value : Int) (nonnegative : 0 ≤ value) :
     «abs/1» (.integer value) = .ok (.integer value) := by
   simp [«abs/1», Int.natAbs_of_nonneg nonnegative]
 
+/-- Negating an integer reverses its strict cut at the complementary boundary. -/
+public theorem negationCut (value cut : Int) :
+    (-value < cut ↔ 1 - cut ≤ value) ∧ (-value ≥ cut ↔ value < 1 - cut) := by
+  omega
+
+/-- Absolute value of a negative integer equals its negation. -/
+public theorem absNegative (value : Int) (negative : value < 0) :
+    «abs/1» (.integer value) = .ok (.integer (-value)) := by
+  simp only [«abs/1»]
+  rw [← Int.natAbs_neg value, Int.natAbs_of_nonneg (show 0 ≤ -value by omega)]
+
 /-- Integer cancellation and products by zero and one preserve exact integer
 results in either operand order. -/
 public theorem integerUnitIdentities (value : Int) :

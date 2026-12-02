@@ -7,6 +7,8 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.unaryPlusFloat
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.floatOfFloat
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.absNonnegative
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.negationCut
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.absNegative
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.integerUnitIdentities
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.compareZero
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor

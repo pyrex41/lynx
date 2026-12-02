@@ -759,16 +759,27 @@
     (cc.root-receive-witnesses-add (cc.root-outcome-witnesses-loop More Seen)
       (cc.canonical-outcome-witness Value))
   [_ | More] Seen -> (cc.root-outcome-witnesses-loop More Seen))
+\\ Traverse in reverse so the returned order remains that of the last
+\\ occurrence of each complete trace. Hashes select buckets only.
 (define cc.scheduler-witnesses
-  Results -> (cc.scheduler-witnesses-loop Results []))
+  Results ->
+    (let Size 4096
+         Buckets (cc.empty-trace-buckets (vector (+ Size 1)) (+ Size 1))
+      (cc.scheduler-witnesses-loop (reverse Results) Buckets Size [])))
+(define cc.empty-trace-buckets
+  Buckets 0 -> Buckets
+  Buckets N -> (cc.empty-trace-buckets (vector-> Buckets N []) (- N 1)))
 (define cc.scheduler-witnesses-loop
-  [] Seen -> Seen
-  [[terminal _ Trace] | More] Seen ->
-    (cc.scheduler-witnesses-add (cc.scheduler-witnesses-loop More Seen)
-      (cc.canonical-scheduler-trace Trace))
-  [_ | More] Seen -> (cc.scheduler-witnesses-loop More Seen))
-(define cc.scheduler-witnesses-add
-  Seen Trace -> (if (element? Trace Seen) Seen [Trace | Seen]))
+  [] _ _ Seen -> Seen
+  [[terminal _ Trace] | More] Buckets Size Seen ->
+    (let Canonical (cc.canonical-scheduler-trace Trace)
+         Index (+ 1 (hash Canonical Size))
+         Bucket (<-vector Buckets Index)
+      (if (element? Canonical Bucket)
+        (cc.scheduler-witnesses-loop More Buckets Size Seen)
+        (cc.scheduler-witnesses-loop More
+          (vector-> Buckets Index [Canonical | Bucket]) Size [Canonical | Seen])))
+  [_ | More] Buckets Size Seen -> (cc.scheduler-witnesses-loop More Buckets Size Seen))
 (define cc.persistent-commit-after-root-exit?
   Results -> (cc.persistent-commit-after-root-exit-loop Results))
 (define cc.persistent-commit-after-root-exit-loop

@@ -26,6 +26,16 @@ class ConcurrentExplorerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
 
+    def test_scheduler_witnesses_keep_last_occurrence_order_across_collisions(self):
+        outcomes = """[[terminal [] [[receive 0 [atom "a"]]]]
+                       [terminal [] [[receive 0 [atom "b"]]]]
+                       [cutoff [] [[receive 0 [atom "ignored"]]]]
+                       [terminal [] [[receive 0 [atom "a"]]]]]"""
+        witnesses = f"""(let Outcomes {outcomes}
+                             Buckets (cc.empty-trace-buckets (vector 2) 2)
+                             (cc.scheduler-witnesses-loop (reverse Outcomes) Buckets 1 []))"""
+        self.check(witnesses, '[[[receive 0 [atom b]]] [[receive 0 [atom a]]]]')
+
     def test_closed_self_send_receive_and_cutoff(self):
         code = '''[[self "me"] [send "sent" [variable "me"] [literal [atom "hello"]]]
                    [receive "message" [any]] [return [variable "message"]]]'''

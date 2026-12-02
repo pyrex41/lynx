@@ -201,10 +201,10 @@
                (not (= (sn.known-integer-cut Name (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
                        unknown)))
   Op [[ev-var Name] [ev-int "0"]] Context ->
-    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false)
+    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false Context)
     where (element? Op ["<" ">="])
   Op [[ev-int "0"] [ev-var Name]] Context ->
-    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) true)
+    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) true Context)
     where (element? Op [">" "=<"])
   Op [[ev-float jtrue "2046" "4503599627370495"] Right] Context ->
     (sn.finite-float-endpoint Op lt)
@@ -218,8 +218,8 @@
   Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
-  Op [Left Right] _ ->
-    (sn.numeric-order-result Op Left Right (st.order Left Right false))
+  Op [Left Right] Context ->
+    (sn.numeric-order-result Op Left Right (st.order-in-context Left Right false Context))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
   "band" [[ev-var Name] [ev-int "1"]] Context ->
@@ -244,10 +244,12 @@
   _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)
     [blocked "integer operation requires concrete integers"]))
 (define sn.zero-bound
-  Op _ negative-integer _ -> [ok [ev-atom (if (element? Op ["<" ">"]) "true" "false")]]
-  Op _ nonnegative-integer _ -> [ok [ev-atom (if (element? Op [">=" "=<"]) "true" "false")]]
-  Op Value _ false -> (sn.numeric-order-result Op Value [ev-int "0"] (st.order Value [ev-int "0"] false))
-  Op Value _ true -> (sn.numeric-order-result Op [ev-int "0"] Value (st.order [ev-int "0"] Value false)))
+  Op _ negative-integer _ _ -> [ok [ev-atom (if (element? Op ["<" ">"]) "true" "false")]]
+  Op _ nonnegative-integer _ _ -> [ok [ev-atom (if (element? Op [">=" "=<"]) "true" "false")]]
+  Op Value _ false Context ->
+    (sn.numeric-order-result Op Value [ev-int "0"] (st.order-in-context Value [ev-int "0"] false Context))
+  Op Value _ true Context ->
+    (sn.numeric-order-result Op [ev-int "0"] Value (st.order-in-context [ev-int "0"] Value false Context)))
 (define sn.add
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)

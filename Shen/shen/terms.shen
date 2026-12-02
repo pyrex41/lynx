@@ -581,10 +581,13 @@
   Value -> (sr.shape Value))
 
 (define st.order
-  Same Same _ -> eq
-  Left Right Exact ->
-    (let A (st.order-rank (sr.shape Left) Exact)
-         B (st.order-rank (sr.shape Right) Exact)
+  Left Right Exact -> (st.order-in-context Left Right Exact []))
+
+(define st.order-in-context
+  Same Same _ _ -> eq
+  Left Right Exact Context ->
+    (let A (st.order-rank (sr.shape-in-context Left Context) Exact)
+         B (st.order-rank (sr.shape-in-context Right Context) Exact)
       (if (or (= A unknown) (= B unknown)) unknown
         (let Rank (st.host-order A B)
           (if (= Rank eq) (st.order-same-rank Left Right Exact) Rank)))))

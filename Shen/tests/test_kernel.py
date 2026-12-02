@@ -891,6 +891,9 @@ class KernelBoundaryTests(unittest.TestCase):
         for operator in ("/=", "=/="):
             unequal = remote(operator, var(), integer(0))
             self.verified(fixture(arity=1, requires=requires, body=unequal), proof)
+        for operator in (">", ">="):
+            self.verified(fixture(arity=1, requires=requires, body=remote(operator, var(), integer(0))), proof)
+        self.rejected(fixture(arity=1, requires=requires, body=remote("<", var(), integer(0))), proof)
         self.rejected(fixture(arity=1, requires=requires, body=remote("not", var())), proof)
 
     def test_quantified_auxiliary_is_proved_before_use(self):

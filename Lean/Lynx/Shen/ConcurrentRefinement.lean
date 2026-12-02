@@ -553,19 +553,32 @@ public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (
   simp [State.send, State.enqueue, State.process, State.record, State.set,
     insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq, state, record]
 
+private theorem send_to_inactive_of_fallback (state : State) (source target : Lynx.PID)
+    (signal : Signal) (unparked : (state.process source).parked = none)
+    (inactive : state.alive target = false) (fallback : state.fallback source target signal = state) :
+    state.send source target signal = state := by
+  unfold State.alive at inactive
+  cases recorded : state.record target with
+  | none => simp [State.send, State.enqueue, unparked, recorded, fallback]
+  | some process =>
+    simp only [recorded] at inactive
+    simp [State.send, State.enqueue, unparked, recorded, inactive, fallback]
+
 /-- Sending an ordinary message to a missing or exiting target leaves the
-state alone when the sender has no parked monitor. This is the drop branch of
-the exploratory Shen scheduler's send operation. -/
+state alone when the sender has no parked monitor. -/
 public theorem send_to_inactive (state : State) (source target : Lynx.PID)
     (message : Lynx.Term) (unparked : (state.process source).parked = none)
     (inactive : state.alive target = false) :
-    state.send source target (.message message) = state := by
-  unfold State.alive at inactive
-  cases recorded : state.record target with
-  | none => simp [State.send, State.enqueue, State.fallback, unparked, recorded]
-  | some process =>
-    simp only [recorded] at inactive
-    simp [State.send, State.enqueue, State.fallback, unparked, recorded, inactive]
+    state.send source target (.message message) = state :=
+  send_to_inactive_of_fallback state source target (.message message) unparked inactive rfl
+
+/-- A child that delivers a DOWN to an already inactive watcher leaves the
+state alone when it has no parked monitor. -/
+public theorem down_to_inactive (state : State) (child watcher : Lynx.PID)
+    (reference : List Nat) (reason : Lynx.Term) (unparked : (state.process child).parked = none)
+    (inactive : state.alive watcher = false) :
+    state.send child watcher (.down reference reason) = state :=
+  send_to_inactive_of_fallback state child watcher (.down reference reason) unparked inactive rfl
 
 /-- Dropping a send to an inactive target still advances the source task to
 its normal continuation. -/

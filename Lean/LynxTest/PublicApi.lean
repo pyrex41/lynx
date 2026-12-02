@@ -20,7 +20,7 @@ public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
 public import Lynx.Shen.GeneratedDecoderClassify
 public import Lynx.Shen.CoreValueArity
-public import Lynx.Shen.ReplayTransport
+public import Lynx.Shen.ReplayTransportDriver
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1510,13 +1510,20 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayTransport.Wire.cons",
   "Lynx.Shen.ReplayTransport.Wire.nil",
   "Lynx.Shen.ReplayTransport.Wire.symbol",
+  "Lynx.Shen.ReplayTransport.atomValue",
   "Lynx.Shen.ReplayTransport.decode",
   "Lynx.Shen.ReplayTransport.encode",
   "Lynx.Shen.ReplayTransport.encodeEntries",
   "Lynx.Shen.ReplayTransport.encodeItems",
+  "Lynx.Shen.ReplayTransport.eventValue",
   "Lynx.Shen.ReplayTransport.expected",
   "Lynx.Shen.ReplayTransport.expectedEntries",
   "Lynx.Shen.ReplayTransport.expectedItems",
+  "Lynx.Shen.ReplayTransport.indexLexeme",
+  "Lynx.Shen.ReplayTransport.stepValue",
+  "Lynx.Shen.ReplayTransport.stepValueReversed",
+  "Lynx.Shen.ReplayTransport.toSValue",
+  "Lynx.Shen.ReplayTransport.toSValues",
   "Lynx.Shen.ReturnGoal",
   "Lynx.Shen.ReturnGoal.Holds",
   "Lynx.Shen.ReturnGoal.Specializes",

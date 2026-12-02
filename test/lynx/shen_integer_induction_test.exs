@@ -67,6 +67,47 @@ defmodule Lynx.ShenIntegerInductionTest do
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 
+  @tag :tmp_dir
+  test "a quantified accumulator invariant proves a pinned OTP lists sequence returns", context do
+    {_module, beam} = compile_otp_sequence_probe(context.tmp_dir)
+
+    # The 4,004-element call exceeds the evaluator-only fuel bound; this proof
+    # must instantiate the checked seq_loop invariant to finish.
+    invariant = seq_loop_invariant()
+    induction = seq_loop_induction(invariant)
+
+    proof =
+      seq_loop_proof(invariant, induction, ~s|(ev-int "4004")|, ~s|(ev-int "4004")|, ~s|(ev-nil)|)
+
+    law = %{name: {:sequence_completes, []}, ensures: :sequence_completes, proof: proof}
+
+    opts = [
+      backend: :shen,
+      cache: false,
+      debug_dir: Path.join(context.tmp_dir, "seq-loop-evidence")
+    ]
+
+    reports = Lynx.verify(beam, [law], opts)
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    wrong_index =
+      seq_loop_proof(invariant, induction, ~s|(ev-int "-1")|, ~s|(ev-int "4004")|, ~s|(ev-nil)|)
+
+    wrong_accumulator =
+      seq_loop_proof(invariant, induction, ~s|(ev-int "4004")|, ~s|(ev-int "4003")|, ~s|(ev-nil)|)
+
+    for {invalid, suffix} <- [
+          {~s|(returns (evaluate))|, "direct-evaluation"},
+          {wrong_index, "wrong-index"},
+          {wrong_accumulator, "wrong-accumulator"}
+        ] do
+      invalid_opts = Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, suffix))
+      reports = Lynx.verify(beam, [%{law | proof: invalid}], invalid_opts)
+      assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    end
+  end
+
   defp certificate(call, branches) do
     proposition = ~s|(forall-nonnegative-integer "m" #{stop_returns(call, ~s|(ev-var "m")|)})|
 
@@ -97,6 +138,83 @@ defmodule Lynx.ShenIntegerInductionTest do
     do:
       ~s|(returns "Erlang.shen_integer_induction_fixture" "#{call}" (#{index}) (ev-atom "done"))|
 
+  defp seq_loop_invariant do
+    body = seq_loop_exists(~s|(ev-var "n")|, ~s|(ev-var "x")|, ~s|(ev-var "tail")|)
+    tail = ~s|(forall "tail" #{body})|
+    integer_x = ~s|(forall-integer "x" #{tail})|
+    ~s|(forall-nonnegative-integer "n" #{integer_x})|
+  end
+
+  defp seq_loop_exists(n, x, tail) do
+    returned = seq_loop_returns(n, x, tail, ~s|(ev-var "result")|)
+    ~s|(exists "result" #{returned})|
+  end
+
+  defp seq_loop_returns(n, x, tail, result) do
+    ~s|(returns "Erlang.lists" "seq_loop" (#{n} #{x} (ev-int "1") #{tail}) #{result})|
+  end
+
+  defp seq_loop_tail_forall(n, x) do
+    exists = seq_loop_exists(n, x, ~s|(ev-var "tail")|)
+    ~s|(forall "tail" #{exists})|
+  end
+
+  defp seq_loop_x_forall(n) do
+    ~s|(forall-integer "x" #{seq_loop_tail_forall(n, ~s|(ev-var "x")|)})|
+  end
+
+  defp seq_loop_branch(invariant, n, x, tail) do
+    ih_n = ~s|(forall-nonnegative-integer-elim #{invariant} #{n} (hypothesis))|
+    ih_x = ~s|(forall-integer-elim #{seq_loop_x_forall(n)} #{x} #{ih_n})|
+    ih_tail = ~s|(forall-elim #{seq_loop_tail_forall(n, x)} #{tail} #{ih_x})|
+    exists = seq_loop_exists(n, x, tail)
+    fact = seq_loop_returns(n, x, tail, ~s|(ev-var "sequence_result")|)
+
+    next =
+      ~s|(with-fact #{fact} (hypothesis) (exists-evaluate))|
+
+    ~s|(exists-elim #{exists} "sequence_result" #{ih_tail} #{next})|
+  end
+
+  defp seq_loop_proof(invariant, induction, n, x, tail) do
+    application = seq_loop_application(invariant, n, x, tail)
+    ~s|(returns (with-aux #{invariant} #{induction} #{application}))|
+  end
+
+  defp seq_loop_application(invariant, n, x, tail) do
+    exists = seq_loop_exists(n, x, tail)
+    fact = seq_loop_returns(n, x, tail, ~s|(ev-var "sequence_result")|)
+    values = ~s|(#{n} #{x} #{tail})|
+
+    ~s|(exists-elim #{exists} "sequence_result"
+      (forall-elim-many #{invariant} #{values} (hypothesis))
+      (with-fact #{fact} (hypothesis) (evaluate)))|
+  end
+
+  defp seq_loop_induction(invariant) do
+    zero = ~s|(forall-integer-intro "base_x" (forall-intro "base_tail" (exists-evaluate)))|
+    one = zero
+    n2 = ~s|(ev-add (ev-var "k") (ev-int "-2"))|
+    x2 = ~s|(ev-add (ev-var "step_x") (ev-int "-2"))|
+
+    tail2 =
+      ~s|(ev-cons (ev-add (ev-var "step_x") (ev-int "-1")) (ev-cons (ev-var "step_x") (ev-var "step_tail")))|
+
+    n4 = ~s|(ev-add (ev-var "k") (ev-int "-4"))|
+    x4 = ~s|(ev-add (ev-var "step_x") (ev-int "-4"))|
+
+    tail4 =
+      ~s|(ev-cons (ev-add (ev-var "step_x") (ev-int "-3")) (ev-cons (ev-add (ev-var "step_x") (ev-int "-2")) (ev-cons (ev-add (ev-var "step_x") (ev-int "-1")) (ev-cons (ev-var "step_x") (ev-var "step_tail")))))|
+
+    branch2 = seq_loop_branch(invariant, n2, x2, tail2)
+    branch4 = seq_loop_branch(invariant, n4, x4, tail4)
+
+    step =
+      ~s|(forall-integer-intro "step_x" (forall-intro "step_tail" (cases-integer-bound "k" "4" #{branch2} #{branch4})))|
+
+    ~s|(induct-nonnegative-integer-from-two "k" #{zero} #{one} #{step})|
+  end
+
   defp compile_fixture(directory) do
     path = Path.join(directory, "shen_integer_induction_fixture.erl")
 
@@ -122,6 +240,24 @@ defmodule Lynx.ShenIntegerInductionTest do
     case :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors]) do
       {:ok, module, beam} -> {module, beam}
       other -> flunk("could not compile induction fixture: #{inspect(other)}")
+    end
+  end
+
+  defp compile_otp_sequence_probe(directory) do
+    path = Path.join(directory, "shen_otp_sequence_probe.erl")
+
+    File.write!(
+      path,
+      """
+      -module(shen_otp_sequence_probe).
+      -export([sequence_completes/0]).
+      sequence_completes() -> lists:seq(1, 4004, 1), true.
+      """
+    )
+
+    case :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors]) do
+      {:ok, module, beam} -> {module, beam}
+      other -> flunk("could not compile OTP sequence probe: #{inspect(other)}")
     end
   end
 end

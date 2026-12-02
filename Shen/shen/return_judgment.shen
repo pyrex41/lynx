@@ -66,6 +66,20 @@
         (and (= Goal (sj.substitute Name Value Body))
           (sj.derive-scoped Files Allowed Refinements Context Facts [forall-integer Name Body] Proof))))
   Files Allowed Refinements Context Facts Goal
+    [forall-nonnegative-integer-elim [forall-nonnegative-integer Name Body] Value [hypothesis]] ->
+    (and (sj.valid-value-in-scope? Value Refinements)
+      (and (sj.nonnegative-integer-witness? Value Refinements)
+        (and (sj.capture-free? Name Value Body)
+          (and (= Goal (sj.substitute Name Value Body))
+            (or (element? [forall-nonnegative-integer Name Body] Context)
+              (sj.induction-hypothesis-index? Name Body Value Refinements Context))))))
+  Files Allowed Refinements Context Facts Goal
+    [forall-elim-many Proposition Values Proof] ->
+    (and (sj.proposition? Proposition)
+      (and (sj.list? Values)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts Proposition Proof)
+          (sj.eliminate-universals? Proposition Values Refinements Goal))))
+  Files Allowed Refinements Context Facts Goal
     [forall-nonnegative-integer-elim [forall-nonnegative-integer Name Body] Value Proof] ->
     (and (sj.nonnegative-integer-witness? Value Refinements)
       (and (sj.capture-free? Name Value Body)
@@ -85,6 +99,23 @@
                   [[integer-bound Fresh "1" at-least] [Fresh integer] | Refinements]
                   [[induction-hypothesis Fresh Name Body] | Context] Facts
                   (sj.substitute Name [ev-var Fresh] Body) Step)))))))
+  Files Allowed Refinements Context Facts
+    [forall-nonnegative-integer Name Body]
+    [induct-nonnegative-integer-from-two Fresh Zero One Step] ->
+    (and (sj.valid-proposition? Files [forall-nonnegative-integer Name Body] [])
+      (and (sj.name? Fresh)
+        (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
+          (and (sj.capture-free? Name [ev-int "0"] Body)
+            (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                   (sj.substitute Name [ev-int "0"] Body) Zero)
+              (and (sj.capture-free? Name [ev-int "1"] Body)
+                (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                       (sj.substitute Name [ev-int "1"] Body) One)
+                  (and (sj.capture-free? Name [ev-var Fresh] Body)
+                    (sj.derive-scoped Files Allowed
+                      [[integer-bound Fresh "2" at-least] [Fresh integer] | Refinements]
+                      [[induction-hypothesis Fresh Name Body] | Context] Facts
+                      (sj.substitute Name [ev-var Fresh] Body) Step)))))))))
   Files Allowed Refinements Context Facts Goal [use-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.induction-hypothesis? Fresh Negative Goal Refinements Context)
   Files Allowed Refinements Context Facts Goal
@@ -355,11 +386,35 @@
     (and (= (sr.integer-status [ev-var Name] Refinements) yes)
       (or (= (sr.refinement Name Refinements) nonnegative-integer)
         (= (sn.integer-cut Name "0" Refinements) at-least)))
+  [ev-add [ev-var Name] [ev-int Negative]] Refinements ->
+    (and (sj.negative-decimal? Negative)
+      (and (sj.integer-witness? [ev-var Name] Refinements)
+        (let Amount (sn.negate Negative)
+          (and (not (= Amount "0"))
+            (= (sn.integer-cut Name Amount Refinements) at-least)))))
   [ev-add Left Right] Refinements ->
     (let Value (sn.add-normal Left Right)
       (if (= Value [ev-add Left Right]) false
         (sj.nonnegative-integer-witness? Value Refinements)))
   _ _ -> false)
+
+(define sj.eliminate-universals?
+  [forall-nonnegative-integer Name Body] [Value | More] Refinements Goal ->
+    (and (sj.valid-value-in-scope? Value Refinements)
+      (and (sj.nonnegative-integer-witness? Value Refinements)
+        (and (sj.capture-free? Name Value Body)
+          (sj.eliminate-universals? (sj.substitute Name Value Body) More Refinements Goal))))
+  [forall-integer Name Body] [Value | More] Refinements Goal ->
+    (and (sj.valid-value-in-scope? Value Refinements)
+      (and (sj.integer-witness? Value Refinements)
+        (and (sj.capture-free? Name Value Body)
+          (sj.eliminate-universals? (sj.substitute Name Value Body) More Refinements Goal))))
+  [forall Name Body] [Value | More] Refinements Goal ->
+    (and (sj.valid-value-in-scope? Value Refinements)
+      (and (sj.capture-free? Name Value Body)
+        (sj.eliminate-universals? (sj.substitute Name Value Body) More Refinements Goal)))
+  Proposition [] _ Goal -> (= Proposition Goal)
+  _ _ _ _ -> false)
 
 \\ The only induction hypothesis is the internally installed one. A witness
 \\ must be the current induction variable minus a positive decimal amount, and
@@ -379,6 +434,17 @@
   Fresh Negative Goal [_ | More] ->
     (sj.induction-hypothesis-context? Fresh Negative Goal More)
   _ _ _ [] -> false)
+
+(define sj.induction-hypothesis-index?
+  Name Body [ev-add [ev-var Fresh] [ev-int Negative]] Refinements
+    [[induction-hypothesis Fresh Name Body] | _] ->
+    (and (sj.negative-decimal? Negative)
+      (let Amount (sn.negate Negative)
+        (and (not (= Amount "0"))
+          (= (sn.integer-cut Fresh Amount Refinements) at-least))))
+  Name Body Value Refinements [_ | More] ->
+    (sj.induction-hypothesis-index? Name Body Value Refinements More)
+  _ _ _ _ [] -> false)
 
 (define sj.negative-decimal?
   Value ->

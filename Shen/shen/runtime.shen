@@ -676,10 +676,13 @@
         (if (and (= Module "Erlang.maps")
                  (and (= Name "filter") (= (length Args) 2)))
           (sr.map-filter Files (hd Args) (hd (tl Args)) Context Fuel)
+        (if (and (= Module "Erlang.maps")
+                 (and (= Name "intersect_with") (= (length Args) 3)))
+          (sr.map-intersect-with Files (hd Args) (hd (tl Args)) (hd (tl (tl Args))) Context Fuel)
         (if (st.builtin? Module Name (length Args)) (st.builtin Module Name Args Context)
         (let Definition (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Definition "params")) Args)
-          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1)))))))))
+          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1))))))))))
 
 (define sr.eval
   Node Env Files Module Context Fuel ->
@@ -943,6 +946,54 @@
   [ok Other] _ _ _ _ _ _ _ ->
     [error "error" [ev-tuple [[ev-atom "case_clause"] Other]]]
   Result _ _ _ _ _ _ _ -> Result)
+(define sr.map-intersect-with
+  Files Combiner Left Right Context Fuel ->
+    (if (= (sr.function-arity Combiner) "3")
+      (sr.map-intersect-input Files Combiner Left Right Context Fuel)
+      (if (st.undecided-shape? Combiner Context)
+        [blocked "symbolic maps:intersect_with combiner is undecided"]
+        [error "error" [ev-atom "badarg"]])))
+(define sr.map-intersect-input
+  Files Combiner [ev-map Left] [ev-map Right] Context Fuel ->
+    (sr.map-intersect-left Files Combiner Left Right (st.visible Left) Context Fuel)
+  Files _ [ev-map _] Right Context _ ->
+    (if (st.undecided-shape? Right Context)
+      [blocked "symbolic right map input is undecided"]
+      [error "error" [ev-tuple [[ev-atom "badmap"] Right]]])
+  Files _ Left _ Context _ ->
+    (if (st.undecided-shape? Left Context)
+      [blocked "symbolic left map input is undecided"]
+      [error "error" [ev-tuple [[ev-atom "badmap"] Left]]]))
+(define sr.map-intersect-left
+  _ _ _ _ [visible []] _ _ -> [ok [ev-map []]]
+  Files Combiner Left Right [visible [[Key Value]]] Context Fuel ->
+    (sr.map-intersect-pairs Files Combiner [[Key Value]] Right [] Context Fuel)
+  _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
+  Files Combiner Left Right [visible Visible] Context Fuel ->
+    (let Selection (st.map-order-assignment Left Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Left Visible]
+          [blocked "maps:intersect_with order is unspecified"])
+        (sr.map-intersect-pairs Files Combiner Selection Right [] Context Fuel))))
+(define sr.map-intersect-pairs
+  _ _ [] _ Result _ _ -> [ok [ev-map (reverse Result)]]
+  Files Combiner [[Key Value] | More] Right Acc Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.map-intersect-lookup
+        (st.map-find Key Right Context)
+        Files Combiner [Key Value] More Right Acc Context (- Fuel 1))))
+(define sr.map-intersect-lookup
+  absent Files Combiner _ More Right Acc Context Fuel ->
+    (sr.map-intersect-pairs Files Combiner More Right Acc Context Fuel)
+  unknown _ _ _ _ _ _ _ _ -> [blocked "symbolic map key comparison is undecided"]
+  [found RightValue] Files Combiner [Key LeftValue] More Right Acc Context Fuel ->
+    (sr.map-intersect-after-callback
+      (sr.map-callback Files Combiner "3" [Key LeftValue RightValue] Context Fuel)
+      Files Combiner [Key] More Right Acc Context Fuel))
+(define sr.map-intersect-after-callback
+  [ok Value] Files Combiner [Key] More Right Acc Context Fuel ->
+    (sr.map-intersect-pairs Files Combiner More Right [[Key Value] | Acc] Context Fuel)
+  Result _ _ _ _ _ _ _ _ -> Result)
 (define sr.function-external
   [ev-function External _ _ _ _] -> External
   _ -> missing)

@@ -1473,6 +1473,107 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(symbolic_input, [value("var", "input")], expected=node(
             "blocked", "symbolic maps:filter input is undecided"))
 
+    def test_maps_intersect_with_uses_checked_callback_and_left_map_orders(self):
+        program = fixture()
+        source = program["files"][0]
+        source["imports"].append("Erlang.maps")
+        source["contents"].extend([
+            definition("intersect_subtract", 3, remote("-", var(1), var(2))),
+            definition("intersect_order_error", 3, match(var(0), [
+                (atom("a"), {"kind": "raise", "class": "error", "reason": atom("first_a"), "span": []}),
+                (atom("b"), {"kind": "raise", "class": "error", "reason": atom("first_b"), "span": []}),
+                (var("other"), returned(integer(0))),
+            ])),
+        ])
+        combiner = {"kind": "function", "external": False, "module": "subject",
+                    "name": "intersect_callback", "arity": 3, "captures": [], "span": []}
+
+        def table_entry(name, target):
+            return {
+                "module": "subject", "name": name, "captures": [],
+                "args": [var("key"), var("left_value"), var("right_value")],
+                "body": remote(target, var("key"), var("left_value"), var("right_value"),
+                                module="Erlang.subject"),
+                "purity": "pure", "span": [],
+            }
+
+        entries = [table_entry("intersect_callback", "intersect_subtract"),
+                   table_entry("intersect_order_callback", "intersect_order_error")]
+        program["files"].append({
+            "module": "Erlang.program", "file": "program.erl",
+            "imports": ["Erlang.subject"],
+            "contents": [{"kind": "fun_table", "name": "fun_table",
+                          "entries": entries, "span": []}],
+        })
+        left_map = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(3)},
+            {"key": atom("b"), "value": integer(8)}], "span": []}
+        right_map = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(1)},
+            {"key": atom("b"), "value": integer(10)}], "span": []}
+        source["contents"].extend([
+            definition("intersect_symbolic_left", 1,
+                       remote("intersect_with", combiner, var(0), right_map,
+                              module="Erlang.maps")),
+            definition("intersect_symbolic_right", 1,
+                       remote("intersect_with", combiner, left_map, var(0),
+                              module="Erlang.maps")),
+        ])
+        call = remote("intersect_with", combiner, left_map, right_map,
+                      module="Erlang.maps")
+        program["files"][0]["contents"][0]["body"] = call
+        left_pairs = [[value("atom", "b"), value("int", "8")],
+                      [value("atom", "a"), value("int", "3")]]
+        selected_left = node("map-order-assignment", left_pairs, left_pairs)
+        result = value("map", [[value("atom", "b"), value("int", "-2")],
+                                [value("atom", "a"), value("int", "2")]])
+        self.probe(program, refinements=[selected_left], expected=ok(result))
+        self.probe(program, refinements=[node("map-order-search")],
+                   expected=node("need-map-order", left_pairs, left_pairs))
+        self.probe(program, expected=node(
+            "blocked", "maps:intersect_with order is unspecified"))
+
+        call["args"][0] = {**combiner, "name": "intersect_order_callback"}
+        self.probe(program, refinements=[selected_left],
+                   expected=node("error", "error", value("atom", "first_b")))
+        reversed_left = list(reversed(left_pairs))
+        reverse_assignment = node("map-order-assignment", left_pairs, reversed_left)
+        self.probe(program, refinements=[reverse_assignment],
+                   expected=node("error", "error", value("atom", "first_a")))
+
+        call["args"][0] = combiner
+        call["args"][1] = {"kind": "map", "entries": [], "span": []}
+        call["args"][2] = {"kind": "map", "entries": [], "span": []}
+        self.probe(program, expected=ok(value("map", [])))
+        call["args"][0] = {**combiner, "name": "unlisted_intersect_callback"}
+        call["args"][1] = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(1)}], "span": []}
+        call["args"][2] = {"kind": "map", "entries": [
+            {"key": atom("b"), "value": integer(2)}], "span": []}
+        self.probe(program, expected=ok(value("map", [])))
+        call["args"][0] = combiner
+        call["args"][1] = atom("bad_left")
+        self.probe(program, expected=node("error", "error",
+            value("tuple", [value("atom", "badmap"), value("atom", "bad_left")])))
+        call["args"][1] = {"kind": "map", "entries": [], "span": []}
+        call["args"][2] = atom("bad_right")
+        self.probe(program, expected=node("error", "error",
+            value("tuple", [value("atom", "badmap"), value("atom", "bad_right")])))
+
+        call["args"][0] = {**combiner, "arity": 2}
+        self.probe(program, expected=node("error", "error", value("atom", "badarg")))
+        symbolic_combiner = fixture(1, remote("intersect_with", var(0), left_map, right_map,
+                                               module="Erlang.maps"))
+        symbolic_combiner["files"][0]["imports"].append("Erlang.maps")
+        self.probe(symbolic_combiner, [value("var", "combiner")], expected=node(
+            "blocked", "symbolic maps:intersect_with combiner is undecided"))
+        self.probe(program, [value("var", "left")], module="Erlang.subject",
+                   name="intersect_symbolic_left", expected=node(
+                       "blocked", "symbolic left map input is undecided"))
+        self.probe(program, [value("var", "right")], module="Erlang.subject",
+                   name="intersect_symbolic_right", expected=node(
+                       "blocked", "symbolic right map input is undecided"))
+
 
     def test_integer_witness_refines_a_nested_return_fact(self):
         program = fixture(1, bind(local("helper", var(0)), "v",

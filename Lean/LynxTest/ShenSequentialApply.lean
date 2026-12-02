@@ -1,0 +1,8 @@
+import Lynx.Shen.SequentialApply
+import LynxTest.ProofAudit
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.SequentialApply
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.lift_preserves_state
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.call_pure
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.apply_pure

@@ -1,0 +1,43 @@
+module
+
+public import Lynx.Modules.Erlang.erlang
+
+namespace Lynx.Shen.SequentialApply
+
+/-- A completed callback does not read or change the sequential environment.
+Both successful and exceptional returns preserve the state at the call site. -/
+public theorem lift_preserves_state (result : Except Exception α) (env : Environment)
+    (choices : List ScheduleChoice) :
+    (Result.ofExcept result).run env choices =
+      (match result with
+        | .ok value => .ok value
+        | .error exception => .error exception, env) := by
+  cases result <;> simp [Result.ofExcept]
+
+/-- A selected pure table entry can run at any dispatcher depth, including
+zero. Its result and unchanged environment are the same as a completed call. -/
+public theorem call_pure {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Array Term → Term.PureFun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.pure body))
+    (external : Bool) (captures arguments : Array Term) (size : arguments.size = arity)
+    (depth : Nat) (env : Environment) (choices : List ScheduleChoice) :
+    ((Dispatcher.ofTable table depth).call
+      (.function external moduleName functionName arity captures) arguments).run env choices =
+      (Result.ofExcept (body captures arguments)).run env choices := by
+  rw [Dispatcher.call_pure entry size]
+
+/-- Explicit `apply/2` on a proper argument list takes the same path as an
+array-based call from a translated function application. -/
+public theorem apply_pure {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Array Term → Term.PureFun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.pure body))
+    (external : Bool) (captures : Array Term) (arguments : List Term) (size : arguments.length = arity)
+    (depth : Nat) (env : Environment) (choices : List ScheduleChoice) :
+    (Erlang.erlang.«apply/2» (Dispatcher.ofTable table depth)
+      (.function external moduleName functionName arity captures)
+      (Term.list arguments) : Result).run env choices =
+      (Result.ofExcept (body captures arguments.toArray)).run env choices := by
+  simpa only [Erlang.erlang.«apply/2», Term.properList?_list, dispatch_result] using
+    call_pure entry external captures arguments.toArray (by simpa using size) depth env choices
+
+end Lynx.Shen.SequentialApply

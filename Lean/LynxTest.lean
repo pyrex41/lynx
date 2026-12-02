@@ -58,3 +58,4 @@ import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenScopedReturnFacts
 import LynxTest.ShenDictionaryOrders
+import LynxTest.ShenSequentialApply

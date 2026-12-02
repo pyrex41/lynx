@@ -209,6 +209,10 @@
       (or (= Status bound)
           (and (= Status unknown) (element? Variable Params)))))
 
+(define sk.bound-parameters
+  [] -> []
+  [Name | More] -> [[Name bound] | (sk.bound-parameters More)])
+
 \\ Build both propositions from the original resolved law and its current
 \\ constructor refinements. Certificate data cannot choose the theorem,
 \\ arguments, evaluator context, or the calls permitted to be evaluated.
@@ -237,7 +241,8 @@
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (sj.check-context Files (sk.return-allowed Premise Conclusion) Refinements Context
+      (sj.check-context Files (sk.return-allowed Premise Conclusion)
+        (append Refinements (sk.bound-parameters Params)) Context
         (sk.return-goal Premise Conclusion) Proof))
   Files [law _ Params _ Expectation] _ Refinements _ [normalize] ->
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))

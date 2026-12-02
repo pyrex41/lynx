@@ -202,6 +202,24 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(program, node("returns", node("apply", fake,
                      node("intro", node("hypothesis")), node("evaluate"))))
 
+    def test_quantified_auxiliary_is_proved_before_use(self):
+        program = fixture(arity=1, requires=remote("is_integer", var()))
+        program["files"][1]["contents"][0]["ensures"]["name"] = "requires"
+        def ret(name):
+            return node("returns", "Erlang.subject", "requires",
+                        [node("ev-var", name)], node("ev-atom", "true"))
+        invariant = node("forall", "x", node("implies", ret("x"), ret("x")))
+        induction = node("induct-list", "head", "tail", node("vacuous"),
+                         node("vacuous"), node("intro", node("hypothesis")))
+        specialized = node("forall-elim", invariant, node("ev-var", "x0"), node("hypothesis"))
+        proof = node("returns", node("with-aux", invariant, induction, specialized))
+        self.verified(program, proof)
+        self.rejected(program, node("returns", node("with-aux", invariant,
+                           node("hypothesis"), specialized)))
+        self.rejected(program, node("returns", node("with-aux", invariant,
+                           induction, node("forall-elim", invariant,
+                           node("ev-var", "unbound"), node("hypothesis")))))
+
     def test_true_andalso_allows_only_the_exact_source_operand(self):
         requires = {"kind": "andalso", "left": local("ensures", var(0), var(1)),
                     "right": remote("is_integer", var(1)), "span": []}

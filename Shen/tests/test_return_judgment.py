@@ -107,3 +107,27 @@ class ReturnJudgmentTests(unittest.TestCase):
                                 ('[ev-int "bad"]', 'false'), ('[ev-int 2]', 'false')):
             self.check(f'(sj.check [] [] {goal} [exists-integer-intro {value} [intro [hypothesis]]])',
                        expected)
+
+    def test_quantified_auxiliary_must_be_proved_and_closed(self):
+        atom = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
+        inv = f'[forall "x" [implies {atom} {atom}]]'
+        goal_atom = '[returns "Erlang.erlang" "is_integer" [[ev-var "z"]] [ev-atom "true"]]'
+        goal = f'[implies {goal_atom} {goal_atom}]'
+        auxiliary = '[induct-list "h" "t" [vacuous] [vacuous] [intro [hypothesis]]]'
+        use = f'[forall-elim {inv} [ev-var "z"] [hypothesis]]'
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {inv} {auxiliary} {use}])', 'true')
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {inv} [hypothesis] {use}])', 'false')
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {inv} [induct-list "h" "h" [vacuous] [vacuous] [intro [hypothesis]]] {use}])', 'false')
+        invalid = '[forall "x" [returns "Erlang.erlang" "is_integer" [[ev-var "free"]] [ev-atom "true"]]]'
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {invalid} [hypothesis] {use}])', 'false')
+        invalid = '[forall "x" [returns "Untrusted" "bogus" [[ev-var "x"]] [ev-atom "true"]]]'
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {invalid} [hypothesis] {use}])', 'false')
+
+    def test_forall_substitution_cannot_capture_nested_witness(self):
+        body = '[exists "captured" [returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]]'
+        quantified = f'[forall "x" {body}]'
+        goal = '[exists "captured" [returns "Erlang.erlang" "is_integer" [[ev-var "captured"]] [ev-atom "true"]]]'
+        self.check(f'(sj.check-context [] [] [["captured" bound]] [{quantified}] {goal} '
+                   f'[forall-elim {quantified} [ev-var "captured"] [hypothesis]])', 'false')
+        self.check(f'(sj.check-context [] [] [["captured" bound]] [] {quantified} '
+                   f'[forall-intro "captured" [hypothesis]])', 'false')

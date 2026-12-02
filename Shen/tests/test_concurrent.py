@@ -35,6 +35,15 @@ class ConcurrentExplorerTests(unittest.TestCase):
         self.check('(hd (hd (cc.explore (cc.start [[receive "x" [any]] [return [variable "x"]]]) 10)))', 'deadlock')
         self.check('(hd (hd (cc.explore (cc.start [[receive "x" [bogus]] [return [variable "x"]]]) 10)))', 'blocked')
 
+    def test_unmonitored_return_retains_queue_and_mailbox_in_replay_state(self):
+        initial = '''[configuration 1
+          [[process 0 [] [[return [literal [atom "value"]]]]
+            [[signal 0 [atom "pending"]]] [[atom "received"]] running]]]'''
+        returned = '''[transition [exit 0 [atom "value"]] [configuration 1
+          [[process 0 [] [] [[signal 0 [atom "pending"]]]
+            [[atom "received"]] [done [atom "value"]]]]]]'''
+        self.check(f"(element? {returned} (cc.steps {initial}))", "true")
+
     def test_competing_senders_produce_both_schedules(self):
         code = '''[[self "root"]
           [spawn "a" [[send "sent" [variable "root"] [literal [atom "a"]]] [return [variable "sent"]]]]

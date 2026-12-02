@@ -77,7 +77,7 @@ defmodule Lynx.Integration.TranslationTest do
     bridge = Path.join(tmp_dir, "higher_order_apply_map_bridge.lean")
     File.cp!(@higher_order_bridge, bridge)
 
-    {status, output} =
+    {output, status} =
       System.cmd(
         "lake",
         ["--dir", @lean_dir, "env", "lean", "-R", tmp_dir, bridge],

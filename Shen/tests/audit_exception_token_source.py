@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Kernel-check exception-token source snapshots and reject guard mutations."""
 from pathlib import Path
+import json
 import os
 import shutil
 import subprocess
 import tempfile
-import json
 
 from test_exception_token_source import CLAUSES, MUTATIONS, extract
 
@@ -68,13 +68,12 @@ def main() -> None:
                 "import Init\nset_option maxRecDepth 10000\n"
                 f'private def actual : String := include_str "../../Shen/shen/{snapshot_file}"\n'
                 f"private def expected : String := {expected}\n"
-                "theorem exact_snapshot : actual = expected := by decide +kernel\n"
+                "theorem exact_snapshot : actual = expected := rfl\n"
             )
             mutation_module = module_dir / "Mutation.lean"
             mutation_module.write_text(source_text)
             error = check(mutation_module, False)
-            if "Tactic `decide` proved that the proposition" not in error and \
-                    "kernel) application type mismatch" not in error:
+            if "not definitionally equal" not in error:
                 raise RuntimeError(f"mutation failed outside the kernel source check ({name}): {error}")
             snapshot_path.write_text(snapshot)
     print(f"kernel checked {len(CLAUSES)} source snapshots and rejected {len(MUTATIONS)} clause mutations")

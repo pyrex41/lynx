@@ -135,6 +135,17 @@
   [] -> []
   [Node | More] -> [(sr.binder Node) | (sr.binders More)])
 
+\\ A Core wildcard binder discards its result and creates no lexical binding.
+(define sr.binding-scope
+  Node ->
+    (if (= (sr.get Node "kind") "wildcard")
+      (let Fields (sr.fields! Node ["kind" "span"]) [])
+      [(sr.binder Node)]))
+(define sr.bind-value
+  Binder Value Env ->
+    (if (= (sr.get Binder "kind") "wildcard") Env
+      [[(sr.binder Binder) Value] | Env]))
+
 (define sr.value!
   Node Env -> (sr.value-kind! (sr.get Node "kind") Node Env))
 
@@ -298,8 +309,9 @@
       (sr.values! Args Env))
   "bind" Node Env Files Module ->
     (let Fields (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
-         Binders (sr.binders (sr.array (sr.get Node "vars")))
-         Single (sr.require (= (length Binders) 1) "only single-value binds are supported")
+         Variables (sr.array (sr.get Node "vars"))
+         Single (sr.require (= (length Variables) 1) "only single-value binds are supported")
+         Binders (sr.binding-scope (hd Variables))
          Computation (sr.comp! (sr.get Node "computation") Env Files Module)
       (sr.comp! (sr.get Node "body") (append Binders Env) Files Module))
   "match" Node Env Files Module ->
@@ -668,7 +680,7 @@
 
 (define sr.after-bind
   [ok Value] Binder Body Env Files Module Context Fuel ->
-    (sr.eval Body [[(sr.binder Binder) Value] | Env] Files Module Context Fuel)
+    (sr.eval Body (sr.bind-value Binder Value Env) Files Module Context Fuel)
   Result _ _ _ _ _ _ _ -> Result)
 
 \\ Match results are [matched bindings], no, or unknown. An unknown earlier

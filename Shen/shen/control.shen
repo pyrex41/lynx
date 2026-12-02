@@ -11,11 +11,12 @@
       true)
   "try" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "handler" "exception_vars" "span"])
-         Vars (sr.binders (sr.array (sr.get Node "vars")))
+         Variables (sr.array (sr.get Node "vars"))
+         VarCount (sr.require (= (length Variables) 1) "only single-value try binds are supported")
+         Vars (sr.binding-scope (hd Variables))
          EV (sr.array (sr.get Node "exception_vars"))
          Arity (sr.require (or (= (length EV) 2) (= (length EV) 3))
                            "try requires class/reason and optional raw exception")
-         VarCount (sr.require (= (length Vars) 1) "only single-value try binds are supported")
          EVBinders (sr.binders EV)
          UniqueAll (sr.require (sr.unique? (append Vars EVBinders))
                                "duplicate or overlapping try binders")
@@ -47,8 +48,9 @@
       (sc.values! Values Env))
   "bind" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
-         B (sr.binders (sr.array (sr.get Node "vars")))
-         Width (sr.require (= (length B) 1) "only single-value binds are supported")
+         Variables (sr.array (sr.get Node "vars"))
+         Width (sr.require (= (length Variables) 1) "only single-value binds are supported")
+         B (sr.binding-scope (hd Variables))
          Unique (sr.require (sr.unique? B) "duplicate bind variable")
       (and (sc.comp! (sr.get Node "computation") Env Files Module)
            (sc.comp! (sr.get Node "body") (append B Env) Files Module)))
@@ -378,7 +380,7 @@
 (define sc.after-try
   [ok V] Node Env Files Module Context Fuel ->
     (sc.eval (sr.get Node "body")
-      [[(sr.binder (hd (sr.array (sr.get Node "vars")))) V] | Env]
+      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) V Env)
       Files Module Context Fuel)
   [error Class Reason] Node Env Files Module Context Fuel ->
     (let EV (sr.array (sr.get Node "exception_vars"))

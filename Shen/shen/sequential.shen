@@ -94,7 +94,7 @@
     (ss.eval-kind (sr.get Node "kind") Node Env Files Module State (- Fuel 1)))
 (define ss.eval-kind
   "return" Node Env _ _ State _ ->
-    [ok (sr.eval-value (hd (sr.array (sr.get Node "values"))) Env) State]
+    (ss.result (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env)) State)
   "raise" Node Env _ _ State _ ->
     [error (sr.get Node "class") (sr.eval-value (sr.get Node "reason") Env) State]
   "local_call" Node Env Files Module State Fuel ->
@@ -103,6 +103,32 @@
   "remote_call" Node Env Files _ State Fuel ->
     (ss.call Files (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) State Fuel)
+  "match" Node Env Files Module State Fuel ->
+    (ss.cases (sr.array (sr.get Node "cases"))
+      (sr.eval-values (sr.array (sr.get Node "expressions")) Env)
+      Env Files Module State Fuel)
+  "try" Node Env Files Module State Fuel ->
+    (ss.after-try (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
+      Node Env Files Module Fuel)
+  "andalso" Node Env Files Module State Fuel ->
+    (ss.short (ss.eval (sr.get Node "left") Env Files Module State Fuel)
+      "and" Node Env Files Module Fuel)
+  "orelse" Node Env Files Module State Fuel ->
+    (ss.short (ss.eval (sr.get Node "left") Env Files Module State Fuel)
+      "or" Node Env Files Module Fuel)
+  "stacktrace" Node Env _ _ State _ ->
+    (ss.result (sc.stacktrace (sr.eval-value (sr.get Node "exception") Env)) State)
+  "reraise" Node Env _ _ State _ ->
+    (ss.result (sc.reraise (sr.eval-value (sr.get Node "exception") Env)
+                           (sr.eval-value (sr.get Node "reason") Env)) State)
+  "raise_dynamic" Node Env _ _ State _ ->
+    (ss.result (sc.dynamic-error (sr.eval-value (sr.get Node "class") Env)
+                                (sr.eval-value (sr.get Node "reason") Env)) State)
+  "in" Node Env _ _ State _ ->
+    (ss.result (sc.member (sr.eval-value (sr.get Node "value") Env)
+      (sr.eval-values (sr.array (sr.get Node "elements")) Env) []) State)
+  "bitstring_constructor" Node Env _ _ State _ ->
+    (ss.result (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env) State)
   "bind" Node Env Files Module State Fuel ->
     (ss.after-bind (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
       Node Env Files Module Fuel)
@@ -110,9 +136,70 @@
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")
-      [[(sr.binder (hd (sr.array (sr.get Node "vars")))) Value] | Env]
+      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) Value Env)
       Files Module State Fuel)
   Result _ _ _ _ _ -> Result)
+\\ Only the protected computation is caught. Its final dictionary is passed to
+\\ either continuation, including when it returned by raising.
+(define ss.after-try
+  [ok Value State] Node Env Files Module Fuel ->
+    (ss.eval (sr.get Node "body")
+      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) Value Env)
+      Files Module State Fuel)
+  [error Class Reason State] Node Env Files Module Fuel ->
+    (let EV (sr.array (sr.get Node "exception_vars"))
+         C [ev-atom Class]
+         E [ev-exception Class Reason]
+         Bindings (if (= (length EV) 3)
+           [[(sr.binder (hd EV)) C] [(sr.binder (hd (tl EV))) Reason]
+            [(sr.binder (hd (tl (tl EV)))) E]]
+           [[(sr.binder (hd EV)) C] [(sr.binder (hd (tl EV))) Reason]])
+      (ss.eval (sr.get Node "handler") (append Bindings Env) Files Module State Fuel))
+  Result _ _ _ _ _ -> Result)
+
+\\ A guard falls through on an ordinary exception or a non-true value, with
+\\ every dictionary update retained. An undecided result and exhausted fuel
+\\ remain blocked and cannot select a later clause.
+(define ss.cases
+  _ _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
+  [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
+  [Case | More] Values Env Files Module State Fuel ->
+    (ss.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values [])
+      Case More Values Env Files Module State (- Fuel 1)))
+(define ss.after-case
+  [matched Bindings] Case More Values Env Files Module State Fuel ->
+    (let CaseEnv (append Bindings Env)
+         Guard (sr.get-or Case "guard" missing)
+      (if (= Guard missing)
+        (ss.eval (sr.get Case "body") CaseEnv Files Module State Fuel)
+        (ss.after-guard (ss.eval Guard CaseEnv Files Module State Fuel)
+          Case More Values CaseEnv Env Files Module Fuel)))
+  no _ More Values Env Files Module State Fuel ->
+    (ss.cases More Values Env Files Module State Fuel)
+  _ _ _ _ _ _ _ _ _ -> [blocked "earlier pattern is undecidable"])
+(define ss.after-guard
+  [ok [ev-atom "true"] State] Case _ _ CaseEnv _ Files Module Fuel ->
+    (ss.eval (sr.get Case "body") CaseEnv Files Module State Fuel)
+  [ok [ev-var _] _] _ _ _ _ _ _ _ _ -> [blocked "guard result is undecided"]
+  [ok [ev-exception _ _] _] _ _ _ _ _ _ _ _ -> [blocked "guard result is undecided"]
+  [ok _ State] _ More Values _ Env Files Module Fuel ->
+    (ss.cases More Values Env Files Module State Fuel)
+  [error _ _ State] _ More Values _ Env Files Module Fuel ->
+    (ss.cases More Values Env Files Module State Fuel)
+  Result _ _ _ _ _ _ _ _ -> Result)
+
+(define ss.short
+  [ok Value State] Op Node Env Files Module Fuel ->
+    (let Truth (sc.truth [ok Value])
+      (if (= Truth (if (= Op "and") yes no))
+        (ss.eval (sr.get Node "right") Env Files Module State Fuel)
+        (if (= Truth (if (= Op "and") no yes))
+          [ok [ev-atom (if (= Op "and") "false" "true")] State]
+          (if (= Truth badbool)
+            (ss.result (sc.badbool-error Op Value (sr.get-or Node "badbool" jfalse)) State)
+            [blocked "short-circuit left operand undecided"]))))
+  Result _ _ _ _ _ _ -> Result)
+
 (define ss.outcome
   [ok Value _] -> [ok Value]
   [error Class Reason _] -> [error Class Reason]

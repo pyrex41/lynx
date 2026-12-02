@@ -416,9 +416,7 @@ class KernelBoundaryTests(unittest.TestCase):
             "kind": "raise", "class": "error", "reason": atom("badarg"), "span": []}
         self.rejected(error)
         unsupported = copy.deepcopy(program)
-        unsupported["files"][0]["contents"][0]["body"]["body"] = {
-            "kind": "andalso", "left": returned(atom("true")),
-            "right": returned(atom("true")), "span": []}
+        unsupported["files"][0]["contents"][0]["body"]["body"] = local("ensures")
         self.rejected(unsupported)
 
     def test_boolean_result_must_be_successful_true(self):

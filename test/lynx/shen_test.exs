@@ -86,6 +86,41 @@ defmodule Lynx.ShenTest do
            )
   end
 
+  test "a sequential Core case keeps state and uses its guard" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        previous = :erlang.put(:lynx_key, 7)
+        case previous do
+          value when value === :undefined -> :erlang.get(:lynx_key) === 7
+          _ -> false
+        end
+      end
+      """)
+
+    law = %{name: {:guard_dictionary, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
+  test "sequential catch retains dictionary state from the protected computation" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        try do
+          :erlang.put(:lynx_key, 7)
+          throw(:failure)
+        catch
+          :throw, :failure -> :erlang.get(:lynx_key) === 7
+        end
+      end
+      """)
+
+    law = %{name: {:catch_dictionary, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "a closed process dictionary law runs from a fresh sequential environment" do
     {_module, beam} =
       compile_elixir("""

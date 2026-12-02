@@ -25,6 +25,14 @@ def indexed(rows):
     return result
 
 
+def is_lean_goal_failure(diagnostic):
+    if not (diagnostic.get("declaration") or "").startswith("law/"):
+        return False
+    message = diagnostic.get("message", "")
+    # A theorem location alone also matches parser errors and misspelled names.
+    return message.startswith(("unsolved goals", "Tactic `rfl` failed:"))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", type=Path, default=HERE / "corpus/combined-cases.json")
@@ -64,7 +72,7 @@ def main():
         source = [m for m in messages if "module" in m and not m["module"].endswith(".laws")]
         errors = [d for m in messages for d in m.get("diagnostics", []) if d.get("severity") == "error"]
         if (not source or any(m["status"] != "ok" for m in source)
-                or not errors or any(not d.get("declaration", "").startswith("law/") for d in errors)
+                or not errors or any(not is_lean_goal_failure(d) for d in errors)
                 or messages[-1].get("status") != "done"):
             bad_lean_negative.append(key)
     bad_shen_rejections = {}

@@ -190,4 +190,61 @@ public theorem firstBindings_permutation {entries : List (Term × Term)}
   visible_permutation (firstBindings_distinct entries) (firstBindings_subset entries)
     (firstBindings_lookup entries) sameKey
 
+private def exactKey : Setoid Term where
+  r key other := Term.compareExact (Term.fuel key other) key other = .eq
+  iseqv := ⟨fun _ => by simp, Term.compareExact_eq_symm, Term.compareExact_eq_trans⟩
+
+private def indexedValue (binding : Term × Term) : Quotient exactKey × Term :=
+  (Quotient.mk exactKey binding.1, binding.2)
+
+private theorem indexedNodup {bindings : List (Term × Term)}
+    (distinct : bindings.Pairwise apart) : (bindings.map indexedValue).Nodup := by
+  rw [List.nodup_iff_pairwise_ne, List.pairwise_map]
+  apply distinct.imp
+  intro a b apart equal
+  have keyEqual := congrArg Prod.fst equal
+  exact apart (Quotient.exact keyEqual)
+
+private theorem indexedValue_eq {a b : Term × Term}
+    (same : Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 = .eq)
+    (value : a.2 = b.2) : indexedValue a = indexedValue b :=
+  Prod.ext (Quotient.sound same) value
+
+/-- The values of the first-binding view enumerate exactly the values of Lean's
+opaque enumeration, even when distinct representations share an exact key. -/
+public theorem firstBindings_values_permutation (entries : List (Term × Term)) :
+    ((firstBindings entries).map Prod.snd).Perm ((Term.mapEntries entries).map Prod.snd) := by
+  have matched : ((firstBindings entries).map indexedValue).Perm
+      ((Term.mapEntries entries).map indexedValue) := by
+    apply (List.perm_ext_iff_of_nodup (indexedNodup (firstBindings_distinct entries))
+      (indexedNodup (Term.mapEntries_distinct entries))).mpr
+    intro item
+    simp only [List.mem_map]
+    constructor
+    · rintro ⟨binding, member, rfl⟩
+      have present := lookup_present member
+      rw [firstBindings_lookup, ← Term.mapLookup_mapEntries] at present
+      obtain ⟨other, inOther, same, _⟩ := lookup_hit present
+      have values : binding.2 = other.2 := Option.some.inj <|
+        (lookup_distinct_binding (firstBindings_distinct entries) member).symm.trans <|
+          (firstBindings_lookup entries binding.1).trans <|
+            (Term.mapLookup_congr same entries).trans (Term.mapLookup_of_mem_mapEntries inOther)
+      exact ⟨other, inOther, (indexedValue_eq same values).symm⟩
+    · rintro ⟨binding, member, rfl⟩
+      have present := lookup_present member
+      rw [Term.mapLookup_mapEntries, ← firstBindings_lookup] at present
+      obtain ⟨other, inOther, same, lookup⟩ := lookup_hit present
+      have values : binding.2 = other.2 := Option.some.inj <|
+        (Term.mapLookup_of_mem_mapEntries member).symm.trans <|
+          (firstBindings_lookup entries binding.1).symm.trans lookup
+      exact ⟨other, inOther, (indexedValue_eq same values).symm⟩
+  simpa [List.map_map, Function.comp_def, indexedValue] using matched.map Prod.snd
+
+/-- Exhaustive checks of the visible values cover the model's value traversal. -/
+public theorem check_values {entries : List (Term × Term)}
+    {property : List Term → Bool}
+    (checked : (MapPermutation.permutations ((firstBindings entries).map Prod.snd)).all
+      property = true) : property ((Term.mapEntries entries).map Prod.snd) = true :=
+  MapPermutation.all_sound checked (firstBindings_values_permutation entries)
+
 end Lynx.Shen.MapEntries

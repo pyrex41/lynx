@@ -1,6 +1,7 @@
 import LynxTest.ProofAudit
 import Lynx.Shen.Reference
 import Lynx.Shen.MapEntries
+import Lynx.Modules.Erlang.maps
 
 namespace LynxTest.Shen
 
@@ -109,6 +110,12 @@ example : mapBindings.Perm (Term.mapEntries shadowedMapBindings) := by
       List.mem_cons, List.not_mem_nil, or_false] at ma mb
     rcases ma with rfl | rfl | rfl <;> rcases mb with rfl | rfl | rfl <;>
       intro hit <;> first | rfl | (exfalso; revert hit; decide +kernel)
+
+example : ∃ values, Erlang.maps.«values/1» (.map shadowedMapBindings) =
+    .ok (Term.list values) ∧ (values.length == 2) = true := by
+  refine ⟨(Term.mapEntries shadowedMapBindings).map Prod.snd, rfl, ?_⟩
+  exact Lynx.Shen.MapEntries.check_values (entries := shadowedMapBindings)
+    (property := fun values => values.length == 2) (by decide +kernel)
 
 end LynxTest.Shen
 

@@ -7,7 +7,7 @@ import subprocess
 import tempfile
 import unittest
 
-from test_kernel import HOST, ROOT, SHEN, MODULES, atom, fixture, json_data, node, returned, sexp, var
+from test_kernel import HOST, ROOT, SHEN, MODULES, atom, fixture, integer, json_data, node, remote, returned, sexp, var
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -205,6 +205,19 @@ class ControlTests(unittest.TestCase):
             result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, timeout=20)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("true", result.stdout)
+
+    def test_strict_xor_evaluates_boolean_pairs_and_rejects_nonbooleans(self):
+        for left, right, expected in (
+            ("true", "true", "false"),
+            ("true", "false", "true"),
+            ("false", "true", "true"),
+            ("false", "false", "false"),
+        ):
+            with self.subTest(left=left, right=right):
+                self.assertEqual(self.evaluate(remote("xor", atom(left), atom(right))),
+                                 f"[ok [ev-atom {expected}]]")
+        self.assertEqual(self.evaluate(remote("xor", atom("true"), integer(1))),
+                         "[error error [ev-atom badarg]]")
 
     def test_truth_classification_is_exact(self):
         for term, expected in (("[ev-atom \"true\"]", "yes"),

@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedTransportWitness
+import Lynx.Shen.GeneratedObjectWitness
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -159,6 +159,22 @@ example : Lynx.Shen.GeneratedShenSyntax.runAtomGoalSource "ok" "wrong" = some (.
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldSyntax
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldSource
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldEval
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldProof
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldKeysProof
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.keysOk_exact
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.fields_source_exact
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldCanonical
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedObjectWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.get_source_exact
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.fields_reject_duplicate
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.fields_reject_extra
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.fields_reject_nonstring
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.ObjectWitness.toTransportWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.ObjectWitness.driver
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.ObjectWitness.reaches
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepSyntax
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepSource
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepEval

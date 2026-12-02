@@ -68,6 +68,11 @@ def shen_batch(requests, fuel):
     command = [HOST, "eval", "-q", "-l", str(ROOT / "Shen/shen/codec.shen"),
                "-l", str(ROOT / "Shen/shen/concurrent.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_probe.shen"),
+               "-l", str(ROOT / "Shen/shen/field_helper_entries.shen"),
+               "-l", str(ROOT / "Shen/shen/field_helper_get-list.shen"),
+               "-l", str(ROOT / "Shen/shen/field_helper_get.shen"),
+               "-l", str(ROOT / "Shen/shen/field_helper_keys-ok.shen"),
+               "-l", str(ROOT / "Shen/shen/field_helper_fields.shen"),
                "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]
     output = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60, check=True).stdout.strip().splitlines()[-1]
     result, end = json.JSONDecoder().raw_decode(output)

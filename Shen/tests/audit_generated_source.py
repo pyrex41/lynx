@@ -18,6 +18,7 @@ PICK_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedPickSource.lean"
 DECISION_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedDecisionSource.lean"
 PRIMITIVE_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedPrimitiveSource.lean"
 STEP_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedStepSource.lean"
+FIELD_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedFieldSource.lean"
 RULES = {
     "self": "single_root_replay_self.shen",
     "return": "single_root_replay_return.shen",
@@ -36,6 +37,11 @@ RULES = {
     "index": "step_decoder_index.shen",
     "step": "step_decoder_step.shen",
     "stepValues": "step_decoder_step-values.shen",
+    "entries": "field_helper_entries.shen",
+    "getList": "field_helper_get-list.shen",
+    "get": "field_helper_get.shen",
+    "keysOk": "field_helper_keys-ok.shen",
+    "fields": "field_helper_fields.shen",
 }
 DRIVER_NAMES = ("replay", "startRoute", "stepFound", "next", "stepRoute",
                 "transitionFound", "eventMatches", "selected", "selectionRoute", "finished")
@@ -66,6 +72,11 @@ MUTATIONS = (
     ("index", '"0"', '"2"'),
     ("step", '"index"', '"extra"'),
     ("stepValues", "found Index Event", "found Event Index"),
+    ("entries", "[jo Entries] -> Entries", "[jo Entries] -> invalid"),
+    ("getList", "Key [[Key Value]", "Key [[Other Value]"),
+    ("get", "(sd.entries Object)", "Object"),
+    ("keysOk", "(not (element? Key Seen))", "(element? Key Seen)"),
+    ("fields", "Entries Allowed []", "Entries Allowed [bad]"),
     ("replay", "(> Fuel 0)", "(> Fuel 1)"),
     ("startRoute", "[rejected fuel]", "[witness]"),
     ("stepRoute", "(crg.pick Index Steps)", "(crg.pick 0 Steps)"),
@@ -89,9 +100,10 @@ def main() -> None:
     check(DECISION_MODULE)
     check(PRIMITIVE_MODULE)
     check(STEP_MODULE)
+    check(FIELD_MODULE)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        lines = ["module", "import Lynx.Shen.GeneratedDispatch", "import Lynx.Shen.GeneratedDriverSource", "import Lynx.Shen.GeneratedPickSource", "import Lynx.Shen.GeneratedDecisionSource", "import Lynx.Shen.GeneratedPrimitiveSource", "import Lynx.Shen.GeneratedStepSource",
+        lines = ["module", "import Lynx.Shen.GeneratedDispatch", "import Lynx.Shen.GeneratedDriverSource", "import Lynx.Shen.GeneratedPickSource", "import Lynx.Shen.GeneratedDecisionSource", "import Lynx.Shen.GeneratedPrimitiveSource", "import Lynx.Shen.GeneratedStepSource", "import Lynx.Shen.GeneratedFieldSource",
                  "open Lynx.Shen.GeneratedShenSyntax", "set_option maxRecDepth 100000",
                  "set_option maxHeartbeats 0"]
         for index, (name, before, after) in enumerate(MUTATIONS):
@@ -106,7 +118,7 @@ def main() -> None:
                 comparison = "stepSourceMatches"
                 definition = name + "Procedure"
             else:
-                comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive", "dispatch", "pick", "decision", "decrement", "atomGoal", *DRIVER_NAMES}
+                comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive", "dispatch", "pick", "decision", "decrement", "atomGoal", "entries", "getList", "get", "keysOk", "fields", *DRIVER_NAMES}
                               else "sourceMatches")
                 definition = name + ("Procedure" if comparison == "procedureSourceMatches" else "Rule")
             lines += [f"example : {comparison} (include_str {json.dumps(str(mutated))}) {definition} = false := by",

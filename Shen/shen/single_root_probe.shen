@@ -2,25 +2,6 @@
 \\ It consumes the already-decoded [jo ...]/[ja ...] transport, never grants
 \\ certificate acceptance, and is not a proved implementation refinement.
 
-(define sd.entries
-  [jo Entries] -> Entries
-  _ -> invalid)
-(define sd.get-list
-  Key [[Key Value] | _] -> Value
-  Key [_ | More] -> (sd.get-list Key More)
-  _ _ -> missing)
-(define sd.get
-  Object Key -> (sd.get-list Key (sd.entries Object)))
-(define sd.keys-ok
-  [] _ _ -> true
-  [[Key _] | More] Allowed Seen ->
-    (and (string? Key)
-      (and (element? Key Allowed)
-        (and (not (element? Key Seen)) (sd.keys-ok More Allowed [Key | Seen]))))
-  _ _ _ -> false)
-(define sd.fields?
-  [jo Entries] Allowed -> (sd.keys-ok Entries Allowed [])
-  _ _ -> false)
 (define sd.tag?
   Object Kind Allowed ->
     (and (sd.fields? Object ["kind" "span" | Allowed]) (= (sd.get Object "kind") Kind)))

@@ -19,7 +19,8 @@ class StepSourceTests(unittest.TestCase):
         extra = '[jo [["index" [ji "0"]] ["event" [ja ["self" [ji "0"]]]] ["extra" true]]]'
         expression = "(do (set *hush* false) (pr (ca.json [" + " ".join(
             f"(cr.step {node})" for node in (valid, forged_pid, bad_name, duplicate, extra)) + "])))"
-        files = ("single_root_probe.shen", "step_decoder_event.shen", "step_decoder_index.shen",
+        files = ("single_root_probe.shen", "field_helper_entries.shen", "field_helper_get-list.shen",
+                 "field_helper_get.shen", "field_helper_keys-ok.shen", "field_helper_fields.shen", "step_decoder_event.shen", "step_decoder_index.shen",
                  "step_decoder_step.shen", "step_decoder_step-values.shen")
         command = [str(HOST), "eval", "-q"]
         for name in files:

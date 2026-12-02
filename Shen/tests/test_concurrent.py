@@ -5,6 +5,7 @@ These explore inert machine programs and do not assert Core translation parity.
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
 SOURCE = ROOT / "Shen/shen/concurrent.shen"
 OTP_CASES = ROOT / "Shen/tests/fixtures/otp_concurrent_cases.json"
-OTP = Path(os.environ.get("LYNX_OTP", ROOT / "Shen/.tools/otp-packages/usr/bin/erl"))
+OTP = os.environ.get("LYNX_OTP") or shutil.which("erl")
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -121,22 +122,31 @@ class ConcurrentExplorerTests(unittest.TestCase):
             self.assertEqual(result.stdout.strip().splitlines()[-1], 'true')
 
 
-@unittest.skipUnless(HOST.is_file() and OTP.is_file(),
+@unittest.skipUnless(HOST.is_file() and OTP is not None,
                      "set LYNX_SHEN_HOST and LYNX_OTP to the pinned executables")
 class OTPConcurrentCasePackTests(unittest.TestCase):
     def test_replayable_otp_process_cases_are_in_the_cc_model(self):
         pack = json.loads(OTP_CASES.read_text())
-        otp_root = OTP.parent.parent / "lib/erlang"
-        version_file = otp_root / "releases/27/OTP_VERSION"
-        self.assertTrue(version_file.is_file(), f"missing OTP version marker: {version_file}")
-        self.assertEqual(version_file.read_text().strip(), pack["otp_version"])
+        version = subprocess.run(
+            [OTP, "+S", "1:1", "+A", "0", "-noshell", "-eval",
+             'Path = filename:join([code:root_dir(), "releases", '
+             'erlang:system_info(otp_release), "OTP_VERSION"]), '
+             '{ok, Version} = file:read_file(Path), io:put_chars(Version), halt().'],
+            capture_output=True, text=True, cwd=ROOT, timeout=30, check=True)
+        self.assertEqual(version.stdout.strip(), pack["otp_version"])
 
         helper = """
-(define cc.otp-all-results?
-  [] _ Seen -> Seen
-  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | More] Allowed _ ->
-    (and (element? Value Allowed) (cc.otp-all-results? More Allowed true))
-  _ _ _ -> false)
+(define cc.otp-results
+  [] -> []
+  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | More] ->
+    [Value | (cc.otp-results More)]
+  _ -> (simple-error "nonterminal exploration result"))
+(define cc.otp-subset?
+  [] _ -> true
+  [Value | More] Allowed ->
+    (and (element? Value Allowed) (cc.otp-subset? More Allowed)))
+(define cc.otp-results-match?
+  Actual Allowed -> (and (cc.otp-subset? Actual Allowed) (cc.otp-subset? Allowed Actual)))
 """
         with tempfile.TemporaryDirectory(prefix="lynx-otp-concurrent-") as directory:
             extra = Path(directory) / "otp_cases.shen"
@@ -145,8 +155,8 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
                 with self.subTest(case=case["name"]):
                     allowed = "[" + " ".join(
                         f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
-                    expression = ("(cc.otp-all-results? (cc.explore (cc.start " +
-                                  case["shen"] + ") 50) " + allowed + " false)")
+                    expression = ("(cc.otp-results-match? (cc.otp-results (cc.explore (cc.start " +
+                                  case["shen"] + ") 50)) " + allowed + ")")
                     shen = subprocess.run(
                         [str(HOST), "eval", "-q", "-l", str(SOURCE), "-l", str(extra),
                          "-e", "(do (set *hush* false) (pr " + expression + "))"],

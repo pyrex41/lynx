@@ -528,6 +528,8 @@
   "Erlang.binary" "last" 1 -> true
   "Erlang.binary" "match" 2 -> true
   "Erlang.binary" "match" 3 -> true
+  "Erlang.binary" "split" 2 -> true
+  "Erlang.binary" "split" 3 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -654,9 +656,13 @@
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary input is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.binary" "match" [Subject Pattern] Context ->
-    (st.binary-match Subject Pattern [ev-nil] Context)
+    (st.binary-search Subject Pattern [ev-nil] match Context)
   "Erlang.binary" "match" [Subject Pattern Options] Context ->
-    (st.binary-match Subject Pattern Options Context)
+    (st.binary-search Subject Pattern Options match Context)
+  "Erlang.binary" "split" [Subject Pattern] Context ->
+    (st.binary-search Subject Pattern [ev-nil] split Context)
+  "Erlang.binary" "split" [Subject Pattern Options] Context ->
+    (st.binary-search Subject Pattern Options split Context)
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -885,10 +891,10 @@
   Bytes 0 -> Bytes
   [_ | More] Count -> (st.skip-bytes More (- Count 1)))
 
-(define st.binary-match
-  [ev-bitstring Bytes "0"] Pattern Options Context ->
-    (st.binary-match-patterns (st.binary-patterns Pattern Context) Bytes Options Context)
-  Subject _ _ Context ->
+(define st.binary-search
+  [ev-bitstring Bytes "0"] Pattern Options Mode Context ->
+    (st.binary-search-patterns (st.binary-patterns Pattern Context) Bytes Options Mode Context)
+  Subject _ _ _ Context ->
     (if (st.undecided-shape? Subject Context) [blocked "symbolic binary subject is undecided"]
       [error "error" [ev-atom "badarg"]]))
 
@@ -912,28 +918,34 @@
     (st.symbolic-list-error Name Context "symbolic binary pattern list is undecided")
   _ _ _ -> [error "error" [ev-atom "badarg"]])
 
-(define st.binary-match-patterns
-  [patterns Patterns] Bytes Options Context ->
+(define st.binary-search-patterns
+  [patterns Patterns] Bytes Options Mode Context ->
     (let Size (length Bytes)
-      (st.binary-match-range (st.binary-match-options Options Size [range 0 Size] Context)
-                             Patterns Bytes))
-  Failure _ _ _ -> Failure)
+         Config (st.binary-options Options Size Mode [options 0 Size false keep] Context)
+      (st.binary-search-config Config Patterns Bytes Mode))
+  Failure _ _ _ _ -> Failure)
 
-(define st.binary-match-options
-  [ev-nil] _ Range _ -> Range
-  [ev-cons [ev-tuple [[ev-atom "scope"] Part]] Tail] Size _ Context ->
-    (st.binary-match-option (st.binary-scope Part Size Context) Tail Size Context)
-  [ev-cons Head _] _ _ Context ->
-    (if (st.undecided-shape? Head Context) [blocked "symbolic binary match option is undecided"]
+(define st.binary-options
+  [ev-nil] _ _ Config _ -> Config
+  [ev-cons [ev-tuple [[ev-atom "scope"] Part]] Tail] Size Mode [options _ _ Global Trim] Context ->
+    (st.binary-scope-option (st.binary-scope Part Size Context) Tail Size Mode Global Trim Context)
+  [ev-cons [ev-atom "global"] Tail] Size split [options Low High _ Trim] Context ->
+    (st.binary-options Tail Size split [options Low High true Trim] Context)
+  [ev-cons [ev-atom "trim_all"] Tail] Size split [options Low High Global _] Context ->
+    (st.binary-options Tail Size split [options Low High Global all] Context)
+  [ev-cons [ev-atom "trim"] Tail] Size split [options Low High Global Trim] Context ->
+    (st.binary-options Tail Size split [options Low High Global (if (= Trim all) all trailing)] Context)
+  [ev-cons Head _] _ _ _ Context ->
+    (if (st.undecided-shape? Head Context) [blocked "symbolic binary option is undecided"]
       [error "error" [ev-atom "badarg"]])
-  [ev-var Name] _ _ Context ->
+  [ev-var Name] _ _ _ Context ->
     (st.symbolic-list-error Name Context "symbolic binary options list is undecided")
-  _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+  _ _ _ _ _ -> [error "error" [ev-atom "badarg"]])
 
-(define st.binary-match-option
-  [range Low High] Tail Size Context ->
-    (st.binary-match-options Tail Size [range Low High] Context)
-  Failure _ _ _ -> Failure)
+(define st.binary-scope-option
+  [range Low High] Tail Size Mode Global Trim Context ->
+    (st.binary-options Tail Size Mode [options Low High Global Trim] Context)
+  Failure _ _ _ _ _ _ -> Failure)
 
 (define st.binary-scope
   [ev-tuple [[ev-int A] [ev-int Width]]] Size _ ->
@@ -954,18 +966,49 @@
     (if (st.undecided-shape? Part Context) [blocked "symbolic binary scope is undecided"]
       [error "error" [ev-atom "badarg"]]))
 
-(define st.binary-match-range
-  [range Low High] Patterns Bytes ->
-    (st.binary-find Patterns (st.skip-bytes Bytes Low) Low High)
-  Failure _ _ -> Failure)
+(define st.binary-search-config
+  [options Low High _ _] Patterns Bytes match ->
+    (st.binary-match-result (st.binary-find Patterns (st.skip-bytes Bytes Low) Low High))
+  [options Low High Global Trim] Patterns Bytes split ->
+    (let Reversed (st.binary-split-parts Patterns Bytes 0 Low High Global [])
+      [ok (st.items-list (map (/. Part [ev-bitstring Part "0"])
+                              (reverse (st.binary-trim Reversed Trim))))])
+  Failure _ _ _ -> Failure)
+
+(define st.binary-match-result
+  nomatch -> [ok [ev-atom "nomatch"]]
+  [match-at Position Size] ->
+    [ok [ev-tuple [[ev-int (sn.small-decimal Position)] [ev-int (sn.small-decimal Size)]]]])
 
 (define st.binary-find
-  _ [] _ _ -> [ok [ev-atom "nomatch"]]
+  _ [] _ _ -> nomatch
   Patterns [Byte | More] Offset High ->
-    (if (>= Offset High) [ok [ev-atom "nomatch"]]
+    (if (>= Offset High) nomatch
       (let Match (st.binary-longest Patterns [Byte | More] (- High Offset) 0)
         (if (= Match 0) (st.binary-find Patterns More (+ Offset 1) High)
-          [ok [ev-tuple [[ev-int (sn.small-decimal Offset)] [ev-int (sn.small-decimal Match)]]]]))))
+          [match-at Offset Match]))))
+
+(define st.binary-split-parts
+  Patterns Bytes Offset Low High Global Acc ->
+    (let Start (if (> Offset Low) Offset Low)
+         Match (st.binary-find Patterns (st.skip-bytes Bytes (- Start Offset)) Start High)
+      (st.binary-split-step Match Patterns Bytes Offset High Global Acc)))
+
+(define st.binary-split-step
+  nomatch _ Bytes _ _ _ Acc -> [Bytes | Acc]
+  [match-at Position Size] Patterns Bytes Offset High Global Acc ->
+    (let PrefixSize (- Position Offset)
+         Prefix (st.take-items Bytes PrefixSize)
+         Rest (st.skip-bytes Bytes (+ PrefixSize Size))
+         Next (+ Position Size)
+      (if Global (st.binary-split-parts Patterns Rest Next Next High Global [Prefix | Acc])
+        [Rest Prefix | Acc])))
+
+(define st.binary-trim
+  [[] | More] trailing -> (st.binary-trim More trailing)
+  [[] | More] all -> (st.binary-trim More all)
+  [Part | More] all -> [Part | (st.binary-trim More all)]
+  Parts _ -> Parts)
 
 (define st.binary-longest
   [] _ _ Best -> Best

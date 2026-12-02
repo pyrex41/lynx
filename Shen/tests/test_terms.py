@@ -172,6 +172,41 @@ class TermHelpersTests(unittest.TestCase):
             '[ok [ev-atom nomatch]] [error error [ev-atom badarg]]]',
         )
 
+    def test_binary_split_keeps_bytes_outside_scope_and_trims_empty_parts(self):
+        subject = '[ev-bitstring ["97" "98" "97" "98" "97"] "0"]'
+        pattern = '[ev-bitstring ["97"] "0"]'
+        scope = '[ev-tuple [[ev-atom "scope"] [ev-tuple [[ev-int "5"] [ev-int "-3"]]]]]'
+        invalid = '[ev-tuple [[ev-atom "scope"] [ev-tuple [[ev-int "10"] [ev-int "0"]]]]]'
+        global_option = '[ev-atom "global"]'
+        trim = '[ev-atom "trim"]'
+        trim_all = '[ev-atom "trim_all"]'
+        cases = (
+            ((), [[], [98, 97, 98, 97]]),
+            ((global_option,), [[], [98], [98], []]),
+            ((global_option, trim), [[], [98], [98]]),
+            ((trim_all, trim, global_option), [[98], [98]]),
+            ((scope,), [[97, 98], [98, 97]]),
+            ((invalid, scope), None),
+        )
+        for options, parts in cases:
+            with self.subTest(options=options):
+                options_term = '[ev-nil]'
+                for option in reversed(options):
+                    options_term = f'[ev-cons {option} {options_term}]'
+                args = f'{subject} {pattern}'
+                if options:
+                    args += f' {options_term}'
+                result = self.eval(f'(st.builtin "Erlang.binary" "split" [{args}] [])')
+                if parts is None:
+                    expected = '[error error [ev-atom badarg]]'
+                else:
+                    tail = '[ev-nil]'
+                    for part in reversed(parts):
+                        data = " ".join(map(str, part))
+                        tail = f'[ev-cons [ev-bitstring [{data}] 0] {tail}]'
+                    expected = f'[ok {tail}]'
+                self.assertEqual(result.strip(), expected)
+
     def test_bitstring_predicates_sizes_and_exact_equality(self):
         out = self.eval('[(sr.builtin "is_bitstring" [[ev-bitstring ["160"] "3"]] []) '
                         '(sr.builtin "is_binary" [[ev-bitstring ["160"] "3"]] []) '

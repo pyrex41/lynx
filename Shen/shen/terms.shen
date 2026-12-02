@@ -1095,6 +1095,7 @@
   "Erlang.erlang" "integer_to_binary" 1 -> true
   "Erlang.erlang" "binary_to_integer" 1 -> true
   "Erlang.erlang" "binary_to_float" 1 -> true
+  "Erlang.erlang" "float_to_binary" 2 -> true
   "Erlang.erlang" "iolist_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 2 -> true
@@ -1243,6 +1244,15 @@
       (st.binary-to-float Bytes))
   "Erlang.erlang" "binary_to_float" [Value] Context ->
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary conversion is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  "Erlang.erlang" "float_to_binary" [[ev-float Sign Exponent Fraction] Options] Context ->
+    (let OptionStatus (st.float-option-status Options false false Context)
+      (if (= OptionStatus short) (st.float-to-binary-short Sign Exponent Fraction)
+        (if (= OptionStatus valid) [blocked "float_to_binary option is not supported yet"]
+          (if (= OptionStatus invalid) [error "error" [ev-atom "badarg"]]
+            [blocked "float_to_binary options are symbolic"]))))
+  "Erlang.erlang" "float_to_binary" [Value _] Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic float conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "atom_to_binary" [Atom] Context ->
     (st.atom-to-binary Atom [ev-atom "utf8"] Context)
@@ -1532,6 +1542,133 @@
   [ok [ev-int Exponent]] Sign Mantissa Scale ->
     (sn.decimal-to-float Sign Mantissa (sn.add-signed Exponent (sn.negate Scale)))
   Failure _ _ _ -> Failure)
+
+(define st.float-option-status
+  [ev-nil] true false _ -> short
+  [ev-nil] _ _ _ -> valid
+  [ev-cons Option More] SawShort SawOther Context ->
+    (let Kind (st.float-option-kind Option Context)
+      (if (= Kind invalid) invalid
+        (if (= Kind unknown) unknown
+          (if (= Kind short) (st.float-option-status More true SawOther Context)
+            (st.float-option-status More SawShort true Context)))))
+  Options _ _ Context ->
+    (if (st.undecided-shape? Options Context) unknown invalid))
+(define st.float-option-kind
+  [ev-atom "short"] _ -> short
+  [ev-atom "compact"] _ -> valid
+  [ev-tuple [[ev-atom "decimals"] [ev-int Digits]]] _ ->
+    (if (and (not (= (sn.compare-int Digits "0") lt))
+             (not (= (sn.compare-int Digits "253") gt))) valid invalid)
+  [ev-tuple [[ev-atom "scientific"] [ev-int Digits]]] _ ->
+    (if (and (not (= (sn.compare-int Digits "0") lt))
+             (not (= (sn.compare-int Digits "249") gt))) valid invalid)
+  [ev-tuple [[ev-atom "decimals"] Value]] Context ->
+    (if (= (sr.integer-status Value Context) unknown) unknown invalid)
+  [ev-tuple [[ev-atom "scientific"] Value]] Context ->
+    (if (= (sr.integer-status Value Context) unknown) unknown invalid)
+  [ev-tuple _] _ -> invalid
+  [ev-var _] _ -> unknown
+  _ _ -> invalid)
+
+(define st.float-to-binary-short
+  Sign "0" "0" -> (st.byte-string (st.string-codes (if (= Sign jtrue) "-0.0" "0.0")))
+  Sign Exponent Fraction ->
+    (let Exact (st.short-exact (sn.float-dyadic jfalse Exponent Fraction))
+         Digits (hd Exact)
+         Scale (hd (tl Exact))
+         DecimalExponent (+ (- (length (sn.chars Digits)) 1) Scale)
+         Shortest (st.shortest-digits Digits Scale Exponent Fraction DecimalExponent 1)
+         Stripped (st.short-strip-zeros (hd Shortest) (hd (tl Shortest)) 20)
+         Text (st.short-render (hd Stripped) (hd (tl Stripped)) DecimalExponent
+                               (= (sn.compare-int Exponent "1076") lt))
+         Signed (cn (if (= Sign jtrue) "-" "") Text)
+      (st.byte-string (st.string-codes Signed))))
+(define st.short-exact
+  [dyadic _ Magnitude Power] ->
+    (if (>= Power 0)
+      [(sn.left-shift-mag Magnitude Power) 0]
+      [(st.pow5-mag Magnitude (- 0 Power)) Power]))
+(define st.pow5-mag
+  Magnitude 0 -> Magnitude
+  Magnitude Count -> (st.pow5-mag (sn.multiply-mag Magnitude "5") (- Count 1)))
+
+(define st.short-scaled
+  Digits Scale Shift ->
+    (if (>= Scale Shift)
+      [(cn Digits (st.short-zeroes (- Scale Shift))) "0" "1"]
+      (let Divisor (cn "1" (st.short-zeroes (- Shift Scale)))
+           QR (sn.div-mag Digits Divisor)
+        [(hd QR) (hd (tl QR)) Divisor])))
+(define st.short-zeroes
+  0 -> ""
+  Count -> (cn "0" (st.short-zeroes (- Count 1))))
+(define st.short-roundtrips
+  Digits Shift Exponent Fraction ->
+    (st.short-roundtrips-result (sn.decimal-to-float jfalse Digits (st.signed-small-decimal Shift))
+                                Exponent Fraction))
+(define st.short-roundtrips-result
+  [ok [ev-float jfalse Exponent Fraction]] Exponent Fraction -> true
+  _ _ _ -> false)
+(define st.signed-small-decimal
+  Number -> (if (< Number 0) (cn "-" (sn.small-decimal (- 0 Number)))
+                 (sn.small-decimal Number)))
+(define st.short-nearest
+  Lower Upper Remainder Divisor Shift ->
+    (let OtherDistance (sn.sub-mag Divisor Remainder)
+         Compare (sn.mag-compare Remainder OtherDistance)
+      (if (or (= Compare lt)
+              (and (= Compare eq) (= (hd (tl (sn.div-mag Lower "2"))) "0")))
+        [Lower Shift] [Upper Shift])))
+(define st.shortest-digits
+  Digits Scale Exponent Fraction DecimalExponent Count ->
+    (if (> Count 17) [Digits Scale]
+      (let Shift (+ (- DecimalExponent Count) 1)
+           Scaled (st.short-scaled Digits Scale Shift)
+           Lower (hd Scaled)
+           Remainder (hd (tl Scaled))
+           Divisor (hd (tl (tl Scaled)))
+           Upper (sn.add-mag Lower "1")
+           LowerOK (st.short-roundtrips Lower Shift Exponent Fraction)
+           UpperOK (st.short-roundtrips Upper Shift Exponent Fraction)
+        (if LowerOK
+          (if UpperOK (st.short-nearest Lower Upper Remainder Divisor Shift) [Lower Shift])
+          (if UpperOK [Upper Shift]
+            (st.shortest-digits Digits Scale Exponent Fraction DecimalExponent (+ Count 1)))))))
+(define st.short-strip-zeros
+  Digits Shift 0 -> [Digits Shift]
+  Digits Shift Count ->
+    (let QR (sn.div-mag Digits "10")
+      (if (and (not (= Digits "0")) (= (hd (tl QR)) "0"))
+        (st.short-strip-zeros (hd QR) (+ Shift 1) (- Count 1))
+        [Digits Shift])))
+(define st.short-render
+  Digits Shift DecimalExponent Exact ->
+    (let Fixed (st.short-fixed Digits Shift)
+         Scientific (st.short-scientific Digits Shift)
+      (if (and Exact (<= (length (sn.chars Fixed)) (length (sn.chars Scientific))))
+        Fixed Scientific)))
+(define st.short-fixed
+  Digits Shift ->
+    (let Count (length (sn.chars Digits))
+         Point (+ Count Shift)
+      (if (<= Point 0) (cn "0." (cn (st.short-zeroes (- 0 Point)) Digits))
+        (if (< Point Count) (cn (st.short-take Point Digits)
+                                 (cn "." (st.short-drop Point Digits)))
+          (cn Digits (cn (st.short-zeroes (- Point Count)) ".0"))))))
+(define st.short-scientific
+  Digits Shift ->
+    (let Rest (st.short-drop 1 Digits)
+         Mantissa (cn (st.short-take 1 Digits)
+                      (cn "." (if (= Rest "") "0" Rest)))
+         Exponent (+ (- (length (sn.chars Digits)) 1) Shift)
+      (cn Mantissa (cn "e" (st.signed-small-decimal Exponent)))))
+(define st.short-take
+  0 _ -> ""
+  Count Text -> (cn (pos Text 0) (st.short-take (- Count 1) (tlstr Text))))
+(define st.short-drop
+  0 Text -> Text
+  Count Text -> (st.short-drop (- Count 1) (tlstr Text)))
 
 (define st.byte-string
   Bytes -> [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) Bytes) "0"]])

@@ -9,6 +9,7 @@ from __future__ import annotations
 import copy
 import json
 from pathlib import Path
+import struct
 import subprocess
 import tempfile
 import unittest
@@ -43,6 +44,11 @@ def value(tag, *args):
 
 def float_term(negative, exponent, fraction):
     return value("float", Symbol("jtrue" if negative else "jfalse"), str(exponent), str(fraction))
+
+
+def float_term_from_python(number):
+    bits = int.from_bytes(struct.pack(">d", number), "big")
+    return float_term(bool(bits >> 63), (bits >> 52) & 0x7ff, bits & ((1 << 52) - 1))
 
 
 def ok(result):
@@ -174,6 +180,58 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(2, definitions["integer_big"]["body"]),
                    [value("int", "1"), value("var", "symbolic_size")],
                    expected=node("blocked", "bitstring segment size is symbolic"))
+
+    def test_float_to_binary_short_matches_otp_and_exact_lean_values(self):
+        options = value("cons", value("atom", "short"), value("nil"))
+        examples = (
+            (1.5, "1.5"),
+            (-0.0, "-0.0"),
+            (0.1 + 0.2, "0.30000000000000004"),
+            (1.0e20, "1.0e20"),
+            (1.0e-9, "1.0e-9"),
+            (5.0e-324, "5.0e-324"),
+            (1.7976931348623157e308, "1.7976931348623157e308"),
+        )
+        for number, text in examples:
+            with self.subTest(number=number):
+                self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                           [float_term_from_python(number), options],
+                           expected=ok(value("bitstring", [str(byte) for byte in text.encode("ascii")], "0")))
+
+        badarg = node("error", "error", value("atom", "badarg"))
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [float_term_from_python(1.0), value("cons",
+                     value("tuple", [value("atom", "decimals"), value("int", "254")]),
+                     value("nil"))],
+                   expected=badarg)
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [float_term_from_python(1.0), value("cons",
+                     value("tuple", [value("atom", "scientific"), value("int", "250")]),
+                     value("nil"))],
+                   expected=badarg)
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [float_term_from_python(1.0), value("cons", value("atom", "not_an_option"),
+                                                       value("nil"))],
+                   expected=badarg)
+        unsupported_options = (
+            value("nil"),
+            value("cons", value("atom", "compact"), value("nil")),
+            value("cons", value("tuple", [value("atom", "decimals"), value("int", "4")]),
+                  value("nil")),
+            value("cons", value("tuple", [value("atom", "scientific"), value("int", "3")]),
+                  value("nil")),
+            value("cons", value("atom", "short"),
+                  value("cons", value("atom", "compact"), value("nil"))),
+        )
+        for unsupported in unsupported_options:
+            self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                       [float_term_from_python(1.0), unsupported],
+                       expected=node("blocked", "float_to_binary option is not supported yet"))
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [float_term_from_python(1.0), value("var", "symbolic_options")],
+                   expected=node("blocked", "float_to_binary options are symbolic"))
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [value("int", "1"), options], expected=badarg)
 
     def test_frontend_binary64_float_segments_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())

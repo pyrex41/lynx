@@ -42,6 +42,18 @@ example : ([1, 2, 1] : List Nat).Perm [2, 1, 2] → False := by
   have member := Lynx.Shen.MapPermutation.mem_permutations_iff.mpr ordering
   exact (by decide +kernel : [2, 1, 2] ∉ Lynx.Shen.MapPermutation.permutations [1, 2, 1]) member
 
+private def dynamicMapOrder (reject : Bool) :
+    List (Nat × List Nat) → Lynx.Shen.MapPermutation.Decision Nat Nat
+  | [] => .choose 0 [1, 2]
+  | [(_, first :: _)] => .choose first [first, first + 1]
+  | [(key, picked :: _), _] => .finished (!(reject && key == 2 && picked == 3))
+  | _ => .finished false
+
+example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 2 3 [] = true := by decide +kernel
+example : Lynx.Shen.MapPermutation.check (dynamicMapOrder true) 2 3 [] = false := by decide +kernel
+example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 2 2 [] = false := by decide +kernel
+example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 1 3 [] = false := by decide +kernel
+
 end LynxTest.Shen
 
 run_cmd do

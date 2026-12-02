@@ -1056,6 +1056,23 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(fixture(arity=2, requires=requires, body=expects(var(1))), proof)
         self.rejected(fixture(arity=2, body=expects(var(0))), proof)
 
+    def test_symbolic_integer_order_and_equality_use_a_shared_proven_cut(self):
+        def andalso(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        types = andalso(remote("is_integer", var(0)), remote("is_integer", var(1)))
+        bounds = andalso(remote("<", var(0), integer(9)), remote(">=", var(1), integer(9)))
+        requires = andalso(types, bounds)
+        proof = node("cases-integer", "x0", node("cases-integer", "x1",
+                     node("cases-integer-bound", "x0", "9",
+                          node("cases-integer-bound", "x1", "9", node("vacuous"), node("normalize")),
+                          node("vacuous")), node("vacuous")), node("vacuous"))
+        for operator in ("<", "/=", "=/="):
+            condition = remote(operator, var(0), var(1))
+            self.verified(fixture(arity=2, requires=requires, body=condition), proof)
+            self.rejected(fixture(arity=2, requires=types, body=condition), proof)
+        self.rejected(fixture(arity=2, requires=requires, body=remote(">", var(0), var(1))), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

@@ -84,6 +84,13 @@ public theorem absNonnegative (value : Int) (nonnegative : 0 ≤ value) :
     «abs/1» (.integer value) = .ok (.integer value) := by
   simp [«abs/1», Int.natAbs_of_nonneg nonnegative]
 
+/-- A checked cut establishes both ordering and inequality of two integers. -/
+public theorem cutSeparates (left right cut : Int) (below : left < cut) (atLeast : cut ≤ right) :
+    «</2» (.integer left) (.integer right) = .ok Lynx.Term.true ∧
+      «=/=/2» (.integer left) (.integer right) = .ok Lynx.Term.true := by
+  have ordered : left < right := by omega
+  simp [ordered, Int.ne_of_lt ordered]
+
 /-- An integer literal offset shifts the strict and non-strict cut. -/
 public theorem offsetCut (value offset cut : Int) :
     (value + offset < cut ↔ value < cut - offset) ∧

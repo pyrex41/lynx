@@ -647,12 +647,13 @@
       (or (and (not (= L unknown))
                (and (not (= R unknown))
                     (and (not (= L R)) (or Exact (not (sr.mixed-number-shapes? L R))))))
-        (if Exact
-          (or (and (= (sr.integer-status Left Context) yes)
-                   (= (sr.integer-status Right Context) no))
-              (and (= (sr.integer-status Right Context) yes)
-                   (= (sr.integer-status Left Context) no)))
-          false))))
+        (or (element? (sn.refined-integer-order Left Right Context) [lt gt])
+            (if Exact
+              (or (and (= (sr.integer-status Left Context) yes)
+                       (= (sr.integer-status Right Context) no))
+                  (and (= (sr.integer-status Right Context) yes)
+                       (= (sr.integer-status Left Context) no)))
+              false)))))
 
 (define sr.mixed-number-shapes?
   integer float -> true

@@ -628,7 +628,9 @@
       (st.take-count (sn.small-from-mag (st.bitstring-size B BL)) (st.bytes-to-bits B)))
   [ev-map A] [ev-map B] Exact Context ->
     (st.order-maps (st.order-map-view A Context) (st.order-map-view B Context) Exact Context)
-  A B _ _ -> (sn.compare-number A B))
+  A B _ Context ->
+    (let Concrete (sn.compare-number A B)
+      (if (= Concrete unknown) (sn.refined-integer-order A B Context) Concrete)))
 
 (define st.order-bytes
   [] [] -> eq

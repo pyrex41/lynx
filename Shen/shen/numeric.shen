@@ -135,6 +135,28 @@
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
   _ _ _ -> unknown)
 
+\\ Two integer expressions are ordered when a checked cut separates them.
+(define sn.refined-integer-order
+  Left Right Context ->
+    (if (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
+      (let ZeroOrder (sn.order-at-cut Left Right "0" Context)
+        (if (= ZeroOrder unknown) (sn.integer-order-from-cuts Left Right Context Context) ZeroOrder))
+      unknown))
+
+(define sn.order-at-cut
+  Left Right Cut Context ->
+    (let L (sn.integer-expression-cut Left Cut Context)
+         R (sn.integer-expression-cut Right Cut Context)
+      (if (and (= L below) (= R at-least)) lt
+        (if (and (= L at-least) (= R below)) gt unknown))))
+
+(define sn.integer-order-from-cuts
+  _ _ _ [] -> unknown
+  Left Right Context [[integer-bound _ Cut _] | More] ->
+    (let Order (sn.order-at-cut Left Right Cut Context)
+      (if (= Order unknown) (sn.integer-order-from-cuts Left Right Context More) Order))
+  Left Right Context [_ | More] -> (sn.integer-order-from-cuts Left Right Context More))
+
 (define sn.reverse-integer-cut
   below -> at-least
   at-least -> below

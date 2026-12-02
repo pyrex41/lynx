@@ -1374,6 +1374,22 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(2, body=membership(var(0), var(1), var(0))))
         self.rejected(fixture(2, body=membership(var(0), var(1))))
 
+    def test_list_member_keeps_an_unknown_prefix_and_respects_an_improper_tail(self):
+        def cons(head, tail):
+            return {"kind": "cons", "head": head, "tail": tail, "span": []}
+
+        improper = atom("tail")
+        later_match = cons(var(1), cons(var(0), improper))
+        unresolved = cons(var(1), improper)
+        self.verified(fixture(2, body=remote("member", var(0), later_match, module="Erlang.lists")))
+        attempt = remote("member", var(0), unresolved, module="Erlang.lists")
+        catches_badarg = {"kind": "try", "vars": [var("result")], "computation": attempt,
+                         "body": returned(atom("false")), "exception_vars": [var("class"), var("reason")],
+                         "handler": remote("=:=", var("reason"), atom("badarg")), "span": []}
+        self.rejected(fixture(2, body=catches_badarg))
+        attempt["args"] = [atom("a"), cons(atom("b"), improper)]
+        self.verified(fixture(body=catches_badarg))
+
     def test_translated_binary_generator_rejects_zero_width_before_matching(self):
         translated = json.loads((ROOT / "test/fixtures/translations/named_locals.json").read_text())
         definitions = [definition for definition in translated["files"][0]["contents"]

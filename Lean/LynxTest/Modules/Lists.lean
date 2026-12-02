@@ -30,6 +30,13 @@ theorem member_found (a : Term) :
     «member/2» (.atom "b") (.cons a (.cons (.atom "b") (.atom "improper"))) = .ok Term.true := by
   cases a <;> simp [«member/2»]
 
+theorem member_later_match (element firstElement tail : Term) :
+    «member/2» element (.cons firstElement (.cons element tail)) = .ok Term.true := by
+  simp only [«member/2»]
+  split
+  · rfl
+  · simp
+
 private def floatOne : Term.FiniteFloat :=
   ⟨false, 1023, 0⟩
 

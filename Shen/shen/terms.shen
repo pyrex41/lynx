@@ -2156,17 +2156,21 @@
   _ _ _ -> [error "error" [ev-atom "badarg"]])
 
 (define st.list-member
-  _ [ev-nil] _ -> [ok [ev-atom "false"]]
-  Item [ev-cons Head Tail] Context ->
-    (st.list-member-head (sr.equal Item Head Context true) Item Tail Context)
-  _ [ev-var Name] Context ->
+  Item List Context -> (st.list-member-search Item List Context no))
+
+(define st.list-member-search
+  _ [ev-nil] _ Result -> (sr.truth-result Result)
+  Item [ev-cons Head Tail] Context Result ->
+    (st.list-member-head (sr.equal Item Head Context true) Item Tail Context Result)
+  _ _ _ unknown -> [blocked "symbolic membership equality is undecided"]
+  _ [ev-var Name] Context _ ->
     (st.symbolic-list-error Name Context "symbolic list membership is undecided")
-  _ _ _ -> [error "error" [ev-atom "badarg"]])
+  _ _ _ _ -> [error "error" [ev-atom "badarg"]])
 
 (define st.list-member-head
-  yes _ _ _ -> [ok [ev-atom "true"]]
-  no Item Tail Context -> (st.list-member Item Tail Context)
-  _ _ _ _ -> [blocked "symbolic membership equality is undecided"])
+  yes _ _ _ _ -> [ok [ev-atom "true"]]
+  no Item Tail Context Result -> (st.list-member-search Item Tail Context Result)
+  _ Item Tail Context _ -> (st.list-member-search Item Tail Context unknown))
 
 (define st.list-keymember
   [ok [ev-tuple _]] -> [ok [ev-atom "true"]]

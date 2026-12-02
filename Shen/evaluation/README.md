@@ -114,6 +114,18 @@ Erlang/Elixir frontend are outside the measured boundary. This small workload
 does not characterize general proof search or induction, and its Shen checker
 and Lean kernel have different assurance paths.
 
+To include the quantified `sum_append` certificate in the protocol
+benchmark, pass the captured requests for the original sum example:
+
+```sh
+python3 Shen/evaluation/shen/benchmark_backends.py --current-only \
+  --shen-host "$LYNX_SHEN_HOST" \
+  --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --lean-request Shen/evaluation/shen/sum-append/lean-request.json \
+  --shen-request Shen/evaluation/shen/sum-append/shen-request.json \
+  --rounds 8 --output /tmp/lynx-sum-append-verifier.json
+```
+
 The historical `benchmark-results-baseline.json` is optional and is not
 required by these scripts. If a baseline file is present beside the benchmark
 script, its SHA-256 is recorded; the script refuses to overwrite it. Benchmark

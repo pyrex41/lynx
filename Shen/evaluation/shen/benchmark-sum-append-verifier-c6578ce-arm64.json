@@ -1,0 +1,190 @@
+{
+  "workload": "paired requests from lean-request.json and shen-request.json",
+  "laws": [
+    [
+      "Elixir.SumProofsTest.laws",
+      "sum_append/2"
+    ],
+    [
+      "Elixir.SumProofsTest.laws",
+      "sum_empty/0"
+    ]
+  ],
+  "fixture_sha256": "1d3f6a532cf266abff786dc8c97dbdd59dec440dfff73c01c80b2241d07b7349",
+  "shen_request_sha256": "6f9500a3e297c8c25d9b144e7444f4af4f9cf8610b4fddeca677cfef9819350c",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "concurrent.shen": "ac77aae245d9836edb30cdf97926000216e4bdb46078b7cfbed7f2ccdd5892cb",
+    "control.shen": "a793e9507b6d653358ae4aaf86896daec2b382f85b20a112d9f3a577d9586856",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94",
+    "kernel.shen": "a5461d58b5d5a0819da41e2fdff8cb1556718042c02107fc3d8354a912b9b339",
+    "logic.shen": "dc9fc2638e87c256f215d50b4bd562e7cd892dbb0d8e78f547d4b720fb0979d4",
+    "numeric.shen": "0835e6e01e2e90cf1c377a5fc544fcd82034fe691d36b3487eb9f2fc85d39fab",
+    "return_judgment.shen": "77d9b1c46d863d42095466a421ee9dacab571774d9e8252225997d6c01e8573c",
+    "runtime.shen": "1115f6daa5a861cbc4c02bb0be42aae9c1d7f9bad0024c58906b15556b46a1bd",
+    "sequential.shen": "52c7764e060b7b95e55694ce77a047ddceb8d1e37981e7fe335d2bb26409cfbf",
+    "single_root_probe.shen": "351d79aa2eb76bd7b3eda82de10c9d3ca5e3a615ae76affdad63bf3bbc14494c",
+    "single_root_replay.shen": "b1679e017060491f4856fa69af57aeb0d8b1d4975a52a6c7905cedbde083821d",
+    "terms.shen": "c90fbccb97116b6198cd821512ddf5d19d40df43539cc4ddedba7be507028fb5"
+  },
+  "protocol_adapter_sha256": "e9659503d576349ca21985f2e0baf3cb863d46c50cce793a23dbb50d6776cece",
+  "lean_runner_sha256": "f2f19748ff97121329803df5b940949e50eb899ffdfd76fcc10ec8663a4f7bad",
+  "native_checker_sha256": "84d5f0a565ad9f5eebf814dd75f152cfff654c35419650150caf9c06f0860a88",
+  "comparison_baseline": {
+    "path": "/work/Shen/evaluation/shen/benchmark-results-baseline.json",
+    "sha256": "b8c6fd9737fd0f344669a8e8949e853bbf9a33b865fb3f16b52946785d4236af",
+    "immutable": true
+  },
+  "program_and_predicates_identical": true,
+  "only_proof_payloads_differ": true,
+  "measured_boundary": "JSON verification protocol; includes verifier startup for fresh_process, excludes toolchain build and shared Erlang/Elixir frontend",
+  "cache": "proof result cache unused; OS file caches warmed",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.41",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "shen_jit_0.13_host": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 152.36215149999998,
+        "min_ms": 148.019968,
+        "max_ms": 160.864414,
+        "p95_ms": 160.864414,
+        "samples_ms": [
+          152.577966,
+          160.864414,
+          156.797128,
+          152.146337,
+          154.17973,
+          148.019968,
+          148.389679,
+          152.09992
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 130.126122,
+        "min_ms": 125.423519,
+        "max_ms": 134.449431,
+        "p95_ms": 134.449431,
+        "samples_ms": [
+          129.172927,
+          134.291763,
+          133.697008,
+          129.916766,
+          134.449431,
+          130.335478,
+          126.940032,
+          125.423519
+        ]
+      }
+    },
+    "shen_jit_0.13_yggdrasil": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 54.9980665,
+        "min_ms": 53.656846,
+        "max_ms": 57.380462,
+        "p95_ms": 57.380462,
+        "samples_ms": [
+          57.380462,
+          54.477687,
+          55.050067,
+          56.208327,
+          56.362412,
+          53.656846,
+          54.267269,
+          54.946066
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 37.321515500000004,
+        "min_ms": 33.820339,
+        "max_ms": 42.415956,
+        "p95_ms": 42.415956,
+        "samples_ms": [
+          37.539955,
+          42.415956,
+          37.103076,
+          34.178717,
+          38.743966,
+          33.820339,
+          36.969991,
+          38.87755
+        ]
+      }
+    },
+    "lean_4.36.0": {
+      "fresh_process": {
+        "samples": 8,
+        "median_ms": 1140.4460829999998,
+        "min_ms": 1108.382823,
+        "max_ms": 1170.740078,
+        "p95_ms": 1170.740078,
+        "samples_ms": [
+          1141.098693,
+          1139.793473,
+          1170.740078,
+          1108.382823,
+          1148.754594,
+          1130.353015,
+          1115.300675,
+          1151.671286
+        ]
+      },
+      "retained_process": {
+        "samples": 8,
+        "median_ms": 831.621682,
+        "min_ms": 788.965724,
+        "max_ms": 861.267067,
+        "p95_ms": 861.267067,
+        "samples_ms": [
+          813.763775,
+          816.675634,
+          831.816934,
+          788.965724,
+          854.75901,
+          852.642617,
+          861.267067,
+          831.42643
+        ]
+      }
+    }
+  },
+  "configuration": [
+    {
+      "name": "shen_jit_0.13_host",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/work/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "shen_jit_0.13_yggdrasil",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/usr/bin/python3",
+        "/work/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "lean_4.36.0",
+      "version": "Lean 4.36.0",
+      "command": [
+        "/work/Lean/.lake/build/bin/Lynx-Runner"
+      ]
+    }
+  ],
+  "limitations": [
+    "Measures the supplied laws and proof payloads",
+    "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
+    "Existing Shen adapter re-launches checker per request, even in retained_process mode",
+    "Single virtual machine, not a controlled hardware benchmark"
+  ]
+}

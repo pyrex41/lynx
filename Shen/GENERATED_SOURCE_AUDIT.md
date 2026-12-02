@@ -47,9 +47,13 @@ identity and a bounded clause interpreter, including repeated-variable event
 matching. For the portable event grammar, encoded equality is proved exactly
 equivalent to typed event equality, including for a selected source-dispatch
 branch. Kernel lemmas cover individual routing, fuel, wrong-event, terminal
-and recursive-decrement behavior. Step decoding, generated helper callbacks,
-and the induction relating the entire driver run to `sourceReplay` are still
-proof obligations; the individual routing lemmas do not prove that relation.
+and recursive-decrement behavior. A kernel-checked induction relates a complete finite driver witness to
+`sourceReplay` and to actual Lynx reachability, provided explicit contracts for
+step decoding, the generated decision/pick/decrement helpers, and terminal
+atom checking hold. The dispatcher callback is required to agree with the
+source-gated dispatcher; indexed choice correspondence is proved. These
+callback contracts and the Shen reader/JIT remain proof obligations, so the
+induction does not justify executable admission.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

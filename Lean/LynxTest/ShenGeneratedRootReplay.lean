@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedDriverEventProof
+import Lynx.Shen.GeneratedDriverWitness
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -142,6 +142,12 @@ example (external : String → List Lynx.Shen.GeneratedShenSyntax.SValue →
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverContracts
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_driver_step
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.DriverWitness.driver
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.DriverWitness.sourceReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.DriverWitness.reaches
   LynxTest.ProofAudit.checkModule `Lynx.Shen.PortableEventEquality
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverEventProof
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.samePortableEvent_typed

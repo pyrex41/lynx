@@ -2,6 +2,7 @@ module
 
 public import Lynx.Term
 public import Lynx.Shen.MapPermutation
+public import Lynx.Modules.Erlang.maps
 
 /-! Connect the opaque Erlang map enumeration to exhaustive permutation
 checking when the source entries already have distinct exact keys. -/
@@ -189,6 +190,27 @@ public theorem firstBindings_permutation {entries : List (Term × Term)}
     (firstBindings entries).Perm (Term.mapEntries entries) :=
   visible_permutation (firstBindings_distinct entries) (firstBindings_subset entries)
     (firstBindings_lookup entries) sameKey
+
+/-- A map fold with commuting callback applications can be evaluated in the
+reference first-binding order, including when the input shadows a key. -/
+public theorem fold_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Exception m]
+    [Dispatch m] (dispatcher : Dispatcher) (external : Bool) (moduleName functionName : String)
+    (captures : Array Term) (initial : Term) {entries : List (Term × Term)}
+    (sameKey : ∀ a ∈ entries, ∀ b ∈ entries,
+      Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 = .eq → a.1 = b.1)
+    (commute : let step := fun (state : Term) (entry : Term × Term) =>
+        (Dispatch.dispatch dispatcher (.function external moduleName functionName 3 captures)
+          #[entry.1, entry.2, state] : m Term)
+      ∀ a ∈ firstBindings entries, ∀ b ∈ firstBindings entries, ∀ state,
+        (step state a >>= fun next => step next b) = (step state b >>= fun next => step next a)) :
+    Erlang.maps.«fold/3» (m := m) dispatcher (.function external moduleName functionName 3 captures)
+        initial (.map entries) =
+      (firstBindings entries).foldlM (fun state entry =>
+        Dispatch.dispatch dispatcher (.function external moduleName functionName 3 captures)
+          #[entry.1, entry.2, state]) initial := by
+  rw [Erlang.maps.«fold/3»]
+  symm
+  exact MapPermutation.foldlM_permutation _ (firstBindings_permutation sameKey) commute initial
 
 private def exactKey : Setoid Term where
   r key other := Term.compareExact (Term.fuel key other) key other = .eq

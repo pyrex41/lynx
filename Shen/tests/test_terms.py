@@ -26,6 +26,17 @@ class TermHelpersTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout
 
+    def test_decimal_scaling_splits_quotient_and_remainder_at_the_decimal_place(self):
+        actual = self.eval(
+            '[(st.short-scaled "123005" -5 -2) '
+            ' (st.short-scaled "1000" -5 -2) '
+            ' (st.short-scaled "123" -5 -2) '
+            ' (st.short-scaled "123" -5 -1) '
+            ' (st.short-scaled "123" -2 -5)]'
+        )
+        self.assertEqual(actual.strip(), '[[123 5 1000] [1 0 1000] [0 123 1000] '
+                                        '[0 123 10000] [123000 0 1]]')
+
     def test_size_counts_only_complete_bytes_or_tuple_arity(self):
         for operand, expected in (('[ev-tuple [[ev-nil] [ev-nil]]]', '[ok [ev-int 2]]'),
                                   ('[ev-bitstring ["255" "128"] "1"]', '[ok [ev-int 1]]'),

@@ -1779,13 +1779,18 @@
   Magnitude 0 -> Magnitude
   Magnitude Count -> (st.pow5-mag (sn.multiply-mag Magnitude "5") (- Count 1)))
 
+\\ Dividing a decimal magnitude by a power of ten splits its digits.
 (define st.short-scaled
   Digits Scale Shift ->
     (if (>= Scale Shift)
       [(cn Digits (st.short-zeroes (- Scale Shift))) "0" "1"]
-      (let Divisor (cn "1" (st.short-zeroes (- Shift Scale)))
-           QR (sn.div-mag Digits Divisor)
-        [(hd QR) (hd (tl QR)) Divisor])))
+      (let Discard (- Shift Scale)
+           Width (length (sn.chars Digits))
+           Keep (if (> Width Discard) (- Width Discard) 0)
+           Quotient (sn.zeroes (st.short-take Keep Digits))
+           Remainder (sn.zeroes (st.short-drop Keep Digits))
+           Divisor (cn "1" (st.short-zeroes Discard))
+        [Quotient Remainder Divisor])))
 (define st.short-zeroes
   0 -> ""
   Count -> (cn "0" (st.short-zeroes (- Count 1))))

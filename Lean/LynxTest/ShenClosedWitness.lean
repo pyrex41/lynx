@@ -1,7 +1,7 @@
 module
 
 public meta import LynxTest.ProofAudit
-public import Lynx.Shen.GeneratedClosedSound
+public import Lynx.Shen.GeneratedDecodedSound
 public import LynxTest.Fixtures.SelfRoundtripReplay
 
 namespace LynxTest.ShenClosedWitness
@@ -114,6 +114,23 @@ private theorem reverse_fixture_reaches :
   simpa [portableTrace, canonicalTrace, nodes, selfNode, sendNode, handleNode, receiveNode, exitNode,
     s0, fullCode, sendCode, receiveCode, ret, hello] using closed_driver
 
+/-- Reordered transport fields decode to the same portable event and index. -/
+private theorem reordered_node_decodes : DecodedNodes (fun _ _ => none)
+    [fieldObjectEncoding [("event", portableEventTransport (.send "hello")), ("index", portableIndexTransport 0)]] := by
+  intro node member
+  simp only [List.mem_singleton] at member
+  subst node
+  exact ⟨0, .send "hello", source_step_reversed (fun _ _ => none) 0 (.send "hello") (by decide)⟩
+
+private theorem decoded_fixture_reaches :
+    Lynx.reachable (Lynx.Shen.SingleRootCore.translated "hello" "hello" "hello") (.ok (.atom "hello")) := by
+  have wellFormed : DecodedNodes (fun _ _ => none) nodes := by
+    simpa [portableTrace, canonicalTrace, nodes, selfNode, sendNode, handleNode, receiveNode, exitNode] using
+      canonical_trace_decoded (fun _ _ => none) portableTrace
+  apply decoded_driver_reaches (fun _ _ => none) "hello" "hello" "hello" nodes wellFormed 5
+  simpa [nodes, selfNode, sendNode, handleNode, receiveNode, exitNode,
+    s0, fullCode, sendCode, receiveCode, ret, hello] using closed_driver
+
 public theorem closed_fixture_reaches :
     Lynx.reachable (Lynx.Shen.SingleRootCore.translated "hello" "hello" "hello") (.ok (.atom "hello")) := by
   exact ClosedObjectWitness.reaches "hello" "hello" "hello" 5 nodes LynxTest.SelfRoundtripReplay.trace
@@ -137,4 +154,9 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.canonical_driver_replay
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.canonical_driver_reaches
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reverse_fixture_reaches
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decoded_driver_sound
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decoded_driver_replay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decoded_driver_reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reordered_node_decodes
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.decoded_fixture_reaches
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

@@ -80,6 +80,12 @@ fuel `12 * trace.length + 20`, it constructs a typed witness without assuming
 any selected transition. `canonical_driver_replay` and
 `canonical_driver_reaches` transport that result to typed replay and the
 established single-root Lynx program. Replay depth is an independent input.
+`decoded_driver_sound` extends this to arbitrary lists of decoded transport
+objects when each object's checked source decoder returns a portable index and
+event; it existentially recovers the typed trace instead of assuming choices.
+The source decoder is proved to accept either ordering of the two portable
+fields. Characterizing every successful arbitrary decoder output as portable
+remains a separate obligation.
 This does not authorize executable admission.
 
 The actual step, event, index and step-values source definitions are checked

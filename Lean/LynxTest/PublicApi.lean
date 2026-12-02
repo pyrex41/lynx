@@ -18,7 +18,7 @@ public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedClosedSound
+public import Lynx.Shen.GeneratedDecodedSound
 public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1145,6 +1145,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.Clause.mk",
   "Lynx.Shen.GeneratedShenSyntax.Clause.patterns",
   "Lynx.Shen.GeneratedShenSyntax.ClosedObjectWitness",
+  "Lynx.Shen.GeneratedShenSyntax.DecodedNodes",
   "Lynx.Shen.GeneratedShenSyntax.DecodedWitness",
   "Lynx.Shen.GeneratedShenSyntax.DriverWitness",
   "Lynx.Shen.GeneratedShenSyntax.ObjectWitness",

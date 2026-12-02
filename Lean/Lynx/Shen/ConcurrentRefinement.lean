@@ -634,4 +634,14 @@ public theorem remote_normal_exit_task (state : State) (source target : Lynx.PID
          tasks := [(target, task)] }] := by
   simp [Task.handle, queued, State.handle, State.exitSignal, nontrapping, isNormal]
 
+/-- Monitored spawn registers both ends before the first child can step.
+The single-root starting state allocates its first child and first reference. -/
+public theorem root_spawn_monitor (queue mailbox : List ConcurrentMachine.Value) :
+    let (child, spawned) := (state queue mailbox).spawnWith [] { monitor := true }
+    child = [1] ∧
+      (spawned.process []).monitoring = [([1], child)] ∧
+      (spawned.process child).monitors = [([1], [])] ∧
+      (spawned.process []).refCounter = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 end Lynx.Shen.ConcurrentRefinement

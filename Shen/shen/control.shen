@@ -723,10 +723,24 @@
 (define sc.andalso-projection
   "andalso" Node Module Env Side ->
     (let Operand (sr.get Node Side)
-      (sr.direct-return-claim (sr.get Operand "kind") Operand Module Env))
+      (sc.andalso-projection (sr.get Operand "kind") Operand Module Env Side))
+  "bind" Node Module Env Side ->
+    (let Vars (sr.array (sr.get Node "vars"))
+         Computation (sr.get Node "computation")
+      (if (and (= (sr.get Computation "kind") "return") (= (length Vars) 1))
+        (let Values (sr.array (sr.get Computation "values"))
+          (if (= (length Values) 1)
+            (let Value (sr.eval-value (hd Values) Env)
+                 NewEnv (sr.bind-value (hd Vars) Value Env)
+                 Body (sr.get Node "body")
+              (sc.andalso-projection (sr.get Body "kind") Body Module NewEnv Side))
+            missing))
+        missing))
   "match" Node Module Env Side ->
     (sc.project-cases (sr.array (sr.get Node "cases"))
       (sr.eval-values (sr.array (sr.get Node "expressions")) Env) Module Env Side)
+  "local_call" Node Module Env _ -> (sr.direct-return-claim "local_call" Node Module Env)
+  "remote_call" Node Module Env _ -> (sr.direct-return-claim "remote_call" Node Module Env)
   _ _ _ _ _ -> missing)
 
 (define sc.project-cases

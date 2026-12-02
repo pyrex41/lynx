@@ -476,6 +476,32 @@ class KernelBoundaryTests(unittest.TestCase):
         selected["guard"] = returned(atom("true"))
         self.rejected(program, proof)
 
+    def test_andalso_projection_follows_bound_returns_to_direct_call(self):
+        def requirement(right_body=None, computation=None):
+            bind = {"kind": "bind", "vars": [var("bound_value")],
+                    "computation": returned(var(0)) if computation is None else computation,
+                    "body": local("ensures", var("bound_value")) if right_body is None else right_body,
+                    "span": []}
+            return {"kind": "andalso", "left": local("ensures", var(0)),
+                    "right": bind, "span": []}
+
+        program = fixture(1, remote("is_integer", var(0)), requirement())
+        args = [node("ev-var", "x0")]
+        whole = node("returns", "Erlang.subject", "requires", args, node("ev-atom", "true"))
+        proof = node("returns", node("intro", node("andalso-part", "right", whole,
+                                                    node("hypothesis"))))
+        self.verified(program, proof)
+
+        false_body = copy.deepcopy(program)
+        false_body["files"][0]["contents"][1]["body"]["right"]["body"] = returned(atom("false"))
+        self.rejected(false_body, proof)
+
+        wrong_computation = copy.deepcopy(program)
+        wrong_computation["files"][0]["contents"][1]["body"]["right"]["computation"] = remote(
+            "is_integer", var(0))
+        result = self.rejected(wrong_computation, proof)
+        self.assertNotIn("runtime:", result.get("error", ""))
+
     def test_known_integer_premise_refines_symbols_for_recursive_arithmetic(self):
         requirement = {"kind": "andalso", "left": remote("is_integer", var()),
                        "right": returned(atom("true")), "span": []}

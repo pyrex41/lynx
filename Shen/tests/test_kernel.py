@@ -196,6 +196,25 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(program, node("returns", node("apply", fake,
                      node("intro", node("hypothesis")), node("evaluate"))))
 
+    def test_true_andalso_allows_only_the_exact_source_operand(self):
+        requires = {"kind": "andalso", "left": local("ensures", var(0), var(1)),
+                    "right": remote("is_integer", var(1)), "span": []}
+        program = fixture(2, remote("is_integer", var(0)), requires)
+        args = [node("ev-var", "x0"), node("ev-var", "x1")]
+        whole = node("returns", "Erlang.subject", "requires", args, node("ev-atom", "true"))
+        def operand(side, proof, conjunction=whole):
+            return node("andalso-part", side, conjunction, proof)
+
+        self.rejected(program)
+        self.verified(program, node("returns", node("intro", operand("left", node("hypothesis")))))
+        self.rejected(program, node("returns", node("intro", operand("right", node("hypothesis")))))
+        self.rejected(program, node("returns", node("intro", operand("left", node("evaluate")))))
+        swapped = node("returns", "Erlang.subject", "requires", list(reversed(args)),
+                       node("ev-atom", "true"))
+        self.rejected(program, node("returns", node("intro", operand("left", node("hypothesis"), swapped))))
+        requires["kind"] = "orelse"
+        self.rejected(program, node("returns", node("intro", operand("left", node("hypothesis")))))
+
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())
         for body in (returned(atom("false")), returned(integer(1)),

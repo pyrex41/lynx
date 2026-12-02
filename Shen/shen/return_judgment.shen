@@ -23,6 +23,10 @@
     (and (sj.proposition? Antecedent)
       (and (sj.derive Files Allowed Context [implies Antecedent Goal] Function)
            (sj.derive Files Allowed Context Antecedent Argument)))
+  Files Allowed Context Goal
+    [andalso-part Side [returns Module Name Args [ev-atom "true"]] Proof] ->
+    (and (sj.derive Files Allowed Context [returns Module Name Args [ev-atom "true"]] Proof)
+      (= Goal (sr.andalso-operand Files Module Name Args Side)))
   \\ The fact is derived in the current lexical context before it can assist
   \\ evaluation. The certificate may describe a proposition, not assume it.
   Files Allowed Context [returns Module Name Args Value]

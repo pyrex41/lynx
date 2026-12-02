@@ -611,3 +611,27 @@
   no _ More Values Env Files Module Context Fuel ->
     (sr.eval-cases More Values Env Files Module Context Fuel)
   _ _ _ _ _ _ _ _ _ -> [blocked "earlier pattern is undecidable"])
+
+\\ Successful evaluation of a direct andalso entails both operands returned
+\\ true. This projection only constructs a claim from a validated source body.
+(define sr.andalso-operand
+  Files Module Name Args Side ->
+    (if (and (element? Side ["left" "right"])
+             (sr.has-def? Files Module Name (length Args)))
+      (let Definition (sr.lookup-def Files Module Name (length Args))
+           Body (sr.get Definition "body")
+        (if (= (sr.get Body "kind") "andalso")
+          (let Operand (sr.get Body Side)
+               Env (sr.environment (sr.array (sr.get Definition "params")) Args)
+            (sr.direct-return-claim (sr.get Operand "kind") Operand Module Env))
+          missing))
+      missing))
+
+(define sr.direct-return-claim
+  "local_call" Node Module Env ->
+    [returns Module (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) [ev-atom "true"]]
+  "remote_call" Node _ Env ->
+    [returns (sr.get Node "module") (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) [ev-atom "true"]]
+  _ _ _ _ -> missing)

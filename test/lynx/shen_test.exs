@@ -478,6 +478,11 @@ defmodule Lynx.ShenTest do
       end
 
       def store(value), do: :erlang.put(:counter, value)
+      def requires_writer(), do: invoke_named(__MODULE__, :store, [8]) === :undefined
+      def requires_false(), do: not requires_writer()
+      def requires_missing(), do: invoke_named(__MODULE__, :not_in_table, [8]) === :undefined
+      def fresh_dictionary(), do: :erlang.get(:counter) === :undefined
+      def false_expectation(), do: false
       defp invoke(callback, value), do: callback.(value)
       defp apply_once(callback, value), do: :erlang.apply(callback, [value])
       defp invoke_named(module, name, args), do: :erlang.apply(module, name, args)
@@ -498,6 +503,18 @@ defmodule Lynx.ShenTest do
     reports = Lynx.verify(beam, [law], opts)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     assert Enum.any?(Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts), &(&1.status == :error))
+
+    conditional = %{law | ensures: :fresh_dictionary} |> Map.put(:requires, :requires_writer)
+    vacuous = %{conditional | requires: :requires_false, ensures: :false_expectation}
+    for checked <- [conditional, vacuous] do
+      reports = Lynx.verify(beam, [checked], opts)
+      assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    end
+
+    for requires <- [:requires_writer, :requires_missing] do
+      invalid = %{vacuous | requires: requires}
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
   end
 
   test "a sequential match uses the runtime value of a scoped binary size" do

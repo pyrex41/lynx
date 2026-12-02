@@ -132,9 +132,9 @@
                        (= (sr.get Declaration "table") "Erlang.program.fun_table"))
                    "law function table must be Erlang.program.fun_table")
          DispatchTableOK (sk.require
-                   (and (= (sk.helper-dispatches Files Requirement Params) jfalse)
-                     (or (= (sk.helper-dispatches Files Expectation Params) jfalse)
-                       (= (sr.get-or Declaration "table" missing) "Erlang.program.fun_table")))
+                   (or (and (= (sk.helper-dispatches Files Requirement Params) jfalse)
+                            (= (sk.helper-dispatches Files Expectation Params) jfalse))
+                       (= (sr.get-or Declaration "table" missing) "Erlang.program.fun_table"))
                    "dispatching law helper requires Erlang.program.fun_table")
          ProofOK (sk.proof-field! (sr.get Declaration "proof"))
          [law [Module Name Arity] Params Requirement Expectation]))
@@ -427,10 +427,8 @@
   Files [law [_ _ 0] [] Requirement Expectation] [] [all-map-orders] ->
     (and (sk.dispatch-table? Files)
       (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[apply-dispatch]])))
-  Files [law _ [] none Expectation] [] [apply-normalize] ->
-    (and (= (sk.helper-dispatches Files Expectation []) jtrue)
-      (and (sk.dispatch-table? Files)
-        (sk.returned-true? (sk.eval-apply-helper Files Expectation))))
+  Files [law Key [] Requirement Expectation] [] [apply-normalize] ->
+    (sk.closed-apply Files [law Key [] Requirement Expectation] pure)
   Files [law Key Params Requirement Expectation] [] [apply-map-list Proof] ->
     (let EnsureModule (hd Expectation)
          EnsureName (hd (tl Expectation))
@@ -451,11 +449,8 @@
   _ _ _ _ -> false)
 
 (define sk.sequential-rule
-  Files [law _ [] none Expectation] [] [apply-normalize] ->
-    (and (= (sk.helper-dispatches Files Expectation []) jtrue)
-      (and (sk.dispatch-table? Files)
-        (sk.returned-true? (ss.helper-orders Files Expectation deterministic
-          (sk.sequential-dispatch-context Files Expectation)))))
+  Files [law Key [] Requirement Expectation] [] [apply-normalize] ->
+    (sk.closed-apply Files [law Key [] Requirement Expectation] sequential)
   Files [law _ [] Requirement Expectation] [] [all-dictionary-orders] ->
     (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[dictionary-orders]]))
   Files [law _ [] _ Expectation] [] [normalize] ->
@@ -464,6 +459,22 @@
     (and (not (= Requirement none))
       (sr.definitely-not-true? (ss.helper Files Requirement) []))
   _ _ _ _ -> false)
+
+(define sk.closed-apply
+  Files [law Key [] Requirement Expectation] Mode ->
+    (and (sk.law-dispatches? Files [law Key [] Requirement Expectation])
+      (and (sk.dispatch-table? Files)
+        (sk.apply-conditional Files Requirement Expectation Mode))))
+(define sk.apply-conditional
+  Files none Expectation Mode -> (sk.returned-true? (sk.apply-helper Files Expectation Mode))
+  Files Requirement Expectation Mode ->
+    (let Result (sk.apply-helper Files Requirement Mode)
+      (if (sk.returned-true? Result) (sk.returned-true? (sk.apply-helper Files Expectation Mode))
+        (sr.definitely-not-true? Result []))))
+(define sk.apply-helper
+  Files Helper pure -> (sk.eval-apply-helper Files Helper)
+  Files Helper sequential ->
+    (ss.helper-orders Files Helper deterministic (sk.sequential-dispatch-context Files Helper)))
 
 (define sk.sequential-dispatch-context
   Files [Module _] -> (if (= (sr.get-or (sk.file Files Module) "dispatcher_purity" "") "sequential")

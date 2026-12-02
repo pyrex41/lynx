@@ -355,6 +355,70 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(2, unit_body), [value("int", "4"), value("bitstring", ["171", "192"], "4")],
                    expected=ok(value("int", "2748")))
 
+    def test_frontend_utf8_utf16_utf32_construction_matches_otp_and_lean(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        # OTP 28 and Lean utf*Segment agree on these boundary and supplementary scalars.
+        examples = (
+            ("utf8", "8364", ["226", "130", "172"]),
+            ("utf8_little", "128512", ["240", "159", "152", "128"]),
+            ("utf16", "128512", ["216", "61", "222", "0"]),
+            ("utf16_little", "128512", ["61", "216", "0", "222"]),
+            ("utf32", "1114111", ["0", "16", "255", "255"]),
+            ("utf32_little", "1114111", ["255", "255", "16", "0"]),
+        )
+        for name, scalar, bytes_ in examples:
+            with self.subTest(name=name):
+                self.probe(fixture(1, definitions[name]["body"]), [value("int", scalar)],
+                           expected=ok(value("bitstring", bytes_, "0")))
+
+    def test_utf_construction_rejects_non_scalars_and_nonintegers(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        badarg = node("error", "error", value("atom", "badarg"))
+        for name in ("utf8", "utf16", "utf32"):
+            for input_value in (value("int", "-1"), value("int", "55296"),
+                                value("int", "1114112"), value("atom", "not_an_integer")):
+                with self.subTest(name=name, input_value=input_value):
+                    self.probe(fixture(1, definitions[name]["body"]), [input_value], expected=badarg)
+
+    def test_utf_construction_blocks_symbolic_integer_addition(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        utf8 = next(definition for definition in translated["files"][0]["contents"]
+                    if definition["name"] == "utf8")
+        symbolic = value("add", value("var", "x"), value("int", "1"))
+        self.probe(fixture(1, utf8["body"]), [symbolic],
+                   expected=node("blocked", "UTF segment value is symbolic"))
+
+    def test_frontend_utf_patterns_decode_scalars_and_preserve_bitstring_tails(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        cases = (
+            ("utf8", ["226", "130", "172", "65"], "0", "8364", ["65"], "0"),
+            ("utf16_little", ["61", "216", "0", "222", "65"], "0", "128512", ["65"], "0"),
+            ("utf32", ["0", "16", "255", "255", "65"], "0", "1114111", ["65"], "0"),
+        )
+        for name, bytes_, last_bits, scalar, tail, tail_bits in cases:
+            with self.subTest(name=name):
+                self.probe(fixture(1, definitions[name]["body"]),
+                           [value("bitstring", bytes_, last_bits)],
+                           expected=ok(value("tuple", [value("int", scalar),
+                                                       value("bitstring", tail, tail_bits)])))
+
+    def test_utf_patterns_reject_malformed_scalar_encodings(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        malformed = (
+            ("utf8", ["192", "175"], "0"),
+            ("utf16", ["216", "0"], "0"),
+            ("utf32", ["0", "0", "216", "0"], "0"),
+        )
+        for name, bytes_, last_bits in malformed:
+            with self.subTest(name=name):
+                self.probe(fixture(1, definitions[name]["body"]),
+                           [value("bitstring", bytes_, last_bits)],
+                           expected=ok(value("atom", "other")))
+
     def test_scoped_return_fact_unfolds_nested_helper(self):
         # A previously established helper(x) = x discharges a nested call.
         program = fixture(1, bind(local("helper", var(0)), "v",

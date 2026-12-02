@@ -265,6 +265,49 @@
 (define st.pack-bitstring
   Bits -> [ev-bitstring (st.pack-bits Bits) (st.bits-last-count Bits)])
 
+(define st.small-div
+  Value Divisor ->
+    (sn.small-from-mag
+      (hd (sn.div-mag (sn.small-decimal Value) (sn.small-decimal Divisor)))))
+(define st.small-rem
+  Value Divisor ->
+    (sn.small-from-mag
+      (hd (tl (sn.div-mag (sn.small-decimal Value) (sn.small-decimal Divisor))))))
+(define st.utf8-bytes
+  Value ->
+    (if (< Value 128) [Value]
+      (if (< Value 2048)
+        [(+ 192 (st.small-div Value 64)) (+ 128 (st.small-rem Value 64))]
+        (if (< Value 65536)
+          [(+ 224 (st.small-div Value 4096))
+           (+ 128 (st.small-rem (st.small-div Value 64) 64))
+           (+ 128 (st.small-rem Value 64))]
+          [(+ 240 (st.small-div Value 262144))
+           (+ 128 (st.small-rem (st.small-div Value 4096) 64))
+           (+ 128 (st.small-rem (st.small-div Value 64) 64))
+           (+ 128 (st.small-rem Value 64))]))))
+(define st.byte-list-bits
+  [] -> []
+  [Byte | More] ->
+    (append (st.byte-to-bits (sn.small-decimal Byte)) (st.byte-list-bits More)))
+(define st.utf8-bits
+  Value -> (st.byte-list-bits (st.utf8-bytes Value)))
+(define st.utf16-bits
+  Value Little ->
+    (if (< Value 65536)
+      (st.integer-segment-bits (sn.small-decimal Value) 16 Little)
+      (let Offset (- Value 65536)
+           High (+ 55296 (st.small-div Offset 1024))
+           Low (+ 56320 (st.small-rem Offset 1024))
+        (append (st.integer-segment-bits (sn.small-decimal High) 16 Little)
+                (st.integer-segment-bits (sn.small-decimal Low) 16 Little)))))
+(define st.utf32-bits
+  Value Little -> (st.integer-segment-bits (sn.small-decimal Value) 32 Little))
+(define st.utf-segment-bits
+  "utf8" Value _ -> (st.utf8-bits Value)
+  "utf16" Value Little -> (st.utf16-bits Value Little)
+  "utf32" Value Little -> (st.utf32-bits Value Little))
+
 (define st.json-pairs!
   [] _ -> true
   [Entry | More] Env ->
@@ -298,7 +341,9 @@
 
 (define st.pattern-kind
   "bitstring" Node -> (do (st.value-kind! "bitstring" Node []) [])
-  "bitstring_pattern" Node -> (st.bitstring-pattern-binders! (sr.array (sr.get Node "segments")))
+  "bitstring_pattern" Node ->
+    (let Fields (sr.fields! Node ["kind" "segments" "span"])
+      (st.bitstring-pattern-binders! (sr.array (sr.get Node "segments"))))
   "wildcard" Node -> (let Fields (sr.fields! Node ["kind" "span"]) [])
   "alias" Node ->
     (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
@@ -328,9 +373,17 @@
 (define st.bitstring-pattern-width!
   [] -> 0
   [Segment | More] ->
+    (let Type (sr.get Segment "type")
+         Width (if (= Type "integer") (st.integer-pattern-width! Segment)
+           (if (element? Type ["utf8" "utf16" "utf32"])
+             (st.utf-pattern-width! Segment)
+             (if (= Type "binary") (st.binary-tail-pattern! Segment More)
+               (sr.fail "unsupported bitstring pattern segment type"))))
+      (+ Width (st.bitstring-pattern-width! More)))
+  _ -> (sr.fail "bitstring pattern segments must be an array"))
+(define st.integer-pattern-width!
+  Segment ->
     (let Fields (sr.fields! Segment ["endian" "signed" "size" "span" "type" "unit" "value"])
-         Type (sr.require (= (sr.get Segment "type") "integer")
-                          "only integer bitstring patterns are supported")
          Endian (sr.require (element? (sr.get Segment "endian") ["big" "little"])
                             "bitstring pattern endian must be big or little")
          Signed (sr.require (element? (sr.get Segment "signed") [jtrue jfalse])
@@ -351,9 +404,35 @@
          WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
                             "bitstring pattern segment width must be at most 4096 bits")
          Value (st.bitstring-pattern-value! (sr.get Segment "value"))
-         Width (sn.small-from-mag WidthText)
-      (+ Width (st.bitstring-pattern-width! More)))
-  _ -> (sr.fail "bitstring pattern segments must be an array"))
+      (sn.small-from-mag WidthText)))
+(define st.utf-pattern-width!
+  Segment ->
+    (let Fields (sr.fields! Segment ["endian" "span" "type" "value"])
+         Endian (sr.require (element? (sr.get Segment "endian") ["big" "little"])
+                            "UTF pattern endian must be big or little")
+         Value (st.bitstring-pattern-value! (sr.get Segment "value"))
+      32))
+(define st.binary-tail-pattern!
+  Segment More ->
+    (let Fields (sr.fields! Segment ["size" "span" "type" "unit" "value"])
+         Last (sr.require (= More []) "binary or bitstring tail must be the final segment")
+         Size (sr.get Segment "size")
+         SizeFields (sr.fields! Size ["kind" "value" "span"])
+         SizeAll (sr.require (and (= (sr.get Size "kind") "atom")
+                                  (= (sr.get Size "value") "all"))
+                             "only all-sized binary tails are supported")
+         UnitText (sr.integer (sr.get Segment "unit"))
+         UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
+                                 (not (= (sn.compare-int UnitText "256") gt)))
+                            "binary tail unit must be between 1 and 256")
+         Value (st.bitstring-tail-pattern-value! (sr.get Segment "value"))
+      0))
+(define st.bitstring-tail-pattern-value!
+  Node ->
+    (if (= (sr.get Node "kind") "var") (sr.binder Node)
+      (if (= (sr.get Node "kind") "wildcard")
+        (do (sr.fields! Node ["kind" "span"]) [])
+        (sr.fail "bitstring tail pattern must be a variable or wildcard"))))
 (define st.bitstring-pattern-value!
   Node ->
     (let Kind (sr.get Node "kind")
@@ -455,33 +534,135 @@
     (let Segments (sr.array (sr.get Pattern "segments"))
          Width (st.bitstring-pattern-width! Segments)
          Size (st.bitstring-size Bytes LastBits)
-      (if (= (sn.compare-int Size (sn.small-decimal Width)) eq)
-        (st.match-bitstring-segments Segments (st.take-count Width (st.bytes-to-bits Bytes)))
-        no))
+         Bits (st.take-count (sn.small-from-mag Size) (st.bytes-to-bits Bytes))
+      (st.match-bitstring-segments Segments Bits))
   _ Value Context -> (sr.constructor-mismatch bitstring Value Context))
 (define st.match-bitstring-segments
   [] [] -> [matched []]
+  [] _ -> no
   [Segment | More] Bits ->
-    (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
-         Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
-         WidthText (st.segment-width SizeText Unit)
-         Width (sn.small-from-mag WidthText)
-         Prefix (st.take-count Width Bits)
-         Remaining (st.drop-count Width Bits)
-         Decoded (st.decode-segment Prefix (sr.get Segment "signed")
-                   (= (sr.get Segment "endian") "little"))
-         PatternValue (sr.get Segment "value")
-         Match (st.match-bitstring-value PatternValue Decoded)
-      (if (= (length Prefix) Width)
-        (if (= Match no) no
-          (sr.combine-match Match (st.match-bitstring-segments More Remaining)))
-        no))
+    (let Type (sr.get Segment "type")
+      (if (= Type "integer")
+        (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
+             Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+             WidthText (st.segment-width SizeText Unit)
+             Width (sn.small-from-mag WidthText)
+             Prefix (st.take-count Width Bits)
+             Remaining (st.drop-count Width Bits)
+             Decoded (st.decode-segment Prefix (sr.get Segment "signed")
+                       (= (sr.get Segment "endian") "little"))
+             PatternValue (sr.get Segment "value")
+             Match (st.match-bitstring-value PatternValue Decoded)
+          (if (= (length Prefix) Width)
+            (if (= Match no) no
+              (sr.combine-match Match (st.match-bitstring-segments More Remaining)))
+            no))
+        (if (element? Type ["utf8" "utf16" "utf32"])
+          (st.match-utf-pattern-segment Segment More Bits)
+          (st.match-bitstring-tail Segment Bits))))
   _ _ -> no)
 (define st.match-bitstring-value
   Pattern Decoded ->
     (if (= (sr.get Pattern "kind") "var")
       [matched [[(sr.binder Pattern) [ev-int Decoded]]]]
       (if (= (sr.integer (sr.get Pattern "value")) Decoded) [matched []] no)))
+(define st.match-bitstring-tail
+  Segment Bits ->
+    (let Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+         Value (st.pack-bitstring Bits)
+         Match (st.match-bitstring-tail-value (sr.get Segment "value") Value)
+      (if (= (st.small-rem (length Bits) Unit) 0) Match no)))
+(define st.match-bitstring-tail-value
+  Pattern Value ->
+    (if (= (sr.get Pattern "kind") "var")
+      [matched [[(sr.binder Pattern) Value]]]
+      [matched []]))
+(define st.match-utf-pattern-segment
+  Segment More Bits ->
+    (let Type (sr.get Segment "type")
+         Little (= (sr.get Segment "endian") "little")
+         Match (if (= Type "utf8") (st.match-utf8-bits Bits)
+           (if (= Type "utf16") (st.match-utf16-bits Bits Little)
+             (st.match-utf32-bits Bits Little)))
+      (st.match-utf-segment-value Match (sr.get Segment "value") More)))
+(define st.match-utf-segment-value
+  [utf Value Rest] Pattern More ->
+    (let Matched (st.match-bitstring-value Pattern (sn.small-decimal Value))
+      (if (= Matched no) no
+        (sr.combine-match Matched (st.match-bitstring-segments More Rest))))
+  _ _ _ -> no)
+(define st.match-utf8-bits
+  Bits ->
+    (let FirstBits (st.take-count 8 Bits)
+         First (if (= (length FirstBits) 8) (st.bits-byte FirstBits) -1)
+         Count (if (< First 128) 1
+           (if (and (>= First 194) (<= First 223)) 2
+             (if (and (>= First 224) (<= First 239)) 3
+               (if (and (>= First 240) (<= First 244)) 4 0))))
+         Width (* Count 8)
+         Encoded (st.take-count Width Bits)
+         Bytes (st.utf8-take-bytes Encoded Count)
+         Value (st.utf8-decode Bytes)
+      (if (and (not (= Count 0))
+               (and (= (length Encoded) Width) (st.utf8-valid-bytes Bytes)))
+        [utf Value (st.drop-count Width Bits)] no)))
+(define st.utf8-take-bytes
+  _ 0 -> []
+  Bits Count ->
+    [(st.bits-byte (st.take-count 8 Bits)) |
+      (st.utf8-take-bytes (st.drop-count 8 Bits) (- Count 1))])
+(define st.utf8-valid-bytes
+  [First] -> (< First 128)
+  [First Second] ->
+    (and (>= First 194) (and (<= First 223) (st.utf8-continuations [Second])))
+  [First Second Third] ->
+    (and (>= First 224) (and (<= First 239)
+      (and (st.utf8-continuations [Second Third])
+        (and (if (= First 224) (>= Second 160) true)
+          (if (= First 237) (<= Second 159) true)))))
+  [First Second Third Fourth] ->
+    (and (>= First 240) (and (<= First 244)
+      (and (st.utf8-continuations [Second Third Fourth])
+        (and (if (= First 240) (>= Second 144) true)
+          (if (= First 244) (<= Second 143) true)))))
+  _ -> false)
+(define st.utf8-continuations
+  [] -> true
+  [Byte | More] ->
+    (and (>= Byte 128) (and (<= Byte 191) (st.utf8-continuations More)))
+  _ -> false)
+(define st.utf8-decode
+  [First] -> First
+  [First Second] -> (+ (* (- First 192) 64) (- Second 128))
+  [First Second Third] -> (+ (* (- First 224) 4096)
+    (+ (* (- Second 128) 64) (- Third 128)))
+  [First Second Third Fourth] -> (+ (* (- First 240) 262144)
+    (+ (* (- Second 128) 4096) (+ (* (- Third 128) 64) (- Fourth 128))))
+  _ -> 0)
+(define st.unicode-scalar?
+  Value -> (and (>= Value 0)
+    (and (<= Value 1114111) (or (< Value 55296) (> Value 57343)))))
+(define st.match-utf16-bits
+  Bits Little ->
+    (if (< (length Bits) 16) no
+      (let FirstBits (st.take-count 16 Bits)
+           First (sn.small-from-mag (st.decode-segment FirstBits jfalse Little))
+           Rest (st.drop-count 16 Bits)
+        (if (and (>= First 55296) (<= First 56319))
+          (if (< (length Rest) 16) no
+            (let SecondBits (st.take-count 16 Rest)
+                 Second (sn.small-from-mag (st.decode-segment SecondBits jfalse Little))
+              (if (and (>= Second 56320) (<= Second 57343))
+                [utf (+ 65536 (+ (* (- First 55296) 1024) (- Second 56320)))
+                  (st.drop-count 16 Rest)] no)))
+          (if (st.unicode-scalar? First) [utf First Rest] no)))))
+(define st.match-utf32-bits
+  Bits Little ->
+    (if (< (length Bits) 32) no
+      (let Prefix (st.take-count 32 Bits)
+           Value (sn.small-from-mag (st.decode-segment Prefix jfalse Little))
+        (if (st.unicode-scalar? Value)
+          [utf Value (st.drop-count 32 Bits)] no))))
 
 (define st.match-kind
   "wildcard" _ _ _ -> [matched []]

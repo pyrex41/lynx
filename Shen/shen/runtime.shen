@@ -656,6 +656,17 @@
   float integer -> true
   _ _ -> false)
 
+\\ Recover concrete shape information without treating a negative
+\\ refinement (such as noninteger) as a positive type.
+(define sr.shape-in-context
+  Value Context ->
+    (let Shape (sr.shape Value)
+      (if (= Shape unknown)
+        (if (= (sr.integer-status Value Context) yes) integer
+          (if (= (sr.float-status Value Context) yes) float
+            (if (= (sr.bitstring-status Value Context false) yes) bitstring unknown)))
+        Shape)))
+
 (define sr.builtin
   "is_integer" [Value] Context -> (sr.truth-result (sr.integer-status Value Context))
   "is_bitstring" [Value] Context -> (sr.truth-result (sr.bitstring-status Value Context false))

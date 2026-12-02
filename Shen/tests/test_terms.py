@@ -503,6 +503,27 @@ class TermHelpersTests(unittest.TestCase):
             '   (sr.builtin "is_bitstring" [Size] [])])'
         ).strip(), '[[ok [ev-atom true]] [ok [ev-atom false]] [ok [ev-atom false]]]')
 
+    def test_positive_type_refinements_resolve_disjoint_guards(self):
+        guards = ('is_atom', 'is_boolean', 'is_function', 'is_list', 'is_map',
+                  'is_number', 'is_pid', 'is_port', 'is_reference', 'is_tuple')
+        for refinement in ('integer', 'float', 'binary', 'unaligned-bitstring'):
+            expressions = [
+                f'(st.builtin "Erlang.erlang" "{guard}" [[ev-var "x"]] [["x" {refinement}]])'
+                for guard in guards
+            ]
+            counts_as_number = refinement in ('integer', 'float')
+            expected = [
+                '[ok [ev-atom true]]' if counts_as_number and guard == 'is_number'
+                else '[ok [ev-atom false]]'
+                for guard in guards
+            ]
+            with self.subTest(refinement=refinement):
+                self.assertEqual(self.eval('[' + ' '.join(expressions) + ']').strip(),
+                                 '[' + ' '.join(expected) + ']')
+        self.assertIn('blocked', self.eval(
+            '(st.builtin "Erlang.erlang" "is_number" [[ev-var "x"]] [["x" noninteger]])'
+        ))
+
     def test_bitstring_literal_validation_checks_bytes_partial_padding_and_empty(self):
         valid = ('[jo [["kind" "bitstring"] ["bytes" [ja [[ji "160"]]]] '
                  '["last_bits" [ji "3"]] ["span" []]]]')

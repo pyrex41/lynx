@@ -1215,11 +1215,9 @@
   \\ definitions in Guards.lean have the same exact-key/error semantics.
   "Erlang.erlang" "map_get" Args Context -> (st.builtin "Erlang.maps" "get" Args Context)
   "Erlang.erlang" "is_map_key" Args Context -> (st.builtin "Erlang.maps" "is_key" Args Context)
-  "Erlang.erlang" "is_port" [V] Context ->
-    (if (or (= (sr.integer-status V Context) yes) (= (sr.float-status V Context) yes))
-      (st.bool no) (st.known-shape-bool V port))
-  "Erlang.erlang" "is_pid" [V] _ -> (st.known-shape-bool V pid)
-  "Erlang.erlang" "is_reference" [V] _ -> (st.known-shape-bool V reference)
+  "Erlang.erlang" "is_port" [V] Context -> (st.known-shape-bool V port Context)
+  "Erlang.erlang" "is_pid" [V] Context -> (st.known-shape-bool V pid Context)
+  "Erlang.erlang" "is_reference" [V] Context -> (st.known-shape-bool V reference Context)
   "Erlang.erlang" "node" [] _ -> [ok [ev-atom "nonode@nohost"]]
   "Erlang.erlang" "node" [[ev-pid _]] _ -> [ok [ev-atom "nonode@nohost"]]
   "Erlang.erlang" "node" [[ev-reference _]] _ -> [ok [ev-atom "nonode@nohost"]]
@@ -1228,32 +1226,19 @@
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "is_integer" [Value Lower Upper] Context ->
     (st.integer-within Value Lower Upper Context)
-  "Erlang.erlang" "is_tuple" [V] _ -> (st.known-shape-bool V tuple)
-  "Erlang.erlang" "is_map" [V] _ -> (st.known-shape-bool V map)
-  "Erlang.erlang" "is_atom" [[ev-atom _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_atom" [[ev-var _]] _ -> [blocked "symbolic atom predicate is undecided"]
-  "Erlang.erlang" "is_atom" [V] _ -> (st.known-shape-bool V atom)
+  "Erlang.erlang" "is_tuple" [V] Context -> (st.known-shape-bool V tuple Context)
+  "Erlang.erlang" "is_map" [V] Context -> (st.known-shape-bool V map Context)
+  "Erlang.erlang" "is_atom" [V] Context -> (st.known-shape-bool V atom Context)
   "Erlang.erlang" "is_boolean" [[ev-atom "true"]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_boolean" [[ev-atom "false"]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_boolean" [[ev-var _]] _ -> [blocked "symbolic boolean predicate is undecided"]
-  "Erlang.erlang" "is_boolean" [V] _ -> (st.known-shape-bool V boolean)
+  "Erlang.erlang" "is_boolean" [V] Context -> (st.known-shape-bool V boolean Context)
   "Erlang.erlang" "is_list" [[ev-nil]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_list" [[ev-cons _ _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_list" [[ev-var Name]] Context ->
-    (if (= (sr.refinement Name Context) nonlist) [ok [ev-atom "false"]]
-        [blocked "symbolic list predicate is undecided"])
+  "Erlang.erlang" "is_list" [[ev-var Name]] Context -> (st.symbolic-is-list Name Context)
   "Erlang.erlang" "is_list" [_] _ -> [ok [ev-atom "false"]]
   "Erlang.erlang" "is_float" [V] Context -> (sr.truth-result (sr.float-status V Context))
-  "Erlang.erlang" "is_number" [[ev-float _ _ _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_number" [[ev-float-neg _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_number" [[ev-int _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_number" [[ev-add _ _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_number" [[ev-var Name]] Context ->
-    (if (or (= (sr.integer-status [ev-var Name] Context) yes)
-            (= (sr.float-status [ev-var Name] Context) yes))
-      [ok [ev-atom "true"]]
-      [blocked "symbolic number predicate is undecided"])
-  "Erlang.erlang" "is_number" [V] _ -> (st.known-nonnumber-bool V)
+  "Erlang.erlang" "is_number" [V] Context ->
+    (st.number-shape (sr.shape-in-context V Context))
   "Erlang.erlang" "hd" [[ev-cons Head _]] _ -> [ok Head]
   "Erlang.erlang" "hd" [[ev-var Name]] Context ->
     (st.symbolic-list-error Name Context "symbolic list head is undecided")
@@ -1519,8 +1504,7 @@
 (define st.is-function1
   [ev-function _ _ _ _ _] _ -> [ok [ev-atom "true"]]
   Value Context ->
-    (if (or (not (= (sr.shape Value) unknown))
-            (= (sr.integer-status Value Context) yes))
+    (if (not (= (sr.shape-in-context Value Context) unknown))
       [ok [ev-atom "false"]]
       [blocked "symbolic function predicate is undecided"]))
 
@@ -2346,13 +2330,20 @@
   _ -> [blocked "symbolic predicate is undecided"])
 
 (define st.known-shape-bool
-  Value Expected -> (let Actual (st.shape Value)
+  Value Expected Context -> (let Actual (sr.shape-in-context Value Context)
     (if (= Actual unknown) [blocked "symbolic type predicate is undecided"]
         [ok [ev-atom (if (= Actual Expected) "true" "false")]])))
-(define st.known-nonnumber-bool
-  Value -> (let Actual (st.shape Value)
-    (if (= Actual unknown) [blocked "symbolic number predicate is undecided"]
-        [ok [ev-atom "false"]])))
+(define st.symbolic-is-list
+  Name Context ->
+    (if (or (= (sr.refinement Name Context) nonlist)
+            (not (= (sr.shape-in-context [ev-var Name] Context) unknown)))
+      [ok [ev-atom "false"]]
+      [blocked "symbolic list predicate is undecided"]))
+(define st.number-shape
+  integer -> [ok [ev-atom "true"]]
+  float -> [ok [ev-atom "true"]]
+  unknown -> [blocked "symbolic number predicate is undecided"]
+  _ -> [ok [ev-atom "false"]])
 (define st.map-generator
   _ [visible []] _ -> [ok [ev-atom "none"]]
   _ [visible [[Key Value]]] _ -> [ok [ev-tuple [Key Value [ev-atom "none"]]]]

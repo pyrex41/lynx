@@ -132,6 +132,26 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('unicode-value', out)
         self.assertIn('absent', out)
 
+    def test_list_reverse_and_exact_member_handle_improper_tails(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.lists" "reverse" '
+            ' [[ev-cons [ev-int "1"] [ev-cons [ev-int "2"] [ev-nil]]] [ev-atom "tail"]] []) '
+            '(st.builtin "Erlang.lists" "reverse" '
+            ' [[ev-cons [ev-int "1"] [ev-atom "tail"]] [ev-nil]] []) '
+            '(st.builtin "Erlang.lists" "member" '
+            ' [[ev-int "1"] [ev-cons [ev-int "1"] [ev-atom "tail"]]] []) '
+            '(st.builtin "Erlang.lists" "member" '
+            ' [[ev-atom "1"] [ev-cons [ev-int "1"] [ev-atom "tail"]]] []) '
+            '(st.builtin "Erlang.lists" "member" '
+            ' [[ev-var "x"] [ev-cons [ev-int "1"] [ev-nil]]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-cons [ev-int 2] [ev-cons [ev-int 1] [ev-atom tail]]]] '
+            '[error error [ev-atom badarg]] [ok [ev-atom true]] '
+            '[error error [ev-atom badarg]] [blocked symbolic membership equality is undecided]]',
+        )
+
     def test_node_queries_distinguish_local_identity_from_invalid_and_symbolic_inputs(self):
         out = self.eval(
             '[(st.builtin "Erlang.erlang" "node" [] []) '

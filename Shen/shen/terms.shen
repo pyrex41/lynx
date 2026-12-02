@@ -890,6 +890,8 @@
   "Erlang.binary" "match" 3 -> true
   "Erlang.binary" "split" 2 -> true
   "Erlang.binary" "split" 3 -> true
+  "Erlang.lists" "reverse" 2 -> true
+  "Erlang.lists" "member" 2 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -1037,6 +1039,8 @@
     (st.binary-search Subject Pattern [ev-nil] split Context)
   "Erlang.binary" "split" [Subject Pattern Options] Context ->
     (st.binary-search Subject Pattern Options split Context)
+  "Erlang.lists" "reverse" [List Tail] Context -> (st.reverse-list List Tail Context)
+  "Erlang.lists" "member" [Item List] Context -> (st.list-member Item List Context)
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -1430,6 +1434,25 @@
   Name Context Reason ->
     (if (st.nonlist? Name Context) [error "error" [ev-atom "badarg"]]
         [blocked Reason]))
+(define st.reverse-list
+  [ev-nil] Tail _ -> [ok Tail]
+  [ev-cons Head Rest] Tail Context -> (st.reverse-list Rest [ev-cons Head Tail] Context)
+  [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list reverse is undecided")
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.list-member
+  _ [ev-nil] _ -> [ok [ev-atom "false"]]
+  Item [ev-cons Head Tail] Context ->
+    (st.list-member-head (sr.equal Item Head Context true) Item Tail Context)
+  _ [ev-var Name] Context ->
+    (st.symbolic-list-error Name Context "symbolic list membership is undecided")
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.list-member-head
+  yes _ _ _ -> [ok [ev-atom "true"]]
+  no Item Tail Context -> (st.list-member Item Tail Context)
+  _ _ _ _ -> [blocked "symbolic membership equality is undecided"])
+
 (define st.list-length
   [ev-nil] _ -> [ok [ev-int "0"]]
   [ev-cons _ Tail] Context -> (st.list-length-step (st.list-length Tail Context))

@@ -220,6 +220,23 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated OTP list primitives preserve exact membership and arbitrary reverse tails" do
+    {_module, beam} =
+      compile_elixir("""
+      def reversed(list, tail), do: :lists.reverse(list, tail)
+      def member(item, list), do: :lists.member(item, list)
+
+      def ensures() do
+        reversed([1, 2], :tail) === [2, 1 | :tail] and
+          member(1, [1 | :tail]) and not member(:"1", [1])
+      end
+      """)
+
+    law = %{name: {:list_primitives, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

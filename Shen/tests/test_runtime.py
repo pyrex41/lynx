@@ -126,6 +126,21 @@ class RuntimeBoundaryTests(unittest.TestCase):
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
         self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
 
+    def test_atom_to_binary_uses_utf8_and_checks_latin1_range(self):
+        for text, encoding in (("café", "utf8"), ("café", "latin1"),
+                               ("🙂", "unicode"), ("", "latin1")):
+            with self.subTest(text=text, encoding=encoding):
+                data = text.encode("latin1" if encoding == "latin1" else "utf8")
+                self.probe(fixture(body=remote("atom_to_binary", atom(text), atom(encoding))),
+                           expected=ok(value("bitstring", [str(byte) for byte in data], "0")))
+        self.probe(fixture(body=remote("atom_to_binary", atom("é"))),
+                   expected=ok(value("bitstring", ["195", "169"], "0")))
+        for source, encoding in (("🙂", "latin1"), ("ok", "unknown")):
+            self.probe(fixture(body=remote("atom_to_binary", atom(source), atom(encoding))),
+                       expected=node("error", "error", value("atom", "badarg")))
+        self.probe(fixture(1, remote("atom_to_binary", var())), [value("var", "symbol")],
+                   expected=node("blocked", "symbolic atom conversion is undecided"))
+
     def test_integer_to_binary_preserves_exact_decimal_for_large_values(self):
         for number in (0, 10, -73, -(2**200 + 13)):
             with self.subTest(number=number):

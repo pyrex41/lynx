@@ -368,6 +368,8 @@
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "size" 1 -> true
   "Erlang.erlang" "integer_to_binary" 1 -> true
+  "Erlang.erlang" "atom_to_binary" 1 -> true
+  "Erlang.erlang" "atom_to_binary" 2 -> true
   "Erlang.erlang" "binary_part" 2 -> true
   "Erlang.erlang" "binary_part" 3 -> true
   "Erlang.erlang" "tuple_to_list" 1 -> true
@@ -441,10 +443,14 @@
   "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
   "Erlang.erlang" "integer_to_binary" [[ev-int Digits]] _ ->
-    [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) (st.string-codes Digits)) "0"]]
+    (st.byte-string (st.string-codes Digits))
   "Erlang.erlang" "integer_to_binary" [Value] Context ->
     (if (= (sr.integer-status Value Context) no) [error "error" [ev-atom "badarg"]]
       [blocked "symbolic integer conversion is undecided"])
+  "Erlang.erlang" "atom_to_binary" [Atom] Context ->
+    (st.atom-to-binary Atom [ev-atom "utf8"] Context)
+  "Erlang.erlang" "atom_to_binary" [Atom Encoding] Context ->
+    (st.atom-to-binary Atom Encoding Context)
   "Erlang.erlang" "binary_part" [Bin [ev-tuple [Position Length]]] Context ->
     (st.binary-part Bin Position Length Context)
   "Erlang.erlang" "binary_part" [_ Range] Context ->
@@ -527,6 +533,44 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.byte-string
+  Bytes -> [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) Bytes) "0"]])
+
+(define st.atom-to-binary
+  [ev-atom Name] [ev-atom "utf8"] _ -> (st.byte-string (st.string-codes Name))
+  [ev-atom Name] [ev-atom "unicode"] _ -> (st.byte-string (st.string-codes Name))
+  [ev-atom Name] [ev-atom "latin1"] _ ->
+    (st.atom-binary-latin1 (st.latin1-codes (st.string-codes Name) []))
+  Value [ev-atom Encoding] Context ->
+    (if (and (element? Encoding ["utf8" "unicode" "latin1"])
+             (st.undecided-atom? Value Context))
+      [blocked "symbolic atom conversion is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  Value Encoding Context ->
+    (if (and (st.undecided-atom? Encoding Context)
+             (or (= (sr.shape Value) atom) (st.undecided-atom? Value Context)))
+      [blocked "symbolic atom encoding is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.undecided-atom?
+  Value Context ->
+    (and (= (sr.shape Value) unknown) (not (= (sr.integer-status Value Context) yes))))
+
+\\ Atom names already passed UTF-8 validation. Only ASCII and the C2/C3
+\\ two-byte forms denote codepoints that fit in Latin-1.
+(define st.latin1-codes
+  [] Acc -> [bytes (reverse Acc)]
+  [Lead | More] Acc -> (st.latin1-code Lead More Acc))
+(define st.latin1-code
+  Lead More Acc -> (st.latin1-codes More [Lead | Acc]) where (< Lead 128)
+  Lead [Continuation | More] Acc ->
+    (st.latin1-codes More [(+ (* (- Lead 192) 64) (- Continuation 128)) | Acc])
+    where (or (= Lead 194) (= Lead 195))
+  _ _ _ -> invalid)
+(define st.atom-binary-latin1
+  [bytes Bytes] -> (st.byte-string Bytes)
+  _ -> [error "error" [ev-atom "badarg"]])
 
 (define st.binary-part
   [ev-bitstring Bytes "0"] [ev-int Position] [ev-int Length] _ ->

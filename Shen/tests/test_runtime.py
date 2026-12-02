@@ -291,13 +291,12 @@ class RuntimeBoundaryTests(unittest.TestCase):
             (9218868437227405311, "1.7976931348623157e308"),
             (9223372036854775808, "-0.0"),
         )
-        options = cons(atom("short"), nil())
+        call = fixture(2, remote("float_to_binary", var(0), var(1)))
+        options = value("cons", value("atom", "short"), value("nil"))
         for bits, text in examples:
             with self.subTest(bits=bits):
-                self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
-                           [float_term_from_bits(bits), value("cons", value("atom", "short"),
-                                                        value("nil"))],
-                           expected=ok(value("bitstring", [str(byte) for byte in text.encode("ascii")], "0")))
+                expected = ok(value("bitstring", [str(byte) for byte in text.encode("ascii")], "0"))
+                self.probe(call, [float_term_from_bits(bits), options], expected=expected)
 
     def test_float_to_binary_option_ranges_match_otp27(self):
         call = fixture(2, remote("float_to_binary", var(0), var(1)))

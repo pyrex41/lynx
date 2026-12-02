@@ -149,6 +149,29 @@ class TermHelpersTests(unittest.TestCase):
             '[error error [ev-atom badarg]] [error error [ev-atom badarg]]]',
         )
 
+    def test_binary_match_uses_leftmost_longest_with_absolute_scope(self):
+        subject = '[ev-bitstring ["97" "98" "97" "98"] "0"]'
+        short = '[ev-bitstring ["97"] "0"]'
+        long = '[ev-bitstring ["97" "98"] "0"]'
+        pattern = f'[ev-cons {short} [ev-cons {long} [ev-nil]]]'
+        scope = '[ev-tuple [[ev-atom "scope"] [ev-tuple [[ev-int "4"] [ev-int "-2"]]]]]'
+        invalid = '[ev-tuple [[ev-atom "scope"] [ev-tuple [[ev-int "10"] [ev-int "0"]]]]]'
+        out = self.eval(
+            f'[(st.builtin "Erlang.binary" "match" [{subject} {pattern}] []) '
+            f'(st.builtin "Erlang.binary" "match" [{subject} {pattern} '
+            f' [ev-cons {scope} [ev-nil]]] []) '
+            f'(st.builtin "Erlang.binary" "match" [{subject} {pattern} '
+            f' [ev-cons {invalid} [ev-cons {scope} [ev-nil]]]] []) '
+            f'(st.builtin "Erlang.binary" "match" [{subject} [ev-bitstring ["99"] "0"]] []) '
+            f'(st.builtin "Erlang.binary" "match" [{subject} [ev-bitstring [] "0"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-tuple [[ev-int 0] [ev-int 2]]]] '
+            '[ok [ev-tuple [[ev-int 2] [ev-int 2]]]] [error error [ev-atom badarg]] '
+            '[ok [ev-atom nomatch]] [error error [ev-atom badarg]]]',
+        )
+
     def test_bitstring_predicates_sizes_and_exact_equality(self):
         out = self.eval('[(sr.builtin "is_bitstring" [[ev-bitstring ["160"] "3"]] []) '
                         '(sr.builtin "is_binary" [[ev-bitstring ["160"] "3"]] []) '

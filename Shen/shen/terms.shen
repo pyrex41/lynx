@@ -526,6 +526,8 @@
   "Erlang.erlang" "--" 2 -> true
   "Erlang.binary" "encode_unsigned" 1 -> true
   "Erlang.binary" "last" 1 -> true
+  "Erlang.binary" "match" 2 -> true
+  "Erlang.binary" "match" 3 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -651,6 +653,10 @@
   "Erlang.binary" "last" [Value] Context ->
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary input is undecided"]
       [error "error" [ev-atom "badarg"]])
+  "Erlang.binary" "match" [Subject Pattern] Context ->
+    (st.binary-match Subject Pattern [ev-nil] Context)
+  "Erlang.binary" "match" [Subject Pattern Options] Context ->
+    (st.binary-match Subject Pattern Options Context)
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -878,6 +884,100 @@
 (define st.skip-bytes
   Bytes 0 -> Bytes
   [_ | More] Count -> (st.skip-bytes More (- Count 1)))
+
+(define st.binary-match
+  [ev-bitstring Bytes "0"] Pattern Options Context ->
+    (st.binary-match-patterns (st.binary-patterns Pattern Context) Bytes Options Context)
+  Subject _ _ Context ->
+    (if (st.undecided-shape? Subject Context) [blocked "symbolic binary subject is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.binary-patterns
+  [ev-bitstring [Byte | More] "0"] _ -> [patterns [[Byte | More]]]
+  [ev-cons Head Tail] Context -> (st.binary-pattern-list [ev-cons Head Tail] Context [])
+  [ev-tuple [[ev-atom "bm"] _]] _ -> [blocked "compiled binary patterns are unsupported"]
+  [ev-tuple [[ev-atom "ac"] _]] _ -> [blocked "compiled binary patterns are unsupported"]
+  Value Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic binary pattern is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.binary-pattern-list
+  [ev-nil] _ Patterns -> [patterns Patterns]
+  [ev-cons [ev-bitstring [Byte | More] "0"] Tail] Context Patterns ->
+    (st.binary-pattern-list Tail Context [[Byte | More] | Patterns])
+  [ev-cons Head _] Context _ ->
+    (if (st.undecided-shape? Head Context) [blocked "symbolic binary pattern is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  [ev-var Name] Context _ ->
+    (st.symbolic-list-error Name Context "symbolic binary pattern list is undecided")
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.binary-match-patterns
+  [patterns Patterns] Bytes Options Context ->
+    (let Size (length Bytes)
+      (st.binary-match-range (st.binary-match-options Options Size [range 0 Size] Context)
+                             Patterns Bytes))
+  Failure _ _ _ -> Failure)
+
+(define st.binary-match-options
+  [ev-nil] _ Range _ -> Range
+  [ev-cons [ev-tuple [[ev-atom "scope"] Part]] Tail] Size _ Context ->
+    (st.binary-match-option (st.binary-scope Part Size Context) Tail Size Context)
+  [ev-cons Head _] _ _ Context ->
+    (if (st.undecided-shape? Head Context) [blocked "symbolic binary match option is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  [ev-var Name] _ _ Context ->
+    (st.symbolic-list-error Name Context "symbolic binary options list is undecided")
+  _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.binary-match-option
+  [range Low High] Tail Size Context ->
+    (st.binary-match-options Tail Size [range Low High] Context)
+  Failure _ _ _ -> Failure)
+
+(define st.binary-scope
+  [ev-tuple [[ev-int A] [ev-int Width]]] Size _ ->
+    (let B (sn.add-signed A Width)
+         Backward (= (sn.sign Width) "-")
+         Low (if Backward B A)
+         High (if Backward A B)
+      (if (or (= (sn.sign Low) "-")
+              (= (sn.compare-int High (sn.small-decimal Size)) gt))
+        [error "error" [ev-atom "badarg"]]
+        [range (sn.small-from-mag Low) (sn.small-from-mag High)]))
+  [ev-tuple [Start Width]] _ Context ->
+    (if (or (= (sr.integer-status Start Context) no)
+            (= (sr.integer-status Width Context) no))
+      [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic binary scope is undecided"])
+  Part _ Context ->
+    (if (st.undecided-shape? Part Context) [blocked "symbolic binary scope is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.binary-match-range
+  [range Low High] Patterns Bytes ->
+    (st.binary-find Patterns (st.skip-bytes Bytes Low) Low High)
+  Failure _ _ -> Failure)
+
+(define st.binary-find
+  _ [] _ _ -> [ok [ev-atom "nomatch"]]
+  Patterns [Byte | More] Offset High ->
+    (if (>= Offset High) [ok [ev-atom "nomatch"]]
+      (let Match (st.binary-longest Patterns [Byte | More] (- High Offset) 0)
+        (if (= Match 0) (st.binary-find Patterns More (+ Offset 1) High)
+          [ok [ev-tuple [[ev-int (sn.small-decimal Offset)] [ev-int (sn.small-decimal Match)]]]]))))
+
+(define st.binary-longest
+  [] _ _ Best -> Best
+  [Pattern | More] Bytes Limit Best ->
+    (let Size (length Pattern)
+      (st.binary-longest More Bytes Limit
+        (if (and (> Size Best) (<= Size Limit) (st.binary-prefix? Pattern Bytes)) Size Best))))
+
+(define st.binary-prefix?
+  [] _ -> true
+  [Byte | Pattern] [Byte | Bytes] -> (st.binary-prefix? Pattern Bytes)
+  _ _ -> false)
 
 (define st.items-list
   [] -> [ev-nil]

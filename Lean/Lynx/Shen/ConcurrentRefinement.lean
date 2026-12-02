@@ -655,14 +655,15 @@ public theorem monitored_child_down_fifo (message reason : Lynx.Term) :
   exact ⟨rfl, rfl⟩
 
 /-- Handling the first child's DOWN appends the OTP-shaped message and
-removes the parent's monitor entry. -/
+removes the parent's monitor entry, making any duplicate DOWN inert. -/
 public theorem monitored_child_down_handle (reason : Lynx.Term) :
     let (child, spawned) := (state [] []).spawnWith [] { monitor := true }
     let handled := (spawned.handle [] none ⟨child, .down [1] reason⟩).1
     (handled.process []).mailbox =
         [.tuple #[.atom "DOWN", .reference [1], .atom "process", .pid child, reason]] ∧
-      (handled.process []).monitoring = [] := by
-  cases normal : isNormal reason <;> simp only [State.handle, normal] <;> exact ⟨rfl, rfl⟩
+      (handled.process []).monitoring = [] ∧
+      handled.inertEntry [] ⟨child, .down [1] reason⟩ = true := by
+  cases normal : isNormal reason <;> simp only [State.handle, normal] <;> exact ⟨rfl, rfl, rfl⟩
 
 /-- Two monitored spawns from the initial root allocate distinct references
 and leave both registrations live. -/

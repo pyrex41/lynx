@@ -1,7 +1,7 @@
 module
 
 public meta import LynxTest.ProofAudit
-public import Lynx.Shen.GeneratedClosedWitness
+public import Lynx.Shen.GeneratedClosedReverse
 public import LynxTest.Fixtures.SelfRoundtripReplay
 
 namespace LynxTest.ShenClosedWitness
@@ -92,6 +92,18 @@ private theorem closed_driver : runDriverSource
       some (.list [.symbol "witness"]) := by
   exact witness.driver (fun _ _ => none)
 
+/-- Reflection requires only the selected source output, not a typed choice. -/
+private theorem reflected_self (values : List SValue) (next : SValue)
+    (dispatch : runDispatchSource (modeledCall 28) (liveEncoding [] fullCode [] []) = some (.list values))
+    (selected : values[0]? = some (.list [.symbol "transition", portableEventEncoding .self, next])) :
+    stateEncoding s1 = next := by
+  have valid : LiteralCode fullCode := .self _ _ (.send _ _ _ (.receive _ _ _ (.returnValue _)))
+  obtain ⟨state, chosen, encoded⟩ := dispatch_portable_reflects [] fullCode valid [] [] 0 values .self next dispatch selected
+  have same : state = s1 := by
+    change some (Event.self 0, s1) = some (Event.self 0, state) at chosen
+    simpa using chosen.symm
+  simpa [same] using encoded
+
 public theorem closed_fixture_reaches :
     Lynx.reachable (Lynx.Shen.SingleRootCore.translated "hello" "hello" "hello") (.ok (.atom "hello")) := by
   exact ClosedObjectWitness.reaches "hello" "hello" "hello" 5 nodes LynxTest.SelfRoundtripReplay.trace
@@ -102,4 +114,5 @@ end LynxTest.ShenClosedWitness
 run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ShenClosedWitness
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_driver
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reflected_self
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

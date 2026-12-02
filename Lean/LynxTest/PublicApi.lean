@@ -13,6 +13,7 @@ public import Lynx.Modules.Erlang.sets
 public import Lynx.Modules.Erlang.persistent_term
 public import Lynx.Modules.Erlang.elixir_erl_pass
 public import Lynx.Modules.Erlang.gen_server
+public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
 public import Lynx.Servers.Client
@@ -953,6 +954,39 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Servers.statePairs",
   "Lynx.Servers.statesOf",
   "Lynx.Servers.verdict",
+  "Lynx.Shen.Evaluation",
+  "Lynx.Shen.Evaluation.blocked",
+  "Lynx.Shen.Evaluation.didReturn",
+  "Lynx.Shen.Evaluation.returned",
+  "Lynx.Shen.IntegerExpression",
+  "Lynx.Shen.IntegerExpression.add",
+  "Lynx.Shen.IntegerExpression.denote",
+  "Lynx.Shen.IntegerExpression.literal",
+  "Lynx.Shen.IntegerExpression.normalize",
+  "Lynx.Shen.IntegerExpression.normalizeAdd",
+  "Lynx.Shen.IntegerExpression.variable",
+  "Lynx.Shen.ReturnGoal",
+  "Lynx.Shen.ReturnGoal.Holds",
+  "Lynx.Shen.ReturnGoal.allIntegers",
+  "Lynx.Shen.ReturnGoal.allTerms",
+  "Lynx.Shen.ReturnGoal.both",
+  "Lynx.Shen.ReturnGoal.implies",
+  "Lynx.Shen.ReturnGoal.returns",
+  "Lynx.Shen.ReturnGoal.someInteger",
+  "Lynx.Shen.ReturnGoal.someTerm",
+  "Lynx.Shen.ReturnProof",
+  "Lynx.Shen.ScopedReturnFacts.Call",
+  "Lynx.Shen.ScopedReturnFacts.Call.arguments",
+  "Lynx.Shen.ScopedReturnFacts.Call.functionName",
+  "Lynx.Shen.ScopedReturnFacts.Call.mk",
+  "Lynx.Shen.ScopedReturnFacts.Call.moduleName",
+  "Lynx.Shen.ScopedReturnFacts.Claim",
+  "Lynx.Shen.ScopedReturnFacts.Evaluates",
+  "Lynx.Shen.ScopedReturnFacts.ReturnJudgment",
+  "Lynx.Shen.ScopedReturnFacts.factsContext",
+  "Lynx.Shen.instDecidableEqEvaluation",
+  "Lynx.Shen.instReprEvaluation",
+  "Lynx.Shen.lookupReturnFact",
   "Lynx.SpawnOptions",
   "Lynx.SpawnOptions.link",
   "Lynx.SpawnOptions.mk",

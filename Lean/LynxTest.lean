@@ -56,3 +56,4 @@ import LynxTest.ShenSingleRootPortableReplay
 import LynxTest.ShenGeneratedRootReplay
 import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
+import LynxTest.ShenScopedReturnFacts

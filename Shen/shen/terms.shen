@@ -1055,6 +1055,10 @@
       (if (= (length Patterns) (length Values))
           (st.match-patterns Patterns Values Context)
           no))
+  "tuple" Pattern [ev-var Name] Context ->
+    (if (= (sr.refinement Name Context) [not-tuple-arity (length (sr.array (sr.get Pattern "elements")))])
+      no
+      (sr.constructor-mismatch tuple [ev-var Name] Context))
   "tuple" _ Value Context -> (sr.constructor-mismatch tuple Value Context)
   "map" Pattern [ev-map Pairs] Context -> (st.match-map-pattern (sr.array (sr.get Pattern "entries")) Pairs Context)
   "map" _ Value Context -> (sr.constructor-mismatch map Value Context)

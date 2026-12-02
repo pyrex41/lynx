@@ -192,6 +192,7 @@
   [value [ev-nil]] _ _ -> [ev-nil]
   [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
     [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
+  [tuple-fields Names] _ Refinements -> [ev-tuple (sk.arguments Names Refinements)]
   _ Name _ -> [ev-var Name])
 
 (define sk.arguments
@@ -554,6 +555,10 @@
              (sk.rule Files [law Key Params Requirement Expectation] Checked
                       [[Variable nonbitstring] | Refinements] Context OtherProof))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-tuple Variable Fields TupleProof OtherProof] ->
+    (sk.tuple-branches Files [law Key Params Requirement Expectation]
+      Params Checked Refinements Context Variable Fields TupleProof OtherProof)
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context
@@ -571,6 +576,23 @@
   _ Law Checked _ _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
   _ _ _ _ _ _ -> false)
+
+(define sk.fresh-fields?
+  [] _ _ -> true
+  [Field | More] Params Refinements ->
+    (and (sk.fresh? Field Params Refinements) (sk.fresh-fields? More Params Refinements)))
+
+(define sk.tuple-branches
+  Files Law Params Checked Refinements Context Variable Fields TupleProof OtherProof ->
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (sk.names? Fields)
+        (and (sk.fresh-fields? Fields Params Refinements)
+          (and (sk.rule Files Law Checked
+                 [[Variable [tuple-fields Fields]] | (append (sk.bound-parameters Fields) Refinements)]
+                 Context TupleProof)
+               (sk.rule Files Law Checked
+                 [[Variable [not-tuple-arity (length Fields)]] | Refinements]
+                 Context OtherProof))))))
 
 \\ Fresh fields denote arbitrary Terms, including improper tails. The
 \\ complement is every term that is neither nil nor cons.

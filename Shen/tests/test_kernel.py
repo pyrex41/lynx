@@ -1215,6 +1215,23 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(program, node("cases-list", "x0", head, tail,
                                         node("normalize"), node("normalize"), node("vacuous")))
 
+    def test_tuple_split_excludes_only_the_selected_arity(self):
+        def has_arity(arity):
+            tuple_pattern = {"kind": "tuple", "elements": [var(i + 1) for i in range(arity)], "span": []}
+            return {"kind": "match", "expressions": [var()], "span": [], "cases": [
+                {"patterns": [tuple_pattern], "body": returned(atom("true")), "span": []},
+                {"patterns": [var(arity + 1)], "body": returned(atom("false")), "span": []},
+            ]}
+
+        proof = node("cases-tuple", "x0", ["left", "right"], node("normalize"), node("vacuous"))
+        binary_tuple = has_arity(2)
+        program = fixture(1, body=binary_tuple, requires=binary_tuple)
+        self.verified(program, proof)
+        self.rejected(fixture(1, body=binary_tuple, requires=has_arity(3)), proof)
+        self.rejected(fixture(1, body=binary_tuple), proof)
+        for fields in (["left", "left"], ["x0", "right"]):
+            self.rejected(program, node("cases-tuple", "x0", fields, node("normalize"), node("vacuous")))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

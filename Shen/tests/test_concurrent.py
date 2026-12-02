@@ -184,7 +184,7 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
                         allowed = f'[[atom "{case["model_exit"]}"]]'
                         expression = ("(cc.otp-results-match? (cc.otp-exits (cc.explore " +
                                       machine + " 50)) " + allowed + ")")
-                    elif case.get("kind") in ("remote_exit", "remote_exit_race"):
+                    elif case.get("kind") in ("remote_exit", "remote_exit_race", "spawn_monitor"):
                         allowed = "[" + " ".join(
                             f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
                         expression = ("(cc.otp-results-match? (cc.otp-child-outcomes "
@@ -214,5 +214,7 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
                         self.assertEqual(observed, case["otp_outcome"])
                     elif case.get("kind") == "remote_exit_race":
                         self.assertIn(observed, case["otp_outcomes"])
+                    elif case.get("kind") == "spawn_monitor":
+                        self.assertEqual(observed, case["otp_outcome"])
                     else:
                         self.assertIn(observed, case["model_outcomes"])

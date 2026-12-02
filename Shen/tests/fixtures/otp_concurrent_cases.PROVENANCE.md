@@ -23,7 +23,11 @@ non-inert signals are handled; receive scans the handled mailbox in order and
 keeps nonmatching messages. They cover an empty mailbox, selecting the second
 of two queued self-messages, and preserving a queued nonmatch for a later
 receive. An exit signal queued while a process is in receive-zero is handled
-before timeout as well.
+before timeout as well. Monitored child return is split into termination and a
+separate DOWN-delivery transition, matching Lean `State.terminate` followed by
+its pending DOWN phase. The monitored-spawn cases check normal completion,
+PID-derived distinct reference identities in this bounded model, and that the
+child's earlier messages stay ahead of its DOWN in the parent mailbox.
 
 Each case contains both a normal Erlang expression and the corresponding
 closed `cc` instruction program. `test_concurrent.py` runs the OTP expression

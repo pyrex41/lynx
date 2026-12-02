@@ -25,6 +25,7 @@
   [atom Name] -> (string? Name)
   [integer N] -> (integer? N)
   [pid N] -> (and (integer? N) (>= N 0))
+  [reference N] -> (and (integer? N) (>= N 0))
   [tuple Values] -> (cc.terms? Values)
   [nil] -> true
   [cons Head Tail] -> (and (cc.term? Head) (cc.term? Tail))
@@ -103,12 +104,15 @@
             (cc.handle Id Env Code Queue Mailbox running Next Processes))
   [process Id Env Code Queue Mailbox [await-exit]] Next Processes ->
     (cc.handle Id Env Code Queue Mailbox [await-exit] Next Processes)
+  [process Id Env _ _ _ [exiting Parent Reference Reason]] Next Processes ->
+    (cc.monitor-down-step Id Env Parent Reference Reason Next Processes)
   _ _ _ -> [])
 (define cc.handle
   _ _ _ [] _ _ _ _ -> []
   Id Env _ [[exit-signal Id Reason] | More] Mailbox [await-exit] Next Processes ->
     [[transition [exit-signal Id Reason] [configuration Next (cc.replace Id
-      [process Id Env [] [] [] [exited (cc.exit-reason Reason)]] Processes)]]]
+      [process Id Env [] [] [] (cc.process-exit-status (cc.monitor-info Env)
+        (cc.exit-reason Reason))] Processes)]]]
   Id Env Code [[exit-signal Source Reason] | More] Mailbox Status Next Processes ->
     (cc.handle-exit-signal Id Env Code More Mailbox Status Next Processes Source Reason)
   Id Env Code [[signal Source Message] | More] Mailbox Status Next Processes ->
@@ -128,6 +132,14 @@
         (append (cc.replace Id [process Id [[Name [pid Next]] | Env] More Queue Mailbox running] Processes)
                 [[process Next Env Child [] [] running]])]]]
       [[unsupported "invalid spawn binder"]])
+  Id Env [[spawn-monitor Name Child] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      [[transition [spawn-monitor Id Next] [configuration (+ Next 1)
+        (append (cc.replace Id
+                  [process Id [[Name [tuple [[pid Next] [reference Next]]]] | Env]
+                    More Queue Mailbox running] Processes)
+                [[process Next [[monitor Id [reference Next]] | Env] Child [] [] running]])]]]
+      [[unsupported "invalid spawn-monitor binder"]])
   Id Env [[send Name Destination Message] | More] Queue Mailbox Next Processes ->
     (cc.send-values (cc.value Destination Env) (cc.value Message Env)
       Name Id Env More Queue Mailbox Next Processes)
@@ -184,7 +196,8 @@
       (cc.replace Id [process Id Env Code More Mailbox Status] Processes)]]]
   Id Env _ _ _ _ Next Processes Source Reason ->
     [[transition [exit-signal Id Source Reason] [configuration Next
-      (cc.replace Id [process Id Env [] [] [] [exited (cc.exit-reason Reason)]] Processes)]]])
+      (cc.replace Id [process Id Env [] [] []
+        (cc.process-exit-status (cc.monitor-info Env) (cc.exit-reason Reason))] Processes)]]])
 (define cc.enqueue-exit
   [configuration Next Processes] Source Target Reason ->
     (cc.enqueue-exit-found (cc.find Target Processes) Next Processes Source Reason))
@@ -209,6 +222,23 @@
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ _ _ _ _ _ _ _ _ _ -> [[unsupported "exit-send target is not a PID"]])
+(define cc.monitor-info
+  [[monitor Parent Reference] | _] -> [found [Parent Reference]]
+  [_ | More] -> (cc.monitor-info More)
+  [] -> none)
+(define cc.process-exit-status
+  [found [Parent Reference]] Reason -> [exiting Parent Reference Reason]
+  none Reason -> [exited Reason])
+(define cc.return-process-status
+  [found [Parent Reference]] _ -> [exiting Parent Reference [atom "normal"]]
+  none Value -> [done Value])
+(define cc.monitor-down-step
+  Id Env Parent Reference Reason Next Processes ->
+    (let Message [tuple [[atom "DOWN"] Reference [atom "process"] [pid Id] Reason]]
+         Updated [configuration Next
+           (cc.replace Id [process Id Env [] [] [] [exited Reason]] Processes)]
+      [[transition [monitor-down Id Parent Reference Reason]
+        (cc.enqueue Updated Id Parent Message)]]))
 (define cc.receive-ready
   yes Mailbox Pattern Name Id Env More Queue Next Processes ->
     (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
@@ -259,7 +289,8 @@
 (define cc.return-value
   [found Value] Id Env Queue Mailbox Next Processes ->
     [[transition [exit Id Value] [configuration Next
-      (cc.replace Id [process Id Env [] Queue Mailbox [done Value]] Processes)]]]
+      (cc.replace Id [process Id Env [] [] []
+        (cc.return-process-status (cc.monitor-info Env) Value)] Processes)]]]
   [unknown Reason] _ _ _ _ _ _ -> [[unsupported Reason]])
 
 (define cc.finished?

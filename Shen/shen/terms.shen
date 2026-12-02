@@ -193,6 +193,8 @@
   "Erlang.erlang" "is_function" 1 -> true
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
+  "Erlang.erlang" "tuple_to_list" 1 -> true
+  "Erlang.erlang" "make_tuple" 2 -> true
   "Erlang.erlang" "element" 2 -> true
   "Erlang.erlang" "setelement" 3 -> true
   "Erlang.erlang" "map_size" 1 -> true
@@ -255,6 +257,12 @@
   "Erlang.erlang" "length" [V] Context -> (st.list-length V Context)
   "Erlang.erlang" "++" [Left Right] Context -> (st.list-append Left Right Context)
   "Erlang.erlang" "--" [Left Right] Context -> (st.list-subtract Left Right Context)
+  "Erlang.erlang" "tuple_to_list" [[ev-tuple Items]] _ -> [ok (st.items-list Items)]
+  "Erlang.erlang" "tuple_to_list" [[ev-var Name]] Context ->
+    (if (= (sr.refinement Name Context) integer) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic tuple conversion is undecided"])
+  "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
   "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
   "Erlang.erlang" "tuple_size" [_] _ -> [error "error" [ev-atom "badarg"]]
@@ -319,6 +327,25 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.items-list
+  [] -> [ev-nil]
+  [Item | More] -> [ev-cons Item (st.items-list More)])
+
+(define st.make-tuple
+  [ev-int Size] Value _ ->
+    (if (or (= (sn.sign Size) "-") (= (sn.mag-compare Size "16777215") gt))
+      [error "error" [ev-atom "badarg"]]
+      (if (= (sn.mag-compare Size "4096") gt)
+        [blocked "tuple construction exceeds the Shen resource budget"]
+        [ok [ev-tuple (st.repeat (sn.small-from-mag Size) Value [])]]))
+  Size _ Context ->
+    (if (= (sr.integer-status Size Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic tuple arity is undecided"]))
+
+(define st.repeat
+  0 _ Items -> Items
+  N Value Items -> (st.repeat (- N 1) Value [Value | Items]))
 
 (define st.pairs-list
   [] -> [ev-nil]

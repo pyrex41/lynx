@@ -278,6 +278,22 @@ class RuntimeBoundaryTests(unittest.TestCase):
             invalid.update(change)
             self.probe(invalid, rejected=True)
 
+    def test_tuple_construction_and_conversion(self):
+        for arity in (0, 3):
+            body = bind(remote("make_tuple", integer(arity), atom("item")), 0,
+                        remote("tuple_to_list", var()))
+            expected = value("nil")
+            for _ in range(arity):
+                expected = value("cons", value("atom", "item"), expected)
+            self.probe(fixture(body=body), expected=ok(expected))
+        for arity in (integer(-1), integer(16_777_216), atom("two")):
+            self.probe(fixture(body=remote("make_tuple", arity, atom("item"))),
+                       expected=node("error", "error", value("atom", "badarg")))
+        self.probe(fixture(body=remote("make_tuple", integer(4097), atom("item"))),
+                   expected=node("blocked", "tuple construction exceeds the Shen resource budget"))
+        self.probe(fixture(1, remote("tuple_to_list", var())), [value("var", "x")],
+                   expected=node("blocked", "symbolic tuple conversion is undecided"))
+
     def test_function_value_metadata_and_is_function_predicates(self):
         callback = {"kind": "function", "external": False, "module": "higher_order",
                     "name": "callback", "arity": 1, "captures": [], "span": []}

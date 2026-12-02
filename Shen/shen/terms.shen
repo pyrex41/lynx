@@ -2277,9 +2277,7 @@
       (if (= Selection missing)
         (if (st.map-order-search? Context) [need-map-order Pairs Visible]
           [blocked "map generator order or visible keys are undecided"])
-        (st.map-generator-ordered [visible Selection]))))
-(define st.map-generator-ordered
-  [visible Pairs] -> [ok (st.map-generator-chain Pairs)])
+        [ok (st.map-generator-chain Selection)])))
 (define st.map-generator-chain
   [] -> [ev-atom "none"]
   [[Key Value] | More] -> [ev-tuple [Key Value (st.map-generator-chain More)]])
@@ -2299,8 +2297,8 @@
   _ [] -> []
   Head [Permutation | More] -> [[Head | Permutation] | (st.map-insert-after-head Head More)])
 
-\\ Map enumeration order is unspecified. Only return a list when its
-\\ projection is identical for every permutation of the visible bindings.
+\\ Outside exhaustive search, return a list only when its projection is
+\\ identical for every permutation of the visible bindings.
 (define st.map-enumerate
   Kind [ev-map Pairs] Context ->
     (st.map-enumerate-select Kind Pairs (st.visible Pairs) Context)
@@ -2315,7 +2313,6 @@
         (if (st.map-order-search? Context) [need-map-order Pairs Visible]
           (st.map-enumerate-visible Kind [visible Visible]))
         (st.map-project-selected Kind Selection))))
-  Kind unknown _ -> [blocked "symbolic map key comparison is undecided"]
 (define st.map-order-search?
   [[map-order-search] | _] -> true
   [_ | More] -> (st.map-order-search? More)

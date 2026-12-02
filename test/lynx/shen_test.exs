@@ -280,6 +280,22 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated structural comparisons preserve exact map keys and tuple arity" do
+    {_module, beam} =
+      compile_elixir("""
+      def less(left, right), do: left < right
+
+      def ensures() do
+        less(%{2 => :x}, %{1.0 => :x}) and less({2}, {1, 2}) and
+          less([:x | :a], [:x | :b]) and less(<<97>>, <<97, 0::1>>)
+      end
+      """)
+
+    law = %{name: {:structural_order, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

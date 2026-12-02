@@ -137,7 +137,7 @@
       (sn.rounding-unknown Value))
     where (element? Op ["floor" "ceil" "round" "trunc"])
   Op [Left Right] _ ->
-    (sn.numeric-order-result Op Left Right (sn.compare-number Left Right))
+    (sn.numeric-order-result Op Left Right (st.order Left Right false))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]

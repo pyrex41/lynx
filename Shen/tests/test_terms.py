@@ -204,6 +204,23 @@ class TermHelpersTests(unittest.TestCase):
             '[blocked symbolic Elixir field receiver is undecided] [ok [ev-int 4]]]',
         )
 
+    def test_term_order_compares_nested_data_with_exact_map_keys(self):
+        comparisons = (
+            '([ev-atom "a"] [ev-atom "café"] false)',
+            '([ev-tuple [[ev-int "2"]]] [ev-tuple [[ev-int "1"] [ev-int "2"]]] false)',
+            '([ev-cons [ev-atom "x"] [ev-atom "a"]] [ev-cons [ev-atom "x"] [ev-atom "b"]] false)',
+            '([ev-bitstring ["97"] "0"] [ev-bitstring ["97" "0"] "1"] false)',
+            '([ev-map [[[ev-int "2"] [ev-atom "x"]]]] '
+            ' [ev-map [[[ev-float jfalse "1023" "0"] [ev-atom "x"]]]] false)',
+            '([ev-map [[[ev-atom "a"] [ev-int "1"]] [[ev-atom "a"] [ev-int "9"]]]] '
+            ' [ev-map [[[ev-atom "a"] [ev-float jfalse "1023" "0"]]]] false)',
+            '([ev-map [[[ev-atom "b"] [ev-int "9"]] [[ev-atom "a"] [ev-int "1"]]]] '
+            ' [ev-map [[[ev-atom "a"] [ev-int "2"]] [[ev-atom "b"] [ev-int "0"]]]] false)',
+            '([ev-reference "1"] [ev-reference "2"] false)',
+        )
+        forms = " ".join(f"(st.order {args[1:-1]})" for args in comparisons)
+        self.assertEqual(self.eval(f"[{forms}]").strip(), "[lt lt lt lt lt eq lt unknown]")
+
     def test_math_rounding_returns_floats_and_preserves_negative_zero(self):
         out = self.eval(
             '[(st.builtin "Erlang.math" "ceil" [[ev-float jtrue "1021" "0"]] []) '

@@ -585,6 +585,99 @@
   [ev-map _] -> map
   Value -> (sr.shape Value))
 
+(define st.order
+  Same Same _ -> eq
+  Left Right Exact ->
+    (let A (st.order-rank (sr.shape Left) Exact)
+         B (st.order-rank (sr.shape Right) Exact)
+      (if (or (= A unknown) (= B unknown)) unknown
+        (let Rank (st.host-order A B)
+          (if (= Rank eq) (st.order-same-rank Left Right Exact) Rank)))))
+
+(define st.order-rank
+  integer _ -> 0
+  float true -> 1
+  float false -> 0
+  atom _ -> 2
+  reference _ -> 3
+  function _ -> 4
+  pid _ -> 5
+  tuple _ -> 6
+  map _ -> 7
+  nil _ -> 8
+  cons _ -> 9
+  bitstring _ -> 10
+  _ _ -> unknown)
+
+(define st.host-order
+  A B -> (if (< A B) lt (if (> A B) gt eq)))
+
+(define st.order-same-rank
+  [ev-atom A] [ev-atom B] _ -> (st.order-bytes (st.string-codes A) (st.string-codes B))
+  [ev-float AS "0" "0"] [ev-float BS "0" "0"] true ->
+    (if (= AS BS) eq (if (= AS jtrue) lt gt))
+  [ev-function External Module Name Arity A] [ev-function External Module Name Arity B] Exact ->
+    (st.order-list A B Exact)
+  [ev-tuple A] [ev-tuple B] Exact ->
+    (let Size (st.host-order (length A) (length B))
+      (if (= Size eq) (st.order-list A B Exact) Size))
+  [ev-cons AH AT] [ev-cons BH BT] Exact ->
+    (let Head (st.order AH BH Exact)
+      (if (= Head eq) (st.order AT BT Exact) Head))
+  [ev-bitstring A AL] [ev-bitstring B BL] _ ->
+    (st.order-bytes
+      (st.take-count (sn.small-from-mag (st.bitstring-size A AL)) (st.bytes-to-bits A))
+      (st.take-count (sn.small-from-mag (st.bitstring-size B BL)) (st.bytes-to-bits B)))
+  [ev-map A] [ev-map B] Exact -> (st.order-maps (st.order-map-view A) (st.order-map-view B) Exact)
+  A B _ -> (sn.compare-number A B))
+
+(define st.order-bytes
+  [] [] -> eq
+  [] _ -> lt
+  _ [] -> gt
+  [A | As] [B | Bs] ->
+    (let Current (st.host-order A B)
+      (if (= Current eq) (st.order-bytes As Bs) Current)))
+
+(define st.order-list
+  [] [] _ -> eq
+  [] _ _ -> lt
+  _ [] _ -> gt
+  [A | As] [B | Bs] Exact ->
+    (let Current (st.order A B Exact)
+      (if (= Current eq) (st.order-list As Bs Exact) Current)))
+
+(define st.order-map-view
+  [] -> [ordered []]
+  [Pair | More] -> (st.order-map-insert Pair (st.order-map-view More)))
+
+(define st.order-map-insert
+  Pair [ordered []] -> [ordered [Pair]]
+  [Key Value] [ordered [[Other OtherValue] | More]] ->
+    (let Order (st.order Key Other true)
+      (cases
+        (= Order lt) [ordered [[Key Value] [Other OtherValue] | More]]
+        (= Order eq) [ordered [[Key Value] | More]]
+        (= Order gt) (st.order-map-prepend [Other OtherValue]
+                       (st.order-map-insert [Key Value] [ordered More]))
+        true unknown))
+  _ _ -> unknown)
+
+(define st.order-map-prepend
+  Pair [ordered Pairs] -> [ordered [Pair | Pairs]]
+  _ _ -> unknown)
+
+(define st.order-maps
+  [ordered A] [ordered B] Exact ->
+    (let Size (st.host-order (length A) (length B))
+      (if (= Size eq)
+        (let Keys (st.order-list (map (/. Pair (hd Pair)) A) (map (/. Pair (hd Pair)) B) true)
+          (if (= Keys eq) (st.order-list (map (/. Pair (hd (tl Pair))) A)
+                                          (map (/. Pair (hd (tl Pair))) B) Exact)
+            Keys))
+        Size))
+  _ _ _ -> unknown)
+
 (define st.equal
   [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal-list A B Context Exact)
   [ev-map A] [ev-map B] Context Exact -> (st.equal-map A B Context Exact)

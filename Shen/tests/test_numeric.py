@@ -108,7 +108,9 @@ class NumericPrimitiveTests(unittest.TestCase):
         for args in ('[[ev-int "1"] [ev-atom "a"]]',
                      '[[ev-atom "a"] [ev-atom "b"]]'):
             output = self.expr(f'(sn.builtin "<" {args} [])')
-            self.assertIn('[blocked term comparison requires the complete term order]', output, output)
+            self.assertIn('[ok [ev-atom true]]', output, output)
+        unknown = self.expr('(sn.builtin "<" [[ev-var "x"] [ev-atom "a"]] [])')
+        self.assertIn('[blocked term comparison requires the complete term order]', unknown, unknown)
 
     def test_bitwise_complement_matches_unbounded_signed_integer_semantics(self):
         rng = random.Random(0xB17)

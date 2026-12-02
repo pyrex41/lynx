@@ -352,6 +352,22 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated phash2 calls match the pinned OTP portable hash" do
+    {_module, beam} =
+      compile_elixir("""
+      def hash(value), do: :erlang.phash2(value, 4_294_967_296)
+
+      def ensures() do
+        hash(%{1 => :a, 1.0 => :b}) === 2_632_281_952 and
+          hash(<<1::1>>) === 3_994_547_237 and hash([1, 2, 3, 4, 5 | :tail]) === 2_024_414_587
+      end
+      """)
+
+    law = %{name: {:portable_hash, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

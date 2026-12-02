@@ -221,6 +221,32 @@ class TermHelpersTests(unittest.TestCase):
         forms = " ".join(f"(st.order {args[1:-1]})" for args in comparisons)
         self.assertEqual(self.eval(f"[{forms}]").strip(), "[lt lt lt lt lt eq lt unknown]")
 
+    def test_portable_hash_matches_pinned_otp_for_concrete_terms(self):
+        terms = (
+            '[ev-int "0"]', '[ev-int "-1"]', '[ev-int "-134217728"]', '[ev-int "134217728"]',
+            f'[ev-int "{2**130}"]', f'[ev-int "{-(2**130)}"]',
+            '[ev-float jfalse "1023" "2251799813685248"]', '[ev-float jtrue "0" "0"]',
+            '[ev-nil]', '[ev-atom "é"]', '[ev-atom "Ā"]', '[ev-bitstring [] "0"]',
+            '[ev-bitstring ["128"] "1"]',
+            '[ev-bitstring ["0" "1" "2" "3" "4" "5" "6" "7" "8" "9" "10" "11" "12"] "0"]',
+            '[ev-cons [ev-int "1"] [ev-cons [ev-int "2"] [ev-cons [ev-int "3"] '
+            '[ev-cons [ev-int "4"] [ev-cons [ev-int "5"] [ev-atom "tail"]]]]]]',
+            '[ev-tuple [[ev-atom "x"] [ev-nil] [ev-cons [ev-int "255"] [ev-cons [ev-int "256"] [ev-nil]]]]]',
+            '[ev-map [[[ev-int "1"] [ev-atom "a"]] [[ev-float jfalse "1023" "0"] [ev-atom "b"]]]]',
+        )
+        expected = (3175731469, 1117813597, 874979335, 2562491755, 1200553429, 552595767,
+                    2023646235, 423528920, 3468870702, 233, 3264, 147926629, 3994547237,
+                    3937812469, 2024414587, 3941461483, 2632281952)
+        for term, word in zip(terms, expected, strict=True):
+            with self.subTest(term=term):
+                self.assertEqual(
+                    self.eval(f'(st.builtin "Erlang.erlang" "phash2" [{term} [ev-int "4294967296"]] [])').strip(),
+                    f'[ok [ev-int {word}]]',
+                )
+        self.assertEqual(self.eval('(st.builtin "Erlang.erlang" "phash2" [[ev-int "0"]] [])').strip(),
+                         f'[ok [ev-int {expected[0] & ((1 << 27) - 1)}]]')
+        self.assertIn("blocked", self.eval('(st.builtin "Erlang.erlang" "phash2" [[ev-pid "root"]] [])'))
+
     def test_raise_stacktrace_validation_preserves_result_and_exception_classes(self):
         frame = '[ev-tuple [[ev-atom "m"] [ev-atom "f"] [ev-int "1"]]]'
         invalid_frame = '[ev-tuple [[ev-atom "m"] [ev-atom "f"] [ev-int "1"] [ev-int "0"]]]'

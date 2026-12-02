@@ -1081,6 +1081,8 @@
       (st.match-map-pattern More Pairs Context)))
 
 (define st.builtin?
+  "Erlang.erlang" "phash2" 1 -> true
+  "Erlang.erlang" "phash2" 2 -> true
   "Erlang.erlang" "fun_info_mfa" 1 -> true
   "Erlang.erlang" "error" 2 -> true
   "Erlang.erlang" "error" 3 -> true
@@ -1150,6 +1152,8 @@
   _ _ _ -> false)
 
 (define st.builtin
+  "Erlang.erlang" "phash2" [Value] Context -> (sh.phash Value [ev-int "134217728"] Context)
+  "Erlang.erlang" "phash2" [Value Range] Context -> (sh.phash Value Range Context)
   "Erlang.erlang" "fun_info_mfa" [[ev-function _ Module Name Arity _]] _ ->
     [ok [ev-tuple [[ev-atom Module] [ev-atom Name] [ev-int Arity]]]]
   "Erlang.erlang" "fun_info_mfa" [Value] Context ->
@@ -2070,3 +2074,160 @@
 (define st.tuple-set-cons
   _ no -> no
   Head More -> [Head | More])
+
+\\ Portable make_hash2 for concrete terms. Normalize each intermediate to an
+\\ unsigned word before shifting, as in the OTP implementation.
+(define sh.word
+  Value -> (shen-jit.bit-and Value 4294967295))
+(define sh.const
+  N -> (sh.word (* 2654435769 N)))
+(define sh.right-mix
+  A B C Shift -> (shen-jit.bit-xor (sh.word (- (- A B) C)) (shen-jit.shift-right C Shift)))
+(define sh.left-mix
+  A B C Shift -> (shen-jit.bit-xor (sh.word (- (- A B) C)) (sh.word (shen-jit.shift-left C Shift))))
+(define sh.mix
+  A B C ->
+    (let A1 (sh.right-mix A B C 13)
+         B1 (sh.left-mix B C A1 8)
+         C1 (sh.right-mix C A1 B1 13)
+         A2 (sh.right-mix A1 B1 C1 12)
+         B2 (sh.left-mix B1 C1 A2 16)
+         C2 (sh.right-mix C1 A2 B2 5)
+         A3 (sh.right-mix A2 B2 C2 3)
+         B3 (sh.left-mix B2 C2 A3 10)
+         C3 (sh.right-mix C2 A3 B3 15)
+      [A3 B3 C3]))
+(define sh.hash-words
+  A B Kind Hash ->
+    (let Constant (sh.const Kind)
+      (hd (tl (tl (sh.mix (sh.word (+ Constant A)) (sh.word (+ Constant B)) Hash))))))
+(define sh.hash-word
+  Word Kind Hash -> (sh.hash-words Word 0 Kind Hash))
+
+(define sh.phash
+  Value [ev-int Range] Context ->
+    (if (and (not (= (sn.compare-int Range "1") lt))
+             (not (= (sn.compare-int Range "4294967296") gt)))
+      (sh.hash-result (sh.term Value 0 Context) Range)
+      [error "error" [ev-atom "badarg"]])
+  _ Range Context ->
+    (if (= (sr.integer-status Range Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic hash range is undecided"]))
+(define sh.hash-result
+  unknown _ -> [blocked "hash depends on a symbolic or opaque term"]
+  Hash Range -> [ok [ev-int (sh.word-decimal (shen-jit.remainder Hash (sn.small-from-mag Range)))]])
+
+(define sh.word-decimal
+  Word -> (if (< Word 10) (sn.digit-string Word)
+    (cn (sh.word-decimal (shen-jit.quotient Word 10))
+        (sn.digit-string (shen-jit.remainder Word 10)))))
+
+(define sh.term
+  _ unknown _ -> unknown
+  [ev-int Integer] Hash _ -> (sh.integer Integer Hash)
+  [ev-float Sign Exponent Fraction] Hash _ -> (sh.float Sign Exponent Fraction Hash)
+  [ev-atom Name] Hash _ ->
+    (let AtomHash (sh.atom-bytes (st.string-codes Name) 0)
+      (if (= Hash 0) AtomHash (sh.hash-word AtomHash 3 Hash)))
+  [ev-nil] Hash _ -> (if (= Hash 0) 3468870702 (sh.hash-word 2 2 Hash))
+  [ev-cons Head Tail] Hash Context -> (sh.list Head Tail Hash 0 0 Context)
+  [ev-tuple Items] Hash Context -> (sh.tuple Items (sh.hash-word (length Items) 9 Hash) Context)
+  [ev-map Entries] Hash Context -> (sh.map (st.visible Entries) Hash Context)
+  [ev-bitstring Bytes LastBits] Hash _ -> (sh.bitstring Bytes LastBits Hash)
+  _ _ _ -> unknown)
+
+(define sh.integer
+  Integer Hash ->
+    (if (and (not (= (sn.compare-int Integer "-134217728") lt))
+             (= (sn.compare-int Integer "134217728") lt))
+      (let Magnitude (sn.small-from-mag (sn.mag Integer))
+        (if (= (sn.sign Integer) "-")
+          (sh.hash-word (sh.word (- 0 Magnitude)) 1 (sh.hash-word Magnitude 1 Hash))
+          (sh.hash-word Magnitude 1 Hash)))
+      (sh.digits (sn.mag Integer) (if (= (sn.sign Integer) "-") 10 11) Hash)))
+(define sh.digits
+  Magnitude Kind Hash ->
+    (let Low (sn.div-mag Magnitude "4294967296")
+         High (sn.div-mag (hd Low) "4294967296")
+         Next (sh.hash-words (sn.small-from-mag (hd (tl Low))) (sn.small-from-mag (hd (tl High))) Kind Hash)
+      (if (= (hd High) "0") Next (sh.digits (hd High) Kind Next))))
+(define sh.float
+  _ "0" "0" Hash -> (sh.hash-words 0 0 12 Hash)
+  Sign Exponent Fraction Hash ->
+    (let FractionWords (sn.div-mag Fraction "4294967296")
+         High (+ (+ (if (= Sign jtrue) 2147483648 0) (* 1048576 (sn.small-from-mag Exponent)))
+                 (sn.small-from-mag (hd FractionWords)))
+      (sh.hash-words High (sn.small-from-mag (hd (tl FractionWords))) 12 Hash)))
+
+(define sh.atom-bytes
+  [] Hash -> Hash
+  [First Second | More] Hash ->
+    (if (and (or (= First 194) (= First 195)) (and (>= Second 128) (<= Second 191)))
+      (sh.atom-bytes More (sh.atom-byte (+ 128 (* (- First 194) 64) (- Second 128)) Hash))
+      (sh.atom-bytes [Second | More] (sh.atom-byte First Hash)))
+  [Byte] Hash -> (sh.atom-byte Byte Hash))
+(define sh.atom-byte
+  Byte Hash ->
+    (let Word (sh.word (+ (* Hash 16) Byte))
+         Top (shen-jit.bit-and Word 4026531840)
+      (shen-jit.bit-xor (shen-jit.bit-xor Word Top) (shen-jit.shift-right Top 24))))
+
+(define sh.list
+  [ev-int Byte] Tail Hash Packed Count Context ->
+    (let Word (+ (* Packed 256) (sn.small-from-mag Byte))
+      (if (= Count 3) (sh.list-next Tail (sh.hash-word Word 4 Hash) 0 0 Context)
+        (sh.list-next Tail Hash Word (+ Count 1) Context)))
+    where (and (not (= (sn.compare-int Byte "0") lt)) (= (sn.compare-int Byte "256") lt))
+  Head Tail Hash Packed Count Context ->
+    (sh.term Tail (sh.term Head (sh.flush-list Hash Packed Count) Context) Context))
+(define sh.list-next
+  [ev-cons Head Tail] Hash Packed Count Context -> (sh.list Head Tail Hash Packed Count Context)
+  Tail Hash Packed Count Context -> (sh.term Tail (sh.flush-list Hash Packed Count) Context))
+(define sh.flush-list
+  Hash _ 0 -> Hash
+  Hash Packed _ -> (sh.hash-word Packed 4 Hash))
+(define sh.tuple
+  [] Hash _ -> Hash
+  [Item | More] Hash Context -> (sh.tuple More (sh.term Item Hash Context) Context))
+(define sh.map
+  [visible []] Hash _ -> (sh.hash-word 0 16 Hash)
+  [visible Pairs] Hash Context ->
+    (sh.map-result (sh.map-pairs Pairs 0 Context) (sh.hash-word (length Pairs) 16 Hash))
+  _ _ _ -> unknown)
+(define sh.map-result
+  unknown _ -> unknown
+  Pairs Hash -> (sh.hash-word Pairs 19 Hash))
+(define sh.map-pairs
+  _ unknown _ -> unknown
+  [] Hash _ -> Hash
+  [[Key Value] | More] Hash Context ->
+    (let Pair (sh.term Value (sh.term Key 0 Context) Context)
+      (if (= Pair unknown) unknown
+        (sh.map-pairs More (shen-jit.bit-xor Hash Pair) Context))))
+
+(define sh.bitstring
+  [] _ Hash -> (sh.word (+ (sh.const 13) Hash))
+  Bytes "0" Hash -> (sh.block-bytes (map (/. Byte (sn.small-from-mag Byte)) Bytes) (length Bytes)
+                                 2654435769 2654435769 (sh.word (+ (sh.const 13) Hash)))
+  Bytes LastBits Hash ->
+    (sh.partial-bitstring (sn.rev Bytes []) (sn.small-from-mag LastBits) Hash))
+(define sh.partial-bitstring
+  [Last | Reversed] Bits Hash ->
+    (let Whole (map (/. Byte (sn.small-from-mag Byte)) (sn.rev Reversed []))
+         Blocks (sh.block-bytes Whole (length Whole) 2654435769 2654435769 (sh.word (+ (sh.const 13) Hash)))
+      (sh.hash-words Bits (shen-jit.shift-right (sn.small-from-mag Last) (- 8 Bits)) 15 Blocks)))
+(define sh.block-bytes
+  [B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10 B11 | More] Total A B C ->
+    (sh.next-block More Total (sh.mix (sh.word (+ A (sh.le-word B0 B1 B2 B3)))
+                                    (sh.word (+ B (sh.le-word B4 B5 B6 B7)))
+                                    (sh.word (+ C (sh.le-word B8 B9 B10 B11)))))
+  Bytes Total A B C -> (sh.block-tail (sn.pad-bits Bytes 11) Total A B C))
+(define sh.next-block
+  More Total [A B C] -> (sh.block-bytes More Total A B C))
+(define sh.block-tail
+  [B0 B1 B2 B3 B4 B5 B6 B7 B8 B9 B10] Total A B C ->
+    (hd (tl (tl (sh.mix (sh.word (+ A (sh.le-word B0 B1 B2 B3)))
+                       (sh.word (+ B (sh.le-word B4 B5 B6 B7)))
+                       (sh.word (+ (+ C Total) (sh.le-word 0 B8 B9 B10))))))))
+(define sh.le-word
+  A B C D -> (+ (+ A (* B 256)) (+ (* C 65536) (* D 16777216))))

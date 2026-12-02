@@ -325,7 +325,7 @@
     (ss.result (sc.member (sr.eval-value (sr.get Node "value") Env)
       (sr.eval-values (sr.array (sr.get Node "elements")) Env) []) State)
   "bitstring_constructor" Node Env _ _ State _ ->
-    (ss.result (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env) State)
+    (ss.result (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env (ss.context State)) State)
   "bind" Node Env Files Module State Fuel ->
     (ss.after-bind (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
       Node Env Files Module Fuel)

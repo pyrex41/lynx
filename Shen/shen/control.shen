@@ -191,8 +191,32 @@
                   "binary segment width must be at most 4096 bits")))
 
 (define sc.eval-bitstring-constructor
-  Segments Env ->
-    (sc.eval-bitstring-segments Segments Env []))
+  [Segment] Env Context ->
+    (sc.constructor-segment-result (sc.symbolic-whole-segment Segment Env Context) [Segment] Env)
+  Segments Env _ -> (sc.eval-bitstring-segments Segments Env []))
+
+(define sc.constructor-segment-result
+  missing Segments Env -> (sc.eval-bitstring-segments Segments Env [])
+  Result _ _ -> Result)
+
+\\ For a whole segment, validated alignment can determine that the
+\\ original value is returned without enumerating its bytes.
+(define sc.symbolic-whole-segment
+  Segment Env Context ->
+    (if (= (sr.get Segment "type") "binary")
+      (let Size (sr.get Segment "size")
+        (if (and (= (sr.get Size "kind") "atom") (= (sr.get Size "value") "all"))
+          (sc.symbolic-whole-value (sr.eval-value (sr.get Segment "value") Env)
+            (sr.integer (sr.get Segment "unit")) Context)
+          missing))
+      missing))
+(define sc.symbolic-whole-value
+  [ev-var Name] "1" Context -> [ok [ev-var Name]]
+    where (= (sr.bitstring-status [ev-var Name] Context false) yes)
+  [ev-var Name] "8" Context -> [ok [ev-var Name]]
+    where (= (sr.bitstring-status [ev-var Name] Context true) yes)
+  _ _ _ -> missing)
+
 (define sc.eval-bitstring-segments
   [] _ Bits -> [ok (st.pack-bitstring Bits)]
   [Segment | More] Env Bits ->
@@ -562,9 +586,9 @@
   _ -> other)
 
 (define sc.eval-kind
-  "bitstring_constructor" Node Env _ _ _ Fuel ->
+  "bitstring_constructor" Node Env _ _ Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env))
+      (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env Context))
   "return" Node Env _ _ _ _ -> (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env))
   "andalso" Node Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]

@@ -783,6 +783,15 @@ class RuntimeBoundaryTests(unittest.TestCase):
             with self.subTest(name=name):
                 self.probe(fixture(1, definitions[name]["body"]), [input_value], expected=expected)
 
+        symbolic = value("var", "tail")
+        for name, refinement in (("binary_all", "binary"), ("bitstring_all", "unaligned-bitstring")):
+            with self.subTest(name=name, refinement=refinement):
+                self.probe(fixture(1, definitions[name]["body"]), [symbolic],
+                           refinements=[["tail", Symbol(refinement)]], expected=ok(symbolic))
+        self.probe(fixture(1, definitions["binary_all"]["body"]), [symbolic],
+                   refinements=[["tail", Symbol("unaligned-bitstring")]],
+                   expected=node("blocked", "binary segment value is symbolic"))
+
         mixed = definitions["binary_mixed"]["body"]
         self.probe(fixture(2, mixed), [bits, binary],
                    expected=ok(value("bitstring", ["53", "116", "36", "104"], "0")))

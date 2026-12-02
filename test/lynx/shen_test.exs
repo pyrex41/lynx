@@ -895,9 +895,9 @@ defmodule Lynx.ShenTest do
   test "bitstring case analysis distinguishes alignment over arbitrary input" do
     {module, beam} =
       compile_elixir("""
-      def ensures(value), do: not is_binary(value) or is_bitstring(value)
+      def ensures(value), do: not is_binary(value) or <<value::binary>> === value
       def requires(value), do: is_bitstring(value) and not is_binary(value)
-      def unaligned(value), do: is_bitstring(value) and not is_binary(value)
+      def unaligned(value), do: <<value::bitstring>> === value
       def false_alignment(value), do: not is_bitstring(value) or is_binary(value)
       """)
 
@@ -906,7 +906,7 @@ defmodule Lynx.ShenTest do
     refute apply(module, :false_alignment, [<<0::1>>])
 
     law = %{
-      name: {:binary_is_a_bitstring, [Lynx.var(:value)]},
+      name: {:copy_binary, [Lynx.var(:value)]},
       ensures: :ensures,
       proof: ~S|(cases-bitstring "value" (normalize) (normalize) (normalize))|
     }

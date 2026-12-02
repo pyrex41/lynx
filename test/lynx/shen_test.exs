@@ -954,6 +954,60 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "the String example scalar predicate classifies all Unicode ranges" do
+    path = Path.expand("../../examples/elixir/string.exs", __DIR__)
+    source = Code.string_to_quoted!(File.read!(path), file: path)
+
+    {_, scalar} =
+      Macro.prewalk(source, nil, fn
+        {:def, _, [{:scalar?, _, [_]}, _]} = node, _acc -> {node, node}
+        node, acc -> {node, acc}
+      end)
+
+    {module, beam} =
+      compile_elixir(Macro.to_string(scalar) <> """
+
+      def ensures(value) do
+        expected = is_integer(value) and
+          ((0 <= value and value < 0xD800) or (0xE000 <= value and value < 0x110000))
+        scalar?(value) === expected
+      end
+
+      def accepts_surrogates(value) do
+        expected = is_integer(value) and 0 <= value and value < 0x110000
+        scalar?(value) === expected
+      end
+      """)
+
+    for value <- [0, 0xD7FF, 0xD800, 0xDFFF, 0xE000, 0x10FFFF, 0x110000, -1, 1.0, :other] do
+      assert apply(module, :ensures, [value])
+    end
+
+    law = %{
+      name: {:unicode_scalar_ranges, [Lynx.var(:value)]},
+      ensures: :ensures,
+      proof: ~S"""
+      (cases-integer "value"
+        (cases-integer-bound "value" "0"
+          (normalize)
+          (cases-integer-bound "value" "55296"
+            (normalize)
+            (cases-integer-bound "value" "57344"
+              (normalize)
+              (cases-integer-bound "value" "1114112" (normalize) (normalize)))))
+        (normalize))
+      """
+    }
+
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    refute apply(module, :accepts_surrogates, [0xD800])
+    invalid = %{law | ensures: :accepts_surrogates}
+    assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+  end
+
   test "live String codepoint matching preserves the original binary tail" do
     {module, beam} =
       compile_elixir("""

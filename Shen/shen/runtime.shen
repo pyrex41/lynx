@@ -226,6 +226,10 @@
 
 (define sr.builtin?
   "is_integer" 1 -> true
+  "is_bitstring" 1 -> true
+  "is_binary" 1 -> true
+  "bit_size" 1 -> true
+  "byte_size" 1 -> true
   "+" 2 -> true
   "==" 2 -> true
   "=:=" 2 -> true
@@ -364,6 +368,7 @@
   [ev-cons _ _] _ -> no
   [ev-tuple _] _ -> no
   [ev-map _] _ -> no
+  [ev-bitstring _ _] _ -> no
   [ev-function _ _ _ _ _] _ -> no
   _ _ -> unknown)
 
@@ -379,6 +384,7 @@
   [ev-tuple _] -> true
   [ev-map _] -> true
   [ev-function _ _ _ _ _] -> true
+  [ev-bitstring _ _] -> true
   _ -> false)
 
 \\ Associativity and additive zero apply only AFTER both operands have
@@ -413,6 +419,8 @@
   X X _ _ -> yes
   [ev-int A] [ev-int B] _ _ -> (if (= A B) yes no)
   [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
+  [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
+    (if (and (= ABits BBits) (= A B)) yes no)
   [ev-cons AH AT] [ev-cons BH BT] Context Exact ->
     (sr.and-status (sr.equal AH BH Context Exact) (sr.equal AT BT Context Exact))
   [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal [ev-tuple A] [ev-tuple B] Context Exact)
@@ -428,6 +436,7 @@
   [ev-cons _ _] -> cons
   [ev-tuple _] -> tuple
   [ev-map _] -> map
+  [ev-bitstring _ _] -> bitstring
   [ev-function _ _ _ _ _] -> function
   _ -> unknown)
 
@@ -445,6 +454,14 @@
 
 (define sr.builtin
   "is_integer" [Value] Context -> (sr.truth-result (sr.integer-status Value Context))
+  "is_bitstring" [Value] Context -> (sr.truth-result (sr.bitstring-status Value Context false))
+  "is_binary" [Value] Context -> (sr.truth-result (sr.bitstring-status Value Context true))
+  "bit_size" [[ev-bitstring Bytes LastBits]] _ ->
+    [ok [ev-int (st.bitstring-size Bytes LastBits)]]
+  "byte_size" [[ev-bitstring Bytes _]] _ ->
+    [ok [ev-int (sn.small-decimal (length Bytes))]]
+  "bit_size" [Value] Context -> (sr.bitstring-arg-error "bit_size" Value Context)
+  "byte_size" [Value] Context -> (sr.bitstring-arg-error "byte_size" Value Context)
   "+" [Left Right] Context -> (sr.add Left Right Context)
   "==" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context false))
   "=:=" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context true))
@@ -452,6 +469,17 @@
     (if (sn.builtin? Name (length Args)) (sn.builtin Name Args Context)
       (if (sb.builtin? Name (length Args)) (sb.builtin Name Args Context)
         (st.builtin "Erlang.erlang" Name Args Context))))
+
+(define sr.bitstring-status
+  [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
+  [ev-bitstring _ _] _ false -> yes
+  Value Context Binary ->
+    (if (= (sr.shape Value) unknown) unknown no))
+(define sr.bitstring-arg-error
+  Name Value Context ->
+    (if (= (sr.shape Value) unknown)
+      [blocked (cn Name " requires a known bitstring case")]
+      [error "error" [ev-atom "badarg"]]))
 
 (define sr.environment
   [] [] -> []

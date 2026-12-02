@@ -1,6 +1,18 @@
 \\ Tuple and map support for the conservative Lynx term runtime.
 
 (define st.value-kind!
+  "bitstring" Node _ ->
+    (let Fields (sr.fields! Node ["kind" "bytes" "last_bits" "span"])
+         Bytes (sr.array (sr.get Node "bytes"))
+         LastBits (sr.integer (sr.get Node "last_bits"))
+      (and (st.bitstring-bytes! Bytes)
+        (let Count (sn.compare-int LastBits "7")
+          (sr.require (and (not (= (sn.compare-int LastBits "0") lt))
+                           (not (= Count gt))) "bitstring last_bits must be between 0 and 7")
+          (sr.require (or (not (= (length Bytes) 0)) (= LastBits "0"))
+                      "empty bitstring must have zero last_bits")
+          (sr.require (st.bitstring-padding? Bytes LastBits)
+                      "bitstring padding bits must be zero"))))
   "function" Node Env ->
     (let Fields (sr.fields! Node ["kind" "external" "module" "name" "arity" "captures" "span"])
          External (sr.require (element? (sr.get Node "external") [jtrue jfalse])
@@ -26,6 +38,44 @@
   "cons" Node Env -> (sr.value-kind! "cons" Node Env)
   _ _ _ -> (sr.fail "unsupported leanJ value node"))
 
+\\ Keep the wire representation canonical and small enough to inspect exactly.
+(define st.bitstring-byte!
+  Node ->
+    (let Byte (sr.integer Node)
+      (sr.require (and (not (= (sn.compare-int Byte "0") lt))
+                       (not (= (sn.compare-int Byte "255") gt)))
+                  "bitstring bytes must be between 0 and 255")))
+(define st.bitstring-bytes!
+  [] -> true
+  [Byte | More] -> (and (st.bitstring-byte! Byte) (st.bitstring-bytes! More))
+  _ -> (sr.fail "bitstring bytes must be an array"))
+(define st.bitstring-bytes
+  [] -> []
+  [Byte | More] -> [(sr.integer Byte) | (st.bitstring-bytes More)])
+(define st.small-byte
+  Byte -> (sn.small-from-mag Byte))
+(define st.pow2
+  0 -> 1
+  N -> (* 2 (st.pow2 (- N 1))))
+(define st.last
+  [Only] -> Only
+  [_ | More] -> (st.last More))
+(define st.bitstring-padding?
+  _ "0" -> true
+  [] _ -> true
+  Bytes LastBits ->
+    (let Last (sr.integer (st.last Bytes))
+         Bits (st.small-byte LastBits)
+         Unused (- 8 Bits)
+         Pair (sn.div-mag (sn.mag Last) (sn.small-decimal (st.pow2 Unused)))
+      (= (hd (tl Pair)) "0")))
+
+(define st.bitstring-size
+  Bytes "0" -> (sn.small-decimal (* (length Bytes) 8))
+  Bytes LastBits ->
+    (if (= (length Bytes) 0) "0"
+      (sn.small-decimal (+ (* (- (length Bytes) 1) 8) (st.small-byte LastBits)))))
+
 (define st.json-pairs!
   [] _ -> true
   [Entry | More] Env ->
@@ -35,6 +85,9 @@
   _ _ -> (sr.fail "malformed map entries"))
 
 (define st.eval-value-kind
+  "bitstring" Node _ ->
+    [ev-bitstring (st.bitstring-bytes (sr.array (sr.get Node "bytes")))
+                  (sr.integer (sr.get Node "last_bits"))]
   "function" Node Env ->
     [ev-function (sr.get Node "external") (sr.get Node "module") (sr.get Node "name")
                  (sr.integer (sr.get Node "arity"))
@@ -55,6 +108,7 @@
   _ _ -> (sr.fail "malformed map entries"))
 
 (define st.pattern-kind
+  "bitstring" Node -> (do (st.value-kind! "bitstring" Node []) [])
   "wildcard" Node -> (let Fields (sr.fields! Node ["kind" "span"]) [])
   "alias" Node ->
     (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
@@ -93,9 +147,12 @@
 (define st.shape
   [ev-tuple _] -> tuple
   [ev-map _] -> map
+  [ev-bitstring _ _] -> bitstring
   Value -> (sr.shape Value))
 
 (define st.equal
+  [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
+    (if (and (= ABits BBits) (= A B)) yes no)
   [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal-list A B Context Exact)
   [ev-map A] [ev-map B] Context Exact -> (st.equal-map A B Context Exact)
   Left Right Context Exact -> (sr.equal Left Right Context Exact))
@@ -138,6 +195,11 @@
   "tuple" _ Value Context -> (sr.constructor-mismatch tuple Value Context)
   "map" Pattern [ev-map Pairs] Context -> (st.match-map-pattern (sr.array (sr.get Pattern "entries")) Pairs Context)
   "map" _ Value Context -> (sr.constructor-mismatch map Value Context)
+  "bitstring" Pattern [ev-bitstring Bytes LastBits] _ ->
+    (if (and (= Bytes (st.bitstring-bytes (sr.array (sr.get Pattern "bytes"))))
+             (= LastBits (sr.integer (sr.get Pattern "last_bits"))))
+      [matched []] no)
+  "bitstring" _ Value Context -> (sr.constructor-mismatch bitstring Value Context)
   "cons" Pattern [ev-cons Head Tail] Context ->
     (sr.combine-match (st.match-pattern (sr.get Pattern "head") Head Context)
                       (st.match-pattern (sr.get Pattern "tail") Tail Context))

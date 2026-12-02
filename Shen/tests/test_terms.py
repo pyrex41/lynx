@@ -18,7 +18,8 @@ class TermHelpersTests(unittest.TestCase):
     def eval(self, expression: str) -> str:
         result = subprocess.run(
             [str(HOST), "eval", "-q", "-l", str(SHEN / "shen/codec.shen"),
-             "-l", str(SHEN / "shen/runtime.shen"), "-l", str(SHEN / "shen/terms.shen"),
+             "-l", str(SHEN / "shen/runtime.shen"), "-l", str(SHEN / "shen/numeric.shen"),
+             "-l", str(SHEN / "shen/terms.shen"),
              "-e", f"(do (set *hush* false) (pr {expression}))"],
             capture_output=True, text=True, cwd=ROOT, timeout=20,
         )
@@ -81,6 +82,49 @@ class TermHelpersTests(unittest.TestCase):
                         '[[[ev-atom "1"] [ev-atom "atom-value"]]] [])]')
         self.assertIn('unicode-value', out)
         self.assertIn('absent', out)
+
+    def test_bitstring_predicates_sizes_and_exact_equality(self):
+        out = self.eval('[(sr.builtin "is_bitstring" [[ev-bitstring ["160"] "3"]] []) '
+                        '(sr.builtin "is_binary" [[ev-bitstring ["160"] "3"]] []) '
+                        '(sr.builtin "is_binary" [[ev-bitstring ["160"] "0"]] []) '
+                        '(sr.builtin "bit_size" [[ev-bitstring ["160"] "3"]] []) '
+                        '(sr.builtin "byte_size" [[ev-bitstring ["160"] "3"]] []) '
+                        '(sr.equal [ev-bitstring ["160"] "3"] [ev-bitstring ["160"] "3"] [] true) '
+                        '(sr.equal [ev-bitstring ["160"] "3"] [ev-bitstring ["160"] "2"] [] true)]')
+        self.assertIn('[ok [ev-atom true]]', out)
+        self.assertIn('[ok [ev-atom false]]', out)
+        self.assertIn('[ok [ev-int 3]]', out)
+        self.assertIn('[ok [ev-int 1]]', out)
+        self.assertIn('yes no]', out)
+
+    def test_symbolic_bitstring_queries_block_and_nonbitstring_size_raises(self):
+        out = self.eval('[(sr.builtin "is_bitstring" [[ev-var "x"]] []) '
+                        '(sr.builtin "bit_size" [[ev-var "x"]] []) '
+                        '(sr.builtin "bit_size" [[ev-int "1"]] [])]')
+        self.assertEqual(out.count('blocked'), 2)
+        self.assertIn('badarg', out)
+
+    def test_bitstring_literal_validation_checks_bytes_partial_padding_and_empty(self):
+        valid = ('[jo [["kind" "bitstring"] ["bytes" [ja [[ji "160"]]]] '
+                 '["last_bits" [ji "3"]] ["span" []]]]')
+        invalid_values = (
+            '[jo [["kind" "bitstring"] ["bytes" [ja [[ji "256"]]]] '
+            '["last_bits" [ji "0"]] ["span" []]]]',
+            '[jo [["kind" "bitstring"] ["bytes" [ja [[ji "161"]]]] '
+            '["last_bits" [ji "3"]] ["span" []]]]',
+            '[jo [["kind" "bitstring"] ["bytes" [ja []]] '
+            '["last_bits" [ji "1"]] ["span" []]]]')
+        self.assertIn('true', self.eval(f'(st.value-kind! "bitstring" {valid} [])'))
+        for value in invalid_values:
+            with self.subTest(value=value):
+                result = subprocess.run(
+                    [str(HOST), "eval", "-q", "-l", str(SHEN / "shen/codec.shen"),
+                     "-l", str(SHEN / "shen/runtime.shen"), "-l", str(SHEN / "shen/numeric.shen"),
+                     "-l", str(SHEN / "shen/terms.shen"),
+                     "-e", f'(do (set *hush* false) (pr (st.value-kind! "bitstring" {value} [])))'],
+                    capture_output=True, text=True, cwd=ROOT, timeout=20,
+                )
+                self.assertNotEqual(result.returncode, 0)
 
     def test_unknown_tuple_predicate_is_not_assumed_false(self):
         out = self.eval('(st.builtin "Erlang.erlang" "is_tuple" [[ev-var "x"]] [])')

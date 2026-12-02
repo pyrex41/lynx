@@ -608,4 +608,18 @@ public theorem remote_exit_delivery (state : State) (source target : Lynx.PID)
     simp [State.request, different, State.send, unparked, State.enqueue, State.fallback,
       Kernel.append_eq, recorded]
 
+/-- Handling the oldest ordinary non-self exit signal stops the receiving
+task for a non-`normal` reason when its process does not trap exits. -/
+public theorem remote_exit_fatal_task (state : State) (source target : Lynx.PID)
+    (task : Lynx.Concurrent.Task Lynx.Term) (reason : Lynx.Term) (rest : List Entry)
+    (queued : (state.process target).queue = ⟨source, .exit reason false false⟩ :: rest)
+    (nontrapping : ((state.set target { state.process target with queue := rest }).process target).trapExit = false)
+    (fatal : isNormal reason = false) :
+    let popped := state.set target { state.process target with queue := rest }
+    let exitReason := if isKill reason then .atom "killed" else reason
+    task.handle state target =
+      [Task.ended task.finish (.handle target ⟨source, .exit reason false false⟩)
+        popped target exitReason (.error (.exit exitReason))] := by
+  simp [Task.handle, queued, State.handle, State.exitSignal, nontrapping, fatal]
+
 end Lynx.Shen.ConcurrentRefinement

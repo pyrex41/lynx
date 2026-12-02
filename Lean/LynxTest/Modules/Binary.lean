@@ -42,6 +42,8 @@ private meta def splitCases : List ((Term × Term × Term) × Except Exception T
   ((bin "abc", bin "", .nil), badarg),
   ((bin "abc", .nil, .nil), badarg),
   ((bin "abc", bin "b", Term.list [scope 2 5]), badarg),
+  ((bin "ababa", bin "a", Term.list [scope 10 0, scope 5 (-3)]), badarg),
+  ((bin "ababa", bin "a", Term.list [scope 0 2, scope 5 (-3)]), .ok (bins ["ab", "ba"])),
   ((bin "abc", bin "b", Term.list [.atom "bad"]), badarg)]
 
 #guard splitCases.all fun ((subject, pattern, options), expected) =>

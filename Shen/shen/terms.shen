@@ -223,6 +223,7 @@
 
 (define st.pattern-kind
   "bitstring" Node -> (do (st.value-kind! "bitstring" Node []) [])
+  "bitstring_pattern" Node -> (st.bitstring-pattern-binders! (sr.array (sr.get Node "segments")))
   "wildcard" Node -> (let Fields (sr.fields! Node ["kind" "span"]) [])
   "alias" Node ->
     (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
@@ -243,6 +244,48 @@
   "nil" Node -> (sr.pattern-kind "nil" Node)
   "cons" Node -> (sr.pattern-kind "cons" Node)
   _ _ -> (sr.fail "unsupported leanJ pattern"))
+
+(define st.bitstring-pattern-binders!
+  Segments ->
+    (let Width (st.bitstring-pattern-width! Segments)
+         WidthOK (sr.require (<= Width 4096) "bitstring pattern exceeds the supported width")
+      (st.bitstring-pattern-binders Segments)))
+(define st.bitstring-pattern-width!
+  [] -> 0
+  [Segment | More] ->
+    (let Fields (sr.fields! Segment ["endian" "signed" "size" "span" "type" "unit" "value"])
+         Type (sr.require (= (sr.get Segment "type") "integer")
+                          "only integer bitstring patterns are supported")
+         Endian (sr.require (= (sr.get Segment "endian") "big")
+                            "only big endian bitstring patterns are supported")
+         Signed (sr.require (element? (sr.get Segment "signed") [jtrue jfalse])
+                            "bitstring pattern signed flag must be boolean")
+         Unit (sr.require (= (sr.integer (sr.get Segment "unit")) "1")
+                          "only unit-one bitstring patterns are supported")
+         SizeNode (sr.get Segment "size")
+         SizeFields (sr.fields! SizeNode ["kind" "value" "span"])
+         SizeKind (sr.require (= (sr.get SizeNode "kind") "integer")
+                              "bitstring pattern width must be a literal integer")
+         Size (sr.integer (sr.get SizeNode "value"))
+         WidthOK (sr.require (and (not (= (sn.compare-int Size "0") lt))
+                                  (not (= (sn.compare-int Size "4096") gt)))
+                            "bitstring pattern segment width must be between 0 and 4096")
+         Value (st.bitstring-pattern-value! (sr.get Segment "value"))
+         Width (sn.small-from-mag Size)
+      (+ Width (st.bitstring-pattern-width! More)))
+  _ -> (sr.fail "bitstring pattern segments must be an array"))
+(define st.bitstring-pattern-value!
+  Node ->
+    (let Kind (sr.get Node "kind")
+      (if (= Kind "var") (sr.binder Node)
+        (if (= Kind "integer") (do (sr.value! Node []) [])
+          (sr.fail "bitstring pattern values must be variables or integer literals")))))
+(define st.bitstring-pattern-binders
+  [] -> []
+  [Segment | More] ->
+    (let Value (sr.get Segment "value")
+      (append (if (= (sr.get Value "kind") "var") [(sr.binder Value)] [])
+              (st.bitstring-pattern-binders More))))
 
 (define st.pattern-pair-binders
   [] -> []
@@ -293,6 +336,55 @@
     (sr.and-status (st.equal Expected Value Context Exact)
                    (st.equal-map-entries More Right Context Exact)))
 
+(define st.byte-to-bits
+  Byte -> (sn.rev (sn.pad-bits (sn.bits-mag Byte) 8) []))
+(define st.bytes-to-bits
+  [] -> []
+  [Byte | More] -> (append (st.byte-to-bits Byte) (st.bytes-to-bits More)))
+(define st.take-count
+  0 _ -> []
+  N [Bit | More] -> [Bit | (st.take-count (- N 1) More)]
+  _ [] -> [])
+(define st.drop-count
+  0 Bits -> Bits
+  N [_ | More] -> (st.drop-count (- N 1) More)
+  _ [] -> [])
+(define st.decode-segment
+  [] _ -> "0"
+  [1 | More] jtrue ->
+    (let LowFirst (sn.rev [1 | More] [])
+      (cn "-" (sn.bits-value (sn.bits-plus-one (sn.bits-not LowFirst)))))
+  Bits _ -> (sn.bits-value (sn.rev Bits [])))
+(define st.match-bitstring-pattern
+  Pattern [ev-bitstring Bytes LastBits] _ ->
+    (let Segments (sr.array (sr.get Pattern "segments"))
+         Width (st.bitstring-pattern-width! Segments)
+         Size (st.bitstring-size Bytes LastBits)
+      (if (= (sn.compare-int Size (sn.small-decimal Width)) eq)
+        (st.match-bitstring-segments Segments (st.take-count Width (st.bytes-to-bits Bytes)))
+        no))
+  _ Value Context -> (sr.constructor-mismatch bitstring Value Context))
+(define st.match-bitstring-segments
+  [] [] -> [matched []]
+  [Segment | More] Bits ->
+    (let WidthText (sr.integer (sr.get (sr.get Segment "size") "value"))
+         Width (sn.small-from-mag WidthText)
+         Prefix (st.take-count Width Bits)
+         Remaining (st.drop-count Width Bits)
+         Decoded (st.decode-segment Prefix (sr.get Segment "signed"))
+         PatternValue (sr.get Segment "value")
+         Match (st.match-bitstring-value PatternValue Decoded)
+      (if (= (length Prefix) Width)
+        (if (= Match no) no
+          (sr.combine-match Match (st.match-bitstring-segments More Remaining)))
+        no))
+  _ _ -> no)
+(define st.match-bitstring-value
+  Pattern Decoded ->
+    (if (= (sr.get Pattern "kind") "var")
+      [matched [[(sr.binder Pattern) [ev-int Decoded]]]]
+      (if (= (sr.integer (sr.get Pattern "value")) Decoded) [matched []] no)))
+
 (define st.match-kind
   "wildcard" _ _ _ -> [matched []]
   "alias" Pattern Value Context ->
@@ -311,6 +403,7 @@
              (= LastBits (sr.integer (sr.get Pattern "last_bits"))))
       [matched []] no)
   "bitstring" _ Value Context -> (sr.constructor-mismatch bitstring Value Context)
+  "bitstring_pattern" Pattern Value Context -> (st.match-bitstring-pattern Pattern Value Context)
   "cons" Pattern [ev-cons Head Tail] Context ->
     (sr.combine-match (st.match-pattern (sr.get Pattern "head") Head Context)
                       (st.match-pattern (sr.get Pattern "tail") Tail Context))

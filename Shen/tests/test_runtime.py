@@ -203,6 +203,68 @@ class RuntimeBoundaryTests(unittest.TestCase):
             with self.subTest(segment=segment):
                 self.probe(fixture(arity, body), rejected=True)
 
+    def test_frontend_fixed_big_endian_integer_pattern_binds_signed_values(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = translated["files"][0]["contents"]
+        integers = next(definition for definition in definitions if definition["name"] == "integers")
+        first_case, fallback = integers["body"]["cases"]
+        pattern = copy.deepcopy(first_case["patterns"][0])
+        pattern["segments"] = pattern["segments"][:2]
+        body = copy.deepcopy(first_case["body"])
+        body["values"][0]["elements"] = body["values"][0]["elements"][:2]
+        program_body = match(var(0), [
+            (pattern, body),
+            (copy.deepcopy(fallback["patterns"][0]), copy.deepcopy(fallback["body"])),
+        ])
+        bits = value("bitstring", ["165", "248", "0"], "4")
+        self.probe(fixture(1, program_body), [bits],
+                   expected=ok(value("tuple", [value("int", "165"), value("int", "-128")])))
+
+    def test_wide_signed_pattern_decodes_without_native_word_overflow(self):
+        pattern = {"kind": "bitstring_pattern", "span": [], "segments": [
+            {"type": "integer", "endian": "big", "signed": True, "unit": 1,
+             "size": integer(129), "value": var("number"), "span": []}
+        ]}
+        program = fixture(1, match(var(), [(pattern, returned(var("number")))]))
+        bits = value("bitstring", ["128"] + ["0"] * 16, "1")
+        self.probe(program, [bits], expected=ok(value("int", str(-(2**128)))))
+
+    def test_frontend_integer_pattern_requires_exact_size_and_alignment(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        integers = next(definition for definition in translated["files"][0]["contents"]
+                        if definition["name"] == "integers")
+        first_case, fallback = integers["body"]["cases"]
+        pattern = copy.deepcopy(first_case["patterns"][0])
+        pattern["segments"] = pattern["segments"][:2]
+        body = copy.deepcopy(first_case["body"])
+        body["values"][0]["elements"] = body["values"][0]["elements"][:2]
+        program_body = match(var(0), [
+            (pattern, body),
+            (copy.deepcopy(fallback["patterns"][0]), copy.deepcopy(fallback["body"])),
+        ])
+        for input_bits in (value("bitstring", ["165", "248", "0"], "0"),
+                           value("bitstring", ["165", "248", "0"], "3")):
+            with self.subTest(input_bits=input_bits):
+                self.probe(fixture(1, program_body), [input_bits],
+                           expected=ok(value("atom", "other")))
+
+    def test_frontend_unaligned_literal_and_signed_integer_segments(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = translated["files"][0]["contents"]
+        mixed = next(definition for definition in definitions if definition["name"] == "integer_mixed")
+        pattern = {"kind": "bitstring_pattern",
+                   "segments": [copy.deepcopy(mixed["body"]["segments"][0]),
+                                copy.deepcopy(mixed["body"]["segments"][2])],
+                   "span": []}
+        matched_case = {"patterns": [pattern], "body": returned(atom("matched")), "span": []}
+        catchall = {"patterns": [var(1)], "body": returned(atom("other")), "span": []}
+        program_body = {"kind": "match", "expressions": [var(0)],
+                        "cases": [matched_case, catchall], "span": []}
+        self.probe(fixture(1, program_body), [value("bitstring", ["63"], "0")],
+                   expected=ok(value("atom", "matched")))
+        self.probe(fixture(1, program_body), [value("bitstring", ["31"], "0")],
+                   expected=ok(value("atom", "other")))
+
     def test_scoped_return_fact_unfolds_nested_helper(self):
         # A previously established helper(x) = x discharges a nested call.
         program = fixture(1, bind(local("helper", var(0)), "v",

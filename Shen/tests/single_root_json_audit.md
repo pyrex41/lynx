@@ -1,0 +1,52 @@
+# Narrow JSON-to-concurrency diagnostic audit
+
+`Shen/shen/single_root_probe.shen` implements a diagnostic decoder for the
+single closed self-send and literal-receive grammar in Lean's
+`Lynx.Shen.SingleRootJson.decode`. It accepts the runner's already-parsed,
+tagged JSON transport and returns either `unsupported` or the same normalized
+instruction list as Lean. It is not imported by the kernel and never accepts a
+certificate. It uses the existing standalone `cc.explore`; its summary keeps
+terminal, deadlock, cutoff and blocked outcomes distinct.
+
+The pinned fixture is `Shen/tests/fixtures/self_roundtrip.json`, generated from
+`self_roundtrip.erl` as described in its provenance file. The differential
+audit decodes the fixture and 17 mutations on each side. It compares the entire
+normalized instruction list and summary at fuel 0, 1, 4, 5 and 8. It then
+explores every state reached by the successfully decoded programs, comparing
+exact ordered choices and finished flags with `Lynx.Shen.ConcurrentMachine`.
+The corpus covers self, send, FIFO signal handling, receive and exit.
+
+The pinned Linux x86-64 run reported 18 requests at five fuel levels and 20
+reachable states with 16 ordered branches, all matching. It also checked a
+known conservative difference: Lean's `Json.getNat?` accepts a binder written
+as JSON `0e0`; the runner transports that token as a floating lexeme and this
+Shen decoder rejects it. Ordinary translator-produced integral identifiers use
+the exact integer transport. Other transport and Unicode corners are not
+covered by this finite audit. Its simple test JSON encoder is limited to the
+ASCII corpus and does not provide a general escaping implementation.
+
+From the repository root, with Lean 4.36 and the Shen/JIT 0.13 executable pinned
+by `Shen/toolchains.json`:
+
+```sh
+LYNX_SHEN_HOST=/absolute/path/to/shen-jit LYNX_LAKE=/absolute/path/to/lake \
+  python3 Shen/tests/audit_single_root_json.py
+LYNX_SHEN_HOST=/absolute/path/to/shen-jit \
+  python3 -m unittest discover -s Shen/tests -p test_single_root_json.py
+```
+
+The Linux test used the locally pinned `lynx-baseline-pinned:local` image and
+`/tmp/lynx-baseline-022a770/Shen/.tools/shen-jit/build/shen-jit`; when using
+Docker the host wrapper must map the worktree to `/work` and forward arguments
+to that pinned executable. The audit's Lean oracle and generated step audit are
+ordinary executable comparisons, while Lean's separately audited JSON grammar,
+startup and scheduler theorems remain kernel checked. This comparison proves no
+JSON-byte, executable Shen, translator, or OTP refinement.
+
+The existing `concurrent_probe.py` is a broader, separate diagnostic adapter:
+it inlines source functions, alpha-renames variables, and supports programs and
+instructions outside the verified single-root grammar. Its generated names and
+self-target expressions therefore need not match this decoder's normalized
+`$self`, `$send`, `$receive` names and literal root PID, even on the same
+fixture. Agreement of their final sample outcome does not establish equivalence
+of their decoders or of the broader probe's supported language.

@@ -84,9 +84,12 @@ established single-root Lynx program. Replay depth is an independent input.
 objects when each object's checked source decoder returns a portable index and
 event; it existentially recovers the typed trace instead of assuming choices.
 The source decoder is proved to accept either ordering of the two portable
-fields. Characterizing every successful arbitrary decoder output as portable
-remains a separate obligation.
-This does not authorize executable admission.
+fields. The index inversion theorem checks arbitrary input to the modeled
+source index decoder. Its selected source clause can emit a successful result
+only for index 0 or 1. The event and combined step results still need the
+corresponding inversion proofs before the replay theorem can infer the
+portable-decoding premise from successful replay. Production admission also
+requires connecting the interpreter to the executable verifier.
 
 The actual step, event, index and step-values source definitions are checked
 byte-for-byte against modeled clauses, including quoted literals. The bounded

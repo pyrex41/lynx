@@ -600,10 +600,8 @@ defmodule Lynx.ShenTest do
 
   test "integer parity is complementary for both signs through live Lynx translation" do
     {module, beam} =
-      compile_elixir("""
+      compile_example_unary_law("integer.exs", :parity_is_complementary, """
       require Integer
-      def requires(integer), do: is_integer(integer)
-      def ensures(integer), do: Integer.is_even(integer) === not Integer.is_odd(integer)
       def wrong(integer), do: Integer.is_even(integer) === Integer.is_odd(integer)
       """)
 
@@ -632,13 +630,7 @@ defmodule Lynx.ShenTest do
 
   test "finite float extrema bound every float through live Lynx translation" do
     {module, beam} =
-      compile_elixir("""
-      def requires(number), do: is_float(number)
-
-      def ensures(number) do
-        Float.min_finite() <= number and number <= Float.max_finite()
-      end
-
+      compile_example_unary_law("float.exs", :finite_extrema_bound_every_float, """
       def strict(number) do
         Float.min_finite() < number and number < Float.max_finite()
       end
@@ -1313,6 +1305,28 @@ defmodule Lynx.ShenTest do
                &(&1.status == :error)
              )
     end
+  end
+
+  defp compile_example_unary_law(example, law, support) do
+    path = Path.expand("../../examples/elixir/#{example}", __DIR__)
+    source = Code.string_to_quoted!(File.read!(path), file: path)
+
+    {_, {argument, opts}} =
+      Macro.prewalk(source, nil, fn
+        {:law, _, [{name, _, [argument]}, opts]} = node, _acc when name == law ->
+          {node, {argument, opts}}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    predicates =
+      quote do
+        def requires(unquote(argument)), do: unquote(Keyword.fetch!(opts, :requires))
+        def ensures(unquote(argument)), do: unquote(Keyword.fetch!(opts, :expects))
+      end
+
+    compile_elixir(support <> "\n" <> Macro.to_string(predicates))
   end
 
   defp compile_elixir(body) do

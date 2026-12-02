@@ -166,7 +166,10 @@
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
       (let ZeroOrder (sn.order-at-cut Left Right "0" Context)
-        (if (= ZeroOrder unknown) (sn.integer-order-from-cuts Left Right Context Context) ZeroOrder))
+        (if (= ZeroOrder unknown)
+          (let OneOrder (sn.order-at-cut Left Right "1" Context)
+            (if (= OneOrder unknown) (sn.integer-order-from-cuts Left Right Context Context) OneOrder))
+          ZeroOrder))
       unknown))
 
 (define sn.order-at-cut

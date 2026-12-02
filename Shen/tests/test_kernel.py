@@ -1125,6 +1125,19 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(fixture(arity=1, requires=remote("is_integer", var()),
                                   body=square), proof)
 
+    def test_nonzero_square_differs_from_zero_using_a_sign_split(self):
+        requires = {"kind": "andalso", "left": remote("is_integer", var()),
+                    "right": remote("<", var(), integer(0)), "span": []}
+        proof = node("cases-integer", "x0",
+                     node("cases-integer-sign", "x0", node("normalize"), node("vacuous")),
+                     node("vacuous"))
+        for operator in ("=/=", "/="):
+            expects = bind(remote("*", var(), var()), "square",
+                           remote(operator, var("square"), integer(0)))
+            self.verified(fixture(arity=1, requires=requires, body=expects), proof)
+            self.rejected(fixture(arity=1, requires=remote("is_integer", var()),
+                                  body=expects), proof)
+
     def test_two_symbolic_integer_factors_with_same_strict_sign_have_positive_product(self):
         def conjunction(left, right):
             return {"kind": "andalso", "left": left, "right": right, "span": []}

@@ -2,8 +2,8 @@ module
 
 public import Lynx.Shen.SingleRootReplayGenerated
 
-/-! An intentionally small syntax model for the actual generated self, send and
-return rules. This is not an implementation of the full Shen language. -/
+/-! An intentionally small syntax model for the actual generated self, send, handle
+and return rules. This is not an implementation of the full Shen language. -/
 namespace Lynx.Shen.GeneratedShenSyntax
 
 /-- Syntax used by the generated rule bodies. Variables are explicitly
@@ -140,6 +140,21 @@ public structure Rule where
   let body := l [l [t "transition", l [t "send", n 0, n 0, atom], config]]
   return ⟨"crg.root-send", pat, body⟩
 
+@[expose] public def handleRule : Rule := Id.run do
+  let t := Syntax.token
+  let n := Syntax.number
+  let v := Syntax.variable
+  let l := Syntax.list
+  let p := Syntax.prefix
+  let signal := l [t "signal", n 0, v "Message"]
+  let pat := l [t "configuration", n 1, l [l [t "process", n 0, v "Env",
+    v "Code", p [signal] (v "Queue"), v "Mailbox", t "running"]]]
+  let mailbox := Syntax.append (v "Mailbox") (l [v "Message"])
+  let process := l [t "process", n 0, v "Env", v "Code", v "Queue", mailbox, t "running"]
+  let config := l [t "configuration", n 1, l [process]]
+  let body := l [l [t "transition", l [t "handle", n 0, n 0, v "Message"], config]]
+  return ⟨"crg.root-handle", pat, body⟩
+
 @[expose] public def returnRule : Rule := Id.run do
   let t := Syntax.token
   let n := Syntax.number
@@ -230,6 +245,35 @@ public theorem send_rejects_wrong_pid (env rest queue mailbox : List SValue) (na
   rcases wrong with bad | bad
   · simp [run, sendRule, matchPattern, matchList, Ne.symm bad]
   · simp [run, sendRule, matchPattern, matchList, matchPrefix, bind, Ne.symm bad]
+
+/-- A root signal is removed from the queue and appended to the mailbox. -/
+public theorem run_handle (env code queue mailbox : List SValue) (message : SValue) :
+    run handleRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer 0, .list env, .list code,
+        .list (.list [.symbol "signal", .integer 0, message] :: queue),
+        .list mailbox, .symbol "running"]]]) =
+      some (.list [.list [.symbol "transition", .list [.symbol "handle", .integer 0, .integer 0, message],
+        .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
+          .list env, .list code, .list queue, .list (mailbox ++ [message]), .symbol "running"]]]]]) := by
+  simp [run, handleRule, matchPattern, matchList, matchPrefix, bind, lookup, evaluate, evaluateList]
+
+/-- Empty queues yield the generated fallback, independently of payloads. -/
+public theorem handle_empty (env code mailbox : List SValue) :
+    run handleRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer 0, .list env, .list code,
+        .list [], .list mailbox, .symbol "running"]]]) = some (.list []) := by
+  simp [run, handleRule, matchPattern, matchList, matchPrefix, bind]
+
+/-- The concrete rule accepts only receiver and signal-source PID zero. -/
+public theorem handle_rejects_wrong_pid (env code queue mailbox : List SValue)
+    (message : SValue) (receiver source : Int) (wrong : receiver ≠ 0 ∨ source ≠ 0) :
+    run handleRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer receiver, .list env, .list code,
+        .list (.list [.symbol "signal", .integer source, message] :: queue),
+        .list mailbox, .symbol "running"]]]) = some (.list []) := by
+  rcases wrong with bad | bad
+  · simp [run, handleRule, matchPattern, matchList, Ne.symm bad]
+  · simp [run, handleRule, matchPattern, matchList, matchPrefix, bind, Ne.symm bad]
 
 /-- For all proper-list payloads, interpreting the extracted return rule emits
 the literal exit and retains the diagnostic queue and mailbox. -/

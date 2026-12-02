@@ -33,11 +33,6 @@
   _ -> [])
 
 
-(define crg.root-handle
-  [configuration 1 [[process 0 Env Code [[signal 0 Message] | Queue] Mailbox running]]] ->
-    [[transition [handle 0 0 Message] [configuration 1
-      [[process 0 Env Code Queue (append Mailbox [Message]) running]]]]]
-  _ -> [])
 
 (define crg.steps
   State -> (append (crg.root-self State) (append (crg.root-send State) (append (crg.root-receive State) (append (crg.root-return State) (append (crg.root-handle State) []))))))

@@ -61,6 +61,7 @@ def shen_batch(request, certificates, fuel):
                "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_send.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_handle.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
                "-l", str(ROOT / "Shen/tests/portable_replay_audit.shen"),

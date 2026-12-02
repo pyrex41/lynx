@@ -1,10 +1,10 @@
-# Generated self, send and return source audit
+# Generated self, send, handle and return source audit
 
 `GeneratedShenSyntax` models the restricted pattern matching and proper-list
-construction and append used by the three actual generated rule files. `GeneratedShenSource`
+construction and append used by the four actual generated rule files. `GeneratedShenSource`
 kernel-checks that the token streams in those files match the modeled trees.
 `GeneratedShenTyped` proves their modeled results agree with the generated typed
-self, send and return plans for every environment, queue, mailbox and code payload in
+self, send, handle and return plans for every environment, queue, mailbox and code payload in
 the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
@@ -17,6 +17,10 @@ well to verify deterministic artifact freshness.
 
 The send model matches caller and literal destination PIDs against zero and
 appends to the existing queue; mismatching either PID is proved to reject.
+
+The handle model removes the head signal, appends its message to the mailbox,
+and emits no transition for an empty queue. The receiver and signal-source
+PIDs are both constrained to zero.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

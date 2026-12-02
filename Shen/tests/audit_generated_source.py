@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "Lean"
 MODULE = Path("Lean/Lynx/Shen/GeneratedShenSource.lean")
 RULES = ("single_root_replay_self.shen", "single_root_replay_return.shen",
-         "single_root_replay_send.shen")
+         "single_root_replay_send.shen", "single_root_replay_handle.shen")
 
 
 def check(path: Path, success: bool) -> None:
@@ -38,14 +38,17 @@ def main() -> None:
                                     (RULES[1], "[exit 0", "[self 0"),
                                     (RULES[2], "[pid 0]", "[pid 1]"),
                                     (RULES[2], "[process 0", "[process 1"),
-                                    (RULES[2], "(append Queue", "(append []")):
+                                    (RULES[2], "(append Queue", "(append []"),
+                                    (RULES[3], "[signal 0", "[signal 1"),
+                                    (RULES[3], "(append Mailbox", "(append []"),
+                                    (RULES[3], "_ -> []", "_ -> [bad]")):
             path = rules / name
             original = path.read_text()
             assert before in original
             path.write_text(original.replace(before, after, 1))
             check(target, False)
             path.write_text(original)
-    print("kernel checked all three loaded rules; all five source mutations rejected")
+    print("kernel checked all four loaded rules; all eight source mutations rejected")
 
 
 if __name__ == "__main__":

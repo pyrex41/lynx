@@ -13,6 +13,9 @@ Their token identities with the syntax trees are checked in the Lean kernel. -/
 @[expose] public def sendSource : String :=
   include_str "../../../Shen/shen/single_root_replay_send.shen"
 
+@[expose] public def handleSource : String :=
+  include_str "../../../Shen/shen/single_root_replay_handle.shen"
+
 @[expose] public def returnSource : String :=
   include_str "../../../Shen/shen/single_root_replay_return.shen"
 
@@ -25,6 +28,10 @@ public theorem self_source_tokens : sourceMatches selfSource selfRule = true := 
 
 set_option maxRecDepth 100000 in
 public theorem send_source_tokens : sourceMatches sendSource sendRule = true := by
+  decide +kernel
+
+set_option maxRecDepth 100000 in
+public theorem handle_source_tokens : sourceMatches handleSource handleRule = true := by
   decide +kernel
 
 set_option maxRecDepth 100000 in
@@ -42,6 +49,10 @@ public theorem source_self (input : SValue) :
 public theorem source_send (input : SValue) :
     runSource sendSource sendRule input = run sendRule input := by
   simp [runSource, send_source_tokens]
+
+public theorem source_handle (input : SValue) :
+    runSource handleSource handleRule input = run handleRule input := by
+  simp [runSource, handle_source_tokens]
 
 public theorem source_return (input : SValue) :
     runSource returnSource returnRule input = run returnRule input := by

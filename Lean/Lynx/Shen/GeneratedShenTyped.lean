@@ -34,6 +34,12 @@ open Lynx.Shen.BasicRootRuleSpec Lynx.Shen.SingleRootReplayGenerated
       .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
         .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
         .list (mailboxEncoding mailbox), .symbol "running"]]]]])
+  | (.handle receiver source value, .live env rest queue mailbox) =>
+    some (.list [.list [.symbol "transition", .list [.symbol "handle", .integer (Int.ofNat receiver),
+      .integer (Int.ofNat source), valueEncoding value],
+      .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
+        .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
+        .list (mailboxEncoding mailbox), .symbol "running"]]]]])
   | (.exit pid value, .stopped env queue mailbox result) =>
     some (.list [.list [.symbol "transition", .list [.symbol "exit", .integer (Int.ofNat pid), valueEncoding value],
       .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
@@ -63,6 +69,32 @@ public theorem send_agrees_with_plan (env : Env) (name message : String) (rest :
   simp [branchEncoding, sendPlan, Lynx.Shen.SendRuleSpec.execute,
     Lynx.Shen.SendRuleSpec.evalEnvironment, Lynx.Shen.SendRuleSpec.evalQueue,
     envEncoding, queueEncoding, valueEncoding]
+
+/-- Encode the empty or singleton transition list emitted by this rule. -/
+@[expose] public def branchesEncoding (code : List Instruction → List SValue) :
+    List (Event × LocalState) → Option SValue
+  | [] => some (.list [])
+  | [branch] => branchEncoding code branch
+  | _ => none
+
+public theorem handle_agrees_with_plan (env : Env) (rest : List Instruction)
+    (queue mailbox : List Value) (code : List Instruction → List SValue) :
+    runSource handleSource handleRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer 0, .list (envEncoding env),
+        .list (code rest), .list (queueEncoding queue), .list (mailboxEncoding mailbox),
+        .symbol "running"]]]) =
+      branchesEncoding code (Lynx.Shen.HandleRuleSpec.execute handlePlan env rest queue mailbox) := by
+  rw [source_handle]
+  cases queue with
+  | nil =>
+    simpa [queueEncoding, branchesEncoding, handlePlan, Lynx.Shen.HandleRuleSpec.execute] using
+      handle_empty (envEncoding env) (code rest) (mailboxEncoding mailbox)
+  | cons message remaining =>
+    rw [show queueEncoding (message :: remaining) =
+      .list [.symbol "signal", .integer 0, valueEncoding message] :: queueEncoding remaining by rfl]
+    rw [run_handle]
+    simp [branchesEncoding, branchEncoding, handlePlan, Lynx.Shen.HandleRuleSpec.execute,
+      Lynx.Shen.HandleRuleSpec.evalQueue, Lynx.Shen.HandleRuleSpec.evalMailbox, mailboxEncoding]
 
 public theorem return_agrees_with_plan (env : Env) (result : String)
     (queue mailbox : List Value) (code : List Instruction → List SValue) :

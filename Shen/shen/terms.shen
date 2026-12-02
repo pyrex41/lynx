@@ -1194,11 +1194,16 @@
     (if (= (sr.refinement Name Context) nonlist) [ok [ev-atom "false"]]
         [blocked "symbolic list predicate is undecided"])
   "Erlang.erlang" "is_list" [_] _ -> [ok [ev-atom "false"]]
-  "Erlang.erlang" "is_float" [V] _ -> (st.known-shape-bool V float)
+  "Erlang.erlang" "is_float" [V] Context -> (sr.truth-result (sr.float-status V Context))
   "Erlang.erlang" "is_number" [[ev-float _ _ _]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_number" [[ev-float-neg _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-int _]] _ -> [ok [ev-atom "true"]]
   "Erlang.erlang" "is_number" [[ev-add _ _]] _ -> [ok [ev-atom "true"]]
-  "Erlang.erlang" "is_number" [[ev-var _]] _ -> [blocked "symbolic number predicate is undecided"]
+  "Erlang.erlang" "is_number" [[ev-var Name]] Context ->
+    (if (or (= (sr.integer-status [ev-var Name] Context) yes)
+            (= (sr.float-status [ev-var Name] Context) yes))
+      [ok [ev-atom "true"]]
+      [blocked "symbolic number predicate is undecided"])
   "Erlang.erlang" "is_number" [V] _ -> (st.known-nonnumber-bool V)
   "Erlang.erlang" "hd" [[ev-cons Head _]] _ -> [ok Head]
   "Erlang.erlang" "hd" [[ev-var Name]] Context ->

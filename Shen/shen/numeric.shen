@@ -113,6 +113,9 @@
   "-" [[ev-int A]] _ -> [ok [ev-int (sn.negate A)]]
   "-" [[ev-float Sign Exp Fraction]] _ ->
     [ok [ev-float (if (= Sign jtrue) jfalse jtrue) Exp Fraction]]
+  "-" [[ev-float-neg Original]] _ -> [ok Original]
+  "-" [Value] Context -> [ok [ev-float-neg Value]]
+    where (= (sr.float-status Value Context) yes)
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)

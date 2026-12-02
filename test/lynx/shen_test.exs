@@ -368,6 +368,29 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "float case analysis proves double negation for every finite float" do
+    {_module, beam} =
+      compile_elixir("""
+      def negate(x), do: -x
+      def requires(x), do: is_float(x)
+      def ensures(x), do: negate(negate(x)) === x
+      def false_ensures(x), do: negate(x) === x
+      """)
+
+    law = %{
+      name: {:double_negation, [Lynx.var(:x)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~s|(cases-float "x" (normalize) (vacuous))|
+    }
+
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    false_reports = Lynx.verify(beam, [%{law | ensures: :false_ensures}], backend: :shen, cache: false)
+    assert Enum.any?(false_reports, &(&1.status == :error)), inspect(false_reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

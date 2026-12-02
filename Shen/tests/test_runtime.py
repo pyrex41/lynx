@@ -239,8 +239,10 @@ class RuntimeBoundaryTests(unittest.TestCase):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
         definition = next(item for item in translated["files"][0]["contents"]
                           if item["name"] == "float_little")
-        self.probe(fixture(1, definition["body"]), [value("var", "x")],
-                   expected=node("blocked", "float segment value is symbolic"))
+        x = value("var", "x")
+        for term in (x, value("float-neg", x)):
+            self.probe(fixture(1, definition["body"]), [term],
+                       expected=node("blocked", "float segment value is symbolic"))
 
     def test_frontend_binary16_and_binary32_float_patterns_decode_finite_values(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())

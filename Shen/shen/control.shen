@@ -271,6 +271,7 @@
             (= (sn.compare-int Fraction "4503599627370496") lt)))))
       [float Sign Exponent Fraction] invalid)
   [ev-int Integer] -> [integer Integer]
+  [ev-float-neg _] -> unknown
   [ev-add _ _] -> unknown
   Value -> (if (= (sr.shape Value) unknown) unknown not-integer))
 (define sc.float-conversion

@@ -328,6 +328,13 @@
            (sk.rule Files [law Key Params Requirement Expectation] Checked
                     [[Variable noninteger] | Refinements] Context OtherProof)))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-float Variable FloatProof OtherProof] ->
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                    [[Variable float] | Refinements] Context FloatProof)
+           (sk.rule Files [law Key Params Requirement Expectation] Checked
+                    [[Variable nonfloat] | Refinements] Context OtherProof)))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context

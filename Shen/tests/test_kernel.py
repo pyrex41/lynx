@@ -215,6 +215,17 @@ class KernelBoundaryTests(unittest.TestCase):
         invalid = float_literal(False, 0, 2**52)
         self.rejected(fixture(body=remote("is_float", invalid)))
 
+    def test_float_case_split_preserves_the_original_argument_domain(self):
+        requirement = remote("is_float", var(0))
+        program = fixture(1, remote("is_number", var(0)), requirement)
+        proof = node("cases-float", "x0", node("normalize"), node("vacuous"))
+        self.verified(program, proof)
+        self.rejected(program, node("normalize"))
+        self.rejected(program, node("cases-float", "free", node("normalize"), node("vacuous")))
+        self.rejected(program, node("cases-float", "x0", node("normalize"), node("normalize")))
+        self.rejected(fixture(1, remote("is_number", var(0))), proof)
+        self.rejected(fixture(1, remote("is_integer", var(0)), requirement), proof)
+
     def test_binary_builtins_from_translated_remote_calls(self):
         encoded = remote("encode_unsigned", integer(2**64 + 255), module="Erlang.binary")
         last = remote("last", var("binary"), module="Erlang.binary")

@@ -435,6 +435,7 @@
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
+  [ev-float-neg _] _ -> no
   [ev-atom _] _ -> no
   [ev-nil] _ -> no
   [ev-cons _ _] _ -> no
@@ -449,6 +450,19 @@
 (define sr.refinement-status
   integer -> yes
   noninteger -> no
+  float -> no
+  _ -> unknown)
+
+(define sr.float-status
+  [ev-float _ _ _] _ -> yes
+  [ev-float-neg _] _ -> yes
+  [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
+  Value _ -> (if (= (sr.shape Value) unknown) unknown no))
+
+(define sr.refined-float-status
+  float -> yes
+  nonfloat -> no
+  integer -> no
   _ -> unknown)
 
 (define sr.nonnumeric?
@@ -523,6 +537,7 @@
 
 (define sr.shape
   [ev-float _ _ _] -> float
+  [ev-float-neg _] -> float
   [ev-int _] -> integer
   [ev-add _ _] -> integer
   [ev-atom _] -> atom

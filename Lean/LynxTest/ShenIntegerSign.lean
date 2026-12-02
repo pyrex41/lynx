@@ -12,6 +12,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.negationCut
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.absNegative
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.integerUnitIdentities
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.integerMultiplicationCommutes
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.compareZero
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit

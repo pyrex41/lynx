@@ -487,6 +487,7 @@
   [ev-add _ _] _ -> yes
   [ev-var [bitstring-measure _ _]] _ -> yes
   [ev-var [integer-negation _]] _ -> yes
+  [ev-var [integer-product _ _]] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
@@ -517,6 +518,7 @@
   [ev-float-neg _] _ -> yes
   [ev-var [bitstring-measure _ _]] _ -> no
   [ev-var [integer-negation _]] _ -> no
+  [ev-var [integer-product _ _]] _ -> no
   [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
   Value _ -> (if (= (sr.shape Value) unknown) unknown no))
 
@@ -599,6 +601,10 @@
     where (sr.atom-excluded? Name Atom Context)
   [ev-atom Atom] [ev-var Name] Context _ -> no
     where (sr.atom-excluded? Name Atom Context)
+  [ev-var [integer-product A B]] [ev-var [integer-product C D]] Context _ ->
+    (if (or (and (= (sr.equal A C Context true) yes) (= (sr.equal B D Context true) yes))
+            (and (= (sr.equal A D Context true) yes) (= (sr.equal B C Context true) yes)))
+      yes unknown)
   [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
     (if (and (= ABits BBits) (= A B)) yes no)
   [ev-function AE AM AN AA AC] [ev-function BE BM BN BA BC] Context Exact ->
@@ -629,6 +635,7 @@
   [ev-add _ _] -> integer
   [ev-var [bitstring-measure _ _]] -> integer
   [ev-var [integer-negation _]] -> integer
+  [ev-var [integer-product _ _]] -> integer
   [ev-atom _] -> atom
   [ev-nil] -> nil
   [ev-cons _ _] -> cons
@@ -728,6 +735,7 @@
   [ev-var [utf8-prefix _ _]] _ _ -> yes
   [ev-var [bitstring-measure _ _]] _ _ -> no
   [ev-var [integer-negation _]] _ _ -> no
+  [ev-var [integer-product _ _]] _ _ -> no
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
   [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)

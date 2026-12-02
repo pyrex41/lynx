@@ -222,6 +222,8 @@
     where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))
   "*" [[ev-int Unit] Value] Context -> (sn.multiply-unit Value Unit)
     where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))
+  "*" [Left Right] Context -> [ok [ev-var [integer-product Left Right]]]
+    where (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
   "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)
   Op [[ev-float Sign Exp Fraction] Right] _ ->
     (sn.float-arithmetic Op [ev-float Sign Exp Fraction] Right)

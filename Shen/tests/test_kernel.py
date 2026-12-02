@@ -1073,6 +1073,23 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(fixture(arity=2, requires=types, body=condition), proof)
         self.rejected(fixture(arity=2, requires=requires, body=remote(">", var(0), var(1))), proof)
 
+    def test_symbolic_integer_product_compares_both_operand_orders(self):
+        requires = {
+            "kind": "andalso", "left": remote("is_integer", var(0)),
+            "right": remote("is_integer", var(1)), "span": [],
+        }
+        proof = node("cases-integer", "x0",
+                     node("cases-integer", "x1", node("normalize"), node("vacuous")),
+                     node("vacuous"))
+
+        def expects(left, right):
+            return bind(remote("*", var(0), var(1)), "a",
+                        bind(remote("*", left, right), "b", remote("=:=", var("a"), var("b"))))
+
+        self.verified(fixture(arity=2, requires=requires, body=expects(var(1), var(0))), proof)
+        self.rejected(fixture(arity=2, requires=requires, body=expects(var(0), var(0))), proof)
+        self.rejected(fixture(arity=2, body=expects(var(1), var(0))), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

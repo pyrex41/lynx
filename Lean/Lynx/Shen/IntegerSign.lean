@@ -118,6 +118,11 @@ public theorem integerUnitIdentities (value : Int) :
       «*/2» (.integer 1) (.integer value) = .ok (.integer value) := by
   simp
 
+/-- Exact Erlang integer products compare identically in either operand order. -/
+public theorem integerMultiplicationCommutes (left right : Int) :
+    «*/2» (.integer left) (.integer right) = «*/2» (.integer right) (.integer left) := by
+  simp [Int.mul_comm]
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

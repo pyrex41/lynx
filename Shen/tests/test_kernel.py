@@ -697,6 +697,19 @@ class KernelBoundaryTests(unittest.TestCase):
 
         mutate("cons clause recurses to another function", wrong_recursive_target)
 
+        def wrong_cons_result_tail(program):
+            bind = definition(program, "Erlang.higher_order", "map")["body"]["cases"][1]["body"]
+            bind["body"]["body"]["values"][0]["tail"] = atom("improper_tail")
+
+        mutate("cons clause discards the recursive list", wrong_cons_result_tail)
+
+        def wrong_cons_result_binder(program):
+            bind = definition(program, "Erlang.higher_order", "map")["body"]["cases"][1]["body"]
+            result = bind["body"]["body"]["values"][0]
+            result["tail"] = copy.deepcopy(bind["vars"][0])
+
+        mutate("cons clause uses the callback result as the tail", wrong_cons_result_binder)
+
         def wrong_nil_result(program):
             nil_clause = definition(program, "Erlang.higher_order", "map")["body"]["cases"][0]
             nil_clause["body"]["values"] = [atom("not_nil")]

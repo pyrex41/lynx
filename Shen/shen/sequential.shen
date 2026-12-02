@@ -126,11 +126,13 @@
   Files Module Name Args State Fuel ->
     (if (ss.primitive? Module Name (length Args)) (ss.request Name Args State)
       (if (sr.runtime-builtin? Module Name (length Args))
-        (ss.result (if (= Module "Erlang.erlang") (sr.builtin Name Args [])
-                      (st.builtin Module Name Args [])) State)
+        (ss.result (ss.pure-call Module Name Args State) State)
         (let Def (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Def "params")) Args)
           (ss.eval (sr.get Def "body") Env Files Module State (- Fuel 1))))))
+(define ss.pure-call
+  "Erlang.erlang" Name Args [sequential _ _ _ _ Context] -> (sr.builtin Name Args Context)
+  Module Name Args [sequential _ _ _ _ Context] -> (st.builtin Module Name Args Context))
 (define ss.eval
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Node Env Files Module State Fuel ->

@@ -402,8 +402,15 @@ defmodule Lynx.ShenTest do
         :erlang.put(:left, 2)
         :erlang.put(:right, 3)
         entries = :erlang.get()
+        map_keys = :maps.keys(%{left: 2, right: 3})
         length(entries) === 2 and :lists.member({:left, 2}, entries) and
-          :lists.member({:right, 3}, entries)
+          :lists.member({:right, 3}, entries) and length(map_keys) === 2 and
+          :lists.member(:left, map_keys) and :lists.member(:right, map_keys)
+      end
+
+      def fixed_map_order() do
+        :erlang.put(:left, 2)
+        :maps.keys(%{left: 2, right: 3}) === [:left, :right]
       end
 
       defp populate() do
@@ -422,7 +429,11 @@ defmodule Lynx.ShenTest do
     reports = Lynx.verify(beam, [conditional], opts)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
-    for invalid <- [%{law | proof: "(normalize)"}, %{law | ensures: :fixed_order}] do
+    for invalid <- [
+          %{law | proof: "(normalize)"},
+          %{law | ensures: :fixed_order},
+          %{conditional | ensures: :fixed_map_order}
+        ] do
       assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
     end
   end

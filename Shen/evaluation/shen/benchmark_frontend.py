@@ -13,6 +13,12 @@ import time
 
 from benchmark_backends import PROJECT, statistics_for
 
+EXAMPLES = {
+    "sum": ("sum.exs", "sum_append", "sum_empty and sum_append"),
+    "reverse": ("reverse.exs", "reverse_list", "reverse_empty and reverse_list"),
+    "string": ("elixir/string.exs", "string_next_codepoint", "next_codepoint_recovers_prefix"),
+}
+
 
 def run_checked(command, environment):
     started = time.perf_counter_ns()
@@ -23,7 +29,7 @@ def run_checked(command, environment):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--example", choices=("sum", "reverse"), default="sum")
+    parser.add_argument("--example", choices=EXAMPLES, default="sum")
     parser.add_argument("--rounds", type=int, default=8)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--shen-host", type=Path, required=True)
@@ -35,12 +41,12 @@ def main():
         if not executable.is_file() or not os.access(executable, os.X_OK):
             parser.error(f"executable unavailable: {executable}")
 
-    source = PROJECT / "examples" / f"{args.example}.exs"
-    proof_name = {"sum": "sum_append", "reverse": "reverse_list"}[args.example]
+    filename, proof_name, laws = EXAMPLES[args.example]
+    source = PROJECT / "examples" / filename
     certificate = PROJECT / "Shen/proofs" / f"{proof_name}.sexp"
     # Mix selects the build before evaluating the example's backend.
     lean_command = ["mix", "run", "--no-compile", "-e",
-                    f'System.delete_env("LYNX_BACKEND"); Code.require_file("examples/{args.example}.exs")']
+                    f'System.delete_env("LYNX_BACKEND"); Code.require_file("examples/{filename}")']
     shen_command = ["mix", "run", "--no-compile", str(source)]
     env = dict(os.environ, LYNX_BACKEND="shen", MIX_ENV="test", LYNX_CACHE="0")
     for key in ("LYNX_DEBUG", "LYNX_EXPORT", "LYNX_SHEN_CHECKER"):
@@ -67,7 +73,7 @@ def main():
         raise SystemExit(error.stdout or str(error)) from error
 
     result = {
-        "workload": f"examples/{args.example}.exs: {args.example}_empty and {proof_name}",
+        "workload": f"examples/{filename}: {laws}",
         "source_sha256": hashlib.sha256(source.read_bytes()).hexdigest(),
         "certificate_sha256": hashlib.sha256(certificate.read_bytes()).hexdigest(),
         "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",

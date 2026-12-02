@@ -1141,6 +1141,9 @@
   "Erlang.lists" "member" 2 -> true
   "Erlang.lists" "keyfind" 3 -> true
   "Erlang.lists" "keymember" 3 -> true
+  "Erlang.maps" "keys" 1 -> true
+  "Erlang.maps" "values" 1 -> true
+  "Erlang.maps" "to_list" 1 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -1330,6 +1333,9 @@
   "Erlang.lists" "keyfind" [Key Position List] Context -> (st.list-keyfind Key Position List Context)
   "Erlang.lists" "keymember" [Key Position List] Context ->
     (st.list-keymember (st.list-keyfind Key Position List Context))
+  "Erlang.maps" "keys" [Input] Context -> (st.map-enumerate keys Input Context)
+  "Erlang.maps" "values" [Input] Context -> (st.map-enumerate values Input Context)
+  "Erlang.maps" "to_list" [Input] Context -> (st.map-enumerate pairs Input Context)
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -2118,6 +2124,31 @@
   Value -> (let Actual (st.shape Value)
     (if (= Actual unknown) [blocked "symbolic number predicate is undecided"]
         [ok [ev-atom "false"]])))
+\\ Map enumeration order is unspecified. Only return a list when its
+\\ projection is identical for every permutation of the visible bindings.
+(define st.map-enumerate
+  Kind [ev-map Pairs] _ -> (st.map-enumerate-visible Kind (st.visible Pairs))
+  _ Input Context -> (st.map-input-error Input Context))
+(define st.map-enumerate-visible
+  _ [visible []] -> [ok [ev-nil]]
+  Kind [visible [[Key Value]]] ->
+    [ok [ev-cons (st.map-projection Kind Key Value) [ev-nil]]]
+  values [visible [[_ Value] | More]] ->
+    (st.map-enumerate-prepend Value (st.map-enumerate-repeated Value More))
+  _ _ -> [blocked "map enumeration order or visible keys are undecided"])
+(define st.map-projection
+  keys Key _ -> Key
+  values _ Value -> Value
+  pairs Key Value -> [ev-tuple [Key Value]])
+(define st.map-enumerate-repeated
+  _ [] -> [ok [ev-nil]]
+  Value [[_ Value] | More] ->
+    (st.map-enumerate-prepend Value (st.map-enumerate-repeated Value More))
+  _ _ -> [blocked "map value enumeration order is undecided"])
+(define st.map-enumerate-prepend
+  Value [ok Tail] -> [ok [ev-cons Value Tail]]
+  _ Blocked -> Blocked)
+
 (define st.map-size
   Pairs -> (st.map-size-visible (st.visible Pairs)))
 (define st.map-size-result

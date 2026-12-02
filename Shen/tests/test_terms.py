@@ -102,6 +102,25 @@ class TermHelpersTests(unittest.TestCase):
             '[ok [ev-atom error]] [ok [ev-int 2]] [ok [ev-int 3]]]',
         )
 
+    def test_map_enumeration_requires_order_independent_results(self):
+        first = '[[ev-atom "a"] [ev-int "1"]]'
+        shadow = '[[ev-atom "a"] [ev-int "9"]]'
+        same = '[[ev-atom "b"] [ev-int "1"]]'
+        different = '[[ev-atom "b"] [ev-int "2"]]'
+        out = self.eval(
+            f'[(st.builtin "Erlang.maps" "keys" [[ev-map []]] []) '
+            f'(st.builtin "Erlang.maps" "to_list" [[ev-map [{first} {shadow}]]] []) '
+            f'(st.builtin "Erlang.maps" "values" [[ev-map [{first} {same} {shadow}]]] []) '
+            f'(st.builtin "Erlang.maps" "keys" [[ev-map [{first} {same}]]] []) '
+            f'(st.builtin "Erlang.maps" "values" [[ev-map [{first} {different}]]] []) '
+            f'(st.builtin "Erlang.maps" "to_list" [[ev-int "0"]] [])]'
+        )
+        self.assertIn('[ok [ev-nil]]', out)
+        self.assertIn('[ok [ev-cons [ev-tuple [[ev-atom a] [ev-int 1]]] [ev-nil]]]', out)
+        self.assertIn('[ok [ev-cons [ev-int 1] [ev-cons [ev-int 1] [ev-nil]]]]', out)
+        self.assertEqual(out.count('blocked'), 2)
+        self.assertIn('[error error [ev-tuple [[ev-atom badmap] [ev-int 0]]]]', out)
+
     def test_map_from_keys_distinguishes_exact_keys_and_rejects_improper_lists(self):
         out = self.eval(
             '[(let Result (st.builtin "Erlang.maps" "from_keys" '

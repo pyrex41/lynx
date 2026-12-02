@@ -119,6 +119,8 @@
         (cc.exit-reason Reason))] Processes)]]]
   Id Env Code [[exit-signal Source Reason] | More] Mailbox Status Next Processes ->
     (cc.handle-exit-signal Id Env Code More Mailbox Status Next Processes Source Reason)
+  Id Env Code [[down Source Reference Message] | More] Mailbox Status Next Processes ->
+    (cc.handle-down (cc.is-watching Reference Env) Id Env Code More Source Reference Message Mailbox Status Next Processes)
   Id Env Code [[signal Source Message] | More] Mailbox Status Next Processes ->
     [[transition [handle Id Source Message]
       [configuration Next (cc.replace Id
@@ -140,7 +142,7 @@
     (if (string? Name)
       [[transition [spawn-monitor Id Next] [configuration (+ Next 1)
         (append (cc.replace Id
-                  [process Id [[Name [tuple [[pid Next] [reference Next]]]] | Env]
+                  [process Id [[Name [tuple [[pid Next] [reference Next]]]] [watching [reference Next]] | Env]
                     More Queue Mailbox running] Processes)
                 [[process Next [[monitor Id [reference Next]] | (cc.capture-env Env)] Child [] [] running]])]]]
       [[unsupported "invalid spawn-monitor binder"]])
@@ -162,6 +164,16 @@
       (cc.receive-zero-ready (cc.select Mailbox Pattern Env) (cc.value TimeoutValue Env)
         Name Id Env More Queue Mailbox Next Processes)
       [[unsupported "invalid receive-zero binder"]])
+  Id Env [[receive-timeout Name Pattern MatchCode TimeoutValue TimeoutCode] | _] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (cc.receive-timeout-ready (cc.select Mailbox Pattern Env)
+        (cc.value TimeoutValue Env) Name Id Env MatchCode TimeoutCode Queue Mailbox Next Processes)
+      [[unsupported "invalid receive-timeout binder"]])
+  Id Env [[demonitor Name Reference Options] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (cc.demonitor-values (cc.value Reference Env) (cc.value Options Env)
+        Name Id Env More Queue Mailbox Next Processes)
+      [[unsupported "invalid demonitor binder"]])
   Id Env [[builtin Name Operator Arguments] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
       (cc.builtin-result (cc.builtin Operator (cc.values Arguments Env))
@@ -229,6 +241,7 @@
 \\ A monitor belongs to the process record, outside closure captures.
 (define cc.capture-env
   [[monitor _ _] | More] -> (cc.capture-env More)
+  [[watching _] | More] -> (cc.capture-env More)
   [Binding | More] -> [Binding | (cc.capture-env More)]
   [] -> [])
 (define cc.monitor-info
@@ -247,7 +260,80 @@
          Updated [configuration Next
            (cc.replace Id [process Id Env [] [] [] [exited Reason]] Processes)]
       [[transition [monitor-down Id Parent Reference Reason]
-        (cc.enqueue Updated Id Parent Message)]]))
+        (cc.enqueue-down Updated Id Parent Reference Message)]]))
+(define cc.enqueue-down
+  [configuration Next Processes] Source Target Reference Message ->
+    (cc.enqueue-down-found (cc.find Target Processes) Next Processes Source Reference Message))
+(define cc.enqueue-down-found
+  [found [process Id Env Code Queue Mailbox running]] Next Processes Source Reference Message ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[down Source Reference Message]]) Mailbox running] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Reference Message ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[down Source Reference Message]]) Mailbox [await-exit]] Processes)]
+  _ Next Processes _ _ _ -> [configuration Next Processes])
+(define cc.is-watching
+  Reference [[watching Reference] | _] -> yes
+  Reference [_ | More] -> (cc.is-watching Reference More)
+  _ [] -> no)
+(define cc.remove-watching
+  Reference [[watching Reference] | More] -> More
+  Reference [Binding | More] -> [Binding | (cc.remove-watching Reference More)]
+  _ [] -> [])
+(define cc.handle-down
+  yes Id Env Code More Source Reference Message Mailbox Status Next Processes ->
+    [[transition [handle-down Id Source Message] [configuration Next
+      (cc.replace Id [process Id (cc.remove-watching Reference Env) Code More
+        (append Mailbox [Message]) Status] Processes)]]]
+  no Id Env Code More Source Reference _ Mailbox Status Next Processes ->
+    [[transition [drop-down Id Source Reference] [configuration Next
+      (cc.replace Id [process Id Env Code More Mailbox Status] Processes)]]])
+(define cc.receive-timeout-ready
+  [selected Message Rest] _ Name Id Env MatchCode _ Queue Mailbox Next Processes ->
+    [[transition [receive Id Message] [configuration Next
+      (cc.replace Id [process Id [[Name Message] | Env] MatchCode Queue Rest running] Processes)]]]
+  none [found Timeout] Name Id Env _ TimeoutCode [] Mailbox Next Processes ->
+    [[transition [timeout Id] [configuration Next
+      (cc.replace Id [process Id [[Name Timeout] | Env] TimeoutCode [] Mailbox running] Processes)]]]
+  none [found _] _ _ _ _ [_ | _] _ _ _ _ -> []
+  [unknown Reason] _ _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.demonitor-values
+  [found [reference Reference]] [found Options] Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-options Options [reference Reference] Name Id Env More Queue Mailbox Next Processes)
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ _ _ -> [[unsupported "demonitor requires a reference"]])
+(define cc.demonitor-options
+  [nil] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-step Reference false false Name Id Env More Queue Mailbox Next Processes)
+  [cons [atom "flush"] [nil]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-step Reference true false Name Id Env More Queue Mailbox Next Processes)
+  [cons [atom "info"] [nil]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-step Reference false true Name Id Env More Queue Mailbox Next Processes)
+  [cons [atom "flush"] [cons [atom "info"] [nil]]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-step Reference true true Name Id Env More Queue Mailbox Next Processes)
+  [cons [atom "info"] [cons [atom "flush"] [nil]]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.demonitor-step Reference true true Name Id Env More Queue Mailbox Next Processes)
+  _ _ _ _ _ _ _ _ _ _ -> [[unsupported "demonitor options are outside the probe fragment"]])
+(define cc.demonitor-step
+  Reference Flush Info Name Id Env More Queue Mailbox Next Processes ->
+    (let Active (cc.is-watching Reference Env)
+         Remaining (if (and Flush (= Active no)) (cc.flush-down Reference Mailbox) Mailbox)
+         Result (if Info (if (= Active yes) [atom "true"] [atom "false"]) [atom "true"])
+         UpdatedEnv [[Name Result] | (cc.remove-watching Reference Env)]
+      [[transition [demonitor Id Reference Active Flush]
+        [configuration Next
+          (cc.replace Id [process Id UpdatedEnv More Queue Remaining running] Processes)]]]))
+(define cc.flush-down
+  _ [] -> []
+  Reference [Message | More] ->
+    (if (cc.is-down-message Reference Message)
+      More
+      [Message | (cc.flush-down Reference More)]))
+(define cc.is-down-message
+  Reference [tuple [_ Reference _ _ _]] -> true
+  _ _ -> false)
 (define cc.receive-ready
   yes Mailbox Pattern Name Id Env More Queue Next Processes ->
     (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
@@ -387,6 +473,7 @@
   [Event | More] -> [(cc.canonical-scheduler-event Event) | (cc.canonical-scheduler-trace More)])
 (define cc.canonical-scheduler-event
   [monitor-down Id Parent _ Reason] -> [monitor-down Id Parent Reason]
+  [handle-down Id Source Message] -> [handle Id Source (cc.canonical-receive-witness Message)]
   [handle Id Source Message] -> [handle Id Source (cc.canonical-receive-witness Message)]
   [receive Id Message] -> [receive Id (cc.canonical-receive-witness Message)]
   [exit Id Value] -> [exit Id (cc.canonical-outcome-witness Value)]

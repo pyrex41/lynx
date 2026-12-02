@@ -134,6 +134,12 @@ class Compiler:
             if not isinstance(elements, list):
                 raise Unsupported("malformed tuple value")
             return form("tuple", [self.value(item, env) for item in elements])
+        if kind == "nil":
+            return form("literal", form("nil"))
+        if kind == "cons":
+            head = self.literal_term(self.value(node.get("head", {}), env))
+            tail = self.literal_term(self.value(node.get("tail", {}), env))
+            return form("literal", form("cons", head, tail))
         if kind == "function" and node.get("external") is False and node.get("arity") == 0:
             key = (node.get("module"), node.get("name"), 0)
             entry = self.functions.get(key)
@@ -144,6 +150,12 @@ class Compiler:
                 raise Unsupported("closure captures another function")
             return (entry, captures)
         raise Unsupported("unsupported source value: " + str(kind))
+
+    @staticmethod
+    def literal_term(expression):
+        if isinstance(expression, list) and len(expression) == 2 and expression[0] == "literal":
+            return expression[1]
+        raise Unsupported("only literal proper-list options are supported")
 
     @staticmethod
     def term(value):
@@ -198,6 +210,7 @@ class Compiler:
                 return self.call_source(target, name, args, continuation, depth - 1)
             expected_purity = {"self": "sequential", "spawn": "concurrent", "spawn_monitor": "concurrent",
                                "send": "concurrent", "exit": "concurrent", "element": "pure",
+                               "demonitor": "concurrent",
                                "+": "pure", "==": "pure", "=:=": "pure"}.get(name)
             if expected_purity is None or node.get("purity") != expected_purity:
                 raise Unsupported("unsupported or inconsistent Erlang call purity")
@@ -228,6 +241,8 @@ class Compiler:
                 return [form("exit-send", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
             if name == "element" and len(args) == 2:
                 return [form("builtin", out, "element", [self.term(args[0]), self.term(args[1])])] + continuation(form("variable", out))
+            if name == "demonitor" and len(args) == 2:
+                return [form("demonitor", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
             if name in ("+", "==", "=:=") and len(args) == 2:
                 operation = "add" if name == "+" else "equal"
                 return [form("builtin", out, operation, [self.term(arg) for arg in args])] + continuation(form("variable", out))
@@ -235,8 +250,8 @@ class Compiler:
         if kind == "receive":
             cases = node.get("cases", [])
             timeout = node.get("timeout", {})
-            if timeout.get("kind") != "atom" or timeout.get("value") != "infinity" or len(cases) != 1:
-                raise Unsupported("only one-clause infinite receives are supported")
+            if len(cases) != 1:
+                raise Unsupported("only one-clause receives are supported")
             case = cases[0]
             pattern = case.get("pattern", {})
             guard = case.get("guard", {})
@@ -259,8 +274,20 @@ class Compiler:
                 selector = form("equals", self.value(pattern, {}))
             else:
                 raise Unsupported("receive pattern is unsupported")
-            body = self.compile(case["body"], extended, module, continuation, depth - 1)
-            return [form("receive", out, selector)] + body
+            if timeout.get("kind") == "atom" and timeout.get("value") == "infinity":
+                body = self.compile(case["body"], extended, module, continuation, depth - 1)
+                return [form("receive", out, selector)] + body
+            if timeout.get("kind") == "integer" and timeout.get("value") == 0:
+                match_body = self.compile(case["body"], extended, module, continuation, depth - 1)
+                after = node.get("after", {})
+                after_values = after.get("values", []) if after.get("kind") == "return" else []
+                if len(after_values) != 1:
+                    raise Unsupported("zero-timeout after branch must return one value")
+                timeout_value = self.value(after_values[0], env)
+                timeout_body = continuation(timeout_value)
+                return [form("receive-timeout", out, selector, match_body,
+                             self.term(timeout_value), timeout_body)]
+            raise Unsupported("only infinite and zero-timeout receives are supported")
         raise Unsupported("unsupported Core node: " + str(kind))
 
 

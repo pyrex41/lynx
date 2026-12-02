@@ -17,6 +17,7 @@ MONITOR_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_spawn_request.json"
 MONITOR_KILL_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_kill_request.json"
 EXIT_SEND_RACE_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_race_request.json"
 EXIT_SEND_INTERLEAVING_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_interleaving_request.json"
+DEMONITOR_FLUSH_FIXTURE = ROOT / "Shen/tests/fixtures/demonitor_flush_request.json"
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -218,3 +219,53 @@ class ConcurrentProbeTests(unittest.TestCase):
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
         self.assertIn(otp.stdout.strip().splitlines()[-1], {
             "[{'DOWN',killed}]", "[{'DOWN',normal}]", "[{'DOWN',killed},{'DOWN',normal}]"})
+
+    def test_demonitor_flush_removes_queued_down_but_without_flush_keeps_it(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        cases = {
+            "flush": (
+                "[[tuple [[atom true] [atom timeout]]] [tuple [[atom false] [atom timeout]]]]",
+                "[[[atom ready] [atom ack]]]",
+            ),
+            "without_flush": (
+                "[[tuple [[atom true] [atom timeout]]] "
+                "[tuple [[atom false] [tuple [[atom DOWN] [reference 1] [atom process] "
+                "[pid 1] [atom normal]]]]]]",
+                "[[[atom ready] [atom ack]] "
+                "[[atom ready] [atom ack] [tuple [[atom DOWN] [atom normal]]]]]",
+            ),
+        }
+        for function, (values, receives) in cases.items():
+            with self.subTest(function=function):
+                result = subprocess.run(
+                    ["python3", str(SCRIPT), str(DEMONITOR_FLUSH_FIXTURE), "--module",
+                     "Erlang.demonitor_flush_probe", "--function", function,
+                     "--host", str(HOST), "--fuel", "50"],
+                    cwd=ROOT, text=True, capture_output=True, timeout=60)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                shen = json.loads(result.stdout)
+                self.assertEqual(shen["status"], "explored")
+                self.assertFalse(shen["accepted"])
+                self.assertEqual(shen["terminal_runs"], 31250)
+                self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+                self.assertEqual(shen["root_values_shen"], values)
+                self.assertEqual(shen["root_receive_witnesses_shen"], receives)
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/demonitor_flush_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Flush=lists:usort([Module:canonical_flush()||_<-lists:seq(1,10000)]), '
+             'NoFlush=lists:usort([Module:canonical_without_flush()||_<-lists:seq(1,10000)]), '
+             'io:format("flush=~w~nwithout=~w~n",[Flush,NoFlush]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=30)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        lines = otp.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 2, otp.stdout)
+        self.assertTrue(lines[0].startswith("flush="), otp.stdout)
+        self.assertTrue(lines[1].startswith("without="), otp.stdout)
+        self.assertIn(lines[0], {"flush=[{false,timeout}]",
+                                 "flush=[{false,timeout},{true,timeout}]"})
+        self.assertIn(lines[1], {"without=[{false,{'DOWN',normal}}]",
+                                 "without=[{false,{'DOWN',normal}},{true,timeout}]"})

@@ -590,6 +590,38 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "effectful map folds thread dictionary state in every map order" do
+    {module, beam} =
+      compile_elixir("""
+      def ensures() do
+        :erlang.put(:total, 10)
+        folded = :maps.fold(&accumulate/3, 10, %{left: 2, right: 3})
+        folded === 15 and :erlang.get(:total) === 15
+      end
+
+      def fixed_order() do
+        :maps.fold(fn key, _, _ -> :erlang.put(:last_key, key) end, :undefined, %{left: 2, right: 3})
+        :erlang.get(:last_key) === :right
+      end
+
+      defp accumulate(_, value, previous) do
+        current = :erlang.get(:total) + value
+        ^previous = :erlang.put(:total, current)
+        current
+      end
+      """)
+
+    assert Task.await(Task.async(fn -> apply(module, :ensures, []) end)) == true
+    law = %{name: {:effectful_fold, []}, ensures: :ensures, proof: "(all-dictionary-orders)"}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | ensures: :fixed_order}, %{law | proof: "(apply-normalize)"}] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

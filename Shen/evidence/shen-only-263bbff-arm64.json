@@ -1,0 +1,47 @@
+{
+  "source_revision": "263bbff0f9f8e9363de78a974669675fa4b7eba2",
+  "environment": {
+    "distribution": "Debian 13",
+    "architecture": "aarch64",
+    "shen_jit": "0.13",
+    "shen_kernel": "43.7",
+    "erlang_otp": "27",
+    "erts": "15.2.7",
+    "elixir": "1.18.4",
+    "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  },
+  "isolation": {
+    "source": "fresh git archive without build artifacts or Lean sources",
+    "toolchain_setup": "copied already provisioned pinned Shen, Elixir and Yggdrasil into the clean source export; used Debian OTP",
+    "lean_on_path": false,
+    "lake_on_path": false,
+    "registry_sha256": "f35c40e54c8e0adb6ca4521078aa701ac83d2b29effb2457ab611b4e13596187",
+    "remaining_lean_files": [
+      "Lean/modules.json"
+    ]
+  },
+  "command": "LC_ALL=C.UTF-8 ERLANG_SHEN_ESCRIPT=/usr/bin/escript make -C Shen verify test test-native",
+  "exit_status": 0,
+  "host": {
+    "original_sum_fixture_laws": 3,
+    "frontend_test_count_reported": 141,
+    "frontend_laws_reported": 1,
+    "frontend_excluded": 2,
+    "python_tests": 220,
+    "failures": 0,
+    "original_higher_order_fixture_laws": 1,
+    "python_skips": 1,
+    "python_skip_reason": "Lean fixture sources absent"
+  },
+  "native": {
+    "original_sum_fixture_laws": 3,
+    "frontend_test_count_reported": 31,
+    "frontend_laws_reported": 1,
+    "kernel_tests": 45,
+    "protocol_tests": 3,
+    "checker_sha256": "3fd25deef7080b8437ed7f093d34ded302ddcd3b286a15a121e5d5861c93d3bd",
+    "failures": 0,
+    "original_higher_order_fixture_laws": 1,
+    "checker_bytes": 2430992
+  }
+}

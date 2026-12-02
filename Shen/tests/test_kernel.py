@@ -1202,6 +1202,35 @@ class KernelBoundaryTests(unittest.TestCase):
                 if other_bound == 0:
                     self.rejected(fixture(arity=2, requires=requires, body=body("<")), proof)
 
+    def test_certificate_checks_bounded_symbolic_elements_in_a_return_fact(self):
+        def conjunction(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        def pair(first, second):
+            return {"kind": "tuple", "elements": [first, second], "span": []}
+
+        requires = conjunction(
+            remote("is_integer", var()),
+            conjunction(remote(">=", var(), integer(2)), remote("<", var(), integer(3))))
+        helper = definition("pair", 1, bind(remote("-", var(), integer(1)), "offset",
+                                            returned(pair(var("offset"), var()))))
+        expectation = bind(local("pair", var()), "result",
+                           remote("=:=", var("result"), pair(integer(1), integer(2))))
+        program = fixture(arity=1, requires=requires, body=expectation, extra_definitions=[helper])
+
+        def certificate(first):
+            value = node("ev-tuple", [node("ev-int", str(first)), node("ev-int", "2")])
+            fact = node("returns", "Erlang.subject", "pair", [node("ev-var", "x0")], value)
+            use_fact = node("intro", node("evaluate-with", fact, node("evaluate-known")))
+            vacuous = node("vacuous")
+            return node("returns", node("cases-integer", "x0",
+                        node("cases-integer-bound", "x0", "2", vacuous,
+                             node("cases-integer-bound", "x0", "3", use_fact, vacuous)),
+                        vacuous))
+
+        self.verified(program, certificate(1))
+        self.rejected(program, certificate(2))
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

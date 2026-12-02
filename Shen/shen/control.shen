@@ -25,6 +25,14 @@
            (sc.comp! (sr.get Node "handler") (append (sc.handler-env EV Env) Env) Files Module)))
   "andalso" Node Env Files Module -> (sc.short-valid Node Env Files Module)
   "orelse" Node Env Files Module -> (sc.short-valid Node Env Files Module)
+  "label" Node Env Files Module ->
+    (let Fields (sr.fields! Node ["kind" "label" "body" "continuation" "span"])
+         Name (sc.label-name! Node)
+      (and (sc.comp! (sr.get Node "continuation") Env Files Module)
+           (sc.comp! (sr.get Node "body") [[sc-label Name] | Env] Files Module)))
+  "jump" Node Env _ _ ->
+    (let Fields (sr.fields! Node ["kind" "label" "span"])
+      (sr.require (sc.label-in-scope? (sc.label-name! Node) Env) "jump target is outside its lexical scope"))
   "in" Node Env _ _ ->
     (let F (sr.fields! Node ["kind" "value" "elements" "span"])
       (and (sc.value! (sr.get Node "value") Env)
@@ -592,6 +600,25 @@
      [(sr.binder Token) [sc-exception-token]]]
   [Class Reason] _ -> [(sr.binder Class) (sr.binder Reason)])
 
+(define sc.label-name!
+  Node ->
+    (let Name (sr.get Node "label")
+         Valid (sr.require (sr.names? [Name]) "invalid continuation label")
+      Name))
+
+(define sc.label-in-scope?
+  Name [[sc-label Name] | _] -> true
+  Name [_ | More] -> (sc.label-in-scope? Name More)
+  _ [] -> false)
+
+(define sc.label-environment
+  Node Env -> [[sc-label (sr.get Node "label") (sr.get Node "continuation") Env] | Env])
+
+(define sc.lookup-label
+  Name [[sc-label Name Continuation SavedEnv] | _] -> [found Continuation SavedEnv]
+  Name [_ | More] -> (sc.lookup-label Name More)
+  _ [] -> missing)
+
 (define sc.comp!
   Node Env Files Module -> (sc.comp-kind! (sr.get Node "kind") Node Env Files Module))
 
@@ -636,6 +663,10 @@
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env Context))
   "return" Node Env _ _ _ _ -> (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env))
+  "label" Node Env Files Module Context Fuel ->
+    (sc.eval (sr.get Node "body") (sc.label-environment Node Env) Files Module Context Fuel)
+  "jump" Node Env Files Module Context Fuel ->
+    (sc.eval-jump (sc.lookup-label (sr.get Node "label") Env) Files Module Context Fuel)
   "andalso" Node Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (sc.after-and (sc.eval (sr.get Node "left") Env Files Module Context (- Fuel 1))
@@ -670,6 +701,11 @@
     (if (element? Kind ["return" "local_call" "remote_call" "fun_call" "bind" "match" "raise"])
       (sr.eval-kind Kind Node Env Files Module Context Fuel)
       [blocked "unsupported control computation"]))
+
+(define sc.eval-jump
+  [found Continuation SavedEnv] Files Module Context Fuel ->
+    (sc.eval Continuation SavedEnv Files Module Context Fuel)
+  missing _ _ _ _ -> [blocked "jump target is outside its lexical scope"])
 
 (define sc.dynamic-error
   [ev-atom "error"] R -> [error "error" R]

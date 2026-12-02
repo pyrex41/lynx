@@ -289,6 +289,10 @@
 (define ss.eval-kind
   "return" Node Env _ _ State _ ->
     (ss.result (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env)) State)
+  "label" Node Env Files Module State Fuel ->
+    (ss.eval (sr.get Node "body") (sc.label-environment Node Env) Files Module State Fuel)
+  "jump" Node Env Files Module State Fuel ->
+    (ss.eval-jump (sc.lookup-label (sr.get Node "label") Env) Files Module State Fuel)
   "raise" Node Env _ _ State _ ->
     [error (sr.get Node "class") (sr.eval-value (sr.get Node "reason") Env) State]
   "local_call" Node Env Files Module State Fuel ->
@@ -330,6 +334,11 @@
     (ss.after-bind (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
       Node Env Files Module Fuel)
   _ _ _ _ _ _ _ -> [blocked "unsupported sequential control computation"])
+(define ss.eval-jump
+  [found Continuation SavedEnv] Files Module State Fuel ->
+    (ss.eval Continuation SavedEnv Files Module State Fuel)
+  missing _ _ _ _ -> [blocked "jump target is outside its lexical scope"])
+
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")

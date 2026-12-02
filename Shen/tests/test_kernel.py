@@ -1247,6 +1247,43 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(fixture(1, body=modes), proof)
         self.rejected(fixture(1, body=modes, requires=supported_modes("uppercase", "titlecase")), proof)
 
+    def test_jumps_capture_the_label_environment_and_do_not_escape_scope(self):
+        def jump(name):
+            return {"kind": "jump", "label": name, "span": []}
+
+        def label(name, body, continuation):
+            return {"kind": "label", "label": name, "body": body,
+                    "continuation": continuation, "span": []}
+
+        check_captured = remote("=:=", var(), atom("captured"))
+        inner = label("fallback", jump("fallback"), jump("fallback"))
+        outer = label("fallback", bind(returned(atom("shadow")), 0, inner), check_captured)
+        program = fixture(body=bind(returned(atom("captured")), 0, outer))
+        self.verified(program)
+        self.rejected(fixture(body=jump("fallback")))
+        self.rejected(fixture(body=inner))
+
+        unused = label("fallback", returned(atom("true")), returned(atom("false")))
+        self.verified(fixture(body=unused))
+
+        put = remote("put", atom("key"), integer(7))
+        get = remote("get", atom("key"))
+        put["purity"] = get["purity"] = "sequential"
+        continuation = bind(get, "value", remote("=:=", var("value"), integer(7)))
+        body = bind(put, "previous", jump("read"))
+        sequential = fixture(body=label("read", body, continuation))
+        sequential["files"][0]["contents"][0]["purity"] = "sequential"
+        sequential["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
+        self.verified(sequential)
+
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        sized = next(definition for definition in translated["files"][0]["contents"]
+                     if definition.get("name") == "integer_sized")
+        self.assertEqual(sized["body"]["kind"], "label")
+        short = {"kind": "bitstring", "bytes": [3], "last_bits": 0, "span": []}
+        fallback = bind(local("integer_sized", short), "result", remote("=:=", var("result"), atom("other")))
+        self.verified(fixture(body=fallback, extra_definitions=[sized]))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

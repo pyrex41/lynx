@@ -612,7 +612,7 @@
     (sr.eval-cases More Values Env Files Module Context Fuel)
   _ _ _ _ _ _ _ _ _ -> [blocked "earlier pattern is undecidable"])
 
-\\ Successful evaluation of a direct andalso entails both operands returned
+\\ Successful evaluation of andalso entails both operands returned
 \\ true. This projection only constructs a claim from a validated source body.
 (define sr.andalso-operand
   Files Module Name Args Side ->
@@ -620,11 +620,8 @@
              (sr.has-def? Files Module Name (length Args)))
       (let Definition (sr.lookup-def Files Module Name (length Args))
            Body (sr.get Definition "body")
-        (if (= (sr.get Body "kind") "andalso")
-          (let Operand (sr.get Body Side)
-               Env (sr.environment (sr.array (sr.get Definition "params")) Args)
-            (sr.direct-return-claim (sr.get Operand "kind") Operand Module Env))
-          missing))
+        (let Env (sr.environment (sr.array (sr.get Definition "params")) Args)
+          (sc.andalso-projection (sr.get Body "kind") Body Module Env Side)))
       missing))
 
 (define sr.direct-return-claim

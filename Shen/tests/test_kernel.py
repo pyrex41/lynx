@@ -215,6 +215,28 @@ class KernelBoundaryTests(unittest.TestCase):
         requires["kind"] = "orelse"
         self.rejected(program, node("returns", node("intro", operand("left", node("hypothesis")))))
 
+    def test_andalso_projection_obeys_constructor_match_order(self):
+        cons = {"kind": "cons", "head": var("h"), "tail": var("t"), "span": []}
+        andalso = {"kind": "andalso", "left": local("ensures", var()),
+                   "right": remote("is_integer", var("h")), "span": []}
+        selected = {"patterns": [cons], "body": andalso, "span": []}
+        fallback = {"patterns": [var("other")], "body": returned(atom("false")), "span": []}
+        requires = {"kind": "match", "expressions": [var()],
+                    "cases": [selected, fallback], "span": []}
+        program = fixture(1, remote("is_integer", var()), requires)
+        pair = node("ev-cons", node("ev-var", "head"), node("ev-var", "tail"))
+        whole = node("returns", "Erlang.subject", "requires", [pair], node("ev-atom", "true"))
+        cons_proof = node("returns", node("intro",
+                          node("andalso-part", "left", whole, node("hypothesis"))))
+        proof = node("cases-list", "x0", "head", "tail", node("vacuous"),
+                     cons_proof, node("vacuous"))
+        self.verified(program, proof)
+        requires["cases"] = [fallback, selected]
+        self.rejected(program, proof)
+        requires["cases"] = [selected, fallback]
+        selected["guard"] = returned(atom("true"))
+        self.rejected(program, proof)
+
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())
         for body in (returned(atom("false")), returned(integer(1)),

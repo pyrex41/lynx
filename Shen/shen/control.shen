@@ -368,3 +368,29 @@
   Node Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (sc.eval-kind (sr.get Node "kind") Node Env Files Module Context (- Fuel 1))))
+
+\\ Follow only an unguarded branch selected by the executable matcher.
+\\ An unknown earlier pattern or a selected guard prevents this projection.
+(define sc.andalso-projection
+  "andalso" Node Module Env Side ->
+    (let Operand (sr.get Node Side)
+      (sr.direct-return-claim (sr.get Operand "kind") Operand Module Env))
+  "match" Node Module Env Side ->
+    (sc.project-cases (sr.array (sr.get Node "cases"))
+      (sr.eval-values (sr.array (sr.get Node "expressions")) Env) Module Env Side)
+  _ _ _ _ _ -> missing)
+
+(define sc.project-cases
+  [] _ _ _ _ -> missing
+  [Case | More] Values Module Env Side ->
+    (sc.project-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values [])
+      Case More Values Module Env Side))
+
+(define sc.project-case
+  [matched Bindings] Case _ _ Module Env Side ->
+    (if (= (sr.get-or Case "guard" missing) missing)
+      (let Body (sr.get Case "body")
+        (sc.andalso-projection (sr.get Body "kind") Body Module (append Bindings Env) Side))
+      missing)
+  no _ More Values Module Env Side -> (sc.project-cases More Values Module Env Side)
+  _ _ _ _ _ _ _ -> missing)

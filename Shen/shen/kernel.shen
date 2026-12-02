@@ -325,8 +325,12 @@
       (sk.map-orders-result (sk.map-orders-call Files Stage Context)
         Files Stage Context (- Remaining 1))))
 (define sk.map-orders-call
-  Files [requires [Module Name] _] Context -> (sr.eval-call Files Module Name [] Context 1000)
-  Files [ensures [Module Name]] Context -> (sr.eval-call Files Module Name [] Context 1000))
+  Files [requires Helper _] Context -> (sk.order-helper Files Helper requires Context)
+  Files [ensures Helper] Context -> (sk.order-helper Files Helper ensures Context))
+(define sk.order-helper
+  Files Helper Stage Context -> (ss.helper-orders Files Helper Stage Context)
+    where (element? [dictionary-orders] Context)
+  Files [Module Name] _ Context -> (sr.eval-call Files Module Name [] Context 1000))
 (define sk.map-orders-charge
   [checked Runs] -> [checked (+ 1 Runs)]
   Failure -> Failure)
@@ -452,6 +456,8 @@
   _ _ _ _ -> false)
 
 (define sk.sequential-rule
+  Files [law _ [] Requirement Expectation] [] [all-dictionary-orders] ->
+    (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[dictionary-orders]]))
   Files [law _ [] _ Expectation] [] [normalize] ->
     (sk.returned-true? (ss.helper Files Expectation))
   Files [law _ [] Requirement _] [] [vacuous] ->

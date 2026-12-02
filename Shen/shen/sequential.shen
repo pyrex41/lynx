@@ -80,15 +80,46 @@
   Other _ -> Other)
 (define ss.request
   "self" [] State -> [ok [ev-pid "root"] State]
-  "make_ref" [] [sequential Dictionary Counter] ->
+  "make_ref" [] [sequential Dictionary Counter Stage Index Context] ->
     (let Next (st.decimal-increment Counter)
-      [ok [ev-reference Next] [sequential Dictionary Next]])
-  Name Args [sequential Dictionary Counter] ->
-    (ss.save-dictionary (ss.dictionary Name Args Dictionary) Counter))
+      [ok [ev-reference Next] [sequential Dictionary Next Stage Index Context]])
+  Name Args [sequential Dictionary Counter Stage Index Context] ->
+    (ss.save-dictionary (ss.dictionary Name Args Dictionary) (ss.enumerates? Name Args)
+      Counter Stage Index Context))
+
+(define ss.enumerates?
+  "get" [] -> true
+  "erase" [] -> true
+  "get_keys" _ -> true
+  _ _ -> false)
 
 (define ss.save-dictionary
-  [ok Value Dictionary] Counter -> [ok Value [sequential Dictionary Counter]]
-  Other _ -> Other)
+  [ok Value Dictionary] false Counter Stage Index Context ->
+    [ok Value [sequential Dictionary Counter Stage Index Context]]
+  [ok Value Dictionary] true Counter Stage Index Context ->
+    (ss.enumeration Value [dictionary-order Stage Index] Context
+      [sequential Dictionary Counter Stage (+ Index 1) Context])
+  Other _ _ _ _ _ -> Other)
+
+\\ OTP leaves enumeration order unspecified. Search branches select a
+\\ permutation for each observation. A plain evaluation can determine only
+\\ an empty or singleton result.
+(define ss.enumeration
+  [ev-cons First [ev-cons Second Rest]] Key Context State ->
+    (ss.selected-enumeration (st.map-order-assignment Key Context)
+      [ev-cons First [ev-cons Second Rest]] Key Context State)
+  Value _ _ State -> [ok Value State])
+(define ss.selected-enumeration
+  missing Value Key Context _ ->
+    (if (st.map-order-search? Context) [need-map-order Key (ss.enumeration-values Value)]
+      [blocked "dictionary enumeration order is unspecified"])
+  Values _ _ _ State -> [ok (ss.list-from-values Values) State])
+(define ss.enumeration-values
+  [ev-nil] -> []
+  [ev-cons Value Tail] -> [Value | (ss.enumeration-values Tail)])
+(define ss.list-from-values
+  [] -> [ev-nil]
+  [Value | More] -> [ev-cons Value (ss.list-from-values More)])
 
 (define ss.call
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
@@ -218,4 +249,7 @@
   [error Class Reason _] -> [error Class Reason]
   Other -> Other)
 (define ss.helper
-  Files [Module Name] -> (ss.outcome (ss.call Files Module Name [] [sequential [] "0"] 1000)))
+  Files Helper -> (ss.helper-orders Files Helper deterministic []))
+(define ss.helper-orders
+  Files [Module Name] Stage Context ->
+    (ss.outcome (ss.call Files Module Name [] [sequential [] "0" Stage 0 Context] 1000)))

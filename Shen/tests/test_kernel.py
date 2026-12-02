@@ -1095,21 +1095,33 @@ class KernelBoundaryTests(unittest.TestCase):
         program = fixture(0, body)
         program["files"][0]["contents"][0]["purity"] = "sequential"
         program["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
-        self.verified(program)
+        proof = node("all-dictionary-orders")
+        self.rejected(program)
+        self.rejected(program, proof)
+
+        enumeration = program["files"][0]["contents"][0]["body"]
+        for _ in range(4):
+            enumeration = enumeration["body"]
+        enumeration["body"] = bind(remote("length", var("before")), "before_count",
+            bind(remote("length", var("erased")), "removed_count",
+                 remote("=:=", {"kind": "tuple", "elements": [var("before_count"),
+                     var("removed_count"), var("after")], "span": []},
+                     {"kind": "tuple", "elements": [integer(2), integer(2), nil], "span": []})))
+        self.verified(program, proof)
         wrong = copy.deepcopy(program)
         # Erase-all must clear the dictionary, not just return its contents.
         actual_expected = wrong["files"][0]["contents"][0]["body"]
-        for _ in range(5):
+        for _ in range(7):
             actual_expected = actual_expected["body"]
         actual_expected["args"][1]["elements"][2] = entries
-        self.rejected(wrong)
+        self.rejected(wrong, proof)
         error = copy.deepcopy(program)
         error["files"][0]["contents"][0]["body"]["body"] = {
             "kind": "raise", "class": "error", "reason": atom("badarg"), "span": []}
-        self.rejected(error)
+        self.rejected(error, proof)
         unsupported = copy.deepcopy(program)
         unsupported["files"][0]["contents"][0]["body"]["body"] = local("ensures")
-        self.rejected(unsupported)
+        self.rejected(unsupported, proof)
 
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())

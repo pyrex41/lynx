@@ -383,6 +383,38 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "process dictionary enumeration checks all orders rather than insertion order" do
+    {_module, beam} =
+      compile_elixir("""
+      def all_keys() do
+        populate()
+        keys = :erlang.get_keys(1)
+        length(keys) === 3 and :lists.member(:alpha, keys) and
+          :lists.member(:beta, keys) and :lists.member(:gamma, keys)
+      end
+
+      def fixed_order() do
+        populate()
+        :erlang.get_keys() === [:gamma, :beta, :alpha]
+      end
+
+      defp populate() do
+        :erlang.put(:alpha, 1)
+        :erlang.put(:beta, 1)
+        :erlang.put(:gamma, 1)
+      end
+      """)
+
+    law = %{name: {:dictionary_orders, []}, ensures: :all_keys, proof: "(all-dictionary-orders)"}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | proof: "(normalize)"}, %{law | ensures: :fixed_order}] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

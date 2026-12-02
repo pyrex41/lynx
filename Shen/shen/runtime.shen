@@ -612,8 +612,8 @@
 (define sr.bounded-integer-equality
   Name Number Context Exact ->
     (if (= (sr.integer-status [ev-var Name] Context) yes)
-      (let Lower (sn.integer-cut Name Number Context)
-           Upper (sn.integer-cut Name (sn.add-signed Number "1") Context)
+      (let Lower (sn.known-integer-cut Name Number Context)
+           Upper (sn.known-integer-cut Name (sn.add-signed Number "1") Context)
         (if (or (= Lower below) (= Upper at-least)) no
           (if (and (= Lower at-least) (= Upper below)) yes unknown)))
       (if (sr.definitely-distinct? [ev-var Name] [ev-int Number] Context Exact) no unknown)))

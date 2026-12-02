@@ -1329,6 +1329,17 @@ class KernelBoundaryTests(unittest.TestCase):
         requirement["right"]["args"][1] = integer(0)
         self.rejected(fixture(1, body=body, requires=requirement), proof)
 
+    def test_integer_sign_refinements_imply_comparison_and_equality_bounds(self):
+        requirement = {"kind": "andalso", "left": remote("is_integer", var()),
+                       "right": remote("<", var(), integer(0)), "span": []}
+        body = {"kind": "andalso", "left": remote("=/=", var(), integer(3)),
+                "right": remote("<", var(), integer(5)), "span": []}
+        proof = node("cases-integer", "x0", node("cases-integer-sign", "x0",
+                     node("normalize"), node("vacuous")), node("vacuous"))
+        self.verified(fixture(1, body=body, requires=requirement), proof)
+        body["left"]["args"][1] = integer(-1)
+        self.rejected(fixture(1, body=body, requires=requirement), proof)
+
     def test_pooled_literals_cannot_change_contents_or_capture_variables(self):
         first = {"kind": "tuple", "elements": [integer(1)], "pooled": "table", "span": []}
         second = dict(first, span=[1])

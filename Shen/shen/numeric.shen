@@ -116,6 +116,15 @@
   Name Cut [_ | More] -> (sn.integer-cut Name Cut More)
   _ _ [] -> unknown)
 
+(define sn.known-integer-cut
+  Name Cut Context ->
+    (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
+
+(define sn.cut-with-sign
+  unknown negative-integer Cut -> (if (= (sn.compare-int Cut "0") lt) unknown below)
+  unknown nonnegative-integer Cut -> (if (= (sn.compare-int Cut "0") gt) unknown at-least)
+  Status _ _ -> Status)
+
 \\ The only integer in [Lower, Lower + 1) is Lower. The bounds come
 \\ from exhaustive checker branches and cannot be supplied as facts.
 (define sn.integer-singleton
@@ -137,7 +146,7 @@
   ">=" -> "=<")
 (define sn.cut-comparison
   Op Name Bound Context ->
-    (let Status (sn.integer-cut Name (sn.comparison-cut Op Bound) Context)
+    (let Status (sn.known-integer-cut Name (sn.comparison-cut Op Bound) Context)
       (if (= Status unknown)
         (sn.numeric-order-result Op [ev-var Name] [ev-int Bound] unknown)
         [ok [ev-atom (if (= (= Status below) (element? Op ["<" "=<"])) "true" "false")]])))
@@ -185,11 +194,11 @@
   Op [[ev-var Name] [ev-int Bound]] Context ->
     (sn.cut-comparison Op Name Bound Context)
     where (and (element? Op ["<" "=<" ">" ">="])
-               (not (= (sn.integer-cut Name (sn.comparison-cut Op Bound) Context) unknown)))
+               (not (= (sn.known-integer-cut Name (sn.comparison-cut Op Bound) Context) unknown)))
   Op [[ev-int Bound] [ev-var Name]] Context ->
     (sn.cut-comparison (sn.reverse-comparison Op) Name Bound Context)
     where (and (element? Op ["<" "=<" ">" ">="])
-               (not (= (sn.integer-cut Name (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
+               (not (= (sn.known-integer-cut Name (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
                        unknown)))
   Op [[ev-var Name] [ev-int "0"]] Context ->
     (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false)

@@ -461,6 +461,7 @@
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "size" 1 -> true
   "Erlang.erlang" "integer_to_binary" 1 -> true
+  "Erlang.erlang" "iolist_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 2 -> true
   "Erlang.erlang" "binary_part" 2 -> true
@@ -535,6 +536,8 @@
       [blocked "symbolic tuple conversion is undecided"])
   "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
+  "Erlang.erlang" "iolist_to_binary" [Value] Context ->
+    (st.iodata-bytes [[Value false]] [] Context)
   "Erlang.erlang" "integer_to_binary" [[ev-int Digits]] _ ->
     (st.byte-string (st.string-codes Digits))
   "Erlang.erlang" "integer_to_binary" [Value] Context ->
@@ -626,6 +629,25 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.iodata-bytes
+  [] Reversed _ -> [ok [ev-bitstring (sn.rev Reversed []) "0"]]
+  [[[ev-nil] _] | More] Reversed Context ->
+    (st.iodata-bytes More Reversed Context)
+  [[[ev-bitstring Bytes "0"] _] | More] Reversed Context ->
+    (st.iodata-bytes More (sn.rev Bytes Reversed) Context)
+  [[[ev-cons Head Tail] _] | More] Reversed Context ->
+    (st.iodata-bytes [[Head true] [Tail false] | More] Reversed Context)
+  [[[ev-int Byte] true] | More] Reversed Context ->
+    (if (or (= (sn.sign Byte) "-") (= (sn.mag-compare Byte "255") gt))
+      [error "error" [ev-atom "badarg"]]
+      (st.iodata-bytes More [Byte | Reversed] Context))
+  [[[ev-add _ _] true] | _] _ _ -> [blocked "symbolic iodata byte is undecided"]
+  [[[ev-var Name] IsElement] | _] _ Context ->
+    (if (and (not IsElement) (= (sr.refinement Name Context) integer))
+      [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic iodata shape is undecided"])
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
 
 (define st.byte-string
   Bytes -> [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) Bytes) "0"]])

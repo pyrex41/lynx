@@ -126,6 +126,23 @@ class RuntimeBoundaryTests(unittest.TestCase):
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
         self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
 
+    def test_iolist_to_binary_flattens_nested_lists_and_binary_tails(self):
+        def cons(head, tail):
+            return {"kind": "cons", "head": head, "tail": tail, "span": []}
+
+        binary = {"kind": "bitstring", "bytes": [3, 4], "last_bits": 0, "span": []}
+        iodata = cons(integer(1), cons(cons(integer(2), nil()), binary))
+        self.probe(fixture(body=remote("iolist_to_binary", iodata)),
+                   expected=ok(value("bitstring", ["1", "2", "3", "4"], "0")))
+        self.probe(fixture(body=remote("iolist_to_binary", binary)),
+                   expected=ok(value("bitstring", ["3", "4"], "0")))
+        partial = {**binary, "bytes": [128], "last_bits": 1}
+        for invalid in (integer(1), cons(integer(1), integer(2)), cons(integer(256), nil()), partial):
+            self.probe(fixture(body=remote("iolist_to_binary", invalid)),
+                       expected=node("error", "error", value("atom", "badarg")))
+        self.probe(fixture(1, remote("iolist_to_binary", var())), [value("var", "x")],
+                   expected=node("blocked", "symbolic iodata shape is undecided"))
+
     def test_atom_to_binary_uses_utf8_and_checks_latin1_range(self):
         for text, encoding in (("café", "utf8"), ("café", "latin1"),
                                ("🙂", "unicode"), ("", "latin1")):

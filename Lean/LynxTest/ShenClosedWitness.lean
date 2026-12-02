@@ -115,4 +115,7 @@ run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ShenClosedWitness
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_driver
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reflected_self
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.driver_zero_rejects
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.driver_empty_live_rejects
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.driver_empty_stopped_goal
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

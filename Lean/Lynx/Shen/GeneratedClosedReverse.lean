@@ -5,6 +5,8 @@ public import Lynx.Shen.GeneratedClosedWitness
 /-! Reverse correspondence for the source-linked model. This does not prove
 Shen/JIT execution or JSON-byte parsing and does not enable admission. -/
 namespace Lynx.Shen.GeneratedShenSyntax
+set_option maxRecDepth 1024
+set_option maxHeartbeats 2000000
 
 open Lynx.Shen.ConcurrentMachine Lynx.Shen.SingleRootSimulation
 open Lynx.Shen.SingleRootReplay Lynx.Shen.GeneratedRootReplay
@@ -86,5 +88,97 @@ public theorem dispatch_portable_reflects (env : Env) (code : List Instruction) 
   obtain ⟨branch, chosen, encoded⟩ := dispatch_choice_reflects env code valid queue mailbox index values _ dispatch selected
   obtain ⟨next, rfl, nextEq⟩ := encodeOne_portable_inv branch event nextEncoded encoded
   exact ⟨next, chosen, nextEq⟩
+
+/-- A nonempty trace cannot produce a witness when its replay budget is zero. -/
+public theorem driver_zero_rejects (external : String → List SValue → Option SValue)
+    (fuel : Nat) (step state goal : SValue) (more : List SValue) :
+    runDriverSource (sourceCallbacks external) (fuel + 12) "cr.replay"
+      [.list (step :: more), state, goal, .integer 0] =
+      some (.list [.symbol "rejected", .symbol "fuel"]) := by
+  have decision : sourceCallbacks external "crg.decision"
+      [.symbol "false", .symbol "false", .symbol "true", .symbol "true", .symbol "true"] =
+      some (.symbol "fuel") := by
+    have d (f : String → List SValue → Option SValue) :
+        withSourceDecision f "crg.decision"
+          [.symbol "false", .symbol "false", .symbol "true", .symbol "true", .symbol "true"] =
+          some (.symbol "fuel") := by
+      unfold withSourceDecision
+      rw [ite_eq_left rfl]
+      simp only [decodeDriverBool, Bind.bind, Option.bind]
+      rw [decision_source_exact]
+      rfl
+    simpa [sourceCallbacks, withSourcePrimitives] using d (withSourcePick external)
+  have h := source_replay_route (sourceCallbacks external) (fuel + 2) (.list (step :: more)) state goal 0
+  simp only [driverEquals, boolValue, Bool.false_eq_true, ↓reduceIte] at h
+  simp only [show ¬ (0 : Int) > 0 by decide, decide_false, Bool.false_eq_true, ↓reduceIte] at h
+  rw [driver_source_run] at h
+  simp only [Nat.add_assoc] at h
+  change _ = (callDriver (sourceCallbacks external) (fuel + 9) "crg.decision" _).bind _ at h
+  change callDriver (sourceCallbacks external) (fuel + 9) "crg.decision"
+    [.symbol "false", .symbol "false", .symbol "true", .symbol "true", .symbol "true"] = _ at decision
+  rw [decision] at h
+  simp only [Option.bind_some] at h
+  rw [driver_source_run] at ⊢
+  rw [h]
+  have reject := source_fuel_rejected (sourceCallbacks external) (fuel + 6) step state goal (.integer 0) more
+  rw [driver_source_run] at reject
+  simpa [Nat.add_assoc] using reject
+
+/-- An exhausted trace cannot finish while the root is still live. -/
+public theorem driver_empty_live_rejects (external : String → List SValue → Option SValue)
+    (fuel depth : Nat) (env : Env) (code : List Instruction) (queue mailbox : List Value) (goal : String) :
+    runDriverSource (sourceCallbacks external) (fuel + 12) "cr.replay"
+      [.list [], liveEncoding env code queue mailbox, .string goal, .integer (Int.ofNat depth)] =
+      some (.list [.symbol "rejected", .symbol "not-terminal-or-goal"]) := by
+  rw [driver_source_run]
+  have decision := source_primitives_preserve_terminal external (decide (Int.ofNat depth > 0))
+  have h := driver_replay_empty (sourceCallbacks external) fuel depth (liveEncoding env code queue mailbox)
+    (.string goal) (by simpa [sourceCallbacks] using decision)
+  have finished : callDriver (sourceCallbacks external) (fuel + 8) "cr.finished"
+      [liveEncoding env code queue mailbox, .string goal] =
+      some (.list [.symbol "rejected", .symbol "not-terminal-or-goal"]) := by rfl
+  rw [finished] at h
+  simpa using h
+
+/-- A terminal witness must report the requested atom. -/
+public theorem driver_empty_stopped_goal (external : String → List SValue → Option SValue)
+    (fuel depth : Nat) (env : Env) (queue mailbox : List Value) (result : Value) (goal : String)
+    (success : runDriverSource (sourceCallbacks external) (fuel + 22) "cr.replay"
+      [.list [], stateEncoding (.stopped env queue mailbox result), .string goal, .integer (Int.ofNat depth)] =
+      some (.list [.symbol "witness"])) : result = .atom goal := by
+  have decision := source_primitives_preserve_terminal external (decide (Int.ofNat depth > 0))
+  have h := driver_replay_empty (sourceCallbacks external) (fuel + 10) depth
+    (stateEncoding (.stopped env queue mailbox result)) (.string goal)
+    (by simpa [sourceCallbacks] using decision)
+  rw [driver_source_run] at success
+  simp only [Nat.add_assoc] at h
+  have finished : callDriver (sourceCallbacks external) (fuel + 18) "cr.finished"
+      [stateEncoding (.stopped env queue mailbox result), .string goal] =
+      some (.list [.symbol "witness"]) := by
+    rw [← h]
+    simpa [Nat.add_assoc] using success
+  cases result with
+  | integer n =>
+    change some (SValue.list [.symbol "rejected", .symbol "not-terminal-or-goal"]) = _ at finished
+    simp at finished
+  | pid n =>
+    change some (SValue.list [.symbol "rejected", .symbol "not-terminal-or-goal"]) = _ at finished
+    simp at finished
+  | atom actual =>
+    by_cases ne : actual = goal
+    · subst actual; rfl
+    ·
+      have comparison : sourceCallbacks external "crg.atom-goal" [.string actual, .string goal] = some (.symbol "false") := by
+        change runAtomGoalSource actual goal = _
+        rw [atomGoal_source_exact]
+        simp [boolValue, ne]
+      have bad := source_terminal_wrong_goal (sourceCallbacks external) (fuel + 8) (.string actual) (.string goal)
+        (.list (envEncoding env)) (.list []) (.list (queueEncoding queue)) (.list (mailboxEncoding mailbox)) comparison
+      rw [driver_source_run] at bad
+      simp only [Nat.add_assoc] at bad
+      change callDriver (sourceCallbacks external) (fuel + 18) "cr.finished"
+        [stateEncoding (.stopped env queue mailbox (.atom actual)), .string goal] = _ at bad
+      rw [bad] at finished
+      simp at finished
 
 end Lynx.Shen.GeneratedShenSyntax

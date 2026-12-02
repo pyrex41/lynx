@@ -27,3 +27,4 @@ import LynxTest.Client
 import LynxTest.Servers
 import LynxTest.Counterexample
 import LynxTest.Purity
+import LynxTest.Shen

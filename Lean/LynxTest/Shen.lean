@@ -1,0 +1,25 @@
+import LynxTest.ProofAudit
+import Lynx.Shen.Reference
+
+namespace LynxTest.Shen
+
+open Lynx
+
+theorem term_list_induct_all (term : Term) : True :=
+  @Lynx.Shen.termListInduct (fun _ => True) term trivial (fun _ _ _ => trivial)
+    (fun _ _ _ => trivial)
+
+example (result : Lynx.Shen.Evaluation Term) (didReturn : result.didReturn = true) :
+    ∃ value, result = .returned value :=
+  Lynx.Shen.Evaluation.returned_of_didReturn didReturn
+
+example (reason : String) :
+    (Lynx.Shen.Evaluation.blocked reason : Lynx.Shen.Evaluation Term).didReturn = false := rfl
+
+end LynxTest.Shen
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.Reference
+  LynxTest.ProofAudit.checkModule `LynxTest.Shen
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]

@@ -586,10 +586,12 @@
   [ev-pid _] [ev-pid _] _ _ -> no
   [ev-reference _] [ev-reference _] _ _ -> no
   [ev-int A] [ev-int B] _ _ -> (if (= A B) yes no)
-  [ev-var Name] [ev-int Number] Context Exact ->
-    (sr.bounded-integer-equality Name Number Context Exact)
-  [ev-int Number] [ev-var Name] Context Exact ->
-    (sr.bounded-integer-equality Name Number Context Exact)
+  Value [ev-int Number] Context _ ->
+    (sr.bounded-integer-equality Value Number Context)
+    where (= (sr.integer-status Value Context) yes)
+  [ev-int Number] Value Context _ ->
+    (sr.bounded-integer-equality Value Number Context)
+    where (= (sr.integer-status Value Context) yes)
   [ev-float _ "0" "0"] [ev-float _ "0" "0"] _ false -> yes
   [ev-float _ _ _] [ev-float _ _ _] _ _ -> no
   [ev-int Integer] [ev-float Sign Exponent Fraction] _ false ->
@@ -620,13 +622,11 @@
     (if (sr.definitely-distinct? Left Right Context Exact) no unknown))
 
 (define sr.bounded-integer-equality
-  Name Number Context Exact ->
-    (if (= (sr.integer-status [ev-var Name] Context) yes)
-      (let Lower (sn.known-integer-cut Name Number Context)
-           Upper (sn.known-integer-cut Name (sn.add-signed Number "1") Context)
-        (if (or (= Lower below) (= Upper at-least)) no
-          (if (and (= Lower at-least) (= Upper below)) yes unknown)))
-      (if (sr.definitely-distinct? [ev-var Name] [ev-int Number] Context Exact) no unknown)))
+  Value Number Context ->
+    (let Lower (sn.integer-expression-cut Value Number Context)
+         Upper (sn.integer-expression-cut Value (sn.add-signed Number "1") Context)
+      (if (or (= Lower below) (= Upper at-least)) no
+        (if (and (= Lower at-least) (= Upper below)) yes unknown))))
 
 (define sr.shape
   [ev-float _ _ _] -> float

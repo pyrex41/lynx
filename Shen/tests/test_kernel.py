@@ -1073,6 +1073,24 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(fixture(arity=2, requires=types, body=condition), proof)
         self.rejected(fixture(arity=2, requires=requires, body=remote(">", var(0), var(1))), proof)
 
+    def test_literal_pattern_matches_integer_offset_at_a_proven_singleton(self):
+        def conjunction(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        at_least_two = conjunction(remote("is_integer", var()), remote(">=", var(), integer(2)))
+        requires = conjunction(at_least_two, remote("<", var(), integer(3)))
+        body = bind(remote("-", var(), integer(2)), "offset",
+                    {"kind": "match", "expressions": [var("offset")], "span": [], "cases": [
+                        {"patterns": [integer(0)], "body": returned(atom("true")), "span": []},
+                        {"patterns": [var("other")], "body": returned(atom("false")), "span": []},
+                    ]})
+        proof = node("cases-integer", "x0",
+                     node("cases-integer-bound", "x0", "2", node("vacuous"),
+                          node("cases-integer-bound", "x0", "3", node("normalize"),
+                               node("vacuous"))), node("vacuous"))
+        self.verified(fixture(arity=1, requires=requires, body=body), proof)
+        self.rejected(fixture(arity=1, requires=at_least_two, body=body), proof)
+
     def test_symbolic_integer_product_compares_both_operand_orders(self):
         requires = {
             "kind": "andalso", "left": remote("is_integer", var(0)),

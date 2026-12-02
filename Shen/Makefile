@@ -16,10 +16,12 @@ compile:
 
 verify:
 	bin/lynx-shen fixture ../test/fixtures/translations/sum.json --proofs proofs/sum.sexp --out build/fixture-host
+	bin/lynx-shen fixture ../test/fixtures/translations/higher_order.json --proofs proofs/higher_order.sexp --out build/higher-order-host
 
 native:
 	bin/lynx-shen build-checker
 	bin/lynx-shen fixture ../test/fixtures/translations/sum.json --proofs proofs/sum.sexp --checker build/checker/lynx-shen-checker --out build/fixture-native
+	bin/lynx-shen fixture ../test/fixtures/translations/higher_order.json --proofs proofs/higher_order.sexp --checker build/checker/lynx-shen-checker --out build/higher-order-native
 
 test: check-tools compile
 	cd .. && MIX_ENV=test mix test test/lynx/core_to_leanj_test.exs test/lynx/translation_test.exs test/lynx/shen_test.exs test/lynx/sum_append_frontend_test.exs --exclude cache --seed 0

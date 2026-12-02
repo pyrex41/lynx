@@ -13,6 +13,8 @@ public import Lynx.Modules.Erlang.sets
 public import Lynx.Modules.Erlang.persistent_term
 public import Lynx.Modules.Erlang.elixir_erl_pass
 public import Lynx.Modules.Erlang.gen_server
+public import Lynx.Shen.DictionaryOrders
+public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -954,6 +956,12 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Servers.statePairs",
   "Lynx.Servers.statesOf",
   "Lynx.Servers.verdict",
+  "Lynx.Shen.DictionaryOrders.Projection",
+  "Lynx.Shen.DictionaryOrders.Projection.entries",
+  "Lynx.Shen.DictionaryOrders.Projection.keys",
+  "Lynx.Shen.DictionaryOrders.Projection.keysMatching",
+  "Lynx.Shen.DictionaryOrders.encode",
+  "Lynx.Shen.DictionaryOrders.project",
   "Lynx.Shen.Evaluation",
   "Lynx.Shen.Evaluation.blocked",
   "Lynx.Shen.Evaluation.didReturn",
@@ -965,6 +973,24 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.IntegerExpression.normalize",
   "Lynx.Shen.IntegerExpression.normalizeAdd",
   "Lynx.Shen.IntegerExpression.variable",
+  "Lynx.Shen.IntegerSign.Case",
+  "Lynx.Shen.IntegerSign.Case.holds",
+  "Lynx.Shen.IntegerSign.Case.negative",
+  "Lynx.Shen.IntegerSign.Case.negativeResult",
+  "Lynx.Shen.IntegerSign.Case.nonnegative",
+  "Lynx.Shen.IntegerSign.Case.nonnegativeResult",
+  "Lynx.Shen.MapPermutation.Decision",
+  "Lynx.Shen.MapPermutation.Decision.blocked",
+  "Lynx.Shen.MapPermutation.Decision.choose",
+  "Lynx.Shen.MapPermutation.Decision.finished",
+  "Lynx.Shen.MapPermutation.Resolution",
+  "Lynx.Shen.MapPermutation.Trace",
+  "Lynx.Shen.MapPermutation.check",
+  "Lynx.Shen.MapPermutation.checkRuns",
+  "Lynx.Shen.MapPermutation.checkWithin",
+  "Lynx.Shen.MapPermutation.conditional",
+  "Lynx.Shen.MapPermutation.insertEverywhere",
+  "Lynx.Shen.MapPermutation.permutations",
   "Lynx.Shen.ReturnGoal",
   "Lynx.Shen.ReturnGoal.Holds",
   "Lynx.Shen.ReturnGoal.allIntegers",

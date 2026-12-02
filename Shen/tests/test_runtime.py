@@ -136,6 +136,15 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(body=segment),
                    expected=ok(value("bitstring", ["255"] * 16 + ["128"], "1")))
 
+    def test_integer_segments_handle_full_width_and_discard_carry(self):
+        for width, payload, byte in ((4096, -1, "255"), (128, -(2**128), "0"), (0, -1, "0")):
+            segment = {"kind": "bitstring_constructor", "span": [], "segments": [
+                {"type": "integer", "endian": "big", "signed": True, "unit": 1,
+                 "size": integer(width), "value": integer(payload), "span": []}
+            ]}
+            with self.subTest(width=width, payload=payload):
+                self.probe(fixture(body=segment), expected=ok(value("bitstring", [byte] * (width // 8), "0")))
+
     def test_bitstring_constructor_rejects_unsupported_endian_and_dynamic_width(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
         definitions = translated["files"][0]["contents"]

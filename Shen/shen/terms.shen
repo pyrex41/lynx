@@ -156,16 +156,21 @@
 \\ This evaluator subset accepts only integer segments validated as fixed
 \\ width big endian segments. Values are truncated to the requested width.
 (define st.integer-segment-bits
-  _ 0 -> []
   Value Width ->
-    (let Modulus (sn.left-shift-mag "1" Width)
-         Pair (sn.div-mag (sn.mag Value) Modulus)
-         Remainder (hd (tl Pair))
-         BitsValue (if (= (sn.sign Value) "-")
-           (if (= Remainder "0") "0" (sn.sub-mag Modulus Remainder))
-           Remainder)
-         Bits (sn.pad-bits (sn.bits-mag BitsValue) Width)
-      (sn.rev Bits [])))
+    (let Bits (st.integer-low-bits (sn.mag Value) Width)
+      (if (= (sn.sign Value) "-")
+        (sn.rev (st.take-bits (sn.bits-plus-one (sn.bits-not Bits)) Width) [])
+        (sn.rev Bits []))))
+(define st.integer-low-bits
+  _ 0 -> []
+  "0" Width -> (st.zeros Width)
+  Magnitude Width ->
+    (let Pair (sn.div-mag Magnitude "2")
+      [(sn.digit (pos (hd (tl Pair)) 0)) |
+        (st.integer-low-bits (hd Pair) (- Width 1))]))
+(define st.take-bits
+  _ 0 -> []
+  [Bit | More] Width -> [Bit | (st.take-bits More (- Width 1))])
 (define st.bits-byte
   [] -> 0
   [Bit | More] -> (+ (* Bit (st.pow2 (- (length (cons Bit More)) 1)))

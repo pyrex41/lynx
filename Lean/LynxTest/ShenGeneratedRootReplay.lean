@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedCallbackWitness
+import Lynx.Shen.GeneratedTransportWitness
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -159,6 +159,18 @@ example : Lynx.Shen.GeneratedShenSyntax.runAtomGoalSource "ok" "wrong" = some (.
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepSyntax
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepSource
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepEval
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedStepProof
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedTransportWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.event_source_decodes
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.index_source_decodes
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.step_source_rejects_fields
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.step_source_decodes
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.TransportWitness.toDecodedWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.TransportWitness.driver
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.TransportWitness.reaches
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedCallbackWitness
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.DecodedWitness.toDriverWitness
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.DecodedWitness.driver

@@ -56,6 +56,7 @@ import LynxTest.ShenSingleRootPortableReplay
 import LynxTest.ShenGeneratedRootReplay
 import LynxTest.ShenDriverWitness
 import LynxTest.ShenCallbackWitness
+import LynxTest.ShenTransportWitness
 import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenFloatBounds

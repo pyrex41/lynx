@@ -9,7 +9,7 @@ the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
-from the repository root. The audit invokes Lean directly on all seven source modules,
+from the repository root. The audit invokes Lean directly on all eight source modules,
 then kernel-checks a batch of theorems that each mutated rule fails the
 source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
@@ -71,6 +71,16 @@ induction does not justify executable admission. A further composition installs
 the source-linked decision, pick, decrement and atom-goal models automatically;
 its typed witness only assumes step decoding and agreement of the external
 root-dispatch callback with the checked dispatcher.
+
+The actual step, event, index and step-values source definitions are checked
+byte-for-byte against modeled clauses, including quoted literals. The bounded
+interpreter decodes every supported typed event and index and proves a complete
+step result under explicit `sd.fields?` and `sd.get` callback contracts. A
+false field-check result is proved to reject before lookup; rejection of
+duplicate and extra fields by the actual field helper is only tested so far.
+`TransportWitness` installs that decoder model and carries the resulting trace
+through driver replay to typed replay and Lynx reachability. Object field
+helpers, JSON-byte parsing and the Shen reader/JIT remain unproved boundaries.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

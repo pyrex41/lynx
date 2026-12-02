@@ -6,3 +6,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.lift_preserves_state
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.call_pure
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.apply_pure
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.call_sequential
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SequentialApply.apply_sequential

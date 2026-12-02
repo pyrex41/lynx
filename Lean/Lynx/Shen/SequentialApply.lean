@@ -40,4 +40,30 @@ public theorem apply_pure {table : Term.FunTable} {moduleName functionName : Str
   simpa only [Erlang.erlang.«apply/2», Term.properList?_list, dispatch_result] using
     call_pure entry external captures arguments.toArray (by simpa using size) depth env choices
 
+/-- An effectful entry that never uses its inner dispatcher has identical
+behavior at every positive depth. Its write and exception behavior comes
+from executing the selected body in the caller's environment. -/
+public theorem call_sequential {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Array Term → Term.Fun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.effectful fun _ => body))
+    (external : Bool) (captures arguments : Array Term) (size : arguments.size = arity)
+    (depth : Nat) (env : Environment) (choices : List ScheduleChoice) :
+    ((Dispatcher.ofTable table (depth + 1)).call
+      (.function external moduleName functionName arity captures) arguments).run env choices =
+      (body captures arguments).run env choices := by
+  rw [Dispatcher.call_effectful entry size]
+
+/-- Explicit application of a non-dispatching sequential callback shares the
+same effect path as direct application. -/
+public theorem apply_sequential {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Array Term → Term.Fun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.effectful fun _ => body))
+    (external : Bool) (captures : Array Term) (arguments : List Term) (size : arguments.length = arity)
+    (depth : Nat) (env : Environment) (choices : List ScheduleChoice) :
+    (Erlang.erlang.«apply/2» (Dispatcher.ofTable table (depth + 1))
+      (.function external moduleName functionName arity captures)
+      (Term.list arguments) : Result).run env choices = (body captures arguments.toArray).run env choices := by
+  simpa only [Erlang.erlang.«apply/2», Term.properList?_list, dispatch_result] using
+    call_sequential entry external captures arguments.toArray (by simpa using size) depth env choices
+
 end Lynx.Shen.SequentialApply

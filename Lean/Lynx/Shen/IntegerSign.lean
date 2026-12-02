@@ -77,19 +77,19 @@ public theorem subtractInteger (value amount : Int) :
       Erlang.erlang.«+/2» (.integer value) (.integer (-amount)) := by
   simp [Int.sub_eq_add_neg]
 
-/-- The numeric part of the return checker's induction rule. A scoped
-induction hypothesis can only be applied to a positive decrement whose
-result remains nonnegative. The base and step are supplied as semantic proofs. -/
-public theorem nonnegativeInduction (predicate : Int → Prop) (base : predicate 0)
-    (step : ∀ index, 0 < index →
+/-- Strong induction with explicit base coverage below the first step.
+Each hypothesis gives a nonnegative index strictly smaller than the current one. -/
+public theorem nonnegativeInductionFrom (predicate : Int → Prop) (firstStep : Int)
+    (base : ∀ index, 0 ≤ index → index < firstStep → predicate index)
+    (step : ∀ index, firstStep ≤ index →
       (∀ decrement, 0 < decrement → decrement ≤ index → predicate (index - decrement)) →
       predicate index) :
     ∀ index, 0 ≤ index → predicate index := by
   have natural (index : Nat) : predicate (index : Int) := by
     induction index using Nat.strongRecOn with
     | ind index ih =>
-      by_cases zero : index = 0
-      · simpa [zero] using base
+      by_cases before : (index : Int) < firstStep
+      · exact base index (by omega) before
       · apply step (index : Int) (by omega)
         intro decrement positive within
         have remaining : 0 ≤ (index : Int) - decrement := by omega
@@ -97,6 +97,33 @@ public theorem nonnegativeInduction (predicate : Int → Prop) (base : predicate
         simpa only [Int.toNat_of_nonneg remaining] using ih _ smaller
   intro index nonnegative
   simpa only [Int.toNat_of_nonneg nonnegative] using natural index.toNat
+
+/-- With a single base at zero, the induction step starts at one. -/
+public theorem nonnegativeInduction (predicate : Int → Prop) (base : predicate 0)
+    (step : ∀ index, 0 < index →
+      (∀ decrement, 0 < decrement → decrement ≤ index → predicate (index - decrement)) →
+      predicate index) :
+    ∀ index, 0 ≤ index → predicate index := by
+  apply nonnegativeInductionFrom predicate 1
+  · intro index nonnegative before
+    have zero : index = 0 := by omega
+    simpa [zero] using base
+  · intro index atLeast ih
+    exact step index (by omega) ih
+
+/-- Two checked base cases permit the recursive branch to assume index ≥ 2. -/
+public theorem nonnegativeInductionFromTwo (predicate : Int → Prop)
+    (zero : predicate 0) (one : predicate 1)
+    (step : ∀ index, 2 ≤ index →
+      (∀ decrement, 0 < decrement → decrement ≤ index → predicate (index - decrement)) →
+      predicate index) :
+    ∀ index, 0 ≤ index → predicate index := by
+  apply nonnegativeInductionFrom predicate 2 _ step
+  intro index nonnegative before
+  have cases : index = 0 ∨ index = 1 := by omega
+  rcases cases with rfl | rfl
+  · exact zero
+  · exact one
 
 /-- Return facts established by the base and decreasing step are valid for
 every nonnegative input, including when the evaluator can raise. -/

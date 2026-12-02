@@ -42,7 +42,7 @@
   terminal [] State Goal _ -> (cr.finished State Goal)
   fuel [_ | _] _ _ _ -> [rejected fuel]
   continue-step [Step | More] State Goal Fuel ->
-    (cr.next (cr.step Step) (cc.steps State) More Goal Fuel)
+    (cr.next (cr.step Step) (crg.steps State) More Goal Fuel)
   _ _ _ _ _ -> [rejected invalid-certificate])
 (define cr.step-found?
   [found _ _] -> true

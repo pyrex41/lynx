@@ -125,12 +125,29 @@ def lean_local(state):
     raise AssertionError("source-model audit found an unsupported status")
 
 
+def generated_steps(configs):
+    expression = "(do (set *hush* false) (pr (ca.json (gra.records " + oracle_audit.shen(configs) + "))))"
+    result = subprocess.run([HOST, "eval", "-q", "-l", str(ROOT / "Shen/shen/concurrent.shen"),
+                             "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
+                             "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"),
+                             "-l", str(ROOT / "Shen/tests/generated_root_audit.shen"), "-e", expression],
+                            cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
+    output = result.stdout.strip().splitlines()[-1]
+    parsed, end = json.JSONDecoder().raw_decode(output)
+    while output[end:].strip():
+        duplicate, consumed = json.JSONDecoder().raw_decode(output[end:].lstrip())
+        if duplicate != parsed:
+            raise AssertionError("unexpected extra Shen output")
+        end = len(output) - len(output[end:].lstrip()) + consumed
+    return parsed
+
+
 def compare_steps(programs):
     frontier = [["configuration", 1, [["process", 0, [], code, [], [], "running"]]] for code in programs]
     # Cover simultaneous receive/handle and skipped selective mailbox entries,
     # beyond the linear closed fixture's naturally reachable schedules.
     receiving = [["receive", "selected", ["equals", ["literal", ["atom", "hello"]]]],
-                 ["return", ["variable", "selected"]]]
+                 ["return", ["literal", ["atom", "hello"]]]]
     frontier.extend([
         ["configuration", 1, [["process", 0, [], receiving,
           [["signal", 0, ["atom", "later"]]], [["atom", "hello"]], "running"]]],
@@ -171,6 +188,14 @@ def compare_steps(programs):
     if records != reference:
         index = next(i for i, (a, b) in enumerate(zip(records, reference)) if a != b)
         raise AssertionError(f"step mismatch at {index}: {states[index]}\nShen {records[index]}\nLean {reference[index]}")
+    generated = []
+    for start in range(0, len(states), 30):
+        generated.extend(generated_steps(states[start:start + 30]))
+    if len(generated) != len(records):
+        raise AssertionError("generated root rule result count differs")
+    if records != generated:
+        index = next(i for i, (a, b) in enumerate(zip(records, generated)) if a != b)
+        raise AssertionError(f"generated root mismatch at {index}: {states[index]}\ncc.steps {records[index]}\ngenerated {generated[index]}")
     source_model = "import LynxTest.ShenSingleRootSourceEncoding\nopen Lynx.Shen.ConcurrentMachine Lynx.Shen.SingleRootSimulation LynxTest.ShenSingleRootSourceEncoding\ndef main : IO Unit := emit "
     with tempfile.TemporaryDirectory(prefix="lynx-json-source-model-") as directory:
         file = Path(directory) / "Audit.lean"
@@ -200,7 +225,7 @@ def main():
             programs = [a[1] for a in actual if isinstance(a, list) and a[0] == "ok"]
     numeric_lexeme_boundary()
     states, branches = compare_steps(programs)
-    print(f"Matched {len(cases)} decoded requests at five fuel levels; {states} reachable states and {branches} ordered branches match both Lean models.")
+    print(f"Matched {len(cases)} decoded requests at five fuel levels; {states} reachable states and {branches} ordered branches match generated Shen and both Lean models.")
     print("Known conservative difference: Lean accepts 0e0 as a Nat; Shen rejects its float-lexeme transport.")
     print("Finite executable audit only; no executable or JSON-byte refinement and no certificate acceptance.")
 

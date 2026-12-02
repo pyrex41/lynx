@@ -95,3 +95,36 @@ shared first-order decision proof. The Lean recursion's rejection paths still
 use the established source-shaped definitions; the theorem checks the shared
 tree separately for all input combinations. This is not a general-purpose Shen
 interpreter or an acceptance rule.
+
+## Generated single-root transition rules
+
+The shared specification now also contains an ordered first-order root-rule
+program: self, literal self-send, literal-atom receive, literal-atom return,
+and FIFO handle. The generator emits the Lean `rootRules` value and Shen
+`crg.root-*` implementations with `crg.steps`. The diagnostic witness replay
+uses `crg.steps` in place of `cc.steps`. This generated machine is deliberately
+restricted to one root and the literal grammar emitted by the narrow decoder;
+it is not a replacement for the broad concurrency explorer.
+
+`RootStepSpec` is a finite typed rule language whose Lean interpreter dispatches
+to the established source-model operations. `canonical_eq` proves its ordered
+rule program equals `SingleRootSourceModel.sourceSteps` on every admitted live
+state; stopped states have no transitions. `GeneratedRootReplay.replay_eq`
+proves equality of generated-rule and earlier source-model replay for all
+fuels and traces, while preserving the literal-program invariant, and its
+`replay_reaches` theorem transports a terminal replay to actual Lynx
+reachability. A fixture theorem replays the portable witness and proves the
+captured generated function's outcome. A kernel test shows moving handle ahead
+of receive changes the order when both are enabled.
+
+The pinned executable audit compares generated Shen, the separate `cc.steps`
+implementation, and both Lean models on 29 states and 24 ordered branches,
+including simultaneous receive/handle and skipped messages. The 225-case
+portable replay differential also passes. Generation freshness checks cover the
+rule program and both generated targets; a mutation test swaps rule order and
+requires both targets to change. `sd.decode`, initial-state construction, JSON
+transport and decision-input adapters remain separate dependencies. The rule
+names and ordering are shared data, but the generator's per-rule Shen templates
+are handwritten and not proved to implement the Lean rule interpreter. A
+source-language semantics or verified code generator is still needed before
+trusting actual Shen execution or enabling theorem acceptance.

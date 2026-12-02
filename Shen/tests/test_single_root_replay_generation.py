@@ -86,3 +86,24 @@ class ReplayGenerationTests(unittest.TestCase):
         broken["decision"]["if"] = "unknown_condition"
         with self.assertRaises(ValueError):
             generator.render(broken)
+
+    def test_root_rule_order_mutation_changes_both_targets(self):
+        import copy
+        import importlib.util
+        import json
+
+        path = ROOT / "Shen/scripts/generate_single_root_replay_ops.py"
+        spec = importlib.util.spec_from_file_location("replay_ops_generator", path)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        original = json.loads((ROOT / "Shen/spec/single_root_replay_ops.json").read_text())
+        changed = copy.deepcopy(original)
+        changed["root_rules"][2], changed["root_rules"][4] = changed["root_rules"][4], changed["root_rules"][2]
+        old_shen, old_lean = generator.render(original)
+        new_shen, new_lean = generator.render(changed)
+        self.assertNotEqual(old_shen, new_shen)
+        self.assertNotEqual(old_lean, new_lean)
+        duplicate = copy.deepcopy(original)
+        duplicate["root_rules"][0] = duplicate["root_rules"][1]
+        with self.assertRaises(ValueError):
+            generator.render(duplicate)

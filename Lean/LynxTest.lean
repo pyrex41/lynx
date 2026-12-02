@@ -52,3 +52,5 @@ import LynxTest.ShenSingleRootReaches
 import LynxTest.ShenSingleRootReplay
 
 import LynxTest.ShenSingleRootPortableReplay
+
+import LynxTest.ShenGeneratedRootReplay

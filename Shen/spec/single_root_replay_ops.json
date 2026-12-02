@@ -39,5 +39,12 @@
   },
   "decrement": {
     "operation": "nat_predecessor"
-  }
+  },
+  "root_rules": [
+    "self",
+    "send",
+    "receive",
+    "return",
+    "handle"
+  ]
 }

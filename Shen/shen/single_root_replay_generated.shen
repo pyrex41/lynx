@@ -12,3 +12,46 @@
 
 (define crg.decrement
   N -> (if (> N 0) (- N 1) 0))
+
+(define crg.root-self
+  [configuration 1 [[process 0 Env [[self Name] | More] Queue Mailbox running]]] ->
+    [[transition [self 0] [configuration 1 [[process 0 [[Name [pid 0]] | Env] More Queue Mailbox running]]]]]
+  _ -> [])
+
+(define crg.root-send
+  [configuration 1 [[process 0 Env [[send Name [literal [pid 0]] [literal [atom Message]]] | More] Queue Mailbox running]]] ->
+    [[transition [send 0 0 [atom Message]] [configuration 1
+      [[process 0 [[Name [atom Message]] | Env] More (append Queue [[signal 0 [atom Message]]]) Mailbox running]]]]]
+  _ -> [])
+
+(define crg.select
+  [] _ -> none
+  [Message | More] Pattern ->
+    (if (= Message Pattern) [selected Message More] (crg.keep (crg.select More Pattern) Message)))
+(define crg.keep
+  none _ -> none
+  [selected Message More] Skipped -> [selected Message [Skipped | More]])
+(define crg.received
+  [selected Message Remaining] Env Name More Queue ->
+    [[transition [receive 0 Message] [configuration 1
+      [[process 0 [[Name Message] | Env] More Queue Remaining running]]]]]
+  _ _ _ _ _ -> [])
+(define crg.root-receive
+  [configuration 1 [[process 0 Env [[receive Name [equals [literal [atom Pattern]]]] | More] Queue Mailbox running]]] ->
+    (crg.received (crg.select Mailbox [atom Pattern]) Env Name More Queue)
+  _ -> [])
+
+(define crg.root-return
+  [configuration 1 [[process 0 Env [[return [literal [atom Result]]]] Queue Mailbox running]]] ->
+    [[transition [exit 0 [atom Result]] [configuration 1
+      [[process 0 Env [] Queue Mailbox [done [atom Result]]]]]]]
+  _ -> [])
+
+(define crg.root-handle
+  [configuration 1 [[process 0 Env Code [[signal 0 Message] | Queue] Mailbox running]]] ->
+    [[transition [handle 0 0 Message] [configuration 1
+      [[process 0 Env Code Queue (append Mailbox [Message]) running]]]]]
+  _ -> [])
+
+(define crg.steps
+  State -> (append (crg.root-self State) (append (crg.root-send State) (append (crg.root-receive State) (append (crg.root-return State) (append (crg.root-handle State) []))))))

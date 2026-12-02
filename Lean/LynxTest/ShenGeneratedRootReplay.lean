@@ -1,0 +1,47 @@
+import LynxTest.ProofAudit
+import LynxTest.ShenSingleRootCore
+import LynxTest.Fixtures.SelfRoundtripReplay
+import Lynx.Shen.GeneratedRootReplay
+
+namespace LynxTest.ShenGeneratedRootReplay
+
+open Lynx.Shen.ConcurrentMachine Lynx.Shen.ConcurrentRefinement
+open Lynx.Shen.SingleRootSimulation Lynx.Shen.SingleRootReplay
+open Lynx.Shen.GeneratedRootReplay
+
+private def hello : Value := .atom "hello"
+private def later : Value := .atom "later"
+private def initial : LocalState := .live [] [.self "$self", .send "$send" (.literal (.pid 0))
+  (.literal hello), .receive "$receive" (.equals (.literal hello)), .returnValue (.literal hello)] [] []
+private def final : LocalState := .stopped [("$receive", hello), ("$send", hello), ("$self", .pid 0)] [] [] hello
+
+/-- Both receive and signal handling are retained, in order, by the generated
+rule program when both are enabled. -/
+example : (Lynx.Shen.RootStepSpec.run Lynx.Shen.SingleRootReplayGenerated.rootRules
+    (.live [] [.receive "received" (.equals (.literal hello)), .returnValue (.literal hello)] [later] [hello])).length = 2 := by decide
+
+/-- Reordering handle ahead of receive changes a competing schedule; the
+canonical-order equality proof would reject this mutation. -/
+example : ((Lynx.Shen.RootStepSpec.run [.handle, .receive]
+    (.live [] [.receive "received" (.equals (.literal hello)), .returnValue (.literal hello)] [later] [hello])).map Prod.fst).head? =
+    some (.handle 0 0 later) := by decide
+
+/-- The same portable witness replays through the generated root interpreter. -/
+private theorem replayed : Lynx.Shen.GeneratedRootReplay.replay 5 initial LynxTest.SelfRoundtripReplay.trace = some final := by rfl
+
+theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠ none) :
+    Lynx.reachable (Erlang.lynx_self_roundtrip.«run/0» dispatch) (.ok (.atom "hello")) := by
+  rw [LynxTest.ShenSingleRootCore.generated_result dispatch inner]
+  exact Lynx.Shen.GeneratedRootReplay.replay_reaches "hello" "hello" "hello" 5 LynxTest.SelfRoundtripReplay.trace _ _ _ hello replayed
+
+end LynxTest.ShenGeneratedRootReplay
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.RootStepSpec
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedRootReplay
+  LynxTest.ProofAudit.checkModule `LynxTest.ShenGeneratedRootReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.canonical_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.generated_steps_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.replay_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.replay_reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenGeneratedRootReplay.fixture_reaches

@@ -388,7 +388,7 @@
          ModuleOK (sr.require (sr.names? [Module]) "invalid module name")
          PathOK (sr.require (string? (sr.get File "file")) "invalid source file metadata")
          DispatcherPurity (sr.get-or File "dispatcher_purity" "pure")
-         DispatcherOK (sr.require (element? DispatcherPurity ["pure" "apply"])
+         DispatcherOK (sr.require (element? DispatcherPurity ["pure" "apply" "sequential"])
                                   "unsupported function dispatcher purity")
          Imports (sr.array (sr.get File "imports"))
          ImportsOK (sr.require (and (sr.names? Imports) (sr.unique? Imports)) "invalid imports")

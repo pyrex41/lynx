@@ -90,9 +90,8 @@
   Value 0 -> Value
   Value Width -> (st.pow2-decimal-loop (sn.double-mag Value) (- Width 1)))
 
-\\ The bounded dispatcher accepts only pure table entries whose bodies are
-\\ direct remote calls. This covers the generated identity/constant closures
-\\ without pretending to support nested or effectful callback dispatch.
+\\ Table rows in the supported fragment are direct remote calls to source
+\\ functions. Nested dispatch in a selected callback is checked separately.
 (define st.source-module
   Module -> (cn "Erlang." Module))
 
@@ -102,8 +101,9 @@
          Module (sr.get Entry "module")
          Name (sr.get Entry "name")
          NamesOK (sr.require (sr.names? [Module Name]) "invalid function table identity")
-         Pure (sr.require (= (sr.get Entry "purity") "pure")
-                           "only pure function table entries are supported")
+         EntryPurity (sr.get Entry "purity")
+         PurityOK (sr.require (element? EntryPurity ["pure" "sequential"])
+                               "only pure and sequential function table entries are supported")
          Dispatches (sr.require (= (sr.get-or Entry "dispatches" jfalse) jfalse)
                                 "nested function table dispatch is unsupported")
          Captures (sr.binders (sr.array (sr.get Entry "captures")))
@@ -112,8 +112,8 @@
          Unique (sr.require (sr.unique? Binders) "duplicate function table binder")
          Body (sr.get Entry "body")
          Remote (sr.require (and (= (sr.get Body "kind") "remote_call")
-                                 (= (sr.get Body "purity") "pure"))
-                            "only pure direct remote function table bodies are supported")
+                                 (= (sr.get Body "purity") EntryPurity))
+                            "function table body must be a direct call of the same purity")
          Checked (sr.comp! Body Binders Files (st.source-module Module))
       [[Module Name (length Args)]]))
 

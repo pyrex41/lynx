@@ -460,6 +460,42 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts), &(&1.status == :error))
   end
 
+  test "closed sequential callbacks share the dictionary with their caller" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        :erlang.put(:counter, 1)
+        callback = fn value -> :erlang.put(:counter, value) end
+        raises = fn ->
+          :erlang.put(:counter, 4)
+          throw(:callback_done)
+        end
+
+        invoke(callback, 2) === 1 and apply_once(callback, 3) === 2 and
+          :erlang.get(:counter) === 3 and catches(raises) and
+          apply_once(callback, 5) === 4 and :erlang.get(:counter) === 5
+      end
+
+      defp invoke(callback, value), do: callback.(value)
+      defp apply_once(callback, value), do: :erlang.apply(callback, [value])
+
+      defp catches(callback) do
+        try do
+          callback.()
+          false
+        catch
+          :throw, :callback_done -> true
+        end
+      end
+      """)
+
+    law = %{name: {:effectful_callback, []}, ensures: :ensures, proof: "(apply-normalize)"}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts), &(&1.status == :error))
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

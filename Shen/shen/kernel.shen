@@ -83,8 +83,8 @@
          DefinitionDispatches (sk.require (= (sr.get-or Definition "dispatches" jfalse) Dispatches)
                                           "law helper dispatches marker does not match its definition")
          ApplyOK (if (= Dispatches jtrue)
-                   (sk.require (sk.apply-helper? Files Module)
-                               "dispatching helper requires a pure apply dispatcher table")
+                   (sk.require (sk.dispatch-helper? Files Module)
+                               "dispatching helper requires an apply or sequential dispatcher table")
                    true)
          [Module Name]))
 
@@ -93,6 +93,10 @@
     (and (= (sr.get-or (sk.file Files Module) "dispatcher_purity" "") "apply")
          (= (st.fun-table-count Files) 1)
          (not (= (st.fun-keys Files) []))))
+
+(define sk.dispatch-helper?
+  Files Module -> (and (sk.dispatch-table? Files)
+    (element? (sr.get-or (sk.file Files Module) "dispatcher_purity" "") ["apply" "sequential"])))
 
 (define sk.helper-dispatches
   _ none _ -> jfalse
@@ -199,13 +203,8 @@
   Files [Module Name] Params Refinements ->
     (sr.eval-call Files Module Name (sk.arguments Params Refinements) Refinements 1000))
 
-\\ In the accepted apply subset, validated table entries are all pure and do
-\\ not dispatch again. Lean's Dispatcher.pure therefore calls them at depth
-\\ zero and at every larger depth without consuming `inner`.
-(define sk.apply-depth
-  Files ->
-    (if (and (= (st.fun-table-count Files) 1)
-             (not (= (st.fun-keys Files) []))) 0 missing))
+(define sk.dispatch-table?
+  Files -> (and (= (st.fun-table-count Files) 1) (not (= (st.fun-keys Files) []))))
 
 (define sk.eval-apply-helper
   Files [Module Name] ->
@@ -426,13 +425,12 @@
 
 (define sk.apply-rule
   Files [law [_ _ 0] [] Requirement Expectation] [] [all-map-orders] ->
-    (and (= (sk.apply-depth Files) 0)
+    (and (sk.dispatch-table? Files)
       (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[apply-dispatch]])))
   Files [law _ [] none Expectation] [] [apply-normalize] ->
     (and (= (sk.helper-dispatches Files Expectation []) jtrue)
-      (let Depth (sk.apply-depth Files)
-        (and (= Depth 0)
-          (sk.returned-true? (sk.eval-apply-helper Files Expectation)))))
+      (and (sk.dispatch-table? Files)
+        (sk.returned-true? (sk.eval-apply-helper Files Expectation))))
   Files [law Key Params Requirement Expectation] [] [apply-map-list Proof] ->
     (let EnsureModule (hd Expectation)
          EnsureName (hd (tl Expectation))
@@ -443,7 +441,7 @@
       (and Shape
         (and (= (sk.helper-dispatches Files Expectation Params) jtrue)
           (and (= (sk.helper-dispatches Files Requirement Params) jfalse)
-            (and (= (sk.apply-depth Files) 0)
+            (and (sk.dispatch-table? Files)
               (and (sk.apply-helper? Files EnsureModule)
                 (and (not (element? "__shen_apply_input" Params))
                   (and (not (element? "__shen_mapped" Params))
@@ -455,8 +453,9 @@
 (define sk.sequential-rule
   Files [law _ [] none Expectation] [] [apply-normalize] ->
     (and (= (sk.helper-dispatches Files Expectation []) jtrue)
-      (and (= (sk.apply-depth Files) 0)
-        (sk.returned-true? (ss.helper-orders Files Expectation deterministic [[apply-dispatch]]))))
+      (and (sk.dispatch-table? Files)
+        (sk.returned-true? (ss.helper-orders Files Expectation deterministic
+          (sk.sequential-dispatch-context Files Expectation)))))
   Files [law _ [] Requirement Expectation] [] [all-dictionary-orders] ->
     (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[dictionary-orders]]))
   Files [law _ [] _ Expectation] [] [normalize] ->
@@ -465,6 +464,10 @@
     (and (not (= Requirement none))
       (sr.definitely-not-true? (ss.helper Files Requirement) []))
   _ _ _ _ -> false)
+
+(define sk.sequential-dispatch-context
+  Files [Module _] -> (if (= (sr.get-or (sk.file Files Module) "dispatcher_purity" "") "sequential")
+    [[sequential-dispatch] [apply-dispatch]] [[apply-dispatch]]))
 
 (define sk.pure-rule
   Files [law [_ _ 0] [] Requirement Expectation] _ [] [] [all-map-orders] ->

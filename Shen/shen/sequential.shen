@@ -126,16 +126,79 @@
   Files Module Name Args State Fuel ->
     (if (ss.primitive? Module Name (length Args)) (ss.request Name Args State)
       (if (sr.runtime-builtin? Module Name (length Args))
-        (ss.result (ss.pure-call Files Module Name Args State Fuel) State)
+        (ss.runtime-call Files Module Name Args State Fuel)
         (let Def (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Def "params")) Args)
           (ss.eval (sr.get Def "body") Env Files Module State (- Fuel 1))))))
-(define ss.pure-call
-  Files "Erlang.erlang" Name Args [sequential _ _ _ _ Context] Fuel ->
-    (if (sr.named-dispatch? Name (length Args))
-      (sr.named-dispatch Files Name Args Context Fuel)
-      (sr.builtin Name Args Context))
-  _ Module Name Args [sequential _ _ _ _ Context] _ -> (st.builtin Module Name Args Context))
+(define ss.runtime-call
+  Files "Erlang.erlang" Name Args State Fuel ->
+    (let Context (ss.context State)
+      (if (sr.named-dispatch? Name (length Args))
+        (if (sr.apply-dispatch? Context) (ss.named-call Files Name Args State Fuel Context)
+          [blocked "explicit dynamic calls require a checked dispatcher"])
+        (ss.result (sr.builtin Name Args Context) State)))
+  _ Module Name Args State _ -> (ss.result (st.builtin Module Name Args (ss.context State)) State))
+(define ss.context
+  [sequential _ _ _ _ Context] -> Context)
+(define ss.named-call
+  Files "apply" [Function Arguments] State Fuel Context ->
+    (ss.apply-args Files [ok Function] (sr.collect-arguments Arguments Context []) State Fuel)
+  Files "apply" [[ev-atom Module] [ev-atom Name] Arguments] State Fuel Context ->
+    (ss.apply-named Files Module Name (sr.collect-arguments Arguments Context []) State Fuel)
+  Files Name Args State Fuel Context -> (ss.result (sr.named-dispatch Files Name Args Context Fuel) State))
+(define ss.apply-named
+  Files Module Name [arguments Args] State Fuel ->
+    (ss.apply-args Files (sr.named-function Files Module Name (sn.small-decimal (length Args)))
+      [arguments Args] State Fuel)
+  _ _ _ Failure State _ -> (ss.result Failure State))
+(define ss.apply-args
+  Files [ok Function] [arguments Args] State Fuel -> (ss.dispatch Files Function Args State Fuel)
+  _ [ok _] Result State _ -> (ss.result Result State)
+  _ Failure _ State _ -> (ss.result Failure State))
+
+(define ss.dispatch
+  Files Function Args State Fuel ->
+    (if (sr.apply-dispatch? (ss.context State))
+      (ss.checked-dispatch Files Function Args State Fuel (ss.context State))
+      [blocked "sequential function calls require a checked dispatcher"]))
+(define ss.checked-dispatch
+  Files [ev-function External Module Name Arity Captures] Args State Fuel Context ->
+    (let Entry (st.find-fun-entry Module Name Arity Files)
+      (if (and (not (= Entry missing))
+               (and (= (sr.get Entry "purity") "sequential")
+                    (= Arity (st.count-decimal (length Args) "0"))))
+        (ss.effectful-entry Files Entry Captures Args State Fuel)
+        (ss.result (sr.dynamic-call Files [ev-function External Module Name Arity Captures]
+          Args Context Fuel) State)))
+  Files Function Args State Fuel Context -> (ss.result (sr.dynamic-call Files Function Args Context Fuel) State))
+\\ A sequential table entry consumes one dispatcher level. The checked
+\\ fragment disables dispatch in the selected body, so any outer depth of at
+\\ least one suffices. The callback shares the caller's dictionary and refs.
+(define ss.effectful-entry
+  Files Entry Captures Args [sequential Dictionary Counter Stage Index Context] Fuel ->
+    (let Body (sr.get Entry "body")
+         Module (sr.get Body "module")
+         Name (sr.get Body "name")
+         Params (sr.array (sr.get Entry "captures"))
+         Target (sr.lookup-def Files Module Name (length (sr.array (sr.get Body "args"))))
+         Imported (sr.require (st.imported? Files "Erlang.program" Module) "callback target is not imported")
+      (if (and (element? [sequential-dispatch] Context)
+               (and (= (length Params) (length Captures))
+                    (and (= (sr.get Target "purity") "sequential")
+                         (= (sr.get-or Target "dispatches" jfalse) jfalse))))
+        (let Env (append (sr.environment Params Captures)
+                         (sr.environment (sr.array (sr.get Entry "args")) Args))
+             Disabled (remove [apply-dispatch] (remove [sequential-dispatch] Context))
+          (ss.restore-dispatch
+            (ss.eval Body Env Files Module [sequential Dictionary Counter Stage Index Disabled] Fuel)
+            Context))
+        [blocked "sequential callback requires a non-dispatching checked source target"])))
+(define ss.restore-dispatch
+  [ok Value [sequential Dictionary Counter Stage Index _]] Context ->
+    [ok Value [sequential Dictionary Counter Stage Index Context]]
+  [error Class Reason [sequential Dictionary Counter Stage Index _]] Context ->
+    [error Class Reason [sequential Dictionary Counter Stage Index Context]]
+  Other _ -> Other)
 (define ss.eval
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Node Env Files Module State Fuel ->
@@ -151,8 +214,9 @@
   "remote_call" Node Env Files _ State Fuel ->
     (ss.call Files (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) State Fuel)
-  "fun_call" Node Env Files Module State Fuel ->
-    (ss.result (ss.pure-fun-call Node Env Files Module State Fuel) State)
+  "fun_call" Node Env Files _ State Fuel ->
+    (ss.dispatch Files (sr.eval-value (sr.get Node "function") Env)
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) State Fuel)
   "match" Node Env Files Module State Fuel ->
     (ss.cases (sr.array (sr.get Node "cases"))
       (sr.eval-values (sr.array (sr.get Node "expressions")) Env)
@@ -183,10 +247,6 @@
     (ss.after-bind (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
       Node Env Files Module Fuel)
   _ _ _ _ _ _ _ -> [blocked "unsupported sequential control computation"])
-(define ss.pure-fun-call
-  Node Env Files Module [sequential _ _ _ _ Context] Fuel ->
-    (if (sr.apply-dispatch? Context) (sr.eval Node Env Files Module Context Fuel)
-      [blocked "sequential function calls require a checked pure dispatcher"]))
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")

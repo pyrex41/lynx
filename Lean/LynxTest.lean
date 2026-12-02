@@ -42,3 +42,5 @@ import LynxTest.ShenSingleRootCore
 import LynxTest.ShenSingleRootCoreScheduler
 
 import LynxTest.ShenSingleRootStartup
+
+import LynxTest.ShenSingleRootJson

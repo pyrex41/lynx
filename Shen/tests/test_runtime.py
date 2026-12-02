@@ -1367,6 +1367,17 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, module="Erlang.functions", name="call_bad_capture",
                    expected=node("blocked", "function capture count does not match table entry"))
 
+    def test_maps_iterator_checks_shared_badmap_behavior(self):
+        program = fixture(1, remote("iterator", var(), module="Erlang.maps"))
+        wrong = value("int", "3")
+        self.probe(program, [wrong], expected=node(
+            "error", "error", value("tuple", [value("atom", "badmap"), wrong])))
+        for concrete in (value("map", []), value("map", [[value("atom", "a"), wrong]])):
+            self.probe(program, [concrete], expected=node(
+                "blocked", "maps:iterator representation differs between Lean and OTP"))
+        self.probe(program, [value("var", "input")],
+                   expected=node("blocked", "symbolic map input is undecided"))
+
     def test_maps_next_preserves_shared_iterator_cases(self):
         program = fixture(1, remote("next", var(0), module="Erlang.maps"))
         none = value("atom", "none")

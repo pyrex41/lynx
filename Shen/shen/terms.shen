@@ -1182,6 +1182,7 @@
   "Erlang.maps" "keys" 1 -> true
   "Erlang.maps" "values" 1 -> true
   "Erlang.maps" "to_list" 1 -> true
+  "Erlang.maps" "iterator" 1 -> true
   "Erlang.maps" "next" 1 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
@@ -1428,6 +1429,9 @@
   "Erlang.maps" "remove" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
   "Erlang.maps" "from_keys" [Keys Value] Context -> (st.map-from-keys Keys Value Context [])
   "Erlang.maps" "from_list" [List] Context -> (st.map-from-list List Context)
+  "Erlang.maps" "iterator" [[ev-map _]] _ ->
+    [blocked "maps:iterator representation differs between Lean and OTP"]
+  "Erlang.maps" "iterator" [Input] Context -> (st.map-input-error Input Context)
   "Erlang.maps" "next" [[ev-atom "none"]] _ -> [ok [ev-atom "none"]]
   "Erlang.maps" "next" [[ev-tuple [Key Value Rest]]] _ -> [ok [ev-tuple [Key Value Rest]]]
   "Erlang.maps" "next" [[ev-nil]] _ -> [blocked "maps:next list iterator differs between Lean and OTP"]

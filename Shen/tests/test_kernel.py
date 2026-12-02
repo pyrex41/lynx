@@ -862,6 +862,17 @@ class KernelBoundaryTests(unittest.TestCase):
                 "body": remote("==", var(1), atom("false")), "span": []}
         self.rejected(fixture(arity=1, body=body))
 
+    def test_maps_iterator_badmap_is_catchable_but_opaque_iterators_are_not(self):
+        def expects(input_value):
+            return {"kind": "try", "vars": [var("iterator")],
+                    "computation": remote("iterator", input_value, module="Erlang.maps"),
+                    "body": returned(atom("false")),
+                    "exception_vars": [var("class"), var("reason")],
+                    "handler": returned(atom("true")), "span": []}
+
+        self.verified(fixture(body=expects(integer(3))))
+        self.rejected(fixture(body=expects(map_literal([]))))
+
     def test_return_judgment_uses_only_the_original_conditional_law(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         law = program["files"][1]["contents"][0]

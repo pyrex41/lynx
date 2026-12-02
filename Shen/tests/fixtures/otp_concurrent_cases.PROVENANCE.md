@@ -7,15 +7,15 @@ message, and the two permitted first-message outcomes from competing senders.
 
 Each case contains both a normal Erlang expression and the corresponding
 closed `cc` instruction program. `test_concurrent.py` runs the OTP expression
-and checks that its result is among the terminal root results from exhaustive
-`cc.explore` scheduling. The competing-sender case accepts either atom because
+and checks that its result belongs to the expected outcome set. Exhaustive
+`cc.explore` scheduling must produce exactly that set of terminal root results. The competing-sender case accepts either atom because
 OTP may schedule either sender first. The case pack is a finite executable
 differential check, not a proof of Core-to-model refinement.
 
-Run with the pinned executables:
+Run from the repository root with the pinned executables:
 
 ```sh
 LYNX_SHEN_HOST=/path/to/shen-jit \
 LYNX_OTP=/path/to/otp/bin/erl \
-python3 -m unittest test_concurrent.OTPConcurrentCasePackTests -v
+PYTHONPATH=Shen/tests python3 -m unittest -v test_concurrent.OTPConcurrentCasePackTests
 ```

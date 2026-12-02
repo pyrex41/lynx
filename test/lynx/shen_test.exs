@@ -862,6 +862,34 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "live String codepoint matching preserves the original binary tail" do
+    {module, beam} =
+      compile_elixir("""
+      def ensures() do
+        tail = <<255, 0, 1>>
+        roundtrip(0, tail) and roundtrip(127, tail) and roundtrip(128, tail) and
+          roundtrip(0xD7FF, tail) and roundtrip(0xE000, tail) and
+          roundtrip(0x10000, tail) and roundtrip(0x10FFFF, tail)
+      end
+
+      def wrong(), do: String.next_codepoint(<<0x1F600::utf8, 255>>) === {<<0x1F600::utf8>>, <<>>}
+
+      defp roundtrip(codepoint, tail) do
+        String.next_codepoint(<<codepoint::utf8, tail::binary>>) === {<<codepoint::utf8>>, tail}
+      end
+      """)
+
+    assert apply(module, :ensures, [])
+    refute apply(module, :wrong, [])
+
+    opts = [backend: :shen, cache: false]
+    law = %{name: {:unicode_prefix, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+  end
+
   test "translated finite floats preserve comparisons and literal patterns" do
     {_module, beam} =
       compile_elixir("""

@@ -30,10 +30,10 @@
 (define sj.derive-scoped
   Files Allowed Refinements Context Facts Goal [with-aux [forall Name Body] Proof Next] ->
     (and (sj.valid-proposition? Files [forall Name Body] [])
-      (and (sj.derive-scoped Files [validated-calls | Allowed] [] [] [] [forall Name Body] Proof)
+      (and (sj.derive-scoped Files [validated-calls] [] [] [] [forall Name Body] Proof)
         (sj.derive-scoped Files Allowed Refinements [[forall Name Body] | Context] Facts Goal Next)))
   Files Allowed Refinements Context Facts [forall Name Body] [forall-intro Fresh Proof] ->
-    (and (string? Fresh)
+    (and (sj.name? Fresh)
       (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall Name Body]]))
         (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements] Context Facts
           (sj.substitute Name [ev-var Fresh] Body) Proof)))
@@ -60,7 +60,8 @@
            (sj.derive-scoped Files Allowed [[Name noninteger] | Refinements] Context Facts Goal No)))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-atom "true"]] _] [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
-      (sj.failed-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)))
+      (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)
+        Refinements))
   Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
     (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
   Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
@@ -170,11 +171,6 @@
         (and (sj.known-call? Files Module Name Args)
           (and (sj.valid-values? Args (sj.refinement-names Refinements))
                (sj.valid-value? Value (sj.refinement-names Refinements)))))))
-
-(define sj.failed-true?
-  [ok [ev-atom "false"]] -> true
-  [error _ _] -> true
-  _ -> false)
 
 (define sj.allowed-call?
   Module Name Args [[returns Module Name Args _] | _] -> true

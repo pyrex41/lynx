@@ -635,3 +635,10 @@
     [returns (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) [ev-atom "true"]]
   _ _ _ _ -> missing)
+
+\\ Only definitive execution results discharge an impossible premise.
+\\ An unknown variable, unsupported operation, or exhausted evaluator cannot.
+(define sr.definitely-not-true?
+  [ok Value] Context -> (= (sr.equal Value [ev-atom "true"] Context true) no)
+  [error _ _] _ -> true
+  _ _ -> false)

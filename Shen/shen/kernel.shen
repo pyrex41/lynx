@@ -172,13 +172,6 @@
   [ok [ev-atom "true"]] -> true
   _ -> false)
 
-\\ Only definitive execution results discharge an impossible premise.
-\\ An unknown variable, unsupported operation, or exhausted evaluator cannot.
-(define sk.definitely-not-true?
-  [ok Value] Context -> (= (sr.equal Value [ev-atom "true"] Context true) no)
-  [error _ _] _ -> true
-  _ _ -> false)
-
 (define sk.refined?
   _ [] -> false
   Name [[Name _] | _] -> true
@@ -248,7 +241,7 @@
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))
   _ [law _ _ none _] _ _ _ [vacuous] -> false
   Files [law _ Params Requirement _] _ Refinements _ [vacuous] ->
-    (sk.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements) Refinements)
+    (sr.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements) Refinements)
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer Variable IntegerProof OtherProof] ->
     (and (sk.unrefined-variable? Variable Params Refinements)

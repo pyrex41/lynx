@@ -344,6 +344,40 @@ public theorem receive_wait_preserved (env : List (String × ConcurrentMachine.V
   constructor
   · simp [ConcurrentMachine.own, ConcurrentMachine.value, process, missing]
   · simp [Task.own, Task.root, State.process, State.record, state, record, selectMessage_term, missing]
+/-- With no mailbox match, the root's immediate receive times out precisely
+when no ordinary self-originated signal is queued. -/
+public theorem receive_zero_own (queue mailbox : List ConcurrentMachine.Value)
+    (expected : ConcurrentMachine.Value)
+    (missing : ConcurrentMachine.select (fun value => value == expected) mailbox = none)
+    (next : Option ConcurrentMachine.Value → Lynx.Result Lynx.Term) :
+    (Task.root (.receive .immediate (fun _ => selector (fun value => value == expected)) next)).own
+      (state queue mailbox) [] =
+      (if queue.isEmpty then
+        [{ event := .timeout [], state := state queue mailbox, tasks := [([], Task.root (next none))] }]
+       else []) := by
+  cases queue <;>
+    simp [Task.own, Task.root, State.process, State.record, state, record,
+      selectMessage_term, missing, Kernel.any_eq, State.awaitedEntry, State.inertEntry, clock]
+
+/-- The empty-queue timeout is a global step that preserves the unmatched
+mailbox and passes `none` to the receive continuation. -/
+public theorem receive_zero_step (mailbox : List ConcurrentMachine.Value)
+    (expected : ConcurrentMachine.Value)
+    (missing : ConcurrentMachine.select (fun value => value == expected) mailbox = none)
+    (next : Option ConcurrentMachine.Value → Lynx.Result Lynx.Term) :
+    Step (.running (state [] mailbox)
+        [([], Task.root (.receive .immediate (fun _ => selector (fun value => value == expected)) next))]
+        none false)
+      (.timeout []) (.running (state [] mailbox) [([], Task.root (next none))] none false) := by
+  let task : Lynx.Concurrent.Task Lynx.Term :=
+    Task.root (.receive .immediate (fun _ => selector (fun value => value == expected)) next)
+  let transition : Transition Lynx.Term :=
+    { event := .timeout [], state := state [] mailbox, tasks := [([], Task.root (next none))] }
+  have enabled : transition ∈ task.transitions (state [] mailbox) [] := by
+    simp [task, transition, Task.transitions, receive_zero_own [] mailbox expected missing next]
+  have step := root_task_step (state [] mailbox) task transition enabled
+  simpa [task, transition, Transition.apply, normalize_state] using step
+
 /-- An own step of the single reference process is an enabled global choice. -/
 public theorem reference_own_choice (env : List (String × ConcurrentMachine.Value))
     (code : List ConcurrentMachine.Instruction) (queue mailbox : List ConcurrentMachine.Value)

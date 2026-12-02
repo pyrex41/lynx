@@ -522,8 +522,12 @@
   [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
   [Case | More] Values Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sc.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values Context)
+      (sc.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+                             (sc.pattern-match-context Env Context))
         Case More Values Env Files Module Context (- Fuel 1))))
+
+(define sc.pattern-match-context
+  Env Context -> [[[sc-pattern-env] Env] | Context])
 
 (define sc.after-case
   [matched Bindings] Case More Values Env Files Module Context Fuel ->

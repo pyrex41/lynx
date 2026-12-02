@@ -176,7 +176,8 @@
   _ _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
   [Case | More] Values Env Files Module State Fuel ->
-    (ss.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values [])
+    (ss.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+                                     (sc.pattern-match-context Env []))
       Case More Values Env Files Module State (- Fuel 1)))
 (define ss.after-case
   [matched Bindings] Case More Values Env Files Module State Fuel ->

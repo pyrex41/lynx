@@ -434,7 +434,7 @@
          Width (if (= Type "integer") (st.integer-pattern-width! Segment)
            (if (element? Type ["utf8" "utf16" "utf32"])
              (st.utf-pattern-width! Segment)
-             (if (= Type "binary") (st.binary-tail-pattern! Segment More)
+             (if (= Type "binary") (st.binary-pattern-width! Segment More)
                (sr.fail "unsupported bitstring pattern segment type"))))
       (+ Width (st.bitstring-pattern-width! More)))
   _ -> (sr.fail "bitstring pattern segments must be an array"))
@@ -469,21 +469,31 @@
                             "UTF pattern endian must be big or little")
          Value (st.bitstring-pattern-value! (sr.get Segment "value"))
       32))
-(define st.binary-tail-pattern!
+(define st.binary-pattern-width!
   Segment More ->
     (let Fields (sr.fields! Segment ["size" "span" "type" "unit" "value"])
-         Last (sr.require (= More []) "binary or bitstring tail must be the final segment")
          Size (sr.get Segment "size")
-         SizeFields (sr.fields! Size ["kind" "value" "span"])
-         SizeAll (sr.require (and (= (sr.get Size "kind") "atom")
-                                  (= (sr.get Size "value") "all"))
-                             "only all-sized binary tails are supported")
+         Kind (sr.get Size "kind")
+         SizeFields (if (= Kind "var") (sr.fields! Size ["kind" "name" "span"])
+                      (sr.fields! Size ["kind" "value" "span"]))
          UnitText (sr.integer (sr.get Segment "unit"))
          UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
                                  (not (= (sn.compare-int UnitText "256") gt)))
                             "binary tail unit must be between 1 and 256")
          Value (st.bitstring-tail-pattern-value! (sr.get Segment "value"))
-      0))
+      (if (= Kind "atom")
+        (do (sr.require (and (= (sr.get Size "value") "all") (= More []))
+                        "only all-sized binary tails may end a pattern") 0)
+        (if (= Kind "integer")
+          (let SizeText (sr.integer (sr.get Size "value"))
+               SizeOK (sr.require (not (= (sn.compare-int SizeText "0") lt))
+                                  "binary pattern size must be nonnegative")
+               WidthText (st.segment-width SizeText (sn.small-from-mag UnitText))
+               WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
+                                   "binary pattern segment width exceeds the supported limit")
+            (sn.small-from-mag WidthText))
+          (if (= Kind "var") 0
+            (sr.fail "binary pattern size must be all, an integer, or a variable"))))))
 (define st.bitstring-tail-pattern-value!
   Node ->
     (if (= (sr.get Node "kind") "var") (sr.binder Node)
@@ -587,17 +597,22 @@
          NextFactor (sn.multiply-mag Factor "256")
       (st.decode-little-groups Remaining Added NextFactor)))
 (define st.match-bitstring-pattern
-  Pattern [ev-bitstring Bytes LastBits] _ ->
+  Pattern [ev-bitstring Bytes LastBits] Context ->
     (let Segments (sr.array (sr.get Pattern "segments"))
          Width (st.bitstring-pattern-width! Segments)
          Size (st.bitstring-size Bytes LastBits)
-         Bits (st.take-count (sn.small-from-mag Size) (st.bytes-to-bits Bytes))
-      (st.match-bitstring-segments Segments Bits))
+      (if (= (sn.compare-int Size "4096") gt) unknown
+        (let Bits (st.take-count (sn.small-from-mag Size) (st.bytes-to-bits Bytes))
+          (st.match-bitstring-segments Segments Bits (st.pattern-size-env Context)))))
   _ Value Context -> (sr.constructor-mismatch bitstring Value Context))
+(define st.pattern-size-env
+  [] -> []
+  [[[sc-pattern-env] Env] | _] -> Env
+  [_ | More] -> (st.pattern-size-env More))
 (define st.match-bitstring-segments
-  [] [] -> [matched []]
-  [] _ -> no
-  [Segment | More] Bits ->
+  [] [] _ -> [matched []]
+  [] _ _ -> no
+  [Segment | More] Bits SizeEnv ->
     (let Type (sr.get Segment "type")
       (if (= Type "integer")
         (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
@@ -611,13 +626,18 @@
              PatternValue (sr.get Segment "value")
              Match (st.match-bitstring-value PatternValue Decoded)
           (if (= (length Prefix) Width)
-            (if (= Match no) no
-              (sr.combine-match Match (st.match-bitstring-segments More Remaining)))
+            (st.match-bitstring-continue Match More Remaining SizeEnv)
             no))
         (if (element? Type ["utf8" "utf16" "utf32"])
-          (st.match-utf-pattern-segment Segment More Bits)
-          (st.match-bitstring-tail Segment Bits))))
-  _ _ -> no)
+          (st.match-utf-pattern-segment Segment More Bits SizeEnv)
+          (st.match-bitstring-binary-segment Segment More Bits SizeEnv))))
+  _ _ _ -> no)
+(define st.match-bitstring-continue
+  [matched Bindings] More Bits SizeEnv ->
+    (sr.combine-match [matched Bindings]
+      (st.match-bitstring-segments More Bits (append Bindings SizeEnv)))
+  no _ _ _ -> no
+  _ _ _ _ -> unknown)
 (define st.match-bitstring-value
   Pattern Decoded ->
     (if (= (sr.get Pattern "kind") "var")
@@ -629,25 +649,60 @@
          Value (st.pack-bitstring Bits)
          Match (st.match-bitstring-tail-value (sr.get Segment "value") Value)
       (if (= (st.small-rem (length Bits) Unit) 0) Match no)))
+(define st.match-bitstring-binary-segment
+  Segment More Bits SizeEnv ->
+    (let SizeNode (sr.get Segment "size")
+      (if (and (= (sr.get SizeNode "kind") "atom")
+               (= (sr.get SizeNode "value") "all"))
+        (st.match-bitstring-tail Segment Bits)
+        (st.match-bitstring-sized-segment Segment More Bits SizeEnv))))
+(define st.match-bitstring-sized-segment
+  Segment More Bits SizeEnv ->
+    (let Size (st.binary-pattern-size (sr.get Segment "size") SizeEnv)
+      (st.match-bitstring-sized-value Size Segment More Bits SizeEnv)))
+(define st.binary-pattern-size
+  Node Env ->
+    (if (= (sr.get Node "kind") "integer") [size (sr.integer (sr.get Node "value"))]
+      (if (= (sr.get Node "kind") "var")
+        (st.binary-pattern-env-size (sr.eval-value Node Env))
+        invalid)))
+(define st.binary-pattern-env-size
+  [ev-int Size] -> [size Size]
+  [ev-add _ _] -> unknown
+  Value -> (if (= (sr.shape Value) unknown) unknown invalid))
+(define st.match-bitstring-sized-value
+  [size SizeText] Segment More Bits SizeEnv ->
+    (if (= (sn.compare-int SizeText "0") lt) no
+      (let UnitText (sr.integer (sr.get Segment "unit"))
+           WidthText (st.segment-width SizeText (sn.small-from-mag UnitText))
+        (if (= (sn.compare-int WidthText "4096") gt) unknown
+          (let Width (sn.small-from-mag WidthText)
+            (if (> Width (length Bits)) no
+              (let Prefix (st.take-count Width Bits)
+                   Remaining (st.drop-count Width Bits)
+                   Matched (st.match-bitstring-tail-value (sr.get Segment "value")
+                             (st.pack-bitstring Prefix))
+                (st.match-bitstring-continue Matched More Remaining SizeEnv)))))))
+  unknown _ _ _ _ -> unknown
+  invalid _ _ _ _ -> no)
 (define st.match-bitstring-tail-value
   Pattern Value ->
     (if (= (sr.get Pattern "kind") "var")
       [matched [[(sr.binder Pattern) Value]]]
       [matched []]))
 (define st.match-utf-pattern-segment
-  Segment More Bits ->
+  Segment More Bits SizeEnv ->
     (let Type (sr.get Segment "type")
          Little (= (sr.get Segment "endian") "little")
          Match (if (= Type "utf8") (st.match-utf8-bits Bits)
            (if (= Type "utf16") (st.match-utf16-bits Bits Little)
              (st.match-utf32-bits Bits Little)))
-      (st.match-utf-segment-value Match (sr.get Segment "value") More)))
+      (st.match-utf-segment-value Match (sr.get Segment "value") More SizeEnv)))
 (define st.match-utf-segment-value
-  [utf Value Rest] Pattern More ->
+  [utf Value Rest] Pattern More SizeEnv ->
     (let Matched (st.match-bitstring-value Pattern (sn.small-decimal Value))
-      (if (= Matched no) no
-        (sr.combine-match Matched (st.match-bitstring-segments More Rest))))
-  _ _ _ -> no)
+      (st.match-bitstring-continue Matched More Rest SizeEnv))
+  _ _ _ _ -> no)
 (define st.match-utf8-bits
   Bits ->
     (let FirstBits (st.take-count 8 Bits)

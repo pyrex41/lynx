@@ -480,6 +480,11 @@
   [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
   [ev-bitstring A ABits] [ev-bitstring B BBits] _ _ ->
     (if (and (= ABits BBits) (= A B)) yes no)
+  [ev-function AE AM AN AA AC] [ev-function BE BM BN BA BC] Context Exact ->
+    \\ Function identity fields are exact; captures use the enclosing equality mode.
+    (if (and (= AE BE) (and (= AM BM) (and (= AN BN) (= AA BA))))
+      (st.equal-list AC BC Context Exact)
+      no)
   [ev-cons AH AT] [ev-cons BH BT] Context Exact ->
     (sr.and-status (sr.equal AH BH Context Exact) (sr.equal AT BT Context Exact))
   [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal [ev-tuple A] [ev-tuple B] Context Exact)

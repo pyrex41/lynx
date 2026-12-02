@@ -475,6 +475,46 @@ class RuntimeBoundaryTests(unittest.TestCase):
             with self.subTest(invalid_size=invalid_size):
                 self.probe(fixture(2, body), [source, invalid_size], expected=badarg)
 
+    def test_frontend_sized_binary_patterns_use_scoped_values(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+
+        binary_fixed = definitions["binary_fixed"]["body"]
+        exact_11 = value("bitstring", ["176", "0"], "3")
+        exact_19 = value("bitstring", ["181", "121", "160"], "3")
+        self.probe(fixture(2, binary_fixed), [value("int", "1"), exact_11],
+                   expected=ok(value("tuple", [value("int", "5"), value("bitstring", ["128"], "0")])) )
+        self.probe(fixture(2, binary_fixed), [value("int", "2"), exact_19],
+                   expected=ok(value("tuple", [value("int", "5"), value("bitstring", ["171", "205"], "0")])) )
+        self.probe(fixture(2, binary_fixed), [value("int", "2"), exact_11],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, binary_fixed), [value("int", "-1"), exact_11],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, binary_fixed), [value("atom", "bad_size"), exact_11],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, binary_fixed), [value("var", "symbolic_size"), exact_11],
+                   expected=node("blocked", "earlier pattern is undecidable"))
+        too_wide = value("bitstring", ["0"] * 512, "0")
+        self.probe(fixture(2, binary_fixed), [value("int", "513"), too_wide],
+                   expected=node("blocked", "earlier pattern is undecidable"))
+
+        literal_pattern = copy.deepcopy(binary_fixed)
+        literal_pattern["cases"][0]["patterns"][0]["segments"][1]["size"] = integer(1)
+        self.probe(fixture(2, literal_pattern), [value("int", "0"), exact_11],
+                   expected=ok(value("tuple", [value("int", "5"), value("bitstring", ["128"], "0")])) )
+
+        unit_three = copy.deepcopy(binary_fixed)
+        unit_three["cases"][0]["patterns"][0]["segments"][1]["unit"] = 3
+        nine_bits = value("bitstring", ["176", "0"], "1")
+        self.probe(fixture(2, unit_three), [value("int", "2"), nine_bits],
+                   expected=ok(value("tuple", [value("int", "5"), value("bitstring", ["128"], "6")])) )
+
+        binary_prefix = definitions["binary_prefix"]["body"]
+        prefixed = value("bitstring", ["171", "205"], "0")
+        self.probe(fixture(2, binary_prefix), [value("int", "1"), prefixed],
+                   expected=ok(value("tuple", [value("bitstring", ["171"], "0"),
+                                               value("int", "6"), value("bitstring", ["104"], "5")])))
+
     def test_frontend_utf_patterns_decode_scalars_and_preserve_bitstring_tails(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
         definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
@@ -790,6 +830,21 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, [arguments, value("var", "callback")],
                    module="Erlang.higher_order", name="map",
                    expected=node("blocked", "symbolic function application is undecided"))
+
+    def test_function_identity_comparison_uses_identity_and_captures(self):
+        first = {"kind": "function", "external": False, "module": "higher_order",
+                 "name": "callback", "arity": 1, "captures": [], "span": []}
+        same = copy.deepcopy(first)
+        other_name = {**first, "name": "other_callback"}
+        captured = {**first, "captures": [integer(4)]}
+        other_capture = {**first, "captures": [integer(5)]}
+
+        self.probe(fixture(body=remote("=:=", first, same)),
+                   expected=ok(value("atom", "true")))
+        self.probe(fixture(body=remote("=:=", first, other_name)),
+                   expected=ok(value("atom", "false")))
+        self.probe(fixture(body=remote("=:=", captured, other_capture)),
+                   expected=ok(value("atom", "false")))
 
     def test_dispatch_rejects_tables_outside_the_immutable_program_table(self):
         callbacks = {"-map_returns_list_requires/2-fun-0-",

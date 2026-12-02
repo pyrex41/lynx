@@ -162,6 +162,29 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "a sequential match uses the runtime value of a scoped binary size" do
+    {_module, beam} =
+      compile_elixir("""
+      def split_prefix(binary, count) do
+        :erlang.put(:prefix_count, count)
+        size = :erlang.get(:prefix_count)
+
+        case binary do
+          <<prefix::binary-size(size), tail::binary>> -> {prefix, tail}
+          _ -> :no_match
+        end
+      end
+
+      def ensures() do
+        split_prefix("abcd", 2) === {"ab", "cd"} and split_prefix("abcd", 5) === :no_match
+      end
+      """)
+
+    law = %{name: {:sequential_binary_prefix, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "translated Unicode segments and scoped splits verify through Shen" do
     {_module, beam} =
       compile_elixir("""
@@ -261,7 +284,10 @@ defmodule Lynx.ShenTest do
           Identity = map([1, 2], fun(X) -> X end),
           Wrapped = map([1, 2], fun(X) -> {X} end),
           Incremented = map([1, 2], fun(X) -> increment(X) end),
-          is_list(Identity) andalso is_list(Wrapped) andalso Incremented == [2, 3].
+          SameCallback = fun(X) -> X end,
+          DifferentCallback = fun(X) -> {X} end,
+          SameCallback =:= SameCallback andalso SameCallback =/= DifferentCallback andalso
+              is_list(Identity) andalso is_list(Wrapped) andalso Incremented == [2, 3].
       """, context.tmp_dir)
 
     {:module, ^module} = :code.load_binary(module, String.to_charlist("fixture"), beam)

@@ -1040,6 +1040,22 @@ class RuntimeBoundaryTests(unittest.TestCase):
             self.probe(fixture(body=bind(returned(invalid), 0,
                                          remote("is_function", var(0)))), rejected=True)
 
+    def test_original_map_generator_fixture_preserves_empty_and_singleton_results(self):
+        program = trimmed_fixture(
+            "named_locals", "named_locals",
+            {"map_generator", "-map_generator/1-lc$^0/1-"}, set(),
+        )
+        key, item = value("atom", "a"), value("int", "1")
+        entry = [key, item]
+        self.probe(program, [value("map", [])], expected=ok(value("nil")),
+                   module="Erlang.named_locals", name="map_generator")
+        self.probe(program, [value("map", [entry])],
+                   expected=ok(value("cons", value("tuple", entry), value("nil"))),
+                   module="Erlang.named_locals", name="map_generator")
+        self.probe(program, [value("map", [entry, [value("atom", "b"), item]])],
+                   expected=node("blocked", "map generator order or visible keys are undecided"),
+                   module="Erlang.named_locals", name="map_generator")
+
     def test_original_higher_order_fixture_dispatches_known_pure_callbacks(self):
         callbacks = {"-map_returns_list_requires/2-fun-0-",
                      "-map_returns_list_requires/2-fun-1-"}

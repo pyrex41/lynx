@@ -1149,6 +1149,8 @@
   "Erlang.sets" "union" 2 -> true
   "Erlang.sets" "intersection" 2 -> true
   "Erlang.sets" "subtract" 2 -> true
+  "Erlang.erts_internal" "mc_iterator" 1 -> true
+  "Erlang.erts_internal" "mc_refill" 1 -> true
   "Erlang.maps" "keys" 1 -> true
   "Erlang.maps" "values" 1 -> true
   "Erlang.maps" "to_list" 1 -> true
@@ -1356,6 +1358,12 @@
   "Erlang.sets" "subtract" [[ev-map Left] [ev-map Right]] Context ->
     (st.set-operation subtract (st.visible Left) (st.visible Right) Context)
   "Erlang.sets" _ _ _ -> [blocked "set representation or options are unsupported"]
+  "Erlang.erts_internal" "mc_iterator" [[ev-map Pairs]] _ ->
+    (st.map-generator (st.visible Pairs))
+  "Erlang.erts_internal" "mc_iterator" [_] _ ->
+    [blocked "map generator input is not a known map"]
+  "Erlang.erts_internal" "mc_refill" [_] _ ->
+    [blocked "opaque BEAM map iterator refill is unsupported"]
   "Erlang.maps" "keys" [Input] Context -> (st.map-enumerate keys Input Context)
   "Erlang.maps" "values" [Input] Context -> (st.map-enumerate values Input Context)
   "Erlang.maps" "to_list" [Input] Context -> (st.map-enumerate pairs Input Context)
@@ -2147,6 +2155,11 @@
   Value -> (let Actual (st.shape Value)
     (if (= Actual unknown) [blocked "symbolic number predicate is undecided"]
         [ok [ev-atom "false"]])))
+(define st.map-generator
+  [visible []] -> [ok [ev-atom "none"]]
+  [visible [[Key Value]]] -> [ok [ev-tuple [Key Value [ev-atom "none"]]]]
+  _ -> [blocked "map generator order or visible keys are undecided"])
+
 \\ Map enumeration order is unspecified. Only return a list when its
 \\ projection is identical for every permutation of the visible bindings.
 (define st.map-enumerate

@@ -1058,7 +1058,7 @@
       "expected_law_truth": false,
       "expected_shen_accepts": false,
       "shen_proof": "(normalize)",
-      "lean_proof": "cases x0 <;> simp [\u00abensures/1\u00bb, Erlang.erlang.\u00abis_integer/1\", Erlang.erlang.\"=:=/2\"]",
+      "lean_proof": "cases x0 <;> simp [\u00abensures/1\u00bb, Erlang.erlang.\u00abis_integer/1\u00bb, Erlang.erlang.\u00ab=:=/2\u00bb]",
       "request": {
         "version": "1.0",
         "files": [

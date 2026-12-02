@@ -19,6 +19,16 @@ public theorem split (value : Term) :
     rcases last with ⟨last, bound⟩
     cases last <;> simp
 
+/-- Bitstring evidence rules out the other concrete Erlang guard types,
+whether or not the final byte is aligned. -/
+public theorem disjointGuards (value : Term)
+    (isBitstring : «is_bitstring/1» value = .ok Term.true) :
+    [«is_atom/1» value, «is_boolean/1» value, «is_function/1» value,
+      «is_list/1» value, «is_map/1» value, «is_number/1» value, «is_pid/1» value,
+      «is_port/1» value, «is_reference/1» value, «is_tuple/1» value] =
+      List.replicate 10 (.ok Term.false) := by
+  cases value <;> first | rfl | simp [«is_bitstring/1», Term.true, Term.false] at isBitstring
+
 /-- A unit-one whole segment copies any bitstring. -/
 public theorem wholeBitstring (bytes : ByteArray) (last : Fin 8)
     (valid : Term.Bitstring.Valid bytes last) :

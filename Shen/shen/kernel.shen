@@ -186,6 +186,10 @@
 
 \\ Identical helper identities and parameter positions give the same
 \\ universally quantified statement, independently of binder spelling.
+(define sk.fresh?
+  Name Params Refinements ->
+    (and (not (element? Name Params)) (not (sk.refined? Name Refinements))))
+
 (define sk.statement
   [law [_ _ Arity] _ Requirement Expectation] -> [Arity Requirement Expectation])
 
@@ -247,46 +251,42 @@
                     [[Variable integer] | Refinements] Context IntegerProof)
            (sk.rule Files [law Key Params Requirement Expectation] Checked
                     [[Variable noninteger] | Refinements] Context OtherProof)))
-  \\ The third branch includes every non-nil, non-cons Term, including
-  \\ integers, atoms, tuples, maps and runtime-only constructors. Fresh
-  \\ head/tail names denote arbitrary Terms, including improper tails.
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
-    (and (sk.unrefined-variable? Variable Params Refinements)
-      (and (sk.names? [Head Tail])
-        (and (not (element? Head Params))
-          (and (not (element? Tail Params))
-            (and (not (sk.refined? Head Refinements))
-              (and (not (sk.refined? Tail Refinements))
-                (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                       [[Variable [value [ev-nil]]] | Refinements] Context NilProof)
-                  (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] Context ConsProof)
-                       (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[Variable nonlist] | Refinements] Context OtherProof)))))))))
+    (sk.list-branches Files [law Key Params Requirement Expectation]
+      Params Checked Refinements Context Context
+      Variable Head Tail NilProof ConsProof OtherProof)
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [induct-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (and (element? Variable Params)
-      (and (sk.unrefined-variable? Variable Params Refinements)
-        (and (sk.names? [Head Tail])
-          (and (not (element? Head Params))
-            (and (not (element? Tail Params))
-              (and (not (sk.refined? Head Refinements))
-                (and (not (sk.refined? Tail Refinements))
-                  (let Args (sk.tail-args Params Variable Tail Refinements)
-                       Conclusion (sk.return-proposition Expectation Args)
-                       Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-                       IH (sk.return-goal Premise Conclusion)
-                    (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                           [[Variable [value [ev-nil]]] | Refinements] Context NilProof)
-                      (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                             [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements]
-                             [IH | Context] ConsProof)
-                           (sk.rule Files [law Key Params Requirement Expectation] Checked
-                             [[Variable nonlist] | Refinements] Context OtherProof)))))))))))
+      (let Args (sk.tail-args Params Variable Tail Refinements)
+           Conclusion (sk.return-proposition Expectation Args)
+           Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+           IH (sk.return-goal Premise Conclusion)
+        (sk.list-branches Files [law Key Params Requirement Expectation]
+          Params Checked Refinements Context [IH | Context]
+          Variable Head Tail NilProof ConsProof OtherProof)))
   _ Law Checked _ _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
   _ _ _ _ _ _ -> false)
+
+\\ Fresh fields denote arbitrary Terms, including improper tails. The
+\\ complement is every term that is neither nil nor cons.
+(define sk.list-branches
+  Files Law Params Checked Refinements Context ConsContext
+    Variable Head Tail NilProof ConsProof OtherProof ->
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (sk.names? [Head Tail])
+        (and (sk.fresh? Head Params Refinements)
+          (and (sk.fresh? Tail Params Refinements)
+            (and (sk.rule Files Law Checked
+                   [[Variable [value [ev-nil]]] | Refinements] Context NilProof)
+              (and (sk.rule Files Law Checked
+                     [[Head bound] [Tail bound]
+                      [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements]
+                     ConsContext ConsProof)
+                   (sk.rule Files Law Checked
+                     [[Variable nonlist] | Refinements] Context OtherProof))))))))
 
 (define sk.verify-laws
   _ [] _ _ -> []

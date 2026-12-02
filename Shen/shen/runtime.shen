@@ -673,10 +673,13 @@
         (if (and (= Module "Erlang.maps")
                  (and (= Name "fold") (= (length Args) 3)))
           (sr.map-fold Files (hd Args) (hd (tl Args)) (hd (tl (tl Args))) Context Fuel)
+        (if (and (= Module "Erlang.maps")
+                 (and (= Name "filter") (= (length Args) 2)))
+          (sr.map-filter Files (hd Args) (hd (tl Args)) Context Fuel)
         (if (st.builtin? Module Name (length Args)) (st.builtin Module Name Args Context)
         (let Definition (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Definition "params")) Args)
-          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1))))))))
+          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1)))))))))
 
 (define sr.eval
   Node Env Files Module Context Fuel ->
@@ -846,19 +849,19 @@
   Files _ _ Input Context _ ->
     (if (st.undecided-shape? Input Context)
       [blocked "symbolic maps:fold input is undecided"]
-      (let PairList (sr.map-fold-pair-list-status Input)
+      (let PairList (sr.map-pair-list-status Input)
         (if (= PairList valid)
           [blocked "maps:fold pair-list input differs between Lean and OTP"]
           (if (= PairList unknown) [blocked "symbolic maps:fold iterator is undecided"]
             [error "error" [ev-tuple [[ev-atom "badmap"] Input]]])))))
-(define sr.map-fold-pair-list-status
+(define sr.map-pair-list-status
   [ev-nil] -> valid
-  [ev-cons [ev-tuple [_ _]] Tail] -> (sr.map-fold-pair-list-tail (sr.map-fold-pair-list-status Tail))
+  [ev-cons [ev-tuple [_ _]] Tail] -> (sr.map-pair-list-tail (sr.map-pair-list-status Tail))
   [ev-cons [ev-var _] _] -> unknown
   [ev-cons _ _] -> invalid
   [ev-var _] -> unknown
   _ -> invalid)
-(define sr.map-fold-pair-list-tail
+(define sr.map-pair-list-tail
   valid -> valid
   unknown -> unknown
   invalid -> invalid)
@@ -882,14 +885,64 @@
         Files Function More Context (- Fuel 1))))
 (define sr.map-fold-callback
   Files Function Args Context Fuel ->
+    (sr.map-callback Files Function "3" Args Context Fuel))
+(define sr.map-callback
+  Files Function Arity Args Context Fuel ->
     (if (= (sr.function-external Function) jfalse)
       (let Module (sr.function-module Function)
            Name (sr.function-name Function)
-           Entry (st.find-fun-entry Module Name "3" Files)
-        (if (= Entry missing) [blocked "map fold callback is absent from the function table"]
+           Entry (st.find-fun-entry Module Name Arity Files)
+        (if (= Entry missing) [blocked "map callback is absent from the function table"]
           (let ApplySafe (st.apply-fun-entry! Entry Files)
             (sr.dynamic-call Files Function Args Context Fuel))))
-      [blocked "external maps:fold callbacks are unsupported"]))
+      [blocked "external maps callbacks are unsupported"]))
+(define sr.map-filter
+  Files Predicate Input Context Fuel ->
+    (if (= (sr.function-arity Predicate) "2")
+      (sr.map-filter-input Files Predicate Input Context Fuel)
+      (if (st.undecided-shape? Predicate Context)
+        [blocked "symbolic maps:filter predicate is undecided"]
+        [error "error" [ev-atom "badarg"]])))
+(define sr.map-filter-input
+  Files Predicate [ev-map Pairs] Context Fuel ->
+    (sr.map-filter-map Files Predicate Pairs (st.visible Pairs) Context Fuel)
+  _ _ [ev-atom "none"] _ _ -> [ok [ev-map []]]
+  _ _ [ev-tuple [_ _ _]] _ _ ->
+    [blocked "maps:filter tuple iterator differs between Lean and OTP"]
+  _ Predicate Input Context _ ->
+    (if (st.undecided-shape? Input Context)
+      [blocked "symbolic maps:filter input is undecided"]
+      (let PairList (sr.map-pair-list-status Input)
+        (if (= PairList valid)
+          [blocked "maps:filter pair-list input differs between Lean and OTP"]
+          (if (= PairList unknown) [blocked "symbolic maps:filter iterator is undecided"]
+            [error "error" [ev-tuple [[ev-atom "badmap"] Input]]])))))
+(define sr.map-filter-map
+  _ _ _ [visible []] _ _ -> [ok [ev-map []]]
+  Files Predicate Pairs [visible [[Key Value]]] Context Fuel ->
+    (sr.map-filter-pairs Files Predicate [[Key Value]] [] Context Fuel)
+  _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
+  Files Predicate Pairs [visible Visible] Context Fuel ->
+    (let Selection (st.map-order-assignment Pairs Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+          [blocked "map filter order is unspecified"])
+        (sr.map-filter-pairs Files Predicate Selection [] Context Fuel))))
+(define sr.map-filter-pairs
+  _ _ [] Kept _ _ -> [ok [ev-map (reverse Kept)]]
+  Files Predicate [[Key Value] | More] Kept Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.map-filter-after-predicate
+        (sr.map-callback Files Predicate "2" [Key Value] Context (- Fuel 1))
+        Files Predicate [Key Value] More Kept Context (- Fuel 1))))
+(define sr.map-filter-after-predicate
+  [ok [ev-atom "true"]] Files Predicate Pair More Kept Context Fuel ->
+    (sr.map-filter-pairs Files Predicate More [Pair | Kept] Context Fuel)
+  [ok [ev-atom "false"]] Files Predicate _ More Kept Context Fuel ->
+    (sr.map-filter-pairs Files Predicate More Kept Context Fuel)
+  [ok Other] _ _ _ _ _ _ _ ->
+    [error "error" [ev-tuple [[ev-atom "case_clause"] Other]]]
+  Result _ _ _ _ _ _ _ -> Result)
 (define sr.function-external
   [ev-function External _ _ _ _] -> External
   _ -> missing)

@@ -1388,6 +1388,91 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(symbolic_input, [value("var", "input")],
                    expected=node("blocked", "symbolic maps:fold input is undecided"))
 
+    def test_maps_filter_uses_checked_function_table_and_preserves_iterator_parity(self):
+        program = fixture()
+        source = program["files"][0]
+        source["imports"].append("Erlang.maps")
+        source["contents"].extend([
+            definition("filter_two", 2, remote("=:=" , var(1), integer(2))),
+            definition("filter_nonboolean", 2, returned(integer(1))),
+            definition("filter_raises", 2,
+                       {"kind": "raise", "class": "error", "reason": atom("filter_failure"),
+                        "span": []}),
+        ])
+        predicate = {"kind": "function", "external": False, "module": "subject",
+                     "name": "filter_callback", "arity": 2, "captures": [], "span": []}
+
+        def table_entry(name, target):
+            return {
+                "module": "subject", "name": name, "captures": [],
+                "args": [var("key"), var("value")],
+                "body": remote(target, var("key"), var("value"), module="Erlang.subject"),
+                "purity": "pure", "span": [],
+            }
+
+        entries = [table_entry("filter_callback", "filter_two"),
+                   table_entry("filter_nonboolean_callback", "filter_nonboolean"),
+                   table_entry("filter_raising_callback", "filter_raises")]
+        program["files"].append({
+            "module": "Erlang.program", "file": "program.erl",
+            "imports": ["Erlang.subject"],
+            "contents": [{"kind": "fun_table", "name": "fun_table",
+                          "entries": entries, "span": []}],
+        })
+        map_input = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(2)},
+            {"key": atom("b"), "value": integer(3)}], "span": []}
+        singleton = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(2)}], "span": []}
+        call = remote("filter", predicate, singleton, module="Erlang.maps")
+        program["files"][0]["contents"][0]["body"] = call
+
+        expected_map = value("map", [[value("atom", "a"), value("int", "2")]])
+        self.probe(program, expected=ok(expected_map))
+        call["args"][1] = {"kind": "map", "entries": [], "span": []}
+        self.probe(program, expected=ok(value("map", [])))
+        call["args"][1] = atom("none")
+        self.probe(program, expected=ok(value("map", [])))
+
+        call["args"][1] = map_input
+        pairs = [[value("atom", "b"), value("int", "3")],
+                 [value("atom", "a"), value("int", "2")]]
+        assignment = node("map-order-assignment", pairs, pairs)
+        self.probe(program, refinements=[assignment], expected=ok(expected_map))
+        self.probe(program, refinements=[node("map-order-search")],
+                   expected=node("need-map-order", pairs, pairs))
+        self.probe(program, expected=node("blocked", "map filter order is unspecified"))
+
+        pair_list = cons({"kind": "tuple", "elements": [atom("a"), integer(2)], "span": []}, nil())
+        call["args"][1] = pair_list
+        self.probe(program, expected=node(
+            "blocked", "maps:filter pair-list input differs between Lean and OTP"))
+        call["args"][1] = {"kind": "tuple", "elements": [atom("a"), integer(2), nil()], "span": []}
+        self.probe(program, expected=node(
+            "blocked", "maps:filter tuple iterator differs between Lean and OTP"))
+        call["args"][1] = atom("not_a_map")
+        self.probe(program, expected=node("error", "error",
+            value("tuple", [value("atom", "badmap"), value("atom", "not_a_map")])))
+
+        call["args"][0] = {**predicate, "name": "filter_nonboolean_callback"}
+        call["args"][1] = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(2)}], "span": []}
+        self.probe(program, expected=node("error", "error",
+            value("tuple", [value("atom", "case_clause"), value("int", "1")])))
+        call["args"][0] = {**predicate, "name": "filter_raising_callback"}
+        self.probe(program, expected=node("error", "error", value("atom", "filter_failure")))
+        call["args"][0] = {**predicate, "arity": 3}
+        self.probe(program, expected=node("error", "error", value("atom", "badarg")))
+
+        symbolic_predicate = fixture(1, remote("filter", var(0), nil(), module="Erlang.maps"))
+        symbolic_predicate["files"][0]["imports"].append("Erlang.maps")
+        self.probe(symbolic_predicate, [value("var", "predicate")], expected=node(
+            "blocked", "symbolic maps:filter predicate is undecided"))
+        symbolic_input = fixture(1, remote("filter", predicate, var(0), module="Erlang.maps"))
+        symbolic_input["files"][0]["imports"].append("Erlang.maps")
+        self.probe(symbolic_input, [value("var", "input")], expected=node(
+            "blocked", "symbolic maps:filter input is undecided"))
+
 
     def test_integer_witness_refines_a_nested_return_fact(self):
         program = fixture(1, bind(local("helper", var(0)), "v",

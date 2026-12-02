@@ -124,7 +124,7 @@ portable replay differential also passes. Generation freshness checks cover the
 rule program and both generated targets; a mutation test swaps rule order and
 requires both targets to change. `sd.decode`, initial-state construction, JSON
 transport and decision-input adapters remain separate dependencies. The rule
-names and ordering are shared data, but the remaining Shen rule bodies and send/receive/handle instruction-pattern wrappers
+names and ordering are shared data, but the Shen instruction-pattern wrappers
 are handwritten and not proved to implement the Lean rule interpreter. A
 source-language semantics or verified code generator is still needed before
 trusting actual Shen execution or enabling theorem acceptance.
@@ -138,8 +138,7 @@ queue expression. The latter two can refer to their input or recursively bind
 the message / append a message. The generator validates the expression sorts
 and emits both a Lean `SendRuleSpec.Plan` and the corresponding Shen send body.
 The outer Shen instruction pattern remains a fixed template. Receive is now
-also generated from typed plans, as described below; the remaining scheduler
-rule bodies remain fixed templates.
+also generated from typed plans, as described below.
 
 The Lean interpreter evaluates the generated plan. `generated_send_eq`
 proves its event, lexical binding, queue and continuation equal the source
@@ -214,3 +213,48 @@ states and 24 ordered branches, including a competing receive/handle state;
 generator or execution of generated Shen preserves the Lean plan. JSON,
 instruction-pattern matching, other rules and the Shen runtime remain explicit
 trust boundaries, and diagnostic replay does not accept theorems.
+
+## Shared typed self and return transformations
+
+The shared `self_transform` specifies the self event process, bound PID and
+recursive environment expression. `return_transform` specifies the exit event
+process, recursive environment expression, retained or cleared queue and
+mailbox, and input or literal return atom. The generated Lean plans are
+interpreted by `BasicRootRuleSpec` inside `RootStepSpec`; the generated Shen
+self and return bodies come from the same plans. `generated_self_eq` and
+`generated_return_eq` prove exact source-model transitions for every scoped
+input. In particular, the canonical return retains the source diagnostic queue
+and mailbox; actual Lynx termination cleanup is related separately by the
+existing simulation. Outer instruction-pattern wrappers remain fixed target
+templates.
+
+Generator tests mutate PID, process, bindings, queue, mailbox and return value
+and require both generated targets to change. Kernel tests show incorrect PID
+and dropped queue differ from the source step. Pinned executable mutation tests
+compare all eight changes to independent `cc.steps`, including a return with
+both queued and handled messages. The generated-Shen/`cc.steps`/Lean comparison
+still matches 29 states and 24 branches, and the portable replay comparison
+matches 225 cases. These are finite execution audits.
+
+## Smallest next executable-semantics boundary
+
+A useful independent interpreter need only cover the generated closed-root
+machine: finite proper lists, symbols, booleans, nonnegative local integers,
+strings/atom payloads, constructor and cons patterns, wildcard and repeated
+variable equality, ordered clause selection, `if`, structural equality,
+`append`, generated function calls and structurally decreasing mailbox scans.
+The proof should relate its tagged values, lexical environments and FIFO queues
+to `LocalState` and the typed rule plans, including failure on malformed input.
+It need not model general Shen macros, arbitrary host effects, timers, spawn,
+OTP signals or the broad `cc` machine.
+
+A practical next compiler-simulation theorem would first parse the generated
+restricted Shen artifact into this finite syntax, then prove by induction that
+interpreting each generated expression preserves its Lean plan's typed value;
+rule-pattern matching and ordered dispatch must be related separately. The
+existing `--check` verifies deterministic regeneration/freshness but does not
+prove the Python emitter or parser correct. A remaining theorem must connect
+that restricted semantics to the actual pinned Shen/JIT implementation, or
+explicitly trust a reviewed implementation boundary. JSON transport,
+`sd.decode`, replay adapters and the broader scheduler remain separate. No
+acceptance path is enabled by these artifacts.

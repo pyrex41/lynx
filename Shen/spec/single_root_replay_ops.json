@@ -93,5 +93,30 @@
       }
     },
     "on_empty": "wait"
+  },
+  "self_transform": {
+    "process": 0,
+    "pid": 0,
+    "environment": {
+      "op": "bind_pid",
+      "tail": {
+        "op": "environment"
+      }
+    }
+  },
+  "return_transform": {
+    "process": 0,
+    "environment": {
+      "op": "environment"
+    },
+    "queue": {
+      "op": "queue"
+    },
+    "mailbox": {
+      "op": "mailbox"
+    },
+    "value": {
+      "op": "result"
+    }
   }
 }

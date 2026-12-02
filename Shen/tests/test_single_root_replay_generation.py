@@ -181,3 +181,32 @@ class ReplayGenerationTests(unittest.TestCase):
             broken["handle_transform"][key] = replacement
             with self.assertRaises(ValueError):
                 generator.render(broken)
+
+    def test_self_and_return_ast_mutations_change_both_targets(self):
+        import copy
+        import importlib.util
+        import json
+
+        path = ROOT / "Shen/scripts/generate_single_root_replay_ops.py"
+        spec = importlib.util.spec_from_file_location("replay_ops_generator", path)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        original = json.loads((ROOT / "Shen/spec/single_root_replay_ops.json").read_text())
+        old_shen, old_lean = generator.render(original)
+        mutations = (("self_transform", "environment", {"op": "environment"}),
+                     ("self_transform", "process", 1), ("self_transform", "pid", 1),
+                     ("return_transform", "queue", {"op": "empty"}),
+                     ("return_transform", "mailbox", {"op": "empty"}),
+                     ("return_transform", "value", {"op": "atom", "value": "other"}),
+                     ("return_transform", "environment", {"op": "bind_result", "name": "$bad", "tail": {"op": "environment"}}),
+                     ("return_transform", "process", 1))
+        for group, key, replacement in mutations:
+            changed = copy.deepcopy(original)
+            changed[group][key] = replacement
+            new_shen, new_lean = generator.render(changed)
+            self.assertNotEqual(old_shen, new_shen, (group, key))
+            self.assertNotEqual(old_lean, new_lean, (group, key))
+        broken = copy.deepcopy(original)
+        broken["return_transform"]["queue"] = {"op": "mailbox"}
+        with self.assertRaises(ValueError):
+            generator.render(broken)

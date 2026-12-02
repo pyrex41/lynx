@@ -23,18 +23,33 @@ public inductive LiteralCode : List Instruction → Prop where
 lookup, selection, return and FIFO state transformations. -/
 @[expose] public def applyRule (rule : Rule) (state : LocalState) : List (Event × LocalState) :=
   match rule, state with
-  | .self, .live _ (.self _ :: _) _ _ => sourceOwn state
+  | .self, .live env (.self name :: rest) queue mailbox =>
+    [Lynx.Shen.BasicRootRuleSpec.executeSelf SingleRootReplayGenerated.selfPlan env name rest queue mailbox]
   | .send, .live env (.send name (.literal (.pid 0)) (.literal (.atom message)) :: rest) queue mailbox =>
     [Lynx.Shen.SendRuleSpec.execute SingleRootReplayGenerated.sendPlan env name message rest queue mailbox]
   | .receive, .live env (.receive name (.equals (.literal (.atom pattern))) :: rest) queue mailbox =>
     Lynx.Shen.ReceiveRuleSpec.execute SingleRootReplayGenerated.receivePlan env name pattern rest queue mailbox
-  | .returnValue, .live _ [.returnValue (.literal (.atom _))] _ _ => sourceOwn state
+  | .returnValue, .live env [.returnValue (.literal (.atom result))] queue mailbox =>
+    [Lynx.Shen.BasicRootRuleSpec.executeReturn SingleRootReplayGenerated.returnPlan env result queue mailbox]
   | .handle, .live env code queue mailbox =>
     Lynx.Shen.HandleRuleSpec.execute SingleRootReplayGenerated.handlePlan env code queue mailbox
   | _, _ => []
 
 @[expose] public def run (rules : List Rule) (state : LocalState) : List (Event × LocalState) :=
   rules.flatMap fun rule => applyRule rule state
+
+/-- The generated self plan reads and binds the root PID exactly as the
+source model does, preserving the continuation and message state. -/
+public theorem generated_self_eq (env : Env) (name : String) (rest : List Instruction)
+    (queue mailbox : List Value) :
+    [Lynx.Shen.BasicRootRuleSpec.executeSelf SingleRootReplayGenerated.selfPlan env name rest queue mailbox] =
+      sourceOwn (.live env (.self name :: rest) queue mailbox) := by rfl
+
+/-- The generated return plan preserves the source model's pending queue and
+mailbox while reporting its literal result and terminating the root. -/
+public theorem generated_return_eq (env : Env) (result : String) (queue mailbox : List Value) :
+    [Lynx.Shen.BasicRootRuleSpec.executeReturn SingleRootReplayGenerated.returnPlan env result queue mailbox] =
+      sourceOwn (.live env [.returnValue (.literal (.atom result))] queue mailbox) := by rfl
 
 /-- The shared send AST yields exactly the source model's event, binding,
 FIFO queue update and continuation for every scoped root state. -/
@@ -81,7 +96,7 @@ public theorem canonical_eq (env : Env) (code : List Instruction) (valid : Liter
     (queue mailbox : List Value) :
     run [.self, .send, .receive, .returnValue, .handle] (.live env code queue mailbox) =
       sourceSteps (.live env code queue mailbox) := by
-  cases valid <;> simp [run, applyRule, sourceSteps, generated_handle_eq, generated_receive_eq, sourceOwn, SingleRootReplayGenerated.sendPlan,
+  cases valid <;> simp [run, applyRule, sourceSteps, generated_handle_eq, generated_receive_eq, generated_self_eq, generated_return_eq, sourceOwn, SingleRootReplayGenerated.sendPlan,
     Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment, Lynx.Shen.SendRuleSpec.evalQueue]
 
 /-- A stopped root has no source-model transitions. -/

@@ -64,6 +64,21 @@ example : Lynx.Shen.HandleRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.h
 example : Lynx.Shen.HandleRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.handlePlan [] [] [hello, later] [later] =
     [(.handle 0 0 hello, .live [] [] [later] [later, hello])] := by rfl
 
+/-- Self PID and return-queue mutations violate the canonical source step. -/
+example : Lynx.Shen.BasicRootRuleSpec.executeSelf ⟨0, 1, .bindPid .input⟩ [] "me" [] [] [] ≠
+    (Event.self 0, .live [("me", .pid 0)] [] [] []) := by
+  simp [Lynx.Shen.BasicRootRuleSpec.executeSelf, Lynx.Shen.BasicRootRuleSpec.selfEnvironment]
+example : Lynx.Shen.BasicRootRuleSpec.executeReturn ⟨0, .input, .empty, .input, .input⟩ [] "hello" [later] [] ≠
+    (Event.exit 0 hello, .stopped [] [later] [] hello) := by
+  simp [Lynx.Shen.BasicRootRuleSpec.executeReturn, Lynx.Shen.BasicRootRuleSpec.returnValue,
+    Lynx.Shen.BasicRootRuleSpec.returnEnvironment, Lynx.Shen.BasicRootRuleSpec.returnQueue,
+    Lynx.Shen.BasicRootRuleSpec.returnMailbox, hello]
+
+/-- Returning retains queued and handled messages in the diagnostic source
+state while reporting the exact value. -/
+example : Lynx.Shen.BasicRootRuleSpec.executeReturn Lynx.Shen.SingleRootReplayGenerated.returnPlan
+    [] "hello" [later] [hello] = (Event.exit 0 hello, .stopped [] [later] [hello] hello) := by rfl
+
 /-- The same portable witness replays through the generated root interpreter. -/
 private theorem replayed : Lynx.Shen.GeneratedRootReplay.replay 5 initial LynxTest.SelfRoundtripReplay.trace = some final := by rfl
 
@@ -75,6 +90,7 @@ theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.BasicRootRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.SendRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ReceiveRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.HandleRuleSpec
@@ -82,6 +98,8 @@ run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedRootReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenGeneratedRootReplay
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReceiveRuleSpec.select_keep_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_self_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_return_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_handle_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_handle_wait
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_receive_eq

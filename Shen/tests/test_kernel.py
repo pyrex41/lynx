@@ -1284,6 +1284,28 @@ class KernelBoundaryTests(unittest.TestCase):
         fallback = bind(local("integer_sized", short), "result", remote("=:=", var("result"), atom("other")))
         self.verified(fixture(body=fallback, extra_definitions=[sized]))
 
+    def test_frontend_measure_is_validated_without_granting_a_proof(self):
+        program = fixture(1, body=returned(atom("true")))
+        definition = program["files"][0]["contents"][0]
+        definition["measure"] = [{"param": 0, "offset": 1}, {"const": 0}]
+        self.verified(program)
+        definition["body"] = returned(atom("false"))
+        self.rejected(program)
+        definition["body"] = returned(atom("true"))
+        for invalid in ([], [{"param": 1, "offset": 0}], [{"param": 0, "offset": -1}],
+                        [{"const": -1}], [{"const": 0, "param": 0}], [{"param": 0}]):
+            definition["measure"] = invalid
+            self.rejected(program)
+
+    def test_pooled_literals_cannot_change_contents_or_capture_variables(self):
+        first = {"kind": "tuple", "elements": [integer(1)], "pooled": "table", "span": []}
+        second = dict(first, span=[1])
+        self.verified(fixture(body=remote("=:=", first, second)))
+        mismatched = dict(second, elements=[integer(2)])
+        self.rejected(fixture(body=remote("=/=", first, mismatched)))
+        capture = dict(first, elements=[var()])
+        self.rejected(fixture(1, body=remote("=:=", capture, capture)))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

@@ -10,7 +10,7 @@
       (and (st.float-field! Exponent "2047" "float exponent must fit the finite binary64 range")
            (st.float-field! Fraction "4503599627370496" "float fraction must fit 52 bits")))
   "bitstring" Node _ ->
-    (let Fields (sr.fields! Node ["kind" "bytes" "last_bits" "span"])
+    (let Fields (sr.fields! Node ["kind" "bytes" "last_bits" "pooled" "span"])
          Bytes (sr.array (sr.get Node "bytes"))
          LastBits (sr.integer (sr.get Node "last_bits"))
       (and (st.bitstring-bytes! Bytes)
@@ -32,11 +32,11 @@
                              "function arity must be a nonnegative integer")
       (sr.values! (sr.array (sr.get Node "captures")) Env))
   "tuple" Node Env ->
-    (let Fields (sr.fields! Node ["kind" "elements" "span"])
+    (let Fields (sr.fields! Node ["kind" "elements" "pooled" "span"])
          Items (sr.array (sr.get Node "elements"))
       (sr.values! Items Env))
   "map" Node Env ->
-    (let Fields (sr.fields! Node ["kind" "entries" "span"])
+    (let Fields (sr.fields! Node ["kind" "entries" "pooled" "span"])
          Pairs (sr.array (sr.get Node "entries"))
       (st.json-pairs! Pairs Env))
   "var" Node Env -> (sr.value-kind! "var" Node Env)
@@ -433,13 +433,13 @@
     (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
       (append [(sr.binder (sr.get Node "var"))] (st.pattern-binders (sr.get Node "pattern"))))
   "tuple" Node ->
-    (let Fields (sr.fields! Node ["kind" "elements" "span"])
+    (let Fields (sr.fields! Node ["kind" "elements" "pooled" "span"])
       (st.patterns-binders (sr.array (sr.get Node "elements"))))
   "map" Node ->
-    (let Fields (sr.fields! Node ["kind" "entries" "span"])
+    (let Fields (sr.fields! Node ["kind" "entries" "pooled" "span"])
       (st.pattern-pair-binders (sr.array (sr.get Node "entries"))))
   "cons" Node ->
-    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "pooled" "span"])
       (append (st.pattern-binders (sr.get Node "head"))
               (st.pattern-binders (sr.get Node "tail"))))
   "var" Node -> (sr.pattern-kind "var" Node)

@@ -1054,6 +1054,37 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
   end
 
+  test "translated OTP hex uses the same pooled lookup table in both modes" do
+    {_module, beam} =
+      compile_elixir("""
+      def requires(mode), do: mode === :uppercase or mode === :lowercase
+
+      def ensures(mode) do
+        bytes = <<0, 171, 255>>
+        encoded = :binary.encode_hex(bytes, mode)
+        :binary.decode_hex(encoded) === bytes and byte_size(encoded) === 2 * byte_size(bytes)
+      end
+
+      def incomplete(mode), do: ensures(mode) and mode === :uppercase
+      """)
+
+    proof = ~S"""
+    (cases-atom "mode" "uppercase" (normalize)
+      (cases-atom "mode" "lowercase" (normalize) (vacuous)))
+    """
+
+    law = %{
+      name: {:hex_mode, [Lynx.var(:mode)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: proof
+    }
+
+    opts = [backend: :shen, cache: false]
+    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :incomplete}], opts), &(&1.status == :error))
+  end
+
   test "translated finite floats preserve comparisons and literal patterns" do
     {_module, beam} =
       compile_elixir("""

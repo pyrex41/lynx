@@ -173,7 +173,7 @@
       (sr.require (string? (sr.get Node "value")) "atom must have a string name"))
   "nil" Node _ -> (sr.fields! Node ["kind" "span"])
   "cons" Node Env ->
-    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "pooled" "span"])
       (and (sr.value! (sr.get Node "head") Env)
            (sr.value! (sr.get Node "tail") Env)))
   Kind Node Env -> (st.value-kind! Kind Node Env))
@@ -193,7 +193,7 @@
   "atom" Node -> (do (sr.value! Node []) [])
   "nil" Node -> (do (sr.value! Node []) [])
   "cons" Node ->
-    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "pooled" "span"])
       (append (sr.pattern-binders (sr.get Node "head"))
               (sr.pattern-binders (sr.get Node "tail"))))
   Kind Node -> (st.pattern-kind Kind Node))
@@ -359,7 +359,7 @@
   "fun_table" Node Files Module -> (st.fun-table! Node Files Module)
   "mutual" Node Files Module -> (sc.mutual! Node Files Module)
   "def" Node Files Module ->
-    (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "dispatches" "span"])
+    (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "dispatches" "measure" "span"])
          NameOK (sr.require (sr.names? [(sr.get Node "name")]) "invalid definition name")
          Pure (sr.require (element? (sr.get Node "purity") ["pure" "sequential"])
                           "only pure and sequential definitions are supported")
@@ -369,17 +369,78 @@
          ModuleOK (sr.require (not (= Module "Erlang.erlang"))
                               "source definitions may not replace runtime primitives")
          Binders (sr.binders (sr.array (sr.get Node "params")))
+         Measure (sr.measure! (sr.get-or Node "measure" missing) (length Binders))
          RuntimeOK (sr.require (not (sr.runtime-builtin? Module (sr.get Node "name") (length Binders)))
                                "source definitions may not replace runtime primitives")
          Unique (sr.require (sr.unique? Binders) "duplicate parameter")
       (sr.comp! (sr.get Node "body") Binders Files Module))
   _ _ _ _ -> (sr.fail "only ordinary def and theorem declarations are supported"))
 
+\\ The frontend's measure is a Lean termination annotation. The Shen
+\\ evaluator checks this field's shape and uses its own execution fuel.
+(define sr.measure!
+  missing _ -> true
+  Json Arity ->
+    (let Coordinates (sr.array Json)
+         Nonempty (sr.require (not (= Coordinates [])) "measure must have at least one coordinate")
+      (sr.measure-coordinates! Coordinates Arity)))
+
+(define sr.measure-coordinates!
+  [] _ -> true
+  [Coordinate | More] Arity ->
+    (and (sr.measure-coordinate! Coordinate (sr.get-or Coordinate "const" missing) Arity)
+         (sr.measure-coordinates! More Arity)))
+
+(define sr.measure-coordinate!
+  Coordinate missing Arity ->
+    (let Fields (sr.fields! Coordinate ["param" "offset"])
+         Index (sr.integer (sr.get Coordinate "param"))
+         Offset (sr.integer (sr.get Coordinate "offset"))
+      (sr.require (and (and (sr.digits? Index) (sr.digits? Offset))
+                       (= (sn.compare-int Index (str Arity)) lt))
+                  "measure parameter index or offset is out of range"))
+  Coordinate Const _ ->
+    (let Fields (sr.fields! Coordinate ["const"])
+      (sr.require (sr.digits? (sr.integer Const)) "measure constant must be nonnegative")))
+
 (define sr.contents!
   [] _ _ -> true
   [Node | More] Files Module ->
     (and (sr.content! (sr.get Node "kind") Node Files Module)
          (sr.contents! More Files Module)))
+
+\\ Lean may share a named literal across a file. An inline occurrence may
+\\ be used by Shen only once each occurrence has the same closed value.
+(define sr.literal-pools!
+  [jo Entries] Pool ->
+    (let Name (sr.entry "pooled" Entries missing)
+         Next (sr.literal-pool! Name [jo Entries] Pool)
+      (sr.literal-pool-fields! Entries Next))
+  [ja Items] Pool -> (sr.literal-pool-items! Items Pool)
+  _ Pool -> Pool)
+
+(define sr.literal-pool-fields!
+  [] Pool -> Pool
+  [[_ Value] | More] Pool ->
+    (sr.literal-pool-fields! More (sr.literal-pools! Value Pool)))
+
+(define sr.literal-pool-items!
+  [] Pool -> Pool
+  [Item | More] Pool ->
+    (sr.literal-pool-items! More (sr.literal-pools! Item Pool)))
+
+(define sr.literal-pool!
+  missing _ Pool -> Pool
+  Name Node Pool ->
+    (let NameOK (sr.require (sr.names? [Name]) "invalid pooled literal name")
+         KindOK (sr.require (element? (sr.get Node "kind") ["tuple" "map" "cons" "bitstring"])
+                            "unsupported pooled literal kind")
+         Ground (sc.value! Node [])
+         Value (sr.eval-value Node [])
+         Prior (sr.entry Name Pool missing)
+      (if (= Prior missing) [[Name Value] | Pool]
+        (let Same (sr.require (= Value Prior) "conflicting pooled literal contents")
+          Pool))))
 
 (define sr.file!
   File Files ->
@@ -392,7 +453,9 @@
                                   "unsupported function dispatcher purity")
          Imports (sr.array (sr.get File "imports"))
          ImportsOK (sr.require (and (sr.names? Imports) (sr.unique? Imports)) "invalid imports")
-      (sr.contents! (sr.array (sr.get File "contents")) Files Module)))
+         Contents (sr.get File "contents")
+         Pool (sr.literal-pools! Contents [])
+      (sr.contents! (sr.array Contents) Files Module)))
 
 (define sr.files!
   [] _ -> true

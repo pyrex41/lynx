@@ -283,28 +283,36 @@ defmodule Lynx.ShenTest do
       compile_erlang!(
         ~S"""
         -module(shen_live_map_merge).
-        -export([merged/0]).
+        -export([merged/0, wide/0]).
 
         merged() ->
             Left = #{a => 3, b => 8, left_only => 4},
             Right = #{a => 1, b => 10, right_only => 5},
             maps:merge_with(fun(_Key, L, R) -> L - R end, Left, Right) =:=
                 #{a => 2, b => -2, left_only => 4, right_only => 5}.
+
+        wide() ->
+            Left = #{shared => 9, a => 1, b => 2, c => 3, d => 4, e => 5, f => 6},
+            Right = #{shared => 4, h => 8, i => 9, j => 10, k => 11, l => 12, m => 13},
+            Result = maps:merge_with(fun(_Key, L, R) -> L - R end, Left, Right),
+            map_size(Result) =:= 13 andalso maps:get(shared, Result) =:= 5.
         """,
         context.tmp_dir
       )
 
     assert {:module, ^module} = :code.load_binary(module, ~c"shen_live_map_merge.erl", beam)
-    assert apply(module, :merged, [])
+    for expectation <- [:merged, :wide] do
+      assert apply(module, expectation, [])
 
-    law = %{name: {:merged, []}, ensures: :merged, proof: "(all-map-orders)"}
-    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+      law = %{name: {expectation, []}, ensures: expectation, proof: "(all-map-orders)"}
+      reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
 
-    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+      assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
-    assert Enum.any?(reports, fn report ->
-             Enum.any?(report.theorems, &(&1.name == "merged/0"))
-           end)
+      assert Enum.any?(reports, fn report ->
+               Enum.any?(report.theorems, &(&1.name == "#{expectation}/0"))
+             end)
+    end
   end
 
   test "a sequential Core case keeps state and uses its guard" do

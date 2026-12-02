@@ -962,7 +962,8 @@
         [error "error" [ev-atom "badarg"]])))
 (define sr.map-intersect-input
   Files Combiner [ev-map Left] [ev-map Right] Context Fuel ->
-    (sr.map-intersect-left Files Combiner Left Right (st.visible Left) Context Fuel)
+    (sr.map-combine-prepare "intersect_with" Files Combiner Left Right []
+      (st.map-combine-plan "intersect_with" (st.visible Left) Right Context) Context Fuel)
   Files _ [ev-map _] Right Context _ ->
     (if (st.undecided-shape? Right Context)
       [blocked "symbolic right map input is undecided"]
@@ -971,37 +972,6 @@
     (if (st.undecided-shape? Left Context)
       [blocked "symbolic left map input is undecided"]
       [error "error" [ev-tuple [[ev-atom "badmap"] Left]]]))
-(define sr.map-intersect-left
-  _ _ _ _ [visible []] _ _ -> [ok [ev-map []]]
-  Files Combiner Left Right [visible [[Key Value]]] Context Fuel ->
-    (sr.map-intersect-pairs Files Combiner [[Key Value]] Right [] Context Fuel)
-  _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
-  Files Combiner Left Right [visible Visible] Context Fuel ->
-    (let OrderKey [map-combine-order "intersect_with" Left Right]
-         Selection (st.map-order-assignment OrderKey Context)
-      (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order OrderKey Visible]
-          [blocked "maps:intersect_with order is unspecified"])
-        (sr.map-intersect-pairs Files Combiner Selection Right [] Context Fuel))))
-(define sr.map-intersect-pairs
-  _ _ [] _ Result _ _ -> [ok [ev-map (reverse Result)]]
-  Files Combiner [[Key Value] | More] Right Acc Context Fuel ->
-    (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sr.map-intersect-lookup
-        (st.map-find Key Right Context)
-        Files Combiner [Key Value] More Right Acc Context (- Fuel 1))))
-(define sr.map-intersect-lookup
-  absent Files Combiner _ More Right Acc Context Fuel ->
-    (sr.map-intersect-pairs Files Combiner More Right Acc Context Fuel)
-  unknown _ _ _ _ _ _ _ _ -> [blocked "symbolic map key comparison is undecided"]
-  [found RightValue] Files Combiner [Key LeftValue] More Right Acc Context Fuel ->
-    (sr.map-intersect-after-callback
-      (sr.map-callback Files Combiner "3" [Key LeftValue RightValue] Context Fuel)
-      Files Combiner [Key] More Right Acc Context Fuel))
-(define sr.map-intersect-after-callback
-  [ok Value] Files Combiner [Key] More Right Acc Context Fuel ->
-    (sr.map-intersect-pairs Files Combiner More Right [[Key Value] | Acc] Context Fuel)
-  Result _ _ _ _ _ _ _ _ -> Result)
 (define sr.map-merge-with
   Files Combiner Left Right Context Fuel ->
     (if (= (sr.function-arity Combiner) "3")
@@ -1011,7 +981,8 @@
         [error "error" [ev-atom "badarg"]])))
 (define sr.map-merge-input
   Files Combiner [ev-map Left] [ev-map Right] Context Fuel ->
-    (sr.map-merge-right Files Combiner Left Right (st.visible Right) Context Fuel)
+    (sr.map-combine-prepare "merge_with" Files Combiner Left Right Left
+      (st.map-combine-plan "merge_with" (st.visible Right) Left Context) Context Fuel)
   Files _ [ev-map _] Right Context _ ->
     (if (st.undecided-shape? Right Context)
       [blocked "symbolic right map input is undecided"]
@@ -1020,37 +991,23 @@
     (if (st.undecided-shape? Left Context)
       [blocked "symbolic left map input is undecided"]
       [error "error" [ev-tuple [[ev-atom "badmap"] Left]]]))
-(define sr.map-merge-right
-  _ _ Left _ [visible []] _ _ -> [ok [ev-map Left]]
-  Files Combiner Left Right [visible [[Key Value]]] Context Fuel ->
-    (sr.map-merge-pairs Files Combiner [[Key Value]] Left Right [] Context Fuel)
-  _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
-  Files Combiner Left Right [visible Visible] Context Fuel ->
-    (let OrderKey [map-combine-order "merge_with" Left Right]
-         Selection (st.map-order-assignment OrderKey Context)
-      (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order OrderKey Visible]
-          [blocked "maps:merge_with order is unspecified"])
-        (sr.map-merge-pairs Files Combiner Selection Left Right [] Context Fuel))))
-(define sr.map-merge-pairs
-  _ _ [] Left _ Combined _ _ -> [ok [ev-map (append (reverse Combined) Left)]]
-  Files Combiner [[Key Value] | More] Left Right Combined Context Fuel ->
-    (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sr.map-merge-lookup
-        (st.map-find Key Left Context)
-        Files Combiner [Key Value] More Left Right Combined Context (- Fuel 1))))
-(define sr.map-merge-lookup
-  absent Files Combiner Pair More Left Right Combined Context Fuel ->
-    (sr.map-merge-pairs Files Combiner More Left Right [Pair | Combined] Context Fuel)
-  unknown _ _ _ _ _ _ _ _ _ -> [blocked "symbolic map key comparison is undecided"]
-  [found LeftValue] Files Combiner [Key RightValue] More Left Right Combined Context Fuel ->
-    (sr.map-merge-after-callback
-      (sr.map-callback Files Combiner "3" [Key LeftValue RightValue] Context Fuel)
-      Files Combiner Key More Left Right Combined Context Fuel))
-(define sr.map-merge-after-callback
-  [ok Value] Files Combiner Key More Left Right Combined Context Fuel ->
-    (sr.map-merge-pairs Files Combiner More Left Right [[Key Value] | Combined] Context Fuel)
-  Result _ _ _ _ _ _ _ _ _ -> Result)
+(define sr.map-combine-prepare
+  _ _ _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
+  Operation Files Combiner Left Right Base [plan Calls Extra] Context Fuel ->
+    (sr.map-combine-pairs Files Combiner (append Extra Base)
+      (st.ordered-map-callbacks [map-combine-order Operation Left Right] [visible Calls] Context)
+      [] Context Fuel))
+(define sr.map-combine-pairs
+  _ _ Base [ordered []] Acc _ _ -> [ok [ev-map (append (reverse Acc) Base)]]
+  _ _ _ [ordered [_ | _]] _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
+  Files Combiner Base [ordered [[Key Left Right] | More]] Acc Context Fuel ->
+    (sr.map-combine-after (sr.map-callback Files Combiner "3" [Key Left Right] Context (- Fuel 1))
+      Files Combiner Key Base More Acc Context (- Fuel 1))
+  _ _ _ Failure _ _ _ -> Failure)
+(define sr.map-combine-after
+  [ok Value] Files Combiner Key Base More Acc Context Fuel ->
+    (sr.map-combine-pairs Files Combiner Base [ordered More] [[Key Value] | Acc] Context Fuel)
+  Failure _ _ _ _ _ _ _ _ -> Failure)
 (define sr.function-external
   [ev-function External _ _ _ _] -> External
   _ -> missing)

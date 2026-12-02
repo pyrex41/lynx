@@ -2359,6 +2359,35 @@
       (st.map-order-assignment Pairs More))
   Pairs [_ | More] -> (st.map-order-assignment Pairs More)
   _ [] -> missing)
+(define st.ordered-map-callbacks
+  _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
+  _ [visible []] _ -> [ordered []]
+  _ [visible [Pair]] _ -> [ordered [Pair]]
+  Key [visible Visible] Context ->
+    (let Selection (st.map-order-assignment Key Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Key Visible]
+          [blocked "map callback order is unspecified"])
+        [ordered Selection])))
+(define st.map-combine-plan
+  _ unknown _ _ -> unknown
+  Operation [visible Visible] Other Context ->
+    (st.map-combine-plan-pairs Operation Visible Other Context [] []))
+(define st.map-combine-plan-pairs
+  _ [] _ _ Calls Extra -> [plan (reverse Calls) (reverse Extra)]
+  Operation [[Key Value] | More] Other Context Calls Extra ->
+    (st.map-combine-plan-entry Operation (st.map-find Key Other Context)
+      [Key Value] More Other Context Calls Extra))
+(define st.map-combine-plan-entry
+  _ unknown _ _ _ _ _ _ -> unknown
+  "intersect_with" absent _ More Other Context Calls Extra ->
+    (st.map-combine-plan-pairs "intersect_with" More Other Context Calls Extra)
+  "merge_with" absent Pair More Other Context Calls Extra ->
+    (st.map-combine-plan-pairs "merge_with" More Other Context Calls [Pair | Extra])
+  "intersect_with" [found Right] [Key Left] More Other Context Calls Extra ->
+    (st.map-combine-plan-pairs "intersect_with" More Other Context [[Key Left Right] | Calls] Extra)
+  "merge_with" [found Left] [Key Right] More Other Context Calls Extra ->
+    (st.map-combine-plan-pairs "merge_with" More Other Context [[Key Left Right] | Calls] Extra))
 (define st.map-project-selected
   _ [] -> [ok [ev-nil]]
   Kind [[Key Value] | More] ->

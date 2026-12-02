@@ -139,13 +139,13 @@
         (ss.result (sr.builtin Name Args Context) State)))
   Files "Erlang.maps" "fold" [Function Init [ev-map Pairs]] State Fuel ->
     (if (= (sr.function-arity Function) "3")
-      (ss.map-fold Files Function Init (ss.ordered-map-pairs Pairs (st.visible Pairs) State) State Fuel)
+      (ss.map-fold Files Function Init (st.ordered-map-callbacks Pairs (st.visible Pairs) (ss.context State)) State Fuel)
       (ss.result (sr.map-fold Files Function Init [ev-map Pairs] (ss.context State) Fuel) State))
   Files "Erlang.maps" "fold" [Function Init Input] State Fuel ->
     (ss.result (sr.map-fold Files Function Init Input (ss.context State) Fuel) State)
   Files "Erlang.maps" "filter" [Predicate [ev-map Pairs]] State Fuel ->
     (if (= (sr.function-arity Predicate) "2")
-      (ss.map-filter Files Predicate (ss.ordered-map-pairs Pairs (st.visible Pairs) State) [] State Fuel)
+      (ss.map-filter Files Predicate (st.ordered-map-callbacks Pairs (st.visible Pairs) (ss.context State)) [] State Fuel)
       (ss.result (sr.map-filter Files Predicate [ev-map Pairs] (ss.context State) Fuel) State))
   Files "Erlang.maps" "filter" [Predicate Input] State Fuel ->
     (ss.result (sr.map-filter Files Predicate Input (ss.context State) Fuel) State)
@@ -154,17 +154,6 @@
   Files "Erlang.maps" "merge_with" [Combiner Left Right] State Fuel ->
     (ss.map-combine "merge_with" Files Combiner Left Right State Fuel)
   _ Module Name Args State _ -> (ss.result (st.builtin Module Name Args (ss.context State)) State))
-(define ss.ordered-map-pairs
-  _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
-  _ [visible []] _ -> [ordered []]
-  _ [visible [Pair]] _ -> [ordered [Pair]]
-  Pairs [visible Visible] State ->
-    (let Context (ss.context State)
-         Selection (st.map-order-assignment Pairs Context)
-      (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
-          [blocked "map callback order is unspecified"])
-        [ordered Selection])))
 (define ss.map-callback
   _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Files Function Args State Fuel ->
@@ -202,40 +191,21 @@
 (define ss.map-combine
   "intersect_with" Files Combiner [ev-map Left] [ev-map Right] State Fuel ->
     (ss.map-combine-prepare "intersect_with" Files Combiner Left Right []
-      (ss.map-combine-plan "intersect_with" (st.visible Left) Right (ss.context State)) State Fuel)
+      (st.map-combine-plan "intersect_with" (st.visible Left) Right (ss.context State)) State Fuel)
     where (= (sr.function-arity Combiner) "3")
   "merge_with" Files Combiner [ev-map Left] [ev-map Right] State Fuel ->
     (ss.map-combine-prepare "merge_with" Files Combiner Left Right Left
-      (ss.map-combine-plan "merge_with" (st.visible Right) Left (ss.context State)) State Fuel)
+      (st.map-combine-plan "merge_with" (st.visible Right) Left (ss.context State)) State Fuel)
     where (= (sr.function-arity Combiner) "3")
   "intersect_with" Files Combiner Left Right State Fuel ->
     (ss.result (sr.map-intersect-with Files Combiner Left Right (ss.context State) Fuel) State)
   "merge_with" Files Combiner Left Right State Fuel ->
     (ss.result (sr.map-merge-with Files Combiner Left Right (ss.context State) Fuel) State))
-(define ss.map-combine-plan
-  _ unknown _ _ -> unknown
-  Operation [visible Visible] Other Context ->
-    (ss.map-combine-plan-pairs Operation Visible Other Context [] []))
-(define ss.map-combine-plan-pairs
-  _ [] _ _ Calls Extra -> [plan (reverse Calls) (reverse Extra)]
-  Operation [[Key Value] | More] Other Context Calls Extra ->
-    (ss.map-combine-plan-entry Operation (st.map-find Key Other Context)
-      [Key Value] More Other Context Calls Extra))
-(define ss.map-combine-plan-entry
-  _ unknown _ _ _ _ _ _ -> unknown
-  "intersect_with" absent _ More Other Context Calls Extra ->
-    (ss.map-combine-plan-pairs "intersect_with" More Other Context Calls Extra)
-  "merge_with" absent Pair More Other Context Calls Extra ->
-    (ss.map-combine-plan-pairs "merge_with" More Other Context Calls [Pair | Extra])
-  "intersect_with" [found Right] [Key Left] More Other Context Calls Extra ->
-    (ss.map-combine-plan-pairs "intersect_with" More Other Context [[Key Left Right] | Calls] Extra)
-  "merge_with" [found Left] [Key Right] More Other Context Calls Extra ->
-    (ss.map-combine-plan-pairs "merge_with" More Other Context [[Key Left Right] | Calls] Extra))
 (define ss.map-combine-prepare
   _ _ _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
   Operation Files Combiner Left Right Base [plan Calls Extra] State Fuel ->
     (ss.map-combine-pairs Files Combiner (append Extra Base)
-      (ss.ordered-map-pairs [map-combine-order Operation Left Right] [visible Calls] State)
+      (st.ordered-map-callbacks [map-combine-order Operation Left Right] [visible Calls] (ss.context State))
       [] State Fuel))
 (define ss.map-combine-pairs
   _ _ Base [ordered []] Acc State _ ->

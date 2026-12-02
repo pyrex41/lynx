@@ -5,6 +5,7 @@
 (define sb.builtin?
   "and" 2 -> true
   "or" 2 -> true
+  "xor" 2 -> true
   "not" 1 -> true
   "/=" 2 -> true
   "=/=" 2 -> true
@@ -34,7 +35,8 @@
   "and" yes yes -> [ok [ev-atom "true"]]
   "and" _ _ -> [ok [ev-atom "false"]]
   "or" no no -> [ok [ev-atom "false"]]
-  "or" _ _ -> [ok [ev-atom "true"]])
+  "or" _ _ -> [ok [ev-atom "true"]]
+  "xor" Left Right -> (sr.truth-result (if (= Left Right) no yes)))
 
 (define sb.unequal
   yes -> [ok [ev-atom "false"]]
@@ -47,6 +49,8 @@
     (sb.binary-result "and" (sb.boolean Left Context) (sb.boolean Right Context))
   "or" [Left Right] Context ->
     (sb.binary-result "or" (sb.boolean Left Context) (sb.boolean Right Context))
+  "xor" [Left Right] Context ->
+    (sb.binary-result "xor" (sb.boolean Left Context) (sb.boolean Right Context))
   "/=" [Left Right] Context -> (sb.unequal (sr.equal Left Right Context false))
   "=/=" [Left Right] Context -> (sb.unequal (sr.equal Left Right Context true))
   _ _ _ -> [blocked "unsupported boolean primitive"])

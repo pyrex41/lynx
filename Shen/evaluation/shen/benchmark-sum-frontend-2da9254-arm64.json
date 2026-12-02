@@ -1,0 +1,87 @@
+{
+  "workload": "examples/sum.exs: sum_empty and sum_append",
+  "source_sha256": "c492ec7d55df81c1c5872ea4d4e0e2f87458cc5f159b755f8597b15de3e31205",
+  "certificate_sha256": "74336c3c7af23a67299f07777b8085c9967094e527abb1cb033f85f0616d9d2a",
+  "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",
+  "excluded": "toolchain setup and one initial Mix compile",
+  "cache": "verification cache disabled, one untimed warmup per backend",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.41",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "lean": {
+      "samples": 8,
+      "median_ms": 1710.8353345,
+      "min_ms": 1667.430206,
+      "max_ms": 1791.791578,
+      "p95_ms": 1791.791578,
+      "samples_ms": [
+        1699.408771,
+        1742.819775,
+        1667.430206,
+        1667.50154,
+        1702.071941,
+        1720.61962,
+        1791.791578,
+        1719.598728
+      ]
+    },
+    "shen_host": {
+      "samples": 8,
+      "median_ms": 476.25868149999997,
+      "min_ms": 463.749893,
+      "max_ms": 486.947148,
+      "p95_ms": 486.947148,
+      "samples_ms": [
+        477.759331,
+        485.241287,
+        473.933352,
+        472.874459,
+        486.774396,
+        463.749893,
+        486.947148,
+        474.758032
+      ]
+    },
+    "shen_native": {
+      "samples": 8,
+      "median_ms": 411.09784249999996,
+      "min_ms": 397.372889,
+      "max_ms": 433.985322,
+      "p95_ms": 433.985322,
+      "samples_ms": [
+        433.985322,
+        414.471044,
+        409.593255,
+        410.609438,
+        397.372889,
+        433.704734,
+        411.390493,
+        410.805192
+      ]
+    }
+  },
+  "source_revision": "2da925403447670087aebb38946d4661830a8486",
+  "native_checker_source_revision": "e94f7089c5cee46972eeaca3e37e8097c6aa93e5",
+  "toolchains": {
+    "lean": "4.36.0",
+    "shen_jit": "0.13",
+    "erlang_otp": "27 (ERTS 15.2.7)",
+    "elixir": "1.18.4",
+    "yggdrasil": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  },
+  "reproduce_from_repo_root": [
+    "python3",
+    "Shen/evaluation/shen/benchmark_frontend.py",
+    "--rounds",
+    "8",
+    "--shen-host",
+    "Shen/.tools/shen-jit/build/shen-jit",
+    "--shen-native-checker",
+    "Shen/build/checker/lynx-shen-checker",
+    "--output",
+    "sum-frontend-benchmark.json"
+  ]
+}

@@ -2,6 +2,7 @@ import LynxTest.ProofAudit
 import Lynx.Shen.Reference
 import Lynx.Shen.MapEntries
 import Lynx.Shen.ClosedCallbacks
+import Lynx.Shen.ApplyMapList
 import Lynx.Modules.Erlang.maps
 
 namespace LynxTest.Shen
@@ -143,6 +144,11 @@ example (callback : Term)
   · exact Or.inl rfl
   · exact Or.inr rfl
 
+example (callback input : Term)
+    (requires : Lynx.Shen.ApplyMapList.OriginalRequires callback input) :
+    Lynx.Shen.ApplyMapList.OriginalExpectation callback input :=
+  Lynx.Shen.ApplyMapList.originalLaw_sound callback input requires
+
 end LynxTest.Shen
 
 run_cmd do
@@ -150,6 +156,7 @@ run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.MapPermutation #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkModule `Lynx.Shen.MapEntries
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ClosedCallbacks
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.ApplyMapList
   LynxTest.ProofAudit.checkModule `LynxTest.Shen
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]
@@ -157,3 +164,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.listInductionSound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.lookupReturnFact_sound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerExpression.normalize_sound #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ApplyMapList.originalLaw_sound #[``propext, ``Quot.sound]

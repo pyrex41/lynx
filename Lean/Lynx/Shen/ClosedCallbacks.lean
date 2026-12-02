@@ -14,6 +14,7 @@ public structure Callback where
   moduleName : String
   functionName : String
   arity : Nat
+  deriving DecidableEq
 
 @[expose] public def Callback.term (callback : Callback) : Term :=
   .function callback.external callback.moduleName callback.functionName callback.arity #[]

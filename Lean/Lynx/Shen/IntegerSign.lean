@@ -123,6 +123,14 @@ public theorem integerMultiplicationCommutes (left right : Int) :
     «*/2» (.integer left) (.integer right) = «*/2» (.integer right) (.integer left) := by
   simp [Int.mul_comm]
 
+/-- An exact Erlang integer square lies above every nonpositive cut. -/
+public theorem squareCut (value cut : Int) (nonpositive : cut ≤ 0) :
+    ∃ square : Int, «*/2» (.integer value) (.integer value) = .ok (.integer square) ∧ cut ≤ square := by
+  refine ⟨value * value, by simp, Int.le_trans nonpositive ?_⟩
+  by_cases sign : 0 ≤ value
+  · exact Int.mul_nonneg sign sign
+  · exact Int.mul_nonneg_of_nonpos_of_nonpos (by omega) (by omega)
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

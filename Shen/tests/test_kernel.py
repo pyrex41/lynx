@@ -1090,6 +1090,19 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(fixture(arity=2, requires=requires, body=expects(var(0), var(0))), proof)
         self.rejected(fixture(arity=2, body=expects(var(1), var(0))), proof)
 
+    def test_symbolic_integer_square_is_nonnegative(self):
+        requires = remote("is_integer", var())
+        proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+
+        def expects(operator, bound):
+            return bind(remote("*", var(), var()), "square",
+                        remote(operator, var("square"), integer(bound)))
+
+        self.verified(fixture(arity=1, requires=requires, body=expects(">=", 0)), proof)
+        self.rejected(fixture(arity=1, requires=requires, body=expects(">", 0)), proof)
+        self.rejected(fixture(arity=1, requires=requires, body=expects("<", 0)), proof)
+        self.rejected(fixture(arity=1, body=expects(">=", 0)), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

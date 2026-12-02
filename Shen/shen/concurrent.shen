@@ -1,0 +1,176 @@
+\\ Experimental, inert instruction machine for a bounded concurrency slice.
+\\ It is deliberately not imported by the certificate checker. This machine
+\\ does not yet decode Core or establish universal/reaches proof obligations.
+\\
+\\ [configuration next-pid processes]
+\\ [process pid lexical-env instructions signal-queue mailbox status]
+\\ A signal queue contains [signal sender value]; mailbox holds handled values.
+\\ PIDs are local integers in this model; they are not OTP PID encodings.
+\\ Compared with Lean/Lynx/Concurrent.lean State.send, State.handle and
+\\ Task.transitions, and OTP-27.3.4.1 erts/emulator/beam/bif.c (erl_send),
+\\ erl_message.c (queue_messages), and erl_proc_sig_queue.c (signal handling).
+\\ Instructions are self, spawn, send, receive, and return; receive uses a
+\\ closed exact-value pattern or any, and has only an infinite timeout.
+
+(define cc.start
+  Code -> [configuration 1 [[process 0 [] Code [] [] running]]])
+
+(define cc.value
+  [literal Value] _ -> (if (cc.term? Value) [found Value] [unknown "invalid literal"])
+  [variable Name] Env -> (cc.lookup Name Env)
+  _ _ -> [unknown "unsupported expression"])
+(define cc.term?
+  [atom Name] -> (string? Name)
+  [integer N] -> (integer? N)
+  [pid N] -> (and (integer? N) (>= N 0))
+  [tuple Values] -> (cc.terms? Values)
+  [nil] -> true
+  [cons Head Tail] -> (and (cc.term? Head) (cc.term? Tail))
+  _ -> false)
+(define cc.terms?
+  [] -> true
+  [Value | More] -> (and (cc.term? Value) (cc.terms? More))
+  _ -> false)
+(define cc.lookup
+  Name [[Name Value] | _] -> [found Value]
+  Name [_ | More] -> (cc.lookup Name More)
+  _ [] -> [unknown "unbound variable"])
+
+(define cc.replace
+  Id Process [[process Id _ _ _ _ _] | More] -> [Process | More]
+  Id Process [Other | More] -> [Other | (cc.replace Id Process More)]
+  _ _ [] -> [])
+(define cc.find
+  Id [[process Id Env Code Queue Mailbox Status] | _] ->
+    [found [process Id Env Code Queue Mailbox Status]]
+  Id [_ | More] -> (cc.find Id More)
+  _ [] -> missing)
+(define cc.enqueue
+  [configuration Next Processes] Source Target Message ->
+    (cc.enqueue-found (cc.find Target Processes) Next Processes Source Message))
+(define cc.enqueue-found
+  [found [process Id Env Code Queue Mailbox running]] Next Processes Source Message ->
+    [configuration Next
+      (cc.replace Id [process Id Env Code (append Queue [[signal Source Message]]) Mailbox running] Processes)]
+  _ Next Processes _ _ -> [configuration Next Processes])
+
+\\ Preserve skipped messages. Exact patterns compare only concrete values;
+\\ an invalid pattern blocks exploration rather than guessing non-matching.
+(define cc.pattern-ready
+  [any] _ -> yes
+  [equals Expression] Env -> (cc.pattern-value (cc.value Expression Env))
+  _ _ -> [unknown "unsupported receive pattern"])
+(define cc.pattern-value
+  [found _] -> yes
+  [unknown Reason] -> [unknown Reason])
+
+(define cc.select
+  [] _ _ -> none
+  [Message | More] Pattern Env ->
+    (cc.select-match (cc.match Pattern Message Env) Message More Pattern Env))
+(define cc.match
+  [any] _ _ -> yes
+  [equals Expression] Message Env -> (cc.match-value (cc.value Expression Env) Message)
+  _ _ _ -> [unknown "unsupported receive pattern"])
+(define cc.match-value
+  [found Value] Message -> (if (= Value Message) yes no)
+  [unknown Reason] _ -> [unknown Reason])
+(define cc.select-match
+  yes Message More _ _ -> [selected Message More]
+  no Message More Pattern Env -> (cc.select-keep (cc.select More Pattern Env) Message)
+  [unknown Reason] _ _ _ _ -> [unknown Reason])
+(define cc.select-keep
+  [selected Value Remaining] Message -> [selected Value [Message | Remaining]]
+  none _ -> none
+  [unknown Reason] _ -> [unknown Reason])
+
+\\ Every running process may independently take its own step or handle the
+\\ first pending signal. Both choices are emitted when both are enabled.
+(define cc.steps
+  [configuration Next Processes] -> (cc.steps-processes Processes Next Processes))
+(define cc.steps-processes
+  [] _ _ -> []
+  [Process | More] Next Processes ->
+    (append (cc.process-steps Process Next Processes) (cc.steps-processes More Next Processes)))
+(define cc.process-steps
+  [process Id Env Code Queue Mailbox running] Next Processes ->
+    (append (cc.own Id Env Code Queue Mailbox Next Processes)
+            (cc.handle Id Env Code Queue Mailbox Next Processes))
+  _ _ _ -> [])
+(define cc.handle
+  _ _ _ [] _ _ _ -> []
+  Id Env Code [[signal Source Message] | More] Mailbox Next Processes ->
+    [[transition [handle Id Source Message]
+      [configuration Next (cc.replace Id
+        [process Id Env Code More (append Mailbox [Message]) running] Processes)]]])
+
+(define cc.own
+  Id Env [[self Name] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      [[transition [self Id] [configuration Next
+        (cc.replace Id [process Id [[Name [pid Id]] | Env] More Queue Mailbox running] Processes)]]]
+      [[unsupported "invalid self binder"]])
+  Id Env [[spawn Name Child] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      [[transition [spawn Id Next] [configuration (+ Next 1)
+        (append (cc.replace Id [process Id [[Name [pid Next]] | Env] More Queue Mailbox running] Processes)
+                [[process Next Env Child [] [] running]])]]]
+      [[unsupported "invalid spawn binder"]])
+  Id Env [[send Name Destination Message] | More] Queue Mailbox Next Processes ->
+    (cc.send-values (cc.value Destination Env) (cc.value Message Env)
+      Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[receive Name Pattern] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
+      [[unsupported "invalid receive binder"]])
+  Id Env [[return Expression]] Queue Mailbox Next Processes ->
+    (cc.return-value (cc.value Expression Env) Id Env Queue Mailbox Next Processes)
+  _ _ _ _ _ _ _ -> [[unsupported "unsupported or malformed instruction"]])
+(define cc.send-values
+  [found [pid Target]] [found Message] Name Id Env More Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (let Parent [process Id [[Name Message] | Env] More Queue Mailbox running]
+           Updated [configuration Next (cc.replace Id Parent Processes)]
+        [[transition [send Id Target Message] (cc.enqueue Updated Id Target Message)]])
+      [[unsupported "invalid send binder"]])
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ _ _ -> [[unsupported "send destination is not a PID"]])
+(define cc.receive-ready
+  yes Mailbox Pattern Name Id Env More Queue Next Processes ->
+    (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.receive-selected
+  [selected Message Rest] Name Id Env More Queue Next Processes ->
+    [[transition [receive Id Message] [configuration Next
+      (cc.replace Id [process Id [[Name Message] | Env] More Queue Rest running] Processes)]]]
+  none _ _ _ _ _ _ _ -> []
+  [unknown Reason] _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.return-value
+  [found Value] Id Env Queue Mailbox Next Processes ->
+    [[transition [exit Id Value] [configuration Next
+      (cc.replace Id [process Id Env [] Queue Mailbox [done Value]] Processes)]]]
+  [unknown Reason] _ _ _ _ _ _ -> [[unsupported Reason]])
+
+(define cc.finished?
+  [] -> true
+  [[process _ _ _ _ _ [done _]] | More] -> (cc.finished? More)
+  _ -> false)
+\\ A cutoff is not a terminal or deadlock outcome. Every transition is
+\\ explored, without sleep sets, forced steps, or partial-order reduction.
+(define cc.explore
+  State Fuel -> (cc.walk State Fuel []))
+(define cc.walk
+  [configuration _ Processes] _ Trace -> [[terminal Processes (reverse Trace)]]
+    where (cc.finished? Processes)
+  State Fuel Trace -> (cc.frontier (cc.steps State) State Fuel Trace))
+(define cc.frontier
+  [] State _ Trace -> [[deadlock State (reverse Trace)]]
+  _ State Fuel Trace -> [[cutoff State (reverse Trace)]] where (<= Fuel 0)
+  Steps _ Fuel Trace -> (cc.walk-steps Steps Fuel Trace))
+(define cc.walk-steps
+  [] _ _ -> []
+  [[transition Event Next] | More] Fuel Trace ->
+    (append (cc.walk Next (- Fuel 1) [Event | Trace]) (cc.walk-steps More Fuel Trace))
+  [[unsupported Reason] | More] Fuel Trace ->
+    [[blocked Reason (reverse Trace)] | (cc.walk-steps More Fuel Trace)])

@@ -1,0 +1,118 @@
+"""Executable checks of the isolated experimental transition explorer.
+
+These explore inert machine programs and do not assert Core translation parity.
+"""
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
+SOURCE = ROOT / "Shen/shen/concurrent.shen"
+
+
+@unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
+class ConcurrentExplorerTests(unittest.TestCase):
+    def check(self, expression, expected):
+        command = [str(HOST), "eval", "-q", "-l", str(SOURCE),
+                   "-e", "(do (set *hush* false) (pr " + expression + "))"]
+        result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
+
+    def test_closed_self_send_receive_and_cutoff(self):
+        code = '''[[self "me"] [send "sent" [variable "me"] [literal [atom "hello"]]]
+                   [receive "message" [any]] [return [variable "message"]]]'''
+        self.check(f'(length (cc.explore (cc.start {code}) 20))', '1')
+        self.check(f'(hd (hd (cc.explore (cc.start {code}) 20)))', 'terminal')
+        self.check(f'(hd (hd (cc.explore (cc.start {code}) 2)))', 'cutoff')
+        self.check('(hd (hd (cc.explore (cc.start [[receive "x" [any]] [return [variable "x"]]]) 10)))', 'deadlock')
+        self.check('(hd (hd (cc.explore (cc.start [[receive "x" [bogus]] [return [variable "x"]]]) 10)))', 'blocked')
+
+    def test_competing_senders_produce_both_schedules(self):
+        code = '''[[self "root"]
+          [spawn "a" [[send "sent" [variable "root"] [literal [atom "a"]]] [return [variable "sent"]]]]
+          [spawn "b" [[send "sent" [variable "root"] [literal [atom "b"]]] [return [variable "sent"]]]]
+          [receive "first" [any]] [return [variable "first"]]]'''
+        probe = '''(let Outcomes (cc.explore (cc.start CODE) 20)
+                      As (cc.test-has-root Outcomes [atom "a"])
+                      Bs (cc.test-has-root Outcomes [atom "b"])
+                      [As Bs (cc.test-complete? Outcomes)])'''.replace('CODE', code)
+        helpers = '''
+(define cc.test-has-root
+  [] _ -> false
+  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | _] Value -> true
+  [_ | More] Value -> (cc.test-has-root More Value))
+(define cc.test-complete?
+  [] -> true
+  [[terminal _ _] | More] -> (cc.test-complete? More)
+  _ -> false)
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            extra = Path(directory) / 'probe.shen'
+            extra.write_text(helpers)
+            command = [str(HOST), 'eval', '-q', '-l', str(SOURCE), '-l', str(extra),
+                       '-e', '(do (set *hush* false) (pr ' + probe + '))']
+            result = subprocess.run(command, capture_output=True, text=True, cwd=ROOT, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip().splitlines()[-1], '[true true true]')
+
+    def test_enumerates_own_and_signal_handling_steps(self):
+        state = """[configuration 2 [
+          [process 0 [] [[send "result" [literal [pid 1]] [literal [atom "second"]]]
+                         [return [variable "result"]]] [] [] running]
+          [process 1 [] [[receive "msg" [any]] [return [variable "msg"]]]
+                     [[signal 0 [atom "first"]]] [] running]]]"""
+        self.check(f'(length (cc.steps {state}))', '2')
+        # A dead local target silently discards the send and returns its value.
+        dead = '''[[send "value" [literal [pid 41]] [literal [atom "sent"]]]
+                  [return [variable "value"]]]'''
+        self.check(f'(hd (hd (cc.explore (cc.start {dead}) 5)))', 'terminal')
+
+    def test_same_sender_messages_keep_fifo_order_in_all_schedules(self):
+        code = """[[self "root"]
+          [spawn "child" [[send "first" [variable "root"] [literal [atom "a"]]]
+                          [send "second" [variable "root"] [literal [atom "b"]]]
+                          [return [variable "second"]]]]
+          [receive "one" [any]] [receive "two" [any]] [return [variable "two"]]]"""
+        expression = f'(let Outcomes (cc.explore (cc.start {code}) 25) (and (not (= Outcomes [])) (cc.test-all Outcomes)))'
+        helpers = """
+(define cc.test-all
+  [] -> true
+  [[terminal [[process 0 _ _ _ _ [done [atom "b"]]] | _] _] | More] -> (cc.test-all More)
+  _ -> false)
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            extra = Path(directory) / "probe.shen"
+            extra.write_text(helpers)
+            result = subprocess.run([str(HOST), "eval", "-q", "-l", str(SOURCE), "-l", str(extra),
+                                     "-e", "(do (set *hush* false) (pr " + expression + "))"],
+                                    capture_output=True, text=True, cwd=ROOT, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip().splitlines()[-1], "true")
+
+    def test_selective_receive_keeps_earlier_unmatched_messages(self):
+        code = '''[[self "me"]
+          [send "one" [variable "me"] [literal [atom "a"]]]
+          [send "two" [variable "me"] [literal [atom "b"]]]
+          [receive "selected" [equals [literal [atom "b"]]]]
+          [receive "remaining" [any]] [return [variable "remaining"]]]'''
+        # Every explored terminal run returns the earlier unmatched message.
+        expression = f'''(let Outcomes (cc.explore (cc.start {code}) 30)
+          (and (not (= Outcomes [])) (cc.test-all Outcomes)))'''
+        helpers = '''
+(define cc.test-all
+  [] -> true
+  [[terminal [[process 0 _ _ _ _ [done [atom "a"]]] | _] _] | More] -> (cc.test-all More)
+  _ -> false)
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            extra = Path(directory) / 'probe.shen'
+            extra.write_text(helpers)
+            result = subprocess.run([str(HOST), 'eval', '-q', '-l', str(SOURCE), '-l', str(extra),
+                                     '-e', '(do (set *hush* false) (pr ' + expression + '))'],
+                                    capture_output=True, text=True, cwd=ROOT, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertEqual(result.stdout.strip().splitlines()[-1], 'true')

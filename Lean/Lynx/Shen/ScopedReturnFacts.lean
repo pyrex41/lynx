@@ -4,8 +4,10 @@ public import Lynx.Shen.Reference
 
 /-! A reusable semantic interface for the scoped, call-valued fragment of the
 Shen return judgment. Atomic claims name a resolved call and its exact returned
-term. Soundness of the executable evaluator is an explicit parameter; this
-module does not establish that the production Shen evaluator implements it. -/
+term. `Call` records the actual key passed to fact lookup; after a
+`normalize-return` rule, that is the normalized key. Runtime lookup itself does
+not normalize either the query or stored facts. Evaluator and matcher
+correspondence remain explicit assumptions. -/
 
 namespace Lynx.Shen.ScopedReturnFacts
 
@@ -30,6 +32,191 @@ public abbrev ReturnJudgment (evaluates : Claim → Prop) :=
 /-- The executable evaluator established an exact successful return. -/
 @[expose] public def Evaluates (evaluate : Call → Evaluation Term) : Claim → Prop :=
   fun claim => evaluate claim.1 = .returned claim.2
+
+/-- The runtime supplies an exact equality test over resolved calls. Its
+soundness is a separate premise because `Term` intentionally has no generic
+`DecidableEq` instance. -/
+public abbrev CallMatcher := Call → Call → Bool
+
+/-- Runtime fact lookup uses the resolved module, function, and complete
+argument list through `CallMatcher`; it returns the first matching result. The
+list order is semantically significant. -/
+@[expose] public def lookupCallFact (matchResult : CallMatcher) (key : Call) :
+    List Claim → Option Term
+  | [] => none
+  | (candidate, value) :: rest =>
+      if matchResult key candidate then some value else lookupCallFact matchResult key rest
+
+/-- Context entries are searched from the innermost scope outward. Non-fact
+context entries are omitted because they do not affect `sr.scoped-fact`. -/
+@[expose] public def lookupScopedCallFact (matchResult : CallMatcher) (key : Call) :
+    List (List Claim) → Option Term
+  | [] => none
+  | facts :: rest =>
+      match lookupCallFact matchResult key facts with
+      | some value => some value
+      | none => lookupScopedCallFact matchResult key rest
+
+/-- `eval-call-fact` may replace a source-defined call with its authenticated
+fact. The Boolean says that runtime classification has already established a
+non-builtin source definition. Erlang's binary append is the one builtin
+special case in the runtime. -/
+@[expose] public def factOverrideAllowed (key : Call) (isSourceDefinition : Bool) : Bool :=
+  if isSourceDefinition then true else
+    match key.moduleName, key.functionName, key.arguments with
+    | "Erlang.erlang", "++", [_, _] => true
+    | _, _, _ => false
+
+@[expose] public def applicableScopedFact (matchResult : CallMatcher) (key : Call)
+    (isSourceDefinition : Bool)
+    (scopes : List (List Claim)) : Option Term :=
+  if factOverrideAllowed key isSourceDefinition then lookupScopedCallFact matchResult key scopes else none
+
+/-- The fact-aware evaluator either uses the first applicable exact fact or
+falls back to ordinary evaluation of that same resolved call. -/
+@[expose] public def evalCallFact (matchResult : CallMatcher) (evaluate : Call → Evaluation Term)
+    (key : Call) (isSourceDefinition : Bool) (scopes : List (List Claim)) : Evaluation Term :=
+  match applicableScopedFact matchResult key isSourceDefinition scopes with
+  | some value => .returned value
+  | none => evaluate key
+
+/-- Any fact returned by list lookup originated in that list at the exact
+resolved call key. -/
+public theorem lookupCallFact_origin {matchResult : CallMatcher} {key : Call}
+    {facts : List Claim} {value : Term}
+    (found : lookupCallFact matchResult key facts = some value) :
+    ∃ candidate, (candidate, value) ∈ facts ∧ matchResult key candidate = true := by
+  induction facts with
+  | nil => simp [lookupCallFact] at found
+  | cons fact rest ih =>
+      rcases fact with ⟨candidate, result⟩
+      by_cases same : matchResult key candidate = true
+      · simp [lookupCallFact, same] at found
+        cases found
+        exact ⟨candidate, List.mem_cons_self, same⟩
+      · simp [lookupCallFact, same] at found
+        obtain ⟨source, member, matched⟩ := ih found
+        exact ⟨source, List.mem_cons_of_mem _ member, matched⟩
+
+/-- Lookup returns the first matching fact in list order. Every preceding fact
+has a different call identity according to the supplied exact matcher. -/
+public theorem lookupCallFact_first {matchResult : CallMatcher} {key : Call}
+    {facts : List Claim} {value : Term}
+    (found : lookupCallFact matchResult key facts = some value) :
+    ∃ before after candidate,
+      facts = before ++ (candidate, value) :: after ∧
+      matchResult key candidate = true ∧
+      ∀ earlier ∈ before, matchResult key earlier.1 = false := by
+  induction facts with
+  | nil => simp [lookupCallFact] at found
+  | cons fact rest ih =>
+      rcases fact with ⟨candidate, result⟩
+      by_cases same : matchResult key candidate = true
+      · simp [lookupCallFact, same] at found
+        cases found
+        refine ⟨[], rest, candidate, ?_, same, ?_⟩
+        · simp
+        · intro earlier member
+          simp at member
+      · simp [lookupCallFact, same] at found
+        obtain ⟨before, after, selected, listEq, selectedMatches, previousDiffer⟩ := ih found
+        refine ⟨(candidate, result) :: before, after, selected, ?_, selectedMatches, ?_⟩
+        · simp [listEq]
+        · intro earlier member
+          simp only [List.mem_cons] at member
+          rcases member with sameHead | inBefore
+          · cases sameHead
+            cases matcherResult : matchResult key candidate with
+            | false => rfl
+            | true => exact False.elim (same matcherResult)
+          · exact previousDiffer earlier inBefore
+
+/-- A scoped lookup's result comes from an exact matching fact in one of the
+searched scopes. Earlier matching facts shadow later ones. -/
+public theorem lookupScopedCallFact_origin {matchResult : CallMatcher} {key : Call}
+    {scopes : List (List Claim)} {value : Term}
+    (found : lookupScopedCallFact matchResult key scopes = some value) :
+    ∃ facts candidate, facts ∈ scopes ∧ (candidate, value) ∈ facts ∧
+      matchResult key candidate = true := by
+  induction scopes with
+  | nil => simp [lookupScopedCallFact] at found
+  | cons facts rest ih =>
+      simp only [lookupScopedCallFact] at found
+      cases localFact : lookupCallFact matchResult key facts with
+      | none =>
+          simp [localFact] at found
+          obtain ⟨source, candidate, inRest, member, matched⟩ := ih found
+          exact ⟨source, candidate, List.mem_cons_of_mem _ inRest, member, matched⟩
+      | some localValue =>
+          simp [localFact] at found
+          cases found
+          obtain ⟨candidate, member, matched⟩ := lookupCallFact_origin localFact
+          exact ⟨facts, candidate, List.mem_cons_self, member, matched⟩
+
+/-- Scoped lookup selects the first scope that contains a matching fact; all
+earlier fact scopes miss the call. -/
+public theorem lookupScopedCallFact_first {matchResult : CallMatcher} {key : Call}
+    {scopes : List (List Claim)} {value : Term}
+    (found : lookupScopedCallFact matchResult key scopes = some value) :
+    ∃ before facts after,
+      scopes = before ++ facts :: after ∧
+      lookupCallFact matchResult key facts = some value ∧
+      ∀ earlier ∈ before, lookupCallFact matchResult key earlier = none := by
+  induction scopes with
+  | nil => simp [lookupScopedCallFact] at found
+  | cons facts rest ih =>
+      cases localFact : lookupCallFact matchResult key facts with
+      | none =>
+          simp [lookupScopedCallFact, localFact] at found
+          obtain ⟨before, selectedFacts, after, listEq, selected, previousMisses⟩ := ih found
+          refine ⟨facts :: before, selectedFacts, after, ?_, selected,
+            ?_⟩
+          · simp [listEq]
+          · intro earlier member
+            simp only [List.mem_cons] at member
+            rcases member with sameHead | inBefore
+            · cases sameHead
+              exact localFact
+            · exact previousMisses earlier inBefore
+      | some localValue =>
+          simp [lookupScopedCallFact, localFact] at found
+          cases found
+          exact ⟨[], facts, rest, by simp, localFact, by
+            intro earlier member
+            simp at member⟩
+
+/-- If every stored fact is an authenticated successful evaluation and ordinary
+evaluation is sound for the application semantics, fact substitution preserves
+that same semantics. -/
+public theorem evalCallFact_sound {evaluate : Call → Evaluation Term}
+    {interprets : Call → Term → Prop} {key : Call} {isSourceDefinition : Bool}
+    {scopes : List (List Claim)} {value : Term} {matchResult : CallMatcher}
+    (matchesSound : ∀ query candidate, matchResult query candidate = true → candidate = query)
+    (factsAuthenticated : ∀ facts ∈ scopes, ∀ claim ∈ facts,
+      evaluate claim.1 = .returned claim.2)
+    (evaluationSound : ∀ call result, evaluate call = .returned result → interprets call result)
+    (returned : evalCallFact matchResult evaluate key isSourceDefinition scopes = .returned value) :
+    interprets key value := by
+  cases factResult : applicableScopedFact matchResult key isSourceDefinition scopes with
+  | none =>
+      simp [evalCallFact, factResult] at returned
+      exact evaluationSound key value returned
+  | some factValue =>
+      have valueEq : factValue = value := by
+        simpa [evalCallFact, factResult] using returned
+      subst value
+      have scopedResult : lookupScopedCallFact matchResult key scopes = some factValue := by
+        unfold applicableScopedFact at factResult
+        by_cases allowed : factOverrideAllowed key isSourceDefinition = true
+        · simp [allowed] at factResult
+          exact factResult
+        · simp [allowed] at factResult
+      obtain ⟨facts, candidate, factsIn, claimIn, matched⟩ :=
+        lookupScopedCallFact_origin scopedResult
+      have exactCall := matchesSound key candidate matched
+      subst candidate
+      exact evaluationSound key factValue
+        (factsAuthenticated facts factsIn (key, factValue) claimIn)
 
 /-- A fact becomes a hypothesis only when its complete call identity and
 returned term occur in the current lexical fact list. -/

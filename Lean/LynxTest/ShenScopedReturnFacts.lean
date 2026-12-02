@@ -17,6 +17,22 @@ private def otherCall : Call :=
 
 private def sampleClaim : Claim := (sampleCall, .integer 7)
 
+private def wrongModuleCall : Call :=
+  ⟨"Erlang.other", "identity", [.integer 7]⟩
+
+private def wrongArgumentsCall : Call :=
+  ⟨"Erlang.sample", "identity", [.integer 8]⟩
+
+private def sampleMatcher : CallMatcher
+  | ⟨"Erlang.sample", "identity", [.integer 7]⟩,
+    ⟨"Erlang.sample", "identity", [.integer 7]⟩ => true
+  | _, _ => false
+
+private theorem sampleMatcher_sound (query candidate : Call)
+    (matchResult : sampleMatcher query candidate = true) : candidate = query := by
+  unfold sampleMatcher at matchResult
+  split at matchResult <;> simp_all
+
 private def sampleEvaluator : Call → Evaluation Term
   | ⟨"Erlang.sample", "identity", [.integer 7]⟩ => .returned (.integer 7)
   | ⟨"Erlang.sample", "valid", [_]⟩ => .returned (.atom "true")
@@ -56,8 +72,88 @@ example : sampleClaim ≠ (otherCall, .integer 7) := by
   injection equal with calls
   cases calls
 
+example : lookupCallFact sampleMatcher sampleCall [sampleClaim] = some (.integer 7) := by
+  simp [lookupCallFact, sampleMatcher, sampleClaim, sampleCall]
+
+example : lookupCallFact sampleMatcher wrongModuleCall [sampleClaim] = none := by
+  simp [lookupCallFact, sampleMatcher, sampleClaim, sampleCall,
+    wrongModuleCall]
+
+example : lookupCallFact sampleMatcher wrongArgumentsCall [sampleClaim] = none := by
+  simp [lookupCallFact, sampleMatcher, sampleClaim, sampleCall,
+    wrongArgumentsCall]
+
+example : lookupCallFact sampleMatcher sampleCall
+    [(sampleCall, .integer 7), (sampleCall, .integer 8)] = some (.integer 7) := by
+  simp [lookupCallFact, sampleMatcher, sampleCall]
+
+example : ∃ before after candidate,
+    [(sampleCall, Term.integer 7), (sampleCall, Term.integer 8)] =
+      before ++ (candidate, Term.integer 7) :: after ∧
+    sampleMatcher sampleCall candidate = true ∧
+    ∀ earlier ∈ before, sampleMatcher sampleCall earlier.1 = false := by
+  have found : lookupCallFact sampleMatcher sampleCall
+      [(sampleCall, Term.integer 7), (sampleCall, Term.integer 8)] = some (Term.integer 7) := by
+    simp [lookupCallFact, sampleMatcher, sampleCall]
+  exact lookupCallFact_first found
+
+example : lookupScopedCallFact sampleMatcher sampleCall
+    [[(wrongModuleCall, .integer 0)], [(sampleCall, .integer 7)],
+      [(sampleCall, .integer 8)]] = some (.integer 7) := by
+  simp [lookupScopedCallFact, lookupCallFact, sampleMatcher,
+    sampleCall, wrongModuleCall]
+
+example : ∃ before facts after,
+    [[(wrongModuleCall, .integer 0)], [(sampleCall, .integer 7)],
+      [(sampleCall, .integer 8)]] = before ++ facts :: after ∧
+    lookupCallFact sampleMatcher sampleCall facts = some (.integer 7) ∧
+    ∀ earlier ∈ before, lookupCallFact sampleMatcher sampleCall earlier = none := by
+  exact lookupScopedCallFact_first (matchResult := sampleMatcher) (key := sampleCall) (by
+    simp [lookupScopedCallFact, lookupCallFact, sampleMatcher, sampleCall, wrongModuleCall])
+
+example : factOverrideAllowed sampleCall true = true := by decide
+
+example : factOverrideAllowed sampleCall false = false := by
+  decide
+
+example : factOverrideAllowed
+    ⟨"Erlang.erlang", "++", [.nil, .nil]⟩ false = true := by
+  decide
+
 example : sampleModel sampleCall (.integer 7) := by
   exact sampleEvaluatorSound sampleClaim sampleEvaluation
+
+example : evalCallFact sampleMatcher sampleEvaluator sampleCall true [[sampleClaim]] =
+    .returned (.integer 7) := by
+  simp [evalCallFact, applicableScopedFact, factOverrideAllowed,
+    lookupScopedCallFact, lookupCallFact, sampleMatcher,
+    sampleCall, sampleClaim]
+
+example : sampleModel sampleCall (.integer 7) := by
+  apply evalCallFact_sound (matchResult := sampleMatcher) (evaluate := sampleEvaluator) (key := sampleCall)
+    (isSourceDefinition := true) (scopes := [[sampleClaim]])
+  · exact sampleMatcher_sound
+  · intro facts scopeMember claim claimMember
+    simp only [List.mem_singleton] at scopeMember
+    subst facts
+    simp only [List.mem_singleton] at claimMember
+    subst claim
+    exact sampleEvaluation
+  · intro call result evaluated
+    exact sampleEvaluatorSound (call, result) evaluated
+  · simp [evalCallFact, applicableScopedFact, factOverrideAllowed,
+      lookupScopedCallFact, lookupCallFact, sampleMatcher, sampleCall, sampleClaim]
+
+/-- Substitution is not safe without authentication: a forged first fact
+shadows a later fact and changes the returned value. -/
+example : evalCallFact sampleMatcher sampleEvaluator sampleCall true
+    [[(sampleCall, .integer 8), sampleClaim]] = .returned (.integer 8) := by
+  simp [evalCallFact, applicableScopedFact, factOverrideAllowed,
+    lookupScopedCallFact, lookupCallFact, sampleMatcher,
+    sampleCall]
+
+example : ¬ sampleModel sampleCall (.integer 8) := by
+  simp [sampleModel, sampleEvaluator, sampleCall]
 
 example : ∀ premise ∈ factsContext [sampleClaim], premise.Holds sampleClaimModel := by
   apply facts_context_sound
@@ -108,6 +204,18 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.fact_hypothesis
     #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.facts_context_sound
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.lookupCallFact_origin
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.lookupCallFact_first
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.lookupScopedCallFact_origin
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.lookupScopedCallFact_first
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.evalCallFact_sound
+    #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.evalCallFact
     #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.apply_exact_call
     #[``propext, ``Quot.sound]

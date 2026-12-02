@@ -132,6 +132,27 @@ class TermHelpersTests(unittest.TestCase):
             '[ok [ev-atom true]] [ok [ev-atom true]] [ok [ev-atom false]] [blocked'
         ), out)
 
+    def test_version_two_set_options_respect_the_first_version_property(self):
+        version_two = '[ev-tuple [[ev-atom "version"] [ev-int "2"]]]'
+        trailing = f'[ev-cons {version_two} [ev-atom "improper"]]'
+        ignored = f'[ev-cons [ev-atom "other"] {trailing}]'
+        version_one = f'[ev-cons [ev-tuple [[ev-atom "version"] [ev-int "1"]]] {trailing}]'
+        bare_key = f'[ev-cons [ev-atom "version"] {trailing}]'
+        wrong_arity = (
+            f'[ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"] [ev-nil]]] {trailing}]'
+        )
+        unknown_key = f'[ev-cons [ev-tuple [[ev-var "key"] [ev-int "1"]]] {trailing}]'
+        out = self.eval(
+            f'[(st.builtin "Erlang.sets" "new" [{ignored}] []) '
+            f' (st.builtin "Erlang.sets" "from_list" [[ev-cons [ev-atom "a"] [ev-nil]] {ignored}] []) '
+            f' (st.builtin "Erlang.sets" "new" [{version_one}] []) '
+            f' (st.builtin "Erlang.sets" "new" [{bare_key}] []) '
+            f' (st.builtin "Erlang.sets" "new" [{wrong_arity}] []) '
+            f' (st.builtin "Erlang.sets" "new" [{unknown_key}] [])]'
+        )
+        self.assertTrue(out.startswith('[[ok [ev-map []]] [ok [ev-map [[[ev-atom a] [ev-nil]]]]]'), out)
+        self.assertEqual(out.count('[blocked '), 4, out)
+
     def test_map_enumeration_requires_order_independent_results(self):
         first = '[[ev-atom "a"] [ev-int "1"]]'
         shadow = '[[ev-atom "a"] [ev-int "9"]]'

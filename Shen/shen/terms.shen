@@ -1362,10 +1362,14 @@
   "Erlang.lists" "keyfind" [Key Position List] Context -> (st.list-keyfind Key Position List Context)
   "Erlang.lists" "keymember" [Key Position List] Context ->
     (st.list-keymember (st.list-keyfind Key Position List Context))
-  "Erlang.sets" "new" [[ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"]]] [ev-nil]]] _ ->
-    [ok [ev-map []]]
-  "Erlang.sets" "from_list" [List [ev-cons [ev-tuple [[ev-atom "version"] [ev-int "2"]]] [ev-nil]]] Context ->
-    (st.map-from-keys List [ev-nil] Context [])
+  "Erlang.sets" "new" [Options] Context ->
+    (if (st.explicit-version-two-set? Options Context)
+      [ok [ev-map []]]
+      [blocked "set representation or options are unsupported"])
+  "Erlang.sets" "from_list" [List Options] Context ->
+    (if (st.explicit-version-two-set? Options Context)
+      (st.map-from-keys List [ev-nil] Context [])
+      [blocked "set representation or options are unsupported"])
   "Erlang.sets" "size" [[ev-map Pairs]] _ -> (st.map-size-result Pairs)
   "Erlang.sets" "is_element" [Key [ev-map Pairs]] Context -> (st.map-key-result Key Pairs Context)
   "Erlang.sets" "is_subset" [[ev-map Left] [ev-map Right]] Context ->
@@ -2379,6 +2383,24 @@
 (define st.map-enumerate-prepend
   Value [ok Tail] -> [ok [ev-cons Value Tail]]
   _ Blocked -> Blocked)
+
+\\ OTP 27 uses the first version property. It stops even on a bare
+\\ atom or a tuple of the wrong arity whose first field is the key.
+\\ Require an explicit version to keep the result independent of OTP's default.
+(define st.explicit-version-two-set?
+  [ev-cons [ev-tuple [Key | Fields]] Tail] Context ->
+    (st.set-version-option (sr.equal Key [ev-atom "version"] Context true) Fields Tail Context)
+  [ev-cons Option Tail] Context ->
+    (if (and (not (st.undecided-shape? Option Context))
+             (not (= Option [ev-atom "version"])))
+      (st.explicit-version-two-set? Tail Context)
+      false)
+  _ _ -> false)
+
+(define st.set-version-option
+  yes [[ev-int "2"]] _ _ -> true
+  no _ Tail Context -> (st.explicit-version-two-set? Tail Context)
+  _ _ _ _ -> false)
 
 (define st.set-subset
   [] _ _ -> (st.bool yes)

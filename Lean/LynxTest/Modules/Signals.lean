@@ -786,6 +786,32 @@ theorem zero_timer_can_fire_or_be_canceled :
       findsTimerOutcome timerInFlight = true := by
   decide +kernel
 
+private def cancelFromDestination : Result := do
+  let table := Dispatcher.ofTable [
+    { module := "test", name := "cancel", arity := 0, entry := .effectful fun _ _ _ => do
+        let timer ← receiveMatch (fun | .reference _ => true | _ => false)
+        let canceled ← «cancel_timer/1» dispatcher timer
+        «send/2» dispatcher (.pid []) canceled }] 1
+  let child ← «spawn/1» table (.function false "test" "cancel" 0 #[])
+  let timer ← «send_after/3» dispatcher (.integer 0) child (.atom "fired")
+  let _ ← «send/2» dispatcher child timer
+  receiveAny
+
+private def findsDestinationCancelResult (expected : Outcome Term) : Bool :=
+  match Concurrent.counterexample (fun state => !(only expected state.outcome))
+      48 (.start {} cancelFromDestination) with
+  | some (_, .rejected last) => only expected last.outcome
+  | _ => false
+
+/-- The timer belongs to the concurrent state. Its destination can cancel it
+while it is active, even when another process started it. -/
+theorem destination_can_cancel_another_process_timer :
+    Concurrent.check (fun state => only (.ok (.integer 0)) state.outcome ||
+      only (.ok Term.false) state.outcome) 48 (.start {} cancelFromDestination) = true ∧
+    findsDestinationCancelResult (.ok (.integer 0)) = true ∧
+    findsDestinationCancelResult (.ok Term.false) = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

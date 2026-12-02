@@ -294,6 +294,8 @@
     (ss.eval (sr.get Node "body") (sc.label-environment Node Env) Files Module State Fuel)
   "jump" Node Env Files Module State Fuel ->
     (ss.eval-jump (sc.lookup-label (sr.get Node "label") Env) Files Module State Fuel)
+  "nonzero_width" Node Env Files Module State Fuel ->
+    (ss.nonzero-width (sc.zero-width-status Node Env (ss.context State)) Node Env Files Module State Fuel)
   "raise" Node Env _ _ State _ ->
     [error (sr.get Node "class") (sr.eval-value (sr.get Node "reason") Env) State]
   "local_call" Node Env Files Module State Fuel ->
@@ -339,6 +341,11 @@
   [found Continuation SavedEnv] Files Module State Fuel ->
     (ss.eval Continuation SavedEnv Files Module State Fuel)
   missing _ _ _ _ -> [blocked "jump target is outside its lexical scope"])
+
+(define ss.nonzero-width
+  yes _ _ _ _ _ _ -> [blocked "zero-width generator may not terminate"]
+  no Node Env Files Module State Fuel -> (ss.eval (sr.get Node "body") Env Files Module State Fuel)
+  _ _ _ _ _ _ _ -> [blocked "generator width is undecided"])
 
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->

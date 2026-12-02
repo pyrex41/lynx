@@ -1365,6 +1365,31 @@ class KernelBoundaryTests(unittest.TestCase):
         ]}
         self.rejected(fixture(body=unbound_match))
 
+    def test_in_uses_exact_equality_and_can_confirm_a_later_match(self):
+        def membership(value, *elements):
+            return {"kind": "in", "value": value, "elements": list(elements), "span": []}
+
+        entries = [(atom("a"), integer(1)), (atom("b"), integer(2))]
+        self.verified(fixture(body=membership(map_literal(entries), map_literal(entries[::-1]))))
+        self.verified(fixture(2, body=membership(var(0), var(1), var(0))))
+        self.rejected(fixture(2, body=membership(var(0), var(1))))
+
+    def test_translated_binary_generator_rejects_zero_width_before_matching(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/named_locals.json").read_text())
+        definitions = [definition for definition in translated["files"][0]["contents"]
+                       if "sized_generator" in definition.get("name", "")]
+        item = {"kind": "bitstring", "bytes": [171], "last_bits": 0, "span": []}
+        expected = {"kind": "cons", "head": item, "tail": {"kind": "nil", "span": []}, "span": []}
+        valid = bind(local("sized_generator", integer(1), item), "result",
+                     remote("=:=", var("result"), expected))
+        self.verified(fixture(body=valid, extra_definitions=definitions))
+
+        zero = {"kind": "try", "vars": [var("result")],
+                "computation": local("sized_generator", integer(0), item),
+                "body": returned(atom("false")), "exception_vars": [var("class"), var("reason")],
+                "handler": remote("=:=", var("reason"), atom("badarg")), "span": []}
+        self.rejected(fixture(body=zero, extra_definitions=definitions))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

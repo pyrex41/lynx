@@ -33,6 +33,10 @@
     (let Fields (sr.fields! Node ["kind" "label" "span"])
       (sr.require (= (sc.label-width (sc.label-name! Node) Env) (sc.result-width Env))
         "jump target is outside its lexical scope or has the wrong result width"))
+  "nonzero_width" Node Env Files Module ->
+    (let Fields (sr.fields! Node ["kind" "size" "body" "span"])
+      (and (sc.value! (sr.get Node "size") Env)
+           (sc.comp! (sr.get Node "body") Env Files Module)))
   "in" Node Env _ _ ->
     (let F (sr.fields! Node ["kind" "value" "elements" "span"])
       (and (sc.value! (sr.get Node "value") Env)
@@ -687,6 +691,8 @@
     (sc.eval (sr.get Node "body") (sc.label-environment Node Env) Files Module Context Fuel)
   "jump" Node Env Files Module Context Fuel ->
     (sc.eval-jump (sc.lookup-label (sr.get Node "label") Env) Files Module Context Fuel)
+  "nonzero_width" Node Env Files Module Context Fuel ->
+    (sc.nonzero-width (sc.zero-width-status Node Env Context) Node Env Files Module Context Fuel)
   "andalso" Node Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (sc.after-and (sc.eval (sr.get Node "left") Env Files Module Context (- Fuel 1))
@@ -727,6 +733,15 @@
     (sc.eval Continuation SavedEnv Files Module Context Fuel)
   missing _ _ _ _ -> [blocked "jump target is outside its lexical scope"])
 
+(define sc.zero-width-status
+  Node Env Context -> (sr.equal (sr.eval-value (sr.get Node "size") Env) [ev-int "0"] Context true))
+
+(define sc.nonzero-width
+  \\ A zero-width OTP generator can keep matching the same segment.
+  yes _ _ _ _ _ _ -> [blocked "zero-width generator may not terminate"]
+  no Node Env Files Module Context Fuel -> (sc.eval (sr.get Node "body") Env Files Module Context Fuel)
+  _ _ _ _ _ _ _ -> [blocked "generator width is undecided"])
+
 (define sc.dynamic-error
   [ev-atom "error"] R -> [error "error" R]
   [ev-atom "throw"] R -> [error "throw" R]
@@ -753,12 +768,17 @@
   [V | Vs] -> (or (sc.has-exception-token? V) (sc.values-have-token? Vs)))
 
 (define sc.member
-  _ [] _ -> [ok [ev-atom "false"]]
-  Value [Value | _] _ -> [ok [ev-atom "true"]]
-  Value [Other | More] Context ->
-    (if (= (sr.equal Value Other Context true) no)
-      (sc.member Value More Context)
-      [blocked "membership equality is undecided"]))
+  Value Elements Context -> (sc.member-status Value Elements Context no))
+
+(define sc.member-status
+  _ [] _ Result -> (sr.truth-result Result)
+  Value [Other | More] Context Result ->
+    (sc.member-next (sr.equal Value Other Context true) Value More Context Result))
+
+(define sc.member-next
+  yes _ _ _ _ -> [ok [ev-atom "true"]]
+  no Value More Context Result -> (sc.member-status Value More Context Result)
+  _ Value More Context _ -> (sc.member-status Value More Context unknown))
 
 (define sc.stacktrace
   [ev-exception _ _] -> [ok [ev-nil]]

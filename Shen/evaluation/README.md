@@ -147,3 +147,8 @@ laws through the public Lynx DSL. It measures a fresh Mix process, example
 compilation, frontend translation, and verification with the result cache
 disabled. It warms up each backend and excludes the initial Mix build.
 The ARM64 report for revision `2da9254` includes every timing sample.
+
+Pass `--example reverse` to measure `reverse_empty` and the accumulator-
+generalized `reverse_list` induction on the same three backends. All three
+execute `examples/reverse.exs` and select their proof through the example's
+backend setting.

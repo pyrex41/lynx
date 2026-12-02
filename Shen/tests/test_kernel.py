@@ -261,6 +261,24 @@ class KernelBoundaryTests(unittest.TestCase):
         selected["guard"] = returned(atom("true"))
         self.rejected(program, proof)
 
+    def test_known_integer_premise_refines_symbols_for_recursive_arithmetic(self):
+        requirement = {"kind": "andalso", "left": remote("is_integer", var()),
+                       "right": returned(atom("true")), "span": []}
+        expectation = {"kind": "bind", "computation": remote("+", var(), integer(1)),
+                       "vars": [var("sum")], "body": remote("is_integer", var("sum")), "span": []}
+        program = fixture(1, expectation, requirement)
+        whole = node("returns", "Erlang.subject", "requires", [node("ev-var", "x0")],
+                     node("ev-atom", "true"))
+        integer_proof = node("andalso-part", "left", whole, node("hypothesis"))
+        proof = node("returns", node("intro",
+                     node("with-integer", "x0", integer_proof, node("evaluate"))))
+        self.rejected(program)
+        self.verified(program, proof)
+        self.rejected(program, node("returns", node("intro",
+                      node("with-integer", "free", integer_proof, node("evaluate")))))
+        requirement["left"] = remote("is_atom", var())
+        self.rejected(program, proof)
+
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())
         for body in (returned(atom("false")), returned(integer(1)),

@@ -54,6 +54,12 @@
                      [(sj.substitute Name [ev-var Tail] Body) | Context] Facts
                      (sj.substitute Name [ev-cons [ev-var Head] [ev-var Tail]] Body) Cons)
                    (sj.derive-scoped Files Allowed [[Name nonlist] | Refinements] Context Facts Body Other))))))))
+  Files Allowed Refinements Context Facts Goal [with-integer Name Proof Next] ->
+    (and (element? (sr.refinement Name Refinements) [bound nonlist])
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "is_integer" [[ev-var Name]] [ev-atom "true"]] Proof)
+           (sj.derive-scoped Files Allowed [[Name integer] | Refinements]
+             Context Facts Goal Next)))
   Files Allowed Refinements Context Facts Goal [cases-integer Name Yes No] ->
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed [[Name integer] | Refinements] Context Facts Goal Yes)

@@ -363,6 +363,25 @@
     (cc.root-receive-witnesses-add (cc.root-outcome-witnesses-loop More Seen)
       (cc.canonical-outcome-witness Value))
   [_ | More] Seen -> (cc.root-outcome-witnesses-loop More Seen))
+(define cc.scheduler-witnesses
+  Results -> (cc.scheduler-witnesses-loop Results []))
+(define cc.scheduler-witnesses-loop
+  [] Seen -> Seen
+  [[terminal _ Trace] | More] Seen ->
+    (cc.scheduler-witnesses-add (cc.scheduler-witnesses-loop More Seen)
+      (cc.canonical-scheduler-trace Trace))
+  [_ | More] Seen -> (cc.scheduler-witnesses-loop More Seen))
+(define cc.scheduler-witnesses-add
+  Seen Trace -> (if (element? Trace Seen) Seen [Trace | Seen]))
+(define cc.canonical-scheduler-trace
+  [] -> []
+  [Event | More] -> [(cc.canonical-scheduler-event Event) | (cc.canonical-scheduler-trace More)])
+(define cc.canonical-scheduler-event
+  [monitor-down Id Parent _ Reason] -> [monitor-down Id Parent Reason]
+  [handle Id Source Message] -> [handle Id Source (cc.canonical-receive-witness Message)]
+  [receive Id Message] -> [receive Id (cc.canonical-receive-witness Message)]
+  [exit Id Value] -> [exit Id (cc.canonical-outcome-witness Value)]
+  Event -> Event)
 (define cc.root-receive-sequence
   [] -> []
   [[receive 0 Message] | More] ->
@@ -373,10 +392,12 @@
     [tuple [[atom "DOWN"] Reason]]
   Value -> Value)
 (define cc.canonical-outcome-witness
+  [tuple [[atom "DOWN"] [reference _] [atom "process"] [pid _] Reason]] ->
+    [tuple [[atom "DOWN"] Reason]]
   [tuple [First Second [tuple [[atom "DOWN"] [reference _] [atom "process"] [pid _] Reason]]]] ->
     [tuple [First Second [tuple [[atom "DOWN"] Reason]]]]
   Value -> Value)
 (define cc.diagnostic
   State Fuel -> (let Results (cc.explore State Fuel)
     [diagnostic (cc.summarize Results) (cc.root-receive-witnesses Results)
-      (cc.root-outcome-witnesses Results)]))
+      (cc.root-outcome-witnesses Results) (cc.scheduler-witnesses Results)]))

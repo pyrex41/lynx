@@ -195,7 +195,7 @@ class Compiler:
                         raise Unsupported("source call purity differs from its definition")
                 return self.call_source(target, name, args, continuation, depth - 1)
             expected_purity = {"self": "sequential", "spawn": "concurrent", "spawn_monitor": "concurrent",
-                               "send": "concurrent",
+                               "send": "concurrent", "exit": "concurrent",
                                "+": "pure", "==": "pure", "=:=": "pure"}.get(name)
             if expected_purity is None or node.get("purity") != expected_purity:
                 raise Unsupported("unsupported or inconsistent Erlang call purity")
@@ -222,6 +222,8 @@ class Compiler:
                 return [form("spawn-monitor", out, child)] + continuation(form("variable", out))
             if name == "send" and len(args) == 2:
                 return [form("send", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
+            if name == "exit" and len(args) == 2:
+                return [form("exit", self.term(args[0]), self.term(args[1]))]
             if name in ("+", "==", "=:=") and len(args) == 2:
                 operation = "add" if name == "+" else "equal"
                 return [form("builtin", out, operation, [self.term(arg) for arg in args])] + continuation(form("variable", out))
@@ -337,7 +339,7 @@ def main():
             if result.returncode != 0:
                 raise Unsupported("explorer failed: " + result.stderr.strip())
             diagnostic = shen_list_items(result.stdout.strip().splitlines()[-1])
-            if len(diagnostic) != 4 or diagnostic[0] != "diagnostic":
+            if len(diagnostic) != 5 or diagnostic[0] != "diagnostic":
                 raise Unsupported("explorer returned an invalid diagnostic")
             summary = shen_list_items(diagnostic[1])
             if len(summary) != 6 or summary[0] != "summary":
@@ -347,7 +349,8 @@ def main():
                       "cutoffs": int(summary[3]), "blocked": int(summary[4]),
                       "root_values_shen": summary[5],
                       "root_receive_witnesses_shen": diagnostic[2],
-                      "root_outcomes_shen": diagnostic[3]}
+                      "root_outcomes_shen": diagnostic[3],
+                      "scheduler_witnesses_shen": diagnostic[4]}
             print(json.dumps(result))
         else:
             print(json.dumps(probe(request, args.module, args.law, args.host, args.fuel)))

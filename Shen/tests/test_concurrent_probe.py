@@ -14,6 +14,7 @@ OTP = os.environ.get("LYNX_OTP") or shutil.which("erl")
 SCRIPT = ROOT / "Shen/scripts/concurrent_probe.py"
 FIXTURE = ROOT / "Shen/tests/fixtures/workers_original_request.json"
 MONITOR_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_spawn_request.json"
+MONITOR_KILL_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_kill_request.json"
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -110,3 +111,37 @@ class ConcurrentProbeTests(unittest.TestCase):
             cwd=ROOT, text=True, capture_output=True, timeout=30)
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
         self.assertEqual(otp.stdout.strip().splitlines()[-1], "{before_msg,after_msg,{'DOWN',normal}}")
+
+    def test_closed_monitored_kill_core_matches_reason_and_full_scheduler_trace(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(MONITOR_KILL_FIXTURE), "--module",
+             "Erlang.monitored_kill_probe", "--function", "run", "--host", str(HOST), "--fuel", "40"],
+            cwd=ROOT, text=True, capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertFalse(shen["accepted"])
+        self.assertEqual((shen["terminal_runs"], shen["deadlocks"], shen["cutoffs"], shen["blocked"]),
+                         (1, 0, 0, 0))
+        self.assertEqual(shen["root_receive_witnesses_shen"],
+                         "[[[tuple [[atom DOWN] [atom killed]]]]]")
+        self.assertEqual(shen["root_outcomes_shen"],
+                         "[[tuple [[atom DOWN] [atom killed]]]]")
+        self.assertEqual(
+            shen["scheduler_witnesses_shen"],
+            "[[[spawn-monitor 0 1] [self 1] [exit-self 1 [atom kill]] "
+            "[exit-signal 1 [atom killed]] [monitor-down 1 0 [atom killed]] "
+            "[handle 0 1 [tuple [[atom DOWN] [atom killed]]]] "
+            "[receive 0 [tuple [[atom DOWN] [atom killed]]]] "
+            "[exit 0 [tuple [[atom DOWN] [atom killed]]]]]]")
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "1:1", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/monitored_kill_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'io:format("~p~n",[Module:canonical()]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=30)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        self.assertEqual(otp.stdout.strip().splitlines()[-1], "{'DOWN',killed}")

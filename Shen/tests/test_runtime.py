@@ -158,6 +158,16 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(1, remote("atom_to_binary", var())), [value("var", "symbol")],
                    expected=node("blocked", "symbolic atom conversion is undecided"))
 
+    def test_binary_to_integer_accepts_only_exact_signed_decimal(self):
+        for digits, integer_value in (b"0", 0), (b"+007", 7), (b"-000", 0), (str(-(2**200)).encode(), -(2**200)):
+            term = {"kind": "bitstring", "bytes": list(digits), "last_bits": 0, "span": []}
+            self.probe(fixture(body=remote("binary_to_integer", term)),
+                       expected=ok(value("int", str(integer_value))))
+        for malformed in (b"", b"+", b"+-1", b" 1", b"1_2", b"1\x00"):
+            term = {"kind": "bitstring", "bytes": list(malformed), "last_bits": 0, "span": []}
+            self.probe(fixture(body=remote("binary_to_integer", term)),
+                       expected=node("error", "error", value("atom", "badarg")))
+
     def test_integer_to_binary_preserves_exact_decimal_for_large_values(self):
         for number in (0, 10, -73, -(2**200 + 13)):
             with self.subTest(number=number):

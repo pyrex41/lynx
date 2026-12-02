@@ -461,6 +461,7 @@
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "size" 1 -> true
   "Erlang.erlang" "integer_to_binary" 1 -> true
+  "Erlang.erlang" "binary_to_integer" 1 -> true
   "Erlang.erlang" "iolist_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 2 -> true
@@ -543,6 +544,12 @@
   "Erlang.erlang" "integer_to_binary" [Value] Context ->
     (if (= (sr.integer-status Value Context) no) [error "error" [ev-atom "badarg"]]
       [blocked "symbolic integer conversion is undecided"])
+  "Erlang.erlang" "binary_to_integer" [[ev-bitstring Bytes "0"]] _ ->
+    (st.binary-to-integer Bytes)
+  "Erlang.erlang" "binary_to_integer" [Value] Context ->
+    (if (and (= (sr.shape Value) unknown) (not (= (sr.integer-status Value Context) yes)))
+      [blocked "symbolic binary conversion is undecided"]
+      [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "atom_to_binary" [Atom] Context ->
     (st.atom-to-binary Atom [ev-atom "utf8"] Context)
   "Erlang.erlang" "atom_to_binary" [Atom Encoding] Context ->
@@ -648,6 +655,29 @@
       [error "error" [ev-atom "badarg"]]
       [blocked "symbolic iodata shape is undecided"])
   _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.binary-to-integer
+  ["43" | Bytes] -> (st.decimal-bytes Bytes "")
+  ["45" | Bytes] -> (st.decimal-bytes Bytes "-")
+  Bytes -> (st.decimal-bytes Bytes ""))
+
+(define st.decimal-bytes
+  [] _ -> [error "error" [ev-atom "badarg"]]
+  Bytes Sign ->
+    (let Digits (st.decimal-byte-string Bytes)
+      (if (= Digits invalid) [error "error" [ev-atom "badarg"]]
+        [ok [ev-int (sr.canonical-int (cn Sign Digits))]])))
+
+(define st.decimal-byte-string
+  [] -> ""
+  [Byte | More] ->
+    (let Code (sn.small-from-mag Byte)
+      (if (and (>= Code 48) (<= Code 57))
+        (st.prepend-decimal-byte Code (st.decimal-byte-string More))
+        invalid)))
+(define st.prepend-decimal-byte
+  _ invalid -> invalid
+  Code More -> (cn (n->string Code) More))
 
 (define st.byte-string
   Bytes -> [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) Bytes) "0"]])

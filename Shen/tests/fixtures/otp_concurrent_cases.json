@@ -2,6 +2,12 @@
   "otp_versions": ["27.3.4.1", "29.1.2"],
   "cases": [
     {
+      "name": "send_to_finished_child_returns_message",
+      "model_outcomes": ["payload"],
+      "shen": "[[spawn \"child\" [[return [literal [atom \"done\"]]]]] [send \"sent\" [variable \"child\"] [literal [atom \"payload\"]]] [return [variable \"sent\"]]]",
+      "otp": "begin {Pid,Ref}=spawn_monitor(fun()->done end), receive {'DOWN',Ref,process,Pid,normal}->Pid!payload end end"
+    },
+    {
       "name": "same_sender_fifo",
       "model_outcomes": ["fifo"],
       "shen": "[[self \"root\"] [spawn \"child\" [[send \"first\" [variable \"root\"] [literal [atom \"a\"]]] [send \"second\" [variable \"root\"] [literal [atom \"b\"]]] [return [literal [atom \"done\"]]]]] [receive \"one\" [equals [literal [atom \"a\"]]]] [receive \"two\" [equals [literal [atom \"b\"]]]] [return [literal [atom \"fifo\"]]]]",

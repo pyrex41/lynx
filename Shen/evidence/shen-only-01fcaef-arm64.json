@@ -1,0 +1,40 @@
+{
+  "source_revision": "01fcaef1ee9f55504061e9d64e201f3d6d8370d1",
+  "environment": {
+    "distribution": "Debian 13",
+    "architecture": "aarch64",
+    "shen_jit": "0.13",
+    "shen_kernel": "43.7",
+    "erlang_otp": "27",
+    "erts": "15.2.7",
+    "elixir": "1.18.4",
+    "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  },
+  "isolation": {
+    "source": "fresh git archive without build artifacts or Lean sources",
+    "toolchain_setup": "copied already provisioned pinned Shen, Elixir and Yggdrasil into the clean source export; used Debian OTP",
+    "lean_on_path": false,
+    "lake_on_path": false,
+    "remaining_lean_files": ["Lean/modules.json"],
+    "registry_sha256": "f35c40e54c8e0adb6ca4521078aa701ac83d2b29effb2457ab611b4e13596187"
+  },
+  "command": "LC_ALL=C.UTF-8 ERLANG_SHEN_ESCRIPT=/usr/bin/escript make -C Shen verify test test-native",
+  "exit_status": 0,
+  "host": {
+    "original_sum_fixture_laws": 3,
+    "frontend_test_count_reported": 127,
+    "frontend_laws_reported": 1,
+    "frontend_excluded": 2,
+    "python_tests": 162,
+    "failures": 0
+  },
+  "native": {
+    "original_sum_fixture_laws": 3,
+    "frontend_test_count_reported": 17,
+    "frontend_laws_reported": 1,
+    "kernel_tests": 34,
+    "protocol_tests": 3,
+    "checker_sha256": "7f1fc18506c9bc11ec5a1a12aaa44cbdd3f79d50b6a7b35ddd02e52ef36b5ac1",
+    "failures": 0
+  }
+}

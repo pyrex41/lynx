@@ -256,6 +256,48 @@ private def wrongModuleCall : Call :=
 private def wrongArgumentsCall : Call :=
   ⟨"Erlang.sample", "identity", [.integer 8]⟩
 
+private def rawMapCall : Call :=
+  ⟨"Erlang.sample", "identity",
+    [.map [(.atom "a", .integer 1), (.atom "b", .integer 2)]]⟩
+
+private def reorderedRawMapCall : Call :=
+  ⟨"Erlang.sample", "identity",
+    [.map [(.atom "b", .integer 2), (.atom "a", .integer 1)]]⟩
+
+private def shadowedRawMapCall : Call :=
+  ⟨"Erlang.sample", "identity",
+    [.map [(.atom "key", .integer 1), (.atom "key", .integer 2)]]⟩
+
+private def visibleMapCall : Call :=
+  ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 2)]]⟩
+
+example : sourceReturnFact sampleCall
+    [.otherTag, .malformedReturns, .returns wrongArgumentsCall (.integer 0),
+      .returns sampleCall (.integer 7), .returns sampleCall (.integer 8)] =
+    some (.integer 7) := by
+  rfl
+
+/-- Raw map-list order is part of `sr.return-fact`'s host-language key match;
+the first entry that only compares equal under visible map equality is skipped. -/
+example : sourceReturnFact rawMapCall
+    [.returns reorderedRawMapCall (.integer 0),
+      .returns rawMapCall (.integer 7)] = some (.integer 7) := by
+  rfl
+
+/-- Shadowed entries cannot collide with a visible-map-only key. -/
+example : sourceReturnFact visibleMapCall
+    [.returns shadowedRawMapCall (.integer 0),
+      .returns visibleMapCall (.integer 9)] = some (.integer 9) := by
+  rfl
+
+example : sourceScopedFact sampleCall
+    [.otherContextNode, .malformedScopedReturnFacts,
+      .scopedReturnFacts [.malformedReturns],
+      .scopedReturnFacts [.returns sampleCall (.integer 7)],
+      .scopedReturnFacts [.returns sampleCall (.integer 8)]] =
+    some (.integer 7) := by
+  rfl
+
 private def sampleMatcher : CallMatcher
   | ⟨"Erlang.sample", "identity", [.integer 7]⟩,
     ⟨"Erlang.sample", "identity", [.integer 7]⟩ => true

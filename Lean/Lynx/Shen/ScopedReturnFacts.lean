@@ -250,6 +250,91 @@ context entries are omitted because they do not affect `sr.scoped-fact`. -/
       | some value => some value
       | none => lookupScopedCallFact matchResult key rest
 
+/-- Restricted syntax for the entries matched by `sr.return-fact` in
+`Shen/shen/runtime.shen`. Only `returns` with all four fields is accepted;
+other tags and malformed `returns` entries follow the source's skip clause. -/
+public inductive SourceFactEntry where
+  | returns : Call → Term → SourceFactEntry
+  | otherTag : SourceFactEntry
+  | malformedReturns : SourceFactEntry
+
+/-- Restricted syntax for entries matched by `sr.scoped-fact`. Malformed
+context nodes are skipped before any nested fact list is searched. -/
+public inductive SourceContextEntry where
+  | scopedReturnFacts : List SourceFactEntry → SourceContextEntry
+  | otherContextNode : SourceContextEntry
+  | malformedScopedReturnFacts : SourceContextEntry
+
+/-- Project structurally valid return entries into the existing call/value
+claim representation; malformed source entries contribute no claim. -/
+@[expose] public def SourceFactEntry.claims : List SourceFactEntry → List Claim
+  | [] => []
+  | .returns call value :: rest => (call, value) :: claims rest
+  | _ :: rest => claims rest
+
+/-- Interpret the exact entry order and matching clauses of `sr.return-fact`
+over the restricted source syntax. -/
+@[expose] public def sourceReturnFact (query : Call) : List SourceFactEntry → Option Term
+  | [] => none
+  | .returns candidate value :: rest =>
+      if structuralCallMatcher query candidate then some value else sourceReturnFact query rest
+  | _ :: rest => sourceReturnFact query rest
+
+/-- Interpret the exact scope order and singleton context-node pattern of
+`sr.scoped-fact`; malformed/non-scoped nodes are ignored. -/
+@[expose] public def sourceScopedFact (query : Call) : List SourceContextEntry → Option Term
+  | [] => none
+  | .scopedReturnFacts facts :: rest =>
+      match sourceReturnFact query facts with
+      | some value => some value
+      | none => sourceScopedFact query rest
+  | _ :: rest => sourceScopedFact query rest
+
+/-- Translate valid source scope nodes to the scope lists consumed by the
+existing evaluator model. -/
+@[expose] public def SourceContextEntry.claimScopes : List SourceContextEntry → List (List Claim)
+  | [] => []
+  | .scopedReturnFacts facts :: rest => SourceFactEntry.claims facts :: claimScopes rest
+  | _ :: rest => claimScopes rest
+
+/-- The restricted `sr.return-fact` interpreter agrees with exact matcher-based
+claim lookup, including first-match ordering and malformed-entry skipping. -/
+public theorem sourceReturnFact_eq_lookupCallFact (query : Call)
+    (entries : List SourceFactEntry) :
+    sourceReturnFact query entries =
+      lookupCallFact structuralCallMatcher query (SourceFactEntry.claims entries) := by
+  induction entries with
+  | nil => rfl
+  | cons entry rest ih =>
+      cases entry with
+      | returns candidate value =>
+          simp [sourceReturnFact, SourceFactEntry.claims, lookupCallFact, ih]
+      | otherTag => simpa [sourceReturnFact, SourceFactEntry.claims] using ih
+      | malformedReturns => simpa [sourceReturnFact, SourceFactEntry.claims] using ih
+
+/-- The restricted `sr.scoped-fact` interpreter agrees with scoped evaluator
+lookup, including lexical scope order and ignored malformed context nodes. -/
+public theorem sourceScopedFact_eq_lookupScopedCallFact (query : Call)
+    (context : List SourceContextEntry) :
+    sourceScopedFact query context =
+      lookupScopedCallFact structuralCallMatcher query (SourceContextEntry.claimScopes context) := by
+  induction context with
+  | nil => rfl
+  | cons entry rest ih =>
+      cases entry with
+      | scopedReturnFacts facts =>
+          simp only [sourceScopedFact, SourceContextEntry.claimScopes,
+            sourceReturnFact_eq_lookupCallFact]
+          cases result : lookupCallFact structuralCallMatcher query
+              (SourceFactEntry.claims facts) with
+          | none =>
+              simp only [result, lookupScopedCallFact]
+              exact ih
+          | some value => simp only [result, lookupScopedCallFact]
+      | otherContextNode => simpa [sourceScopedFact, SourceContextEntry.claimScopes] using ih
+      | malformedScopedReturnFacts =>
+          simpa [sourceScopedFact, SourceContextEntry.claimScopes] using ih
+
 /-- `eval-call-fact` may replace a source-defined call with its authenticated
 fact. The Boolean says that runtime classification has already established a
 non-builtin source definition. Erlang's binary append is the one builtin

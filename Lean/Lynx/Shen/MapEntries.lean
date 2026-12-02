@@ -126,4 +126,68 @@ public theorem check_enumeration {entries : List (Term × Term)}
     property (Term.mapEntries entries) = true :=
   MapPermutation.all_sound checked (permutation distinct)
 
+private def different (key : Term) (binding : Term × Term) : Bool :=
+  !(Term.equalExact (Term.fuel key binding.1) key binding.1)
+
+/-- Retain the first occurrence of each exact key. -/
+@[expose] public def firstBindings : List (Term × Term) → List (Term × Term)
+  | [] => []
+  | head :: tail => head :: (firstBindings tail).filter
+      (fun binding => !(Term.equalExact (Term.fuel head.1 binding.1) head.1 binding.1))
+
+private theorem lookup_filter_other (key query : Term) (bindings : List (Term × Term))
+    (apart : Term.compareExact (Term.fuel query key) query key ≠ .eq) :
+    Term.mapLookup (bindings.filter (different key)) query = Term.mapLookup bindings query := by
+  induction bindings with
+  | nil => rfl
+  | cons head tail ih =>
+    by_cases removed : Term.compareExact (Term.fuel key head.1) key head.1 = .eq
+    · have miss : Term.compareExact (Term.fuel query head.1) query head.1 ≠ .eq :=
+        fun hit => apart (Term.compareExact_eq_trans hit (Term.compareExact_eq_symm removed))
+      simpa [different, removed, Term.mapLookup, miss] using ih
+    · simp only [different, Term.equalExact_eq_decide, removed, decide_false, Bool.not_false,
+        List.filter_cons, ite_true, Term.mapLookup, List.find?_cons] at *
+      split <;> simp_all
+
+private theorem firstBindings_subset (entries : List (Term × Term)) :
+    firstBindings entries ⊆ entries := by
+  induction entries with
+  | nil => simp [firstBindings]
+  | cons head tail ih =>
+    intro binding member
+    rcases List.mem_cons.mp member with equal | member
+    · exact List.mem_cons.mpr (Or.inl equal)
+    · exact List.mem_cons.mpr (Or.inr (ih (List.mem_filter.mp member).1))
+
+private theorem firstBindings_distinct (entries : List (Term × Term)) :
+    (firstBindings entries).Pairwise apart := by
+  induction entries with
+  | nil => simp [firstBindings]
+  | cons head tail ih =>
+    apply List.pairwise_cons.mpr
+    refine ⟨?_, ih.filter _⟩
+    intro binding member
+    have keep := (List.mem_filter.mp member).2
+    simpa [different, apart, Term.equalExact_eq_decide] using keep
+
+/-- Dropping shadowed entries preserves every lookup, including missing keys. -/
+public theorem firstBindings_lookup (entries : List (Term × Term)) (query : Term) :
+    Term.mapLookup (firstBindings entries) query = Term.mapLookup entries query := by
+  induction entries with
+  | nil => rfl
+  | cons head tail ih =>
+    by_cases hit : Term.compareExact (Term.fuel query head.1) query head.1 = .eq
+    · simp [firstBindings, Term.mapLookup, Term.equalExact_eq_decide, hit]
+    · have rest := lookup_filter_other head.1 query (firstBindings tail) hit
+      simpa [firstBindings, different, Term.mapLookup, Term.equalExact_eq_decide, hit] using rest.trans ih
+
+/-- The first-binding reference view enumerates the same raw entries as Lean
+when equal keys in the input have a single representation. -/
+public theorem firstBindings_permutation {entries : List (Term × Term)}
+    (sameKey : ∀ a ∈ entries, ∀ b ∈ entries,
+      Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 = .eq → a.1 = b.1) :
+    (firstBindings entries).Perm (Term.mapEntries entries) :=
+  visible_permutation (firstBindings_distinct entries) (firstBindings_subset entries)
+    (firstBindings_lookup entries) sameKey
+
 end Lynx.Shen.MapEntries

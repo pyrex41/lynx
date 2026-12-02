@@ -598,6 +598,40 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "finite float extrema bound every float through live Lynx translation" do
+    {module, beam} =
+      compile_elixir("""
+      def requires(number), do: is_float(number)
+
+      def ensures(number) do
+        Float.min_finite() <= number and number <= Float.max_finite()
+      end
+
+      def strict(number) do
+        Float.min_finite() < number and number < Float.max_finite()
+      end
+      """)
+
+    assert apply(module, :ensures, [Float.min_finite()])
+    assert apply(module, :ensures, [Float.max_finite()])
+    refute apply(module, :strict, [Float.max_finite()])
+
+    law = %{
+      name: {:finite_extrema_bound_every_float, [Lynx.var(:number)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~s|(cases-float "number" (normalize) (vacuous))|
+    }
+
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | ensures: :strict}, Map.delete(law, :requires)] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "effectful map folds thread dictionary state in every map order" do
     {module, beam} =
       compile_elixir("""

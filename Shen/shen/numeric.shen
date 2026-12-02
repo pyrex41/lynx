@@ -145,6 +145,18 @@
   Op [[ev-int "0"] [ev-var Name]] Context ->
     (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) true)
     where (element? Op [">" "=<"])
+  Op [[ev-float jtrue "2046" "4503599627370495"] Right] Context ->
+    (sn.finite-float-endpoint Op lt)
+    where (and (= (sr.float-status Right Context) yes) (element? Op ["=<" ">"]))
+  Op [Left [ev-float jfalse "2046" "4503599627370495"]] Context ->
+    (sn.finite-float-endpoint Op lt)
+    where (and (= (sr.float-status Left Context) yes) (element? Op ["=<" ">"]))
+  Op [[ev-float jfalse "2046" "4503599627370495"] Right] Context ->
+    (sn.finite-float-endpoint Op gt)
+    where (and (= (sr.float-status Right Context) yes) (element? Op [">=" "<"]))
+  Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
+    (sn.finite-float-endpoint Op gt)
+    where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
   Op [Left Right] _ ->
     (sn.numeric-order-result Op Left Right (st.order Left Right false))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])
@@ -199,6 +211,13 @@
   [] _ Total -> Total
   [Digit | More] A Total -> (let Part (sn.zeroes (sn.str-chars (sn.rev (sn.mul-digit-rev (sn.rev (sn.chars A) []) (sn.digit Digit) 0) [])))
     (sn.multiply-mag-loop More (cn A "0") (sn.add-mag Total Part))))
+\\ The extreme encodings bound all finite floats inclusively. A strict
+\\ comparison toward the outside is false even when both operands coincide.
+(define sn.finite-float-endpoint
+  "=<" lt -> [ok [ev-atom "true"]]
+  ">=" gt -> [ok [ev-atom "true"]]
+  _ _ -> [ok [ev-atom "false"]])
+
 (define sn.numeric-order-result
   "min" _ _ unknown -> [blocked "min or max requires the complete term order"]
   "max" _ _ unknown -> [blocked "min or max requires the complete term order"]

@@ -1,6 +1,6 @@
 import LynxTest.ProofAudit
 import Lynx.Shen.Reference
-import Lynx.Shen.MapPermutation
+import Lynx.Shen.MapEntries
 
 namespace LynxTest.Shen
 
@@ -54,11 +54,19 @@ example : Lynx.Shen.MapPermutation.check (dynamicMapOrder true) 2 3 [] = false :
 example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 2 2 [] = false := by decide +kernel
 example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 1 3 [] = false := by decide +kernel
 
+private def mapBindings : List (Term × Term) :=
+  [(.atom "a", .integer 1), (.atom "b", .integer 2)]
+
+example : (Term.mapEntries mapBindings).length == 2 :=
+  Lynx.Shen.MapEntries.check_enumeration (entries := mapBindings)
+    (property := fun order => order.length == 2) (by decide +kernel) (by decide +kernel)
+
 end LynxTest.Shen
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.Reference
   LynxTest.ProofAudit.checkModule `Lynx.Shen.MapPermutation #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.MapEntries
   LynxTest.ProofAudit.checkModule `LynxTest.Shen
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]

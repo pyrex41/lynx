@@ -74,6 +74,14 @@
     (if (= (length Bytes) 0) "0"
       (sn.small-decimal (+ (* (- (length Bytes) 1) 8) (sn.small-from-mag LastBits)))))
 
+(define st.segment-width
+  Size Unit -> (sn.multiply-mag Size (sn.small-decimal Unit)))
+(define st.pow2-decimal
+  Width -> (st.pow2-decimal-loop "1" Width))
+(define st.pow2-decimal-loop
+  Value 0 -> Value
+  Value Width -> (st.pow2-decimal-loop (sn.double-mag Value) (- Width 1)))
+
 \\ The bounded dispatcher accepts only pure table entries whose bodies are
 \\ direct remote calls. This covers the generated identity/constant closures
 \\ without pretending to support nested or effectful callback dispatch.
@@ -153,14 +161,20 @@
       Entry
       (st.find-fun-in-entries Module Name Arity More)))
 
-\\ This evaluator subset accepts only integer segments validated as fixed
-\\ width big endian segments. Values are truncated to the requested width.
+\\ Integer segments truncate to their requested width. Little endian emits
+\\ complete low bytes first, then the remaining high bits, as Core does.
 (define st.integer-segment-bits
-  Value Width ->
+  Value Width Little ->
     (let Bits (st.integer-low-bits (sn.mag Value) Width)
-      (if (= (sn.sign Value) "-")
-        (sn.rev (st.take-items (sn.bits-plus-one (sn.bits-not Bits)) Width) [])
-        (sn.rev Bits []))))
+         Encoded (if (= (sn.sign Value) "-")
+           (st.take-items (sn.bits-plus-one (sn.bits-not Bits)) Width)
+           Bits)
+      (if Little (st.little-groups Encoded)
+        (sn.rev Encoded []))))
+(define st.little-groups
+  [] -> []
+  Bits -> (append (sn.rev (st.take-count 8 Bits) [])
+                  (st.little-groups (st.drop-count 8 Bits))))
 (define st.integer-low-bits
   _ 0 -> []
   "0" Width -> (st.zeros Width)
@@ -256,22 +270,27 @@
     (let Fields (sr.fields! Segment ["endian" "signed" "size" "span" "type" "unit" "value"])
          Type (sr.require (= (sr.get Segment "type") "integer")
                           "only integer bitstring patterns are supported")
-         Endian (sr.require (= (sr.get Segment "endian") "big")
-                            "only big endian bitstring patterns are supported")
+         Endian (sr.require (element? (sr.get Segment "endian") ["big" "little"])
+                            "bitstring pattern endian must be big or little")
          Signed (sr.require (element? (sr.get Segment "signed") [jtrue jfalse])
                             "bitstring pattern signed flag must be boolean")
-         Unit (sr.require (= (sr.integer (sr.get Segment "unit")) "1")
-                          "only unit-one bitstring patterns are supported")
+         UnitText (sr.integer (sr.get Segment "unit"))
+         UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
+                                 (not (= (sn.compare-int UnitText "256") gt)))
+                            "bitstring pattern unit must be between 1 and 256")
+         Unit (sn.small-from-mag UnitText)
          SizeNode (sr.get Segment "size")
          SizeFields (sr.fields! SizeNode ["kind" "value" "span"])
          SizeKind (sr.require (= (sr.get SizeNode "kind") "integer")
                               "bitstring pattern width must be a literal integer")
          Size (sr.integer (sr.get SizeNode "value"))
-         WidthOK (sr.require (and (not (= (sn.compare-int Size "0") lt))
-                                  (not (= (sn.compare-int Size "4096") gt)))
-                            "bitstring pattern segment width must be between 0 and 4096")
+         SizeOK (sr.require (not (= (sn.compare-int Size "0") lt))
+                            "bitstring pattern size must be nonnegative")
+         WidthText (st.segment-width Size Unit)
+         WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
+                            "bitstring pattern segment width must be at most 4096 bits")
          Value (st.bitstring-pattern-value! (sr.get Segment "value"))
-         Width (sn.small-from-mag Size)
+         Width (sn.small-from-mag WidthText)
       (+ Width (st.bitstring-pattern-width! More)))
   _ -> (sr.fail "bitstring pattern segments must be an array"))
 (define st.bitstring-pattern-value!
@@ -350,11 +369,26 @@
   N [_ | More] -> (st.drop-count (- N 1) More)
   _ [] -> [])
 (define st.decode-segment
-  [] _ -> "0"
-  [1 | More] jtrue ->
-    (let LowFirst (sn.rev [1 | More] [])
-      (cn "-" (sn.bits-value (sn.bits-plus-one (sn.bits-not LowFirst)))))
-  Bits _ -> (sn.bits-value (sn.rev Bits [])))
+  Bits Signed Little ->
+    (let Unsigned (if Little (st.decode-little-bits Bits)
+                     (sn.bits-value (sn.rev Bits [])))
+         Width (length Bits)
+      (if (and (= Signed jtrue) (> Width 0))
+        (let Threshold (st.pow2-decimal (- Width 1))
+          (if (= (sn.compare-int Unsigned Threshold) lt) Unsigned
+            (cn "-" (sn.sub-mag (st.pow2-decimal Width) Unsigned))))
+        Unsigned)))
+(define st.decode-little-bits
+  Bits -> (st.decode-little-groups Bits "0" "1"))
+(define st.decode-little-groups
+  [] Value _ -> Value
+  Bits Value Factor ->
+    (let Chunk (st.take-count 8 Bits)
+         Remaining (st.drop-count 8 Bits)
+         ChunkValue (sn.bits-value (sn.rev Chunk []))
+         Added (sn.add-signed Value (sn.multiply-mag ChunkValue Factor))
+         NextFactor (sn.multiply-mag Factor "256")
+      (st.decode-little-groups Remaining Added NextFactor)))
 (define st.match-bitstring-pattern
   Pattern [ev-bitstring Bytes LastBits] _ ->
     (let Segments (sr.array (sr.get Pattern "segments"))
@@ -367,11 +401,14 @@
 (define st.match-bitstring-segments
   [] [] -> [matched []]
   [Segment | More] Bits ->
-    (let WidthText (sr.integer (sr.get (sr.get Segment "size") "value"))
+    (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
+         Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+         WidthText (st.segment-width SizeText Unit)
          Width (sn.small-from-mag WidthText)
          Prefix (st.take-count Width Bits)
          Remaining (st.drop-count Width Bits)
-         Decoded (st.decode-segment Prefix (sr.get Segment "signed"))
+         Decoded (st.decode-segment Prefix (sr.get Segment "signed")
+                   (= (sr.get Segment "endian") "little"))
          PatternValue (sr.get Segment "value")
          Match (st.match-bitstring-value PatternValue Decoded)
       (if (= (length Prefix) Width)

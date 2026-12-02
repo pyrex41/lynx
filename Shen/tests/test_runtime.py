@@ -121,6 +121,25 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(1, default["body"]), [value("int", "42")],
                    expected=ok(value("bitstring", ["42"], "0")))
 
+        # OTP: <<16#ABC:12/unsigned-little>> is bytes BC A0 with 12 bits;
+        # Lean integerBits uses low bytes first and a high partial nibble last.
+        little = copy.deepcopy(mixed["body"]["segments"][1])
+        self.probe(fixture(1, {"kind": "bitstring_constructor", "segments": [little], "span": []}),
+                   [value("int", "2748")], expected=ok(value("bitstring", ["188", "160"], "4")))
+
+        # OTP: <<16#ABC:4/unit:3/unsigned-big>> has the ordinary big-endian 12-bit encoding.
+        unit = next(definition for definition in definitions if definition["name"] == "integer_unit")
+        unit_segment = copy.deepcopy(unit["body"]["segments"][0])
+        unit_segment["size"] = integer(4)
+        self.probe(fixture(1, {"kind": "bitstring_constructor", "segments": [unit_segment], "span": []}),
+                   [value("int", "2748")], expected=ok(value("bitstring", ["171", "192"], "4")))
+
+        little_unit = copy.deepcopy(little)
+        little_unit["size"] = integer(4)
+        little_unit["unit"] = 3
+        self.probe(fixture(1, {"kind": "bitstring_constructor", "segments": [little_unit], "span": []}),
+                   [value("int", "2748")], expected=ok(value("bitstring", ["188", "160"], "4")))
+
         truncated = dict(mixed["body"]["segments"][0])
         truncated["value"] = integer(9)
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
@@ -246,6 +265,11 @@ class RuntimeBoundaryTests(unittest.TestCase):
             body = {"kind": "bitstring_constructor", "segments": [segment], "span": []}
             with self.subTest(segment=segment):
                 self.probe(fixture(arity, body), rejected=True)
+        oversized_unit = copy.deepcopy(dynamic["body"]["segments"][0])
+        oversized_unit["size"] = integer(17)
+        oversized_unit["unit"] = 256
+        self.probe(fixture(1, {"kind": "bitstring_constructor", "segments": [oversized_unit], "span": []}),
+                   rejected=True)
 
     def test_frontend_fixed_big_endian_integer_pattern_binds_signed_values(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
@@ -308,6 +332,28 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    expected=ok(value("atom", "matched")))
         self.probe(fixture(1, program_body), [value("bitstring", ["31"], "0")],
                    expected=ok(value("atom", "other")))
+
+    def test_frontend_little_endian_signed_and_unit_scaled_patterns(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        integers = next(definition for definition in translated["files"][0]["contents"]
+                        if definition["name"] == "integers")
+        little_segment = copy.deepcopy(integers["body"]["cases"][0]["patterns"][0]["segments"][2])
+        little_pattern = {"kind": "bitstring_pattern", "segments": [little_segment], "span": []}
+        little_body = match(var(0), [(little_pattern, returned(var("C"))),
+                                     (var(1), returned(atom("other")))])
+        # OTP <<-128:12/signed-little>> = <<128, 240:4>>; Lean integerBits agrees.
+        self.probe(fixture(1, little_body), [value("bitstring", ["128", "240"], "4")],
+                   expected=ok(value("int", "-128")))
+
+        external = next(definition for definition in translated["files"][0]["contents"]
+                        if definition["name"] == "integer_external_size")
+        unit_segment = copy.deepcopy(external["body"]["cases"][0]["patterns"][0]["segments"][0])
+        unit_segment["size"] = integer(4)
+        unit_pattern = {"kind": "bitstring_pattern", "segments": [unit_segment], "span": []}
+        unit_body = match(var(1), [(unit_pattern, returned(var("X"))),
+                                   (var(2), returned(atom("other")))])
+        self.probe(fixture(2, unit_body), [value("int", "4"), value("bitstring", ["171", "192"], "4")],
+                   expected=ok(value("int", "2748")))
 
     def test_scoped_return_fact_unfolds_nested_helper(self):
         # A previously established helper(x) = x discharges a nested call.

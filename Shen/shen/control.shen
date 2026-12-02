@@ -91,21 +91,26 @@
     (let Fields (sr.fields! Segment ["endian" "signed" "size" "span" "type" "unit" "value"])
          Type (sr.require (= (sr.get Segment "type") "integer")
                           "only integer bitstring segments are supported")
-         Endian (sr.require (= (sr.get Segment "endian") "big")
-                            "only big endian bitstring segments are supported")
+         Endian (sr.require (element? (sr.get Segment "endian") ["big" "little"])
+                            "bitstring segment endian must be big or little")
          Signed (sr.require (element? (sr.get Segment "signed") [jtrue jfalse])
                             "bitstring segment signed flag must be boolean")
-         Unit (sr.require (= (sr.integer (sr.get Segment "unit")) "1")
-                          "only unit-one bitstring segments are supported")
+         UnitText (sr.integer (sr.get Segment "unit"))
+         UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
+                                 (not (= (sn.compare-int UnitText "256") gt)))
+                            "bitstring segment unit must be between 1 and 256")
+         Unit (sn.small-from-mag UnitText)
          SizeNode (sr.get Segment "size")
          SizeFields (sr.fields! SizeNode ["kind" "value" "span"])
          SizeKind (sr.require (= (sr.get SizeNode "kind") "integer")
                               "bitstring segment width must be a literal integer")
          Size (sr.integer (sr.get SizeNode "value"))
-         WidthOK (sr.require (and (not (= (sn.compare-int Size "0") lt))
-                                  (not (= (sn.compare-int Size "4096") gt)))
-                            "bitstring segment width must be between 0 and 4096")
-         Width (sn.small-from-mag Size)
+         SizeOK (sr.require (not (= (sn.compare-int Size "0") lt))
+                            "bitstring segment size must be nonnegative")
+         WidthText (st.segment-width Size Unit)
+         WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
+                            "bitstring segment width must be at most 4096 bits")
+         Width (sn.small-from-mag WidthText)
          Value (sc.value! (sr.get Segment "value") Env)
       (+ Width (sc.integer-segments! More Env)))
   _ _ -> (sr.fail "bitstring segments must be an array"))
@@ -116,17 +121,21 @@
 (define sc.eval-bitstring-segments
   [] _ Bits -> [ok (st.pack-bitstring Bits)]
   [Segment | More] Env Bits ->
-    (let WidthText (sr.integer (sr.get (sr.get Segment "size") "value"))
+    (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
+         UnitText (sr.integer (sr.get Segment "unit"))
+         Unit (sn.small-from-mag UnitText)
+         WidthText (st.segment-width SizeText Unit)
          Width (sn.small-from-mag WidthText)
+         Little (= (sr.get Segment "endian") "little")
          Value (sc.integer-value (sr.eval-value (sr.get Segment "value") Env))
-      (sc.add-segment Value Width More Env Bits))
+      (sc.add-segment Value Width Little More Env Bits))
   _ _ _ -> [blocked "malformed bitstring segments"])
 (define sc.add-segment
-  [integer Value] Width More Env Bits ->
+  [integer Value] Width Little More Env Bits ->
     (sc.eval-bitstring-segments More Env
-      (append Bits (st.integer-segment-bits Value Width)))
-  not-integer _ _ _ _ -> [error "error" [ev-atom "badarg"]]
-  unknown _ _ _ _ -> [blocked "bitstring segment value is symbolic"])
+      (append Bits (st.integer-segment-bits Value Width Little)))
+  not-integer _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  unknown _ _ _ _ _ -> [blocked "bitstring segment value is symbolic"])
 (define sc.integer-value
   [ev-int Value] -> [integer Value]
   [ev-add _ _] -> unknown

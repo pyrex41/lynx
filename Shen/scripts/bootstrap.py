@@ -191,16 +191,17 @@ def install_otp():
             return
     os_release = Path("/etc/os-release")
     distro = os_release.read_text() if os_release.exists() else ""
-    supported = (platform.system() == "Linux" and platform.machine() == "x86_64"
+    debian_arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
+    supported = (platform.system() == "Linux" and debian_arch is not None
                  and re.search(r'^ID=\"?debian\"?$', distro, re.M)
                  and re.search(r'^VERSION_ID=\"?13\"?$', distro, re.M))
     if not supported or not shutil.which("dpkg-deb"):
         raise RuntimeError("Install Erlang/OTP 27 (compiler, syntax_tools, crypto) and set "
-                           "ERLANG_SHEN_ESCRIPT to its escript. Automatic OTP extraction supports Debian 13 amd64.")
+                           "ERLANG_SHEN_ESCRIPT to its escript. Automatic OTP extraction supports Debian 13 amd64 and arm64.")
     destination = TOOLS / "otp-packages"
     if destination.exists() or (TOOLS / "otp").exists():
         raise RuntimeError("Incomplete local OTP installation exists; move it before retrying")
-    pin = LOCK["erlang"]["debian_13_amd64"]
+    pin = LOCK["erlang"][f"debian_13_{debian_arch}"]
     with tempfile.TemporaryDirectory(prefix="otp-", dir=TOOLS) as temporary:
         temporary = Path(temporary)
         tree = temporary / "root"

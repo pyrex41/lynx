@@ -47,6 +47,41 @@
           "sha256": "446277907f1b6c0f5425e3fc69ea4ea913445b6e0cedecac5396770ffbc1c89c"
         }
       ]
+    },
+    "debian_13_arm64": {
+      "base_url": "https://deb.debian.org/debian/",
+      "packages": [
+        {
+          "name": "erlang-base",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-base_27.3.4.1+dfsg-1+deb13u4_arm64.deb",
+          "sha256": "e22570be6b8dbb0559de646637a0dcb1b6a08e6b03a4fb155d84d0558e7d1390"
+        },
+        {
+          "name": "erlang-dev",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-dev_27.3.4.1+dfsg-1+deb13u4_arm64.deb",
+          "sha256": "30a51ccd8730e4132f310e127db2e33125ac9753e29455d2e0a4c5bce0b03328"
+        },
+        {
+          "name": "erlang-crypto",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-crypto_27.3.4.1+dfsg-1+deb13u4_arm64.deb",
+          "sha256": "46a13821c3a93831b4f54fb14c4c73306d6e3bc80a52b0f72fa5a448d1afdfe3"
+        },
+        {
+          "name": "erlang-syntax-tools",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-syntax-tools_27.3.4.1+dfsg-1+deb13u4_arm64.deb",
+          "sha256": "2b3c512d5f74f14fd96379ae607c50d974876a124e601c3f3e33df221869259f"
+        },
+        {
+          "name": "erlang-src",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-src_27.3.4.1+dfsg-1+deb13u4_all.deb",
+          "sha256": "446277907f1b6c0f5425e3fc69ea4ea913445b6e0cedecac5396770ffbc1c89c"
+        }
+      ]
     }
   },
   "profile": "lynx-pure-symbolic-v2",

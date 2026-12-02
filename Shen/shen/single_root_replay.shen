@@ -18,10 +18,6 @@
   [ji "0"] -> [found 0]
   [ji "1"] -> [found 1]
   _ -> invalid)
-(define cr.pick
-  0 [Item | _] -> [found Item]
-  1 [_ Item | _] -> [found Item]
-  _ _ -> missing)
 (define cr.step
   Node ->
     (if (sd.fields? Node ["index" "event"])
@@ -47,11 +43,12 @@
   _ _ _ _ -> [rejected invalid-certificate])
 (define cr.next
   [found Index Event] Steps More Goal Fuel ->
-    (cr.selected (cr.pick Index Steps) Event More Goal Fuel)
+    (cr.selected (crg.pick Index Steps) Event More Goal Fuel)
   _ _ _ _ _ -> [rejected invalid-step])
 (define cr.selected
   [found [transition Event Next]] Event More Goal Fuel -> (cr.replay More Next Goal (- Fuel 1))
   _ _ _ _ _ -> [rejected transition-mismatch])
 (define cr.finished
-  [configuration _ [[process 0 _ _ _ _ [done [atom Goal]]]]] Goal -> [witness]
+  [configuration _ [[process 0 _ _ _ _ [done [atom Actual]]]]] Goal ->
+    (if (crg.atom-goal Actual Goal) [witness] [rejected not-terminal-or-goal])
   _ _ -> [rejected not-terminal-or-goal])

@@ -58,6 +58,7 @@ def shen_batch(request, certificates, fuel):
     command = [HOST, "eval", "-q", "-l", str(ROOT / "Shen/shen/codec.shen"),
                "-l", str(ROOT / "Shen/shen/concurrent.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_probe.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
                "-l", str(ROOT / "Shen/tests/portable_replay_audit.shen"),
                "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]

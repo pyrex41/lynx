@@ -41,6 +41,8 @@ end LynxTest.ShenSingleRootPortableReplay
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.SingleRootPortableReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenSingleRootPortableReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_pick_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.generated_atomGoal_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.check_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.SingleRootPortableReplay.check_reaches
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSingleRootPortableReplay.unique_fixture_indices

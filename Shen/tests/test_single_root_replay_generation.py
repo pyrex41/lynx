@@ -1,0 +1,67 @@
+"""Shared first-order operations must match their committed generated files."""
+from pathlib import Path
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+class ReplayGenerationTests(unittest.TestCase):
+    def test_shen_operations_are_fresh(self):
+        subprocess.run(["python3", str(ROOT / "Shen/scripts/generate_single_root_replay_ops.py"), "--check-shen"],
+                       cwd=ROOT, check=True, timeout=20)
+
+    def test_both_outputs_are_fresh_when_lean_is_present(self):
+        if not (ROOT / "Lean/Lynx/Shen/SingleRootReplayGenerated.lean").exists():
+            self.skipTest("Lean source is absent in the Shen-only export")
+        subprocess.run(["python3", str(ROOT / "Shen/scripts/generate_single_root_replay_ops.py"), "--check"],
+                       cwd=ROOT, check=True, timeout=20)
+
+    def test_spec_mutation_changes_both_targets_and_duplicate_cases_fail(self):
+        import copy
+        import importlib.util
+        import json
+
+        path = ROOT / "Shen/scripts/generate_single_root_replay_ops.py"
+        spec = importlib.util.spec_from_file_location("replay_ops_generator", path)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        original = json.loads((ROOT / "Shen/spec/single_root_replay_ops.json").read_text())
+        changed = copy.deepcopy(original)
+        changed["pick"]["cases"][0]["position"] = 1
+        old_shen, old_lean = generator.render(original)
+        new_shen, new_lean = generator.render(changed)
+        self.assertNotEqual(old_shen, new_shen)
+        self.assertNotEqual(old_lean, new_lean)
+        duplicate = copy.deepcopy(original)
+        duplicate["pick"]["cases"][1]["index"] = 0
+        with self.assertRaises(ValueError):
+            generator.render(duplicate)
+
+    def test_check_rejects_stale_outputs_after_spec_mutation(self):
+        if not (ROOT / "Lean/Lynx/Shen/SingleRootReplayGenerated.lean").exists():
+            self.skipTest("Lean source is absent in the Shen-only export")
+        import json
+        import shutil
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for relative in ("Shen/scripts", "Shen/spec", "Shen/shen", "Lean/Lynx/Shen"):
+                (root / relative).mkdir(parents=True, exist_ok=True)
+            for relative in ("Shen/scripts/generate_single_root_replay_ops.py",
+                             "Shen/spec/single_root_replay_ops.json",
+                             "Shen/shen/single_root_replay_generated.shen",
+                             "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"):
+                shutil.copyfile(ROOT / relative, root / relative)
+            script = root / "Shen/scripts/generate_single_root_replay_ops.py"
+            subprocess.run(["python3", str(script), "--check"], cwd=root, check=True, timeout=20)
+            spec_path = root / "Shen/spec/single_root_replay_ops.json"
+            spec = json.loads(spec_path.read_text())
+            spec["pick"]["cases"][0]["position"] = 1
+            spec_path.write_text(json.dumps(spec))
+            stale = subprocess.run(["python3", str(script), "--check"], cwd=root,
+                                   text=True, capture_output=True, timeout=20)
+            self.assertNotEqual(stale.returncode, 0)
+            self.assertIn("single_root_replay_generated.shen", stale.stderr)
+            self.assertIn("SingleRootReplayGenerated.lean", stale.stderr)

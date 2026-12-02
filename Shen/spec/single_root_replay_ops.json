@@ -1,0 +1,11 @@
+{
+  "version": "single-root-replay-ops-v1",
+  "pick": {
+    "cases": [
+      {"index": 0, "position": 0},
+      {"index": 1, "position": 1}
+    ],
+    "default": "missing"
+  },
+  "atom_goal": {"operation": "string_equal"}
+}

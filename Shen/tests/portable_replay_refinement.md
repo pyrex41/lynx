@@ -32,28 +32,33 @@ The test used `lynx-baseline-pinned:local` and Shen/JIT from
 host wrapper must map the checkout to `/work` and forward arguments. The
 standalone replay itself remains Shen-only and always reports `accepted:false`.
 
-## Candidate shared specification and freshness boundary
+## Shared first-order operations
 
-The small first-order logic for event-tag and root-ID validation, index range,
-branch selection, bounded recursion, event equality, and final atom-goal
-comparison could be described in a shared typed AST. One generator could emit
-Lean definitions and the Shen `cr.event`, `cr.index`, `cr.pick`, `cr.replay`,
-`cr.next`, `cr.selected` and `cr.finished` clauses from that AST. The existing
-`sd.decode` and `cc.steps` are external inputs to that logic; generating the
-replay fragment alone would not verify them.
+`Shen/spec/single_root_replay_ops.json` is the shared declarative specification
+for the bounded branch-selection table and terminal atom string comparison.
+`generate_single_root_replay_ops.py` deterministically emits both the Shen
+operations in `single_root_replay_generated.shen` and Lean operations in
+`SingleRootReplayGenerated.lean`. The diagnostic replay invokes the generated
+Shen operations; the kernel-checked portable model invokes the generated Lean
+operations. `generated_pick_eq` proves the generated Lean table is exactly
+list indexing for indices below two and rejects all others;
+`generated_atomGoal_eq` proves the Lean comparator is string equality. The
+existing all-state `check_eq` and reachability theorems remain proved with
+these operations. A changed table that does not implement the required index
+mapping causes the Lean theorem to fail.
 
-A useful checked extraction would define an interpreter for the AST in Lean,
-prove its correspondence with `SingleRootReplay.accepts`, and verify that a
-parser of the generated restricted Shen syntax yields the same AST. A separate
-operational-semantics theorem would still be required to relate executing that
-Shen syntax and `cc.steps` to the Lean AST; merely generating both files is not
-such a theorem. The generator, target parser, representation of strings and
-integers, and Shen runtime must be included in the trust analysis.
+Run `python3 Shen/scripts/generate_single_root_replay_ops.py --check` to compare
+both committed outputs byte-for-byte with regeneration. A Shen-only export can
+run `--check-shen`, which verifies the Shen output without needing the Lean
+file. Generator tests also verify that changing the shared table changes both
+outputs and that duplicate branch indices are rejected. The pinned 225-case
+cross-executable audit above ran with the generated Shen operations.
 
-Freshness could be checked by deterministic regeneration in CI, comparing the
-committed Lean and Shen outputs byte-for-byte with generated outputs and binding
-the specification and generator revisions by digest. A hash alone detects
-changes but does not prove semantic equivalence. If a generated file differs,
-the proof and audit must be rebuilt; no acceptance path should use a stale
-artifact. This design is a next step, not a claim that the current handwritten
-source has been generated or formally extracted.
+The generator is a small program with fixed target templates; its output is not
+a formally verified compiler or a checked Shen interpreter. The proofs check
+the generated Lean operations, and regeneration checks freshness, but neither
+establishes that the emitted Shen source has those semantics on every input.
+The Shen reader and runtime, JSON transport, remaining replay recursion,
+`sd.decode`, and `cc.steps` remain separate proof obligations. In particular,
+checking a hash or byte-for-byte regeneration detects stale artifacts but is
+not an operational-semantics theorem. Certificate acceptance remains disabled.

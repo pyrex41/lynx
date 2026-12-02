@@ -1020,6 +1020,24 @@ class KernelBoundaryTests(unittest.TestCase):
         abs_identity = bind(negation, "n", bind(remote("abs", var()), "a", remote("=:=", var("n"), var("a"))))
         self.verified(fixture(arity=1, requires=requires("<", 0), body=abs_identity), negative)
 
+    def test_symbolic_integer_offsets_shift_bounds_in_both_operand_orders(self):
+        requires = {
+            "kind": "andalso", "left": remote("is_integer", var()),
+            "right": remote(">=", var(), integer(5)), "span": [],
+        }
+        proof = node("cases-integer", "x0",
+                     node("cases-integer-bound", "x0", "5", node("vacuous"), node("normalize")),
+                     node("vacuous"))
+        for addends in ((var(), integer(3)), (integer(3), var())):
+            offset = remote("+", *addends)
+            shifted = bind(offset, "shifted", remote("=<", integer(8), var("shifted")))
+            too_strict = bind(offset, "shifted", remote("<", integer(8), var("shifted")))
+            negated = bind(offset, "shifted", bind(remote("-", var("shifted")), "negated",
+                           remote("=<", var("negated"), integer(-8))))
+            self.verified(fixture(arity=1, requires=requires, body=shifted), proof)
+            self.verified(fixture(arity=1, requires=requires, body=negated), proof)
+            self.rejected(fixture(arity=1, requires=requires, body=too_strict), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

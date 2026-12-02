@@ -117,10 +117,21 @@
   _ _ [] -> unknown)
 
 (define sn.known-integer-cut
-  [integer-negation [ev-var Name]] Cut Context ->
-    (sn.reverse-integer-cut (sn.known-integer-cut Name (sn.add-signed "1" (sn.negate Cut)) Context))
+  [integer-negation Value] Cut Context ->
+    (sn.reverse-integer-cut (sn.integer-expression-cut Value (sn.add-signed "1" (sn.negate Cut)) Context))
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
+
+\\ A literal offset shifts the comparison cut without relying on a
+\\ numerical approximation or assuming an unknown operand is an integer.
+(define sn.integer-expression-cut
+  [ev-int Text] Cut _ -> (if (= (sn.compare-int Text Cut) lt) below at-least)
+  [ev-var Name] Cut Context -> (sn.known-integer-cut Name Cut Context)
+  [ev-add Value [ev-int Offset]] Cut Context ->
+    (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
+  [ev-add [ev-int Offset] Value] Cut Context ->
+    (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
+  _ _ _ -> unknown)
 
 (define sn.reverse-integer-cut
   below -> at-least
@@ -152,10 +163,10 @@
   "=<" -> ">="
   ">=" -> "=<")
 (define sn.cut-comparison
-  Op Name Bound Context ->
-    (let Status (sn.known-integer-cut Name (sn.comparison-cut Op Bound) Context)
+  Op Value Bound Context ->
+    (let Status (sn.integer-expression-cut Value (sn.comparison-cut Op Bound) Context)
       (if (= Status unknown)
-        (sn.numeric-order-result Op [ev-var Name] [ev-int Bound] unknown)
+        (sn.numeric-order-result Op Value [ev-int Bound] unknown)
         [ok [ev-atom (if (= (= Status below) (element? Op ["<" "=<"])) "true" "false")]])))
 
 (define sn.numeric
@@ -216,14 +227,14 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value Context))
     where (element? Op ["floor" "ceil" "round" "trunc"])
-  Op [[ev-var Name] [ev-int Bound]] Context ->
-    (sn.cut-comparison Op Name Bound Context)
+  Op [Value [ev-int Bound]] Context ->
+    (sn.cut-comparison Op Value Bound Context)
     where (and (element? Op ["<" "=<" ">" ">="])
-               (not (= (sn.known-integer-cut Name (sn.comparison-cut Op Bound) Context) unknown)))
-  Op [[ev-int Bound] [ev-var Name]] Context ->
-    (sn.cut-comparison (sn.reverse-comparison Op) Name Bound Context)
+               (not (= (sn.integer-expression-cut Value (sn.comparison-cut Op Bound) Context) unknown)))
+  Op [[ev-int Bound] Value] Context ->
+    (sn.cut-comparison (sn.reverse-comparison Op) Value Bound Context)
     where (and (element? Op ["<" "=<" ">" ">="])
-               (not (= (sn.known-integer-cut Name (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
+               (not (= (sn.integer-expression-cut Value (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
                        unknown)))
   Op [[ev-var Name] [ev-int "0"]] Context ->
     (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false Context)

@@ -84,6 +84,12 @@ public theorem absNonnegative (value : Int) (nonnegative : 0 ≤ value) :
     «abs/1» (.integer value) = .ok (.integer value) := by
   simp [«abs/1», Int.natAbs_of_nonneg nonnegative]
 
+/-- An integer literal offset shifts the strict and non-strict cut. -/
+public theorem offsetCut (value offset cut : Int) :
+    (value + offset < cut ↔ value < cut - offset) ∧
+      (value + offset ≥ cut ↔ value ≥ cut - offset) := by
+  omega
+
 /-- Negating an integer reverses its strict cut at the complementary boundary. -/
 public theorem negationCut (value cut : Int) :
     (-value < cut ↔ 1 - cut ≤ value) ∧ (-value ≥ cut ↔ value < 1 - cut) := by

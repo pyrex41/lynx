@@ -496,6 +496,12 @@ class TermHelpersTests(unittest.TestCase):
                         '(sr.builtin "bit_size" [[ev-int "1"]] [])]')
         self.assertEqual(out.count('blocked'), 2)
         self.assertIn('badarg', out)
+        self.assertEqual(self.eval(
+            '(let Size (hd (tl (sr.builtin "bit_size" [[ev-var "x"]] [["x" unaligned-bitstring]]))) '
+            '  [(sr.builtin "is_integer" [Size] []) '
+            '   (st.builtin "Erlang.erlang" "is_float" [Size] []) '
+            '   (sr.builtin "is_bitstring" [Size] [])])'
+        ).strip(), '[[ok [ev-atom true]] [ok [ev-atom false]] [ok [ev-atom false]]]')
 
     def test_bitstring_literal_validation_checks_bytes_partial_padding_and_empty(self):
         valid = ('[jo [["kind" "bitstring"] ["bytes" [ja [[ji "160"]]]] '

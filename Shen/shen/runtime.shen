@@ -514,6 +514,7 @@
 (define sr.float-status
   [ev-float _ _ _] _ -> yes
   [ev-float-neg _] _ -> yes
+  [ev-var [bitstring-measure _ _]] _ -> no
   [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
   Value _ -> (if (= (sr.shape Value) unknown) unknown no))
 
@@ -707,6 +708,7 @@
 
 (define sr.bitstring-status
   [ev-var [utf8-prefix _ _]] _ _ -> yes
+  [ev-var [bitstring-measure _ _]] _ _ -> no
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
   [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)

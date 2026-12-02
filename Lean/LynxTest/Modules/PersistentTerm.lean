@@ -182,6 +182,26 @@ theorem killed_while_staged :
   Lynx.reachable_of_schedule killedWhileStaged (exactly (.tuple #[undefined, .atom "one"])) (fun _ _ => 0)
     (by lynx_witness) fun _ => eq_of_exactly
 
+/-- The reduced stage/kill/read race has exactly the three outcomes exercised
+by the diagnostic: both reads precede publication, publication falls between
+the reads, or publication precedes both reads. -/
+theorem killed_while_staged_outcomes :
+    Concurrent.check (oneOf [
+      .tuple #[undefined, undefined],
+      .tuple #[undefined, .atom "one"],
+      .tuple #[.atom "one", .atom "one"]] ·.outcome) 64 (.start {} killedWhileStaged) = true := by
+  decide +kernel
+
+theorem killed_while_staged_missing_missing :
+    Lynx.reachable killedWhileStaged (.ok (.tuple #[undefined, undefined])) :=
+  Lynx.reachable_of_schedule killedWhileStaged (exactly (.tuple #[undefined, undefined])) (fun _ _ => 0)
+    (by lynx_witness) fun _ => eq_of_exactly
+
+theorem killed_while_staged_one_one :
+    Lynx.reachable killedWhileStaged (.ok (.tuple #[.atom "one", .atom "one"])) :=
+  Lynx.reachable_of_schedule killedWhileStaged (exactly (.tuple #[.atom "one", .atom "one"])) (fun _ _ => 0)
+    (by lynx_witness) fun _ => eq_of_exactly
+
 /-- `put_new/2` on a missing key stores the value. -/
 theorem put_new_missing :
     Concurrent.check (only (.ok (.tuple #[.atom "ok", .atom "one"])) ·.outcome) 32 (.start {} (do

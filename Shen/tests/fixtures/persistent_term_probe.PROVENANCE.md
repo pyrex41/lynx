@@ -54,6 +54,22 @@ fixture and evaluates them as integer lists.
 
 These remain scheduler diagnostics only, with no connection to proof admission.
 
+## Lean oracle
+
+The scheduler outcome sets above have a kernel-checked reduced oracle in
+`Lean/LynxTest/Modules/PersistentTerm.lean`. `racing_puts` checks every modeled
+terminal schedule returns either `one` or `two`; `racing_puts_one` and
+`racing_puts_two` separately prove both outcomes reachable. For the kill race,
+`killed_while_staged_outcomes` checks every modeled terminal schedule returns
+one of `{missing,missing}`, `{missing,one}`, or `{one,one}`.
+`killed_while_staged_missing_missing`, `killed_while_staged`, and
+`killed_while_staged_one_one` prove the respective outcomes reachable.
+
+The reduced Lean program stages the atom `one` directly and checks the
+shared-table stage, commit, kill, and read ordering. The diagnostic fixture
+uses a 50,000-element list and a zero-timeout yield to expose that race in the
+OTP samples. Run `cd Lean && lake test` to check the reduced model.
+
 The same source fixture returned `{visible,true,missing}` in 1,000 calls on
 both pinned OTP 27.3.4.1 and OTP 29.1.2. The fixture uses only BIFs present in
 both releases. `persistent_term:put_new/2` is exported on OTP 29.1.2 but not

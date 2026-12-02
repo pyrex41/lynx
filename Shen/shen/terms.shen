@@ -105,9 +105,8 @@
          PurityOK (sr.require (element? EntryPurity ["pure" "sequential"])
                                "only pure and sequential function table entries are supported")
          Dispatches (sr.get-or Entry "dispatches" jfalse)
-         DispatchOK (sr.require (or (= Dispatches jfalse)
-                                   (and (= EntryPurity "sequential") (= Dispatches jtrue)))
-                                 "only sequential table entries may dispatch further")
+         DispatchOK (sr.require (element? Dispatches [jtrue jfalse])
+                                 "function table dispatch marker must be boolean")
          Captures (sr.binders (sr.array (sr.get Entry "captures")))
          Args (sr.binders (sr.array (sr.get Entry "args")))
          Binders (append Captures Args)
@@ -121,17 +120,18 @@
 
 \\ Check the actual call closure of a pure callback. Definition purity and
 \\ dispatch markers are checked against every reached source definition; cycles
-\\ terminate by identity (module/name/arity). Dynamic function calls remain
-\\ outside this subset.
+\\ terminate by identity (module/name/arity). Closed runs can check selected
+\\ dynamic targets when invoked; quantified callback proofs cannot use this.
 (define st.pure-callback-target!
-  Body Files ->
+  Body Files Nested ->
     (let Module (sr.get Body "module")
          Name (sr.get Body "name")
          Args (sr.array (sr.get Body "args"))
          Source (sr.require (and (not (sr.runtime-builtin? Module Name (length Args)))
                                  (sr.has-def? Files Module Name (length Args)))
                             "function table callback must target a source definition")
-      (st.pure-closure! Files Module Name (length Args) [])))
+      (st.pure-closure! Files Module Name (length Args) []
+        (and Nested (= (sr.get-or Body "dispatches" jfalse) jtrue)))))
 
 (define st.module-file
   [File | More] Module ->
@@ -143,44 +143,45 @@
     (element? Target (sr.array (sr.get (st.module-file Files Current) "imports"))))
 
 (define st.pure-closure!
-  Files Module Name Arity Seen ->
-    (let Key [Module Name Arity]
+  Files Module Name Arity Seen Nested ->
+    (let Key [Module Name Arity Nested]
       (if (element? Key Seen) true
         (let Definition (sr.lookup-def Files Module Name Arity)
              Pure (sr.require (= (sr.get Definition "purity") "pure")
                               "pure callback closure reaches a non-pure definition")
-             NoDispatch (sr.require (= (sr.get-or Definition "dispatches" jfalse) jfalse)
+             NoDispatch (sr.require (or Nested (= (sr.get-or Definition "dispatches" jfalse) jfalse))
                                     "pure callback closure reaches a dispatching definition")
              SeenNow [Key | Seen]
-          (st.pure-scan! (sr.get Definition "body") Files Module SeenNow)))))
+          (st.pure-scan! (sr.get Definition "body") Files Module SeenNow
+            (and Nested (= (sr.get-or Definition "dispatches" jfalse) jtrue)))))))
 
 (define st.pure-scan-fields!
-  [] _ _ _ -> true
-  [[_ Value] | More] Files Module Seen ->
-    (and (st.pure-scan! Value Files Module Seen)
-         (st.pure-scan-fields! More Files Module Seen)))
+  [] _ _ _ _ -> true
+  [[_ Value] | More] Files Module Seen Nested ->
+    (and (st.pure-scan! Value Files Module Seen Nested)
+         (st.pure-scan-fields! More Files Module Seen Nested)))
 (define st.pure-scan-list!
-  [] _ _ _ -> true
-  [Value | More] Files Module Seen ->
-    (and (st.pure-scan! Value Files Module Seen)
-         (st.pure-scan-list! More Files Module Seen)))
+  [] _ _ _ _ -> true
+  [Value | More] Files Module Seen Nested ->
+    (and (st.pure-scan! Value Files Module Seen Nested)
+         (st.pure-scan-list! More Files Module Seen Nested)))
 (define st.pure-scan!
-  [jo Fields] Files Module Seen ->
+  [jo Fields] Files Module Seen Nested ->
     (let Node [jo Fields]
          Kind (sr.get-or Node "kind" missing)
-         CallOK (st.pure-scan-call! Kind Node Files Module Seen)
-      (and CallOK (st.pure-scan-fields! Fields Files Module Seen)))
-  [ja Values] Files Module Seen -> (st.pure-scan-list! Values Files Module Seen)
-  _ _ _ _ -> true)
+         CallOK (st.pure-scan-call! Kind Node Files Module Seen Nested)
+      (and CallOK (st.pure-scan-fields! Fields Files Module Seen Nested)))
+  [ja Values] Files Module Seen Nested -> (st.pure-scan-list! Values Files Module Seen Nested)
+  _ _ _ _ _ -> true)
 (define st.pure-scan-call!
-  "fun_call" _ _ _ _ ->
-    (sr.require false "nested function dispatch is unsupported in pure callbacks")
-  "local_call" Node Files Module Seen ->
+  "fun_call" _ _ _ _ Nested ->
+    (sr.require Nested "nested function dispatch requires a closed callback proof")
+  "local_call" Node Files Module Seen Nested ->
     (let Name (sr.get Node "name")
          Args (sr.array (sr.get Node "args"))
          Callee (sr.callee! Files Module Name (length Args))
-      (st.pure-call! Files Module Name (length Args) Seen))
-  "remote_call" Node Files Module Seen ->
+      (st.pure-call! Files Module Name (length Args) Seen Nested))
+  "remote_call" Node Files Module Seen Nested ->
     (let Target (sr.get Node "module")
          Name (sr.get Node "name")
          Args (sr.array (sr.get Node "args"))
@@ -190,30 +191,35 @@
                              "pure callback remote dependency is not imported")
          RemotePurity (ss.remote-purity! Node)
          Callee (sr.callee! Files Target Name (length Args))
-      (st.pure-call! Files Target Name (length Args) Seen))
-  _ _ _ _ _ -> true)
+      (st.pure-call! Files Target Name (length Args) Seen
+        (and Nested (= (sr.get-or Node "dispatches" jfalse) jtrue))))
+  _ _ _ _ _ _ -> true)
 (define st.pure-call!
-  Files Module Name Arity Seen ->
+  Files Module Name Arity Seen Nested ->
     (if (sr.runtime-builtin? Module Name Arity)
       (sr.require (and (not (ss.primitive? Module Name Arity))
-                       (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity))))
+                       (or Nested (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity)))))
                   "pure callback closure reaches a sequential or dispatching primitive")
-      (st.pure-closure! Files Module Name Arity Seen)))
+      (st.pure-closure! Files Module Name Arity Seen Nested)))
 
 (define st.apply-fun-entry!
-  Entry Files ->
+  Entry Files Context ->
     (let Pure (sr.require (= (sr.get Entry "purity") "pure")
                           "apply dispatcher selected a non-pure table entry")
-         NoDispatch (sr.require (= (sr.get-or Entry "dispatches" jfalse) jfalse)
+         Nested (element? [nested-pure-dispatch] Context)
+         NoDispatch (sr.require (or Nested (= (sr.get-or Entry "dispatches" jfalse) jfalse))
                                 "apply dispatcher selected a nested-dispatch table entry")
          Body (sr.get Entry "body")
          Direct (sr.require (and (= (sr.get Body "kind") "remote_call")
                                  (= (sr.get Body "purity") "pure"))
                             "apply dispatcher selected an unsupported table body")
+         DispatchMatch (sr.require (= (sr.get-or Entry "dispatches" jfalse)
+                                      (sr.get-or Body "dispatches" jfalse))
+                                    "callback table entry and body disagree on dispatch")
          TargetModule (sr.get Body "module")
          Imported (sr.require (st.imported? Files "Erlang.program" TargetModule)
                               "function table callback target is not imported")
-      (st.pure-callback-target! Body Files)))
+      (st.pure-callback-target! Body Files Nested)))
 
 (define sr.apply-dispatch?
   [[apply-dispatch] | _] -> true

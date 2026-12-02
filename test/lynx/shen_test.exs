@@ -871,15 +871,19 @@ defmodule Lynx.ShenTest do
       map([], _Function) -> [];
       map([Head | Tail], Function) -> [Function(Head) | map(Tail, Function)].
       increment(Value) -> Value + 1.
+      invoke(Function, Value) -> Function(Value).
 
       ensures() ->
           Identity = map([1, 2], fun(X) -> X end),
           Wrapped = map([1, 2], fun(X) -> {X} end),
           Incremented = map([1, 2], fun(X) -> increment(X) end),
+          Inner = fun(X) -> increment(X) end,
+          Nested = map([1, 2], fun(X) -> invoke(Inner, X) end),
           SameCallback = fun(X) -> X end,
           DifferentCallback = fun(X) -> {X} end,
           SameCallback =:= SameCallback andalso SameCallback =/= DifferentCallback andalso
-              is_list(Identity) andalso is_list(Wrapped) andalso Incremented == [2, 3].
+              is_list(Identity) andalso is_list(Wrapped) andalso
+              Incremented == [2, 3] andalso Nested == [2, 3].
       """, context.tmp_dir)
 
     {:module, ^module} = :code.load_binary(module, String.to_charlist("fixture"), beam)

@@ -208,7 +208,7 @@
 
 (define sk.eval-apply-helper
   Files [Module Name] ->
-    (sr.eval-call Files Module Name [] [[apply-dispatch] ] 1000))
+    (sr.eval-call Files Module Name [] [[apply-dispatch] [nested-pure-dispatch]] 1000))
 
 \\ The accepted parameterized apply schema is a structural-list map theorem:
 \\ requires is `proper_list(Input) andalso lists:member(Callback, Functions)`;
@@ -429,7 +429,8 @@
 (define sk.apply-rule
   Files [law [_ _ 0] [] Requirement Expectation] [] [all-map-orders] ->
     (and (sk.dispatch-table? Files)
-      (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[apply-dispatch]])))
+      (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation
+        [[apply-dispatch] [nested-pure-dispatch]])))
   Files [law Key [] Requirement Expectation] [] [apply-normalize] ->
     (sk.closed-apply Files [law Key [] Requirement Expectation] pure)
   Files [law Key Params Requirement Expectation] [] [apply-map-list Proof] ->

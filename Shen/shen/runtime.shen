@@ -821,7 +821,7 @@
       (if (= Entry missing)
         (sr.badfun Function)
         (if (sr.apply-dispatch? Context)
-          (let ApplySafe (st.apply-fun-entry! Entry Files)
+          (let ApplySafe (st.apply-fun-entry! Entry Files Context)
             (sr.dynamic-entry Entry Function Captures Args Files Context (- Fuel 1)))
           (sr.dynamic-entry Entry Function Captures Args Files Context (- Fuel 1))))))
 
@@ -903,7 +903,7 @@
            Name (sr.function-name Function)
            Entry (st.find-fun-entry Module Name Arity Files)
         (if (= Entry missing) [blocked "map callback is absent from the function table"]
-          (let ApplySafe (st.apply-fun-entry! Entry Files)
+          (let ApplySafe (st.apply-fun-entry! Entry Files Context)
             (sr.dynamic-call Files Function Args Context Fuel))))
       [blocked "external maps callbacks are unsupported"]))
 (define sr.map-filter

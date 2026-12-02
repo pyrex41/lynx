@@ -167,6 +167,23 @@ class NumericPrimitiveTests(unittest.TestCase):
         symbolic = self.expr('(sn.builtin "bsr" [[ev-int "3"] [ev-var "n"]] [])')
         self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
 
+    def test_integer_min_max_and_rounding_preserve_arbitrary_precision(self):
+        low, high = -(2**200), 2**200
+        self.assert_int_result("min", (high, low), low)
+        self.assert_int_result("max", (low, high), high)
+        for op in ("floor", "ceil", "round", "trunc"):
+            self.assert_int_result(op, (low,), low)
+        out = self.expr('(sn.builtin "min" [[ev-var "x"] [ev-int "1"]] [])')
+        self.assertIn("[blocked min or max requires the complete term order]", out)
+
+    def test_rounding_and_abs_raise_badarg_for_concrete_nonnumeric_values(self):
+        for op in ("abs", "floor", "ceil", "round", "trunc"):
+            with self.subTest(op=op):
+                out = self.expr(f'(sn.builtin "{op}" [[ev-atom "x"]] [])')
+                self.assertIn("[error error [ev-atom badarg]]", out)
+                symbolic = self.expr(f'(sn.builtin "{op}" [[ev-var "x"]] [])')
+                self.assertIn("[blocked rounding requires a known numeric case]", symbolic)
+
     def test_concrete_nonintegers_are_badarith_unknowns_block(self):
         for value in ('[ev-atom "x"]', '[ev-nil]', '[ev-cons [ev-int "1"] [ev-nil]]',
                       '[ev-tuple []]', '[ev-map []]'):

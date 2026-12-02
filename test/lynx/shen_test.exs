@@ -179,6 +179,23 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated integer min, max, and rounding preserve large values" do
+    {_module, beam} =
+      compile_elixir("""
+      def bounds(x, y), do: {min(x, y), max(x, y)}
+      def rounding(x), do: {floor(x), ceil(x), round(x), trunc(x)}
+
+      def ensures() do
+        big = 1_000_000_000_000_000_000_000_000_000_000
+        bounds(big, -big) === {-big, big} and rounding(-big) === {-big, -big, -big, -big}
+      end
+      """)
+
+    law = %{name: {:integer_bounds, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

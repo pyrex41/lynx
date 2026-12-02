@@ -92,6 +92,8 @@
 (define sn.builtin?
   "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true
   "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
+  "min" 2 -> true "max" 2 -> true
+  "floor" 1 -> true "ceil" 1 -> true "round" 1 -> true "trunc" 1 -> true
   "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
   "bnot" 1 -> true
   "band" 2 -> true "bor" 2 -> true "bxor" 2 -> true
@@ -102,7 +104,7 @@
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
   "+" [Value] Context ->
     (if (= (sr.integer-status Value Context) yes) [ok Value]
-      (if (sn.badarith-value? Value) (sn.bad)
+      (if (sr.nonnumeric? Value) (sn.bad)
         [blocked "unary plus requires a known integer case"]))
   "+" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A B)]]
   "+" [Left Right] Context -> (sn.add Left Right Context)
@@ -110,6 +112,18 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
+  "abs" [Value] _ -> (sn.rounding-unknown Value)
+  Op [Value] Context ->
+    (if (= (sr.integer-status Value Context) yes) [ok Value]
+      (sn.rounding-unknown Value))
+    where (element? Op ["floor" "ceil" "round" "trunc"])
+  "min" [[ev-int A] [ev-int B]] _ ->
+    [ok [ev-int (if (= (sn.compare-int A B) gt) B A)]]
+  "max" [[ev-int A] [ev-int B]] _ ->
+    [ok [ev-int (if (= (sn.compare-int A B) lt) B A)]]
+  Op [Value Value] _ -> [ok Value] where (element? Op ["min" "max"])
+  Op _ _ -> [blocked "min or max requires the complete term order"]
+    where (element? Op ["min" "max"])
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
   "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
@@ -133,19 +147,16 @@
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))
       [ok (sn.add-normal Left Right)]
-      (if (or (sn.badarith-value? Left) (sn.badarith-value? Right))
+      (if (or (sr.nonnumeric? Left) (sr.nonnumeric? Right))
         (sn.bad)
         [blocked "addition requires a known integer case"])))
 (define sn.badarith-args?
   [] -> false
-  [Value | More] -> (or (sn.badarith-value? Value) (sn.badarith-args? More)))
-(define sn.badarith-value?
-  [ev-atom _] -> true
-  [ev-nil] -> true
-  [ev-cons _ _] -> true
-  [ev-tuple _] -> true
-  [ev-map _] -> true
-  _ -> false)
+  [Value | More] -> (or (sr.nonnumeric? Value) (sn.badarith-args? More)))
+(define sn.rounding-unknown
+  Value ->
+    (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]
+      [blocked "rounding requires a known numeric case"]))
 (define sn.multiply
   A B -> (let A (sn.canonical A) B (sn.canonical B)
     (let M (sn.multiply-mag (sn.mag A) (sn.mag B))

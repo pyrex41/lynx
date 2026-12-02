@@ -138,12 +138,24 @@
                                  (not (= (sn.compare-int UnitText "256") gt)))
                             "binary segment unit must be between 1 and 256")
          Size (sr.get Segment "size")
-         SizeFields (sr.fields! Size ["kind" "span" "value"])
-         All (sr.require (and (= (sr.get Size "kind") "atom")
-                              (= (sr.get Size "value") "all"))
-                         "only all-sized binary construction segments are supported")
+         SizeFields (if (= (sr.get Size "kind") "var")
+                      (sr.fields! Size ["kind" "name" "span"])
+                      (sr.fields! Size ["kind" "span" "value"]))
+         SizeOK (if (and (= (sr.get Size "kind") "atom")
+                         (= (sr.get Size "value") "all")) true
+                    (if (= (sr.get Size "kind") "integer")
+                      (and (sr.require (not (= (sn.compare-int (sr.integer (sr.get Size "value")) "0") lt))
+                                       "binary segment size must be nonnegative")
+                           (sc.binary-static-width! (sr.integer (sr.get Size "value")) UnitText))
+                      (sc.value! Size Env)))
          Value (sc.value! (sr.get Segment "value") Env)
       0))
+
+(define sc.binary-static-width!
+  Size Unit ->
+    (let Width (st.segment-width Size (sn.small-from-mag Unit))
+      (sr.require (not (= (sn.compare-int Width "4096") gt))
+                  "binary segment width must be at most 4096 bits")))
 
 (define sc.eval-bitstring-constructor
   Segments Env ->
@@ -161,9 +173,14 @@
            Value (sc.integer-value (sr.eval-value (sr.get Segment "value") Env))
         (sc.add-segment Value Width Little More Env Bits))
       (if (= (sr.get Segment "type") "binary")
-        (let Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+        (let UnitText (sr.integer (sr.get Segment "unit"))
+             Unit (sn.small-from-mag UnitText)
+             SizeNode (sr.get Segment "size")
+             Size (if (and (= (sr.get SizeNode "kind") "atom")
+                           (= (sr.get SizeNode "value") "all"))
+                    all (sc.binary-size-value (sr.eval-value SizeNode Env)))
              Value (sr.eval-value (sr.get Segment "value") Env)
-          (sc.add-binary-segment Value Unit More Env Bits))
+          (sc.add-binary-segment Value Unit Size More Env Bits))
       (let Type (sr.get Segment "type")
            Little (= (sr.get Segment "endian") "little")
            Value (sc.utf-value (sr.eval-value (sr.get Segment "value") Env))
@@ -171,8 +188,7 @@
   _ _ _ -> [blocked "malformed bitstring segments"])
 (define sc.add-segment
   [integer Value] Width Little More Env Bits ->
-    (sc.eval-bitstring-segments More Env
-      (append Bits (st.integer-segment-bits Value Width Little)))
+    (sc.append-segment-bits (st.integer-segment-bits Value Width Little) More Env Bits)
   not-integer _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   unknown _ _ _ _ _ -> [blocked "bitstring segment value is symbolic"])
 (define sc.utf-value
@@ -186,21 +202,52 @@
   Value -> (if (= (sr.shape Value) unknown) unknown not-integer))
 (define sc.add-utf-segment
   [scalar Value] Type Little More Env Bits ->
-    (sc.eval-bitstring-segments More Env
-      (append Bits (st.utf-segment-bits Type Value Little)))
+    (sc.append-segment-bits (st.utf-segment-bits Type Value Little) More Env Bits)
   invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   not-integer _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   unknown _ _ _ _ _ -> [blocked "UTF segment value is symbolic"])
+(define sc.binary-size-value
+  [ev-int Size] -> [sized Size]
+  [ev-add _ _] -> unknown
+  Value -> (if (= (sr.shape Value) unknown) unknown invalid))
 (define sc.add-binary-segment
-  [ev-bitstring Bytes LastBits] Unit More Env Bits ->
-    (let Width (sn.small-from-mag (st.bitstring-size Bytes LastBits))
-      (if (= (st.small-rem Width Unit) 0)
-        (sc.eval-bitstring-segments More Env
-          (append Bits (st.take-count Width (st.bytes-to-bits Bytes))))
-        [error "error" [ev-atom "badarg"]]))
-  Value _ _ _ _ ->
+  [ev-bitstring Bytes LastBits] Unit all More Env Bits ->
+    (let WidthText (st.bitstring-size Bytes LastBits)
+      (if (= (sn.compare-int WidthText "4096") gt)
+        [blocked "bitstring construction exceeds the supported width"]
+        (let Width (sn.small-from-mag WidthText)
+          (if (= (st.small-rem Width Unit) 0)
+            (sc.add-binary-prefix Bytes Width More Env Bits)
+            [error "error" [ev-atom "badarg"]]))))
+  [ev-bitstring Bytes LastBits] Unit [sized Size] More Env Bits ->
+    (if (= (sn.compare-int Size "0") lt) [error "error" [ev-atom "badarg"]]
+      (let WidthText (st.segment-width Size Unit)
+           Available (st.bitstring-size Bytes LastBits)
+        (if (= (sn.compare-int WidthText Available) gt)
+          [error "error" [ev-atom "badarg"]]
+          (if (= (sn.compare-int WidthText "4096") gt)
+            [blocked "bitstring construction exceeds the supported width"]
+            (sc.add-binary-prefix Bytes (sn.small-from-mag WidthText) More Env Bits)))))
+  [ev-bitstring _ _] _ unknown _ _ _ -> [blocked "binary segment size is symbolic"]
+  Value _ _ _ _ _ ->
     (if (= (sr.shape Value) unknown) [blocked "binary segment value is symbolic"]
       [error "error" [ev-atom "badarg"]]))
+
+(define sc.add-binary-prefix
+  Bytes Width More Env Bits ->
+    (if (> (+ (length Bits) Width) 4096)
+      [blocked "bitstring construction exceeds the supported width"]
+      (let ByteCount (st.small-div (+ Width 7) 8)
+           Prefix (st.take-count ByteCount Bytes)
+           NewBits (st.take-count Width (st.bytes-to-bits Prefix))
+        (sc.append-segment-bits NewBits More Env Bits))))
+
+(define sc.append-segment-bits
+  NewBits More Env Bits ->
+    (if (> (+ (length Bits) (length NewBits)) 4096)
+      [blocked "bitstring construction exceeds the supported width"]
+      (sc.eval-bitstring-segments More Env (append Bits NewBits))))
+
 (define sc.integer-value
   [ev-int Value] -> [integer Value]
   [ev-add _ _] -> unknown

@@ -420,6 +420,17 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, [value("bitstring", ["1"], "0")],
                    expected=node("error", "error", value("atom", "badarg")))
 
+    def test_sized_binary_resource_limits_block_instead_of_raising_badarg(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {item["name"]: item["body"] for item in translated["files"][0]["contents"]}
+        data = value("bitstring", ["0"] * 513, "0")
+        blocked = node("blocked", "bitstring construction exceeds the supported width")
+        self.probe(fixture(1, definitions["binary_all"]), [data], expected=blocked)
+        self.probe(fixture(2, definitions["binary_prefix"]), [data, value("int", "513")],
+                   expected=blocked)
+        self.probe(fixture(2, definitions["binary_prefix"]), [data, value("int", "1")],
+                   expected=ok(value("bitstring", ["0"], "0")))
+
     def test_frontend_binary_and_bitstring_tail_units_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
         definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
@@ -439,6 +450,30 @@ class RuntimeBoundaryTests(unittest.TestCase):
                                         (binary_case[1]["patterns"][0], binary_case[1]["body"])])
         bits = value("bitstring", ["181"], "0")
         self.probe(fixture(1, binary_program), [bits], expected=ok(value("atom", "other")))
+
+    def test_frontend_fixed_and_dynamic_binary_construction_sizes(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        source = value("bitstring", ["171", "205"], "0")
+        body = definitions["binary_prefix"]["body"]
+        # A fixed count of one consumes one byte; two consumes both bytes.
+        for size, expected in ((1, value("bitstring", ["171"], "0")),
+                               (2, source)):
+            with self.subTest(kind="binary_prefix", size=size):
+                self.probe(fixture(2, body), [source, value("int", str(size))],
+                           expected=ok(expected))
+
+        unit_body = definitions["bitstring_unit"]["body"]
+        for size, expected in ((1, value("bitstring", ["160"], "3")),
+                               (2, value("bitstring", ["168"], "6"))):
+            with self.subTest(kind="bitstring_unit", size=size):
+                self.probe(fixture(2, unit_body), [source, value("int", str(size))],
+                           expected=ok(expected))
+        badarg = node("error", "error", value("atom", "badarg"))
+        self.probe(fixture(2, unit_body), [source, value("int", "6")], expected=badarg)
+        for invalid_size in (value("int", "-1"), value("atom", "not_an_integer")):
+            with self.subTest(invalid_size=invalid_size):
+                self.probe(fixture(2, body), [source, invalid_size], expected=badarg)
 
     def test_frontend_utf_patterns_decode_scalars_and_preserve_bitstring_tails(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())

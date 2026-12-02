@@ -236,13 +236,18 @@
     (and (sj.known-call? Files Module Name Args)
       (and (sj.valid-values-in-scope? Args Refinements)
         (and (sj.valid-value-in-scope? Value Refinements)
-          (= (sr.eval-call-with-facts Files Module Name Args
-                (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))))
+          (let EvalContext (sj.eval-context Refinements Context)
+            (sj.exact-return? (sr.eval-call-with-facts Files Module Name Args EvalContext 1000 Facts)
+                              Value EvalContext)))))
   Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate] ->
     (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
       (= (sr.eval-call-with-facts Files Module Name Args
             (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))
   _ _ _ _ _ _ _ -> false)
+
+(define sj.exact-return?
+  [ok Actual] Expected Context -> (= (sr.equal Actual Expected Context true) yes)
+  _ _ _ -> false)
 
 \\ Auxiliary propositions are closed and refer only to known, validated calls.
 (define sj.refinement-names

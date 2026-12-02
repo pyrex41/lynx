@@ -39,6 +39,22 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [evaluate])', 'false')
         self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [axiom])', 'false')
 
+    def test_evaluate_known_uses_exact_equality_under_checked_bounds(self):
+        call = '"Erlang.erlang" "-" [[ev-var "x"] [ev-int "1"]]'
+        expected = f'[returns {call} [ev-int "1"]]'
+        wrong = f'[returns {call} [ev-int "2"]]'
+        lower = '[integer-bound "x" "2" at-least]'
+        upper = '[integer-bound "x" "3" below]'
+        typed = '["x" integer]'
+        self.check(f'(sj.check-context [] [] [{typed} {lower} {upper}] [] '
+                   f'{expected} [evaluate-known])', 'true')
+        self.check(f'(sj.check-context [] [] [{typed} {lower} {upper}] [] '
+                   f'{wrong} [evaluate-known])', 'false')
+        self.check(f'(sj.check-context [] [] [{typed} {lower}] [] '
+                   f'{expected} [evaluate-known])', 'false')
+        self.check(f'(sj.check-context [] [] [{lower} {upper}] [] '
+                   f'{expected} [evaluate-known])', 'false')
+
     def test_facts_are_proved_before_use_and_remain_lexically_scoped(self):
         a = '[returns "M" "a" [] [ev-atom "true"]]'
         b = '[returns "M" "b" [] [ev-atom "true"]]'

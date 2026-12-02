@@ -220,6 +220,53 @@ class KernelBoundaryTests(unittest.TestCase):
                            induction, node("forall-elim", invariant,
                            node("ev-var", "unbound"), node("hypothesis")))))
 
+    def test_otp_sum_totality_from_quantified_accumulator_invariant(self):
+        def v(n): return node('ev-var',n)
+        def r(m,n,args,val=node('ev-atom','true')): return node('returns',m,n,args,val)
+        def imp(a,b): return node('implies',a,b)
+        def arr(v):return node('ev-int',str(v))
+        def exists(l,a):return node('exists-integer','w',r('Erlang.lists','sum',[l,a],v('w')))
+        def isint(x):return r('Erlang.erlang','is_integer',[x])
+        def valid(x):return r('Erlang.sum','integer_list',[x])
+        def specialize(f,vv,pr):return node('forall-elim',f,vv,pr)
+        def apply(a,f,p):return node('apply',a,f,p)
+        h=node('ev-var','head');t=v('tail');a=v('acc');x=v('x0');l=v('l');nil=node('ev-nil');pair=node('ev-cons',h,t);add=node('ev-add',a,h)
+        inner=node('forall','a',imp(isint(v('a')),imp(valid(l),exists(l,v('a')))))
+        inv=node('forall','l',inner)
+        IH=node('forall','a',imp(isint(v('a')),imp(valid(t),exists(t,v('a')))))
+        hyp=node('hypothesis'); evaluate=node('evaluate'); intro=lambda p:node('intro',p)
+        # instantiate IH and discharge both antecedents using list predicate projection
+        projection=node('andalso-part','right',valid(pair),hyp)
+        ih=specialize(IH,add,hyp)
+        tailproof=apply(valid(t),apply(isint(add),ih,evaluate),projection)
+        fact=r('Erlang.lists','sum',[t,add],v('result'))
+        nextp=node('with-fact',fact,hyp,node('exists-integer-intro',v('result'),evaluate))
+        step=node('exists-integer-elim',exists(t,add),'result',tailproof,nextp)
+        cons=node('forall-intro','acc',node('cases-integer','acc',node('cases-integer','head',intro(intro(step)),intro(node('vacuous'))),node('vacuous')))
+        base=node('forall-intro','acc',node('cases-integer','acc',intro(intro(node('exists-integer-intro',a,evaluate))),node('vacuous')))
+        other=node('forall-intro','acc',node('cases-integer','acc',intro(node('vacuous')),node('vacuous')))
+        proof=node('induct-list','head','tail',base,cons,other)
+        # use IH instantiated at x,0 and actual original precondition
+        f1=specialize(inv,x,hyp); innerx=node('forall','a',imp(isint(v('a')),imp(valid(x),exists(x,v('a')))))
+        f2=specialize(innerx,arr(0),f1)
+        resultproof=apply(valid(x),apply(isint(arr(0)),f2,node('evaluate-known')),hyp)
+        fact0=r('Erlang.lists','sum',[x,arr(0)],v('result'))
+        finish=node('exists-integer-elim',exists(x,arr(0)),'result',resultproof,node('with-fact',fact0,hyp,node('evaluate')))
+        certificate=node('returns',node('with-aux',inv,proof,intro(finish)))
+        program=json.loads((ROOT/'test/fixtures/translations/sum.json').read_text())
+        s=program['files'][1]
+        # source predicate compiled into same Core tree forms as other fixtures
+        match={'kind':'match','expressions':[var(0)],'span':[],'cases':[
+         {'patterns':[{'kind':'nil','span':[]}],'body':returned(atom('true')),'span':[]},
+         {'patterns':[{'kind':'cons','head':var('h'),'tail':var('t'),'span':[]}],
+          'body':{'kind':'andalso','left':remote('is_integer',var('h')),'right':local('integer_list',var('t')),'span':[]},'span':[]},
+         {'patterns':[var('other')],'body':returned(atom('false')),'span':[]} ]}
+        s['contents'].append(definition('integer_list',1,match))
+        s['contents'].append(definition('sum_integer',1,{'kind':'bind','vars':[var('result')],'computation':local('sum',var(0)),'body':remote('is_integer',var('result')),'span':[]}))
+        program['files'][2]['contents']=[theorem('totality',['x0'],'integer_list','sum_integer')]
+        self.verified(program, certificate)
+        self.rejected(program, node("returns", node("with-aux", inv, node("hypothesis"), intro(finish))))
+
     def test_true_andalso_allows_only_the_exact_source_operand(self):
         requires = {"kind": "andalso", "left": local("ensures", var(0), var(1)),
                     "right": remote("is_integer", var(1)), "span": []}

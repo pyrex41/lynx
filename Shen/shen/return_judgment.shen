@@ -38,7 +38,7 @@
         (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements] Context Facts
           (sj.substitute Name [ev-var Fresh] Body) Proof)))
   Files Allowed Refinements Context Facts Goal [forall-elim [forall Name Body] Value Proof] ->
-    (and (sj.valid-value? Value (sj.refinement-names Refinements))
+    (and (sj.valid-value-in-scope? Value Refinements)
       (and (sj.capture-free? Name Value Body)
         (and (= Goal (sj.substitute Name Value Body))
           (sj.derive-scoped Files Allowed Refinements Context Facts [forall Name Body] Proof))))
@@ -119,6 +119,11 @@
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
+  Files _ Refinements _ Facts [returns Module Name Args Value] [evaluate-known] ->
+    (and (sj.known-call? Files Module Name Args)
+      (and (sj.valid-values-in-scope? Args Refinements)
+        (and (sj.valid-value-in-scope? Value Refinements)
+          (= (sr.eval-call-with-facts Files Module Name Args Refinements 1000 Facts) [ok Value]))))
   Files Allowed Refinements _ Facts [returns Module Name Args Value] [evaluate] ->
     (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
       (= (sr.eval-call-with-facts Files Module Name Args Refinements 1000 Facts) [ok Value]))
@@ -136,6 +141,20 @@
   [ev-atom Name] _ -> (string? Name)
   [ev-nil] _ -> true
   [ev-cons Head Tail] Scope -> (and (sj.valid-value? Head Scope) (sj.valid-value? Tail Scope))
+  _ _ -> false)
+
+(define sj.valid-value-in-scope?
+  [ev-add Left Right] Refinements ->
+    (and (sj.integer-witness? [ev-add Left Right] Refinements)
+      (and (sj.valid-value-in-scope? Left Refinements) (sj.valid-value-in-scope? Right Refinements)))
+  [ev-cons Head Tail] Refinements ->
+    (and (sj.valid-value-in-scope? Head Refinements) (sj.valid-value-in-scope? Tail Refinements))
+  Value Refinements -> (sj.valid-value? Value (sj.refinement-names Refinements)))
+
+(define sj.valid-values-in-scope?
+  [] _ -> true
+  [Value | More] Refinements ->
+    (and (sj.valid-value-in-scope? Value Refinements) (sj.valid-values-in-scope? More Refinements))
   _ _ -> false)
 
 (define sj.valid-values?
@@ -169,15 +188,15 @@
     (or (sj.allowed-call? Module Name Args Allowed)
       (and (element? validated-calls Allowed)
         (and (sj.known-call? Files Module Name Args)
-          (sj.valid-values? Args (sj.refinement-names Refinements))))))
+          (sj.valid-values-in-scope? Args Refinements)))))
 
 (define sj.allowed-return?
   Files Module Name Args Value Allowed Refinements ->
     (or (element? [returns Module Name Args Value] Allowed)
       (and (element? validated-calls Allowed)
         (and (sj.known-call? Files Module Name Args)
-          (and (sj.valid-values? Args (sj.refinement-names Refinements))
-               (sj.valid-value? Value (sj.refinement-names Refinements)))))))
+          (and (sj.valid-values-in-scope? Args Refinements)
+               (sj.valid-value-in-scope? Value Refinements))))))
 
 (define sj.allowed-call?
   Module Name Args [[returns Module Name Args _] | _] -> true

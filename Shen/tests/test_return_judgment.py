@@ -139,3 +139,13 @@ class ReturnJudgmentTests(unittest.TestCase):
                                 ('[ev-int "malformed"]', 'false'), ('[ev-exception "error"]', 'false')):
             self.check(f'(sj.check [] [] {goal} [exists-intro {value} [intro [hypothesis]]])',
                        expected)
+
+    def test_specialization_arithmetic_requires_integer_operands(self):
+        value = '[ev-add [ev-var "x"] [ev-int "1"]]'
+        self.check(f'(sj.valid-value-in-scope? {value} [["x" integer]])', 'true')
+        self.check(f'(sj.valid-value-in-scope? {value} [["x" bound]])', 'false')
+        self.check('(sj.valid-value-in-scope? [ev-add [ev-atom "true"] [ev-int "1"]] [])', 'false')
+        claim = '[returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]]'
+        self.check(f'(sj.check [] [] {claim} [evaluate-known])', 'true')
+        forged = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
+        self.check(f'(sj.check [] [] {forged} [evaluate-known])', 'false')

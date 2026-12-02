@@ -68,6 +68,8 @@ public inductive ReturnGoal (Atom : Type) where
   | returns (claim : Atom)
   | implies (premise conclusion : ReturnGoal Atom)
   | both (left right : ReturnGoal Atom)
+  | allTerms (body : Term → ReturnGoal Atom)
+  | someTerm (body : Term → ReturnGoal Atom)
   | allIntegers (body : Int → ReturnGoal Atom)
   | someInteger (body : Int → ReturnGoal Atom)
 
@@ -75,6 +77,8 @@ public inductive ReturnGoal (Atom : Type) where
   | .returns claim => returns claim
   | .implies premise conclusion => premise.Holds returns → conclusion.Holds returns
   | .both left right => left.Holds returns ∧ right.Holds returns
+  | .allTerms body => ∀ value, (body value).Holds returns
+  | .someTerm body => ∃ value, (body value).Holds returns
   | .allIntegers body => ∀ value, (body value).Holds returns
   | .someInteger body => ∃ value, (body value).Holds returns
 
@@ -91,6 +95,15 @@ public inductive ReturnProof {Atom : Type} (evaluates : Atom → Prop) :
       ReturnProof evaluates context (.both left right)
   | bothLeft : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context left
   | bothRight : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context right
+  | allTermsIntro : (∀ value, ReturnProof evaluates context (body value)) →
+      ReturnProof evaluates context (.allTerms body)
+  | allTermsElim : ReturnProof evaluates context (.allTerms body) →
+      ReturnProof evaluates context (body value)
+  | someTermIntro : ReturnProof evaluates context (body value) →
+      ReturnProof evaluates context (.someTerm body)
+  | someTermElim : ReturnProof evaluates context (.someTerm body) →
+      (∀ value, ReturnProof evaluates (body value :: context) goal) →
+      ReturnProof evaluates context goal
   | allIntegersIntro : (∀ value, ReturnProof evaluates context (body value)) →
       ReturnProof evaluates context (.allIntegers body)
   | allIntegersElim : ReturnProof evaluates context (.allIntegers body) →
@@ -122,6 +135,16 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
   | bothIntro _ _ ihLeft ihRight => exact ⟨ihLeft assumptions, ihRight assumptions⟩
   | bothLeft _ ih => exact (ih assumptions).1
   | bothRight _ ih => exact (ih assumptions).2
+  | allTermsIntro _ ih => exact fun value => ih value assumptions
+  | allTermsElim _ ih => exact ih assumptions _
+  | someTermIntro _ ih => exact ⟨_, ih assumptions⟩
+  | someTermElim _ _ ihWitness ihBody =>
+      obtain ⟨value, witness⟩ := ihWitness assumptions
+      apply ihBody value
+      intro premise member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact witness
+      · exact assumptions _ member
   | allIntegersIntro _ ih => exact fun value => ih value assumptions
   | allIntegersElim _ ih => exact ih assumptions _
   | someIntegerIntro _ ih => exact ⟨_, ih assumptions⟩

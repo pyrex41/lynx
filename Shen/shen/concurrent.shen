@@ -68,6 +68,7 @@
 \\ an invalid pattern blocks exploration rather than guessing non-matching.
 (define cc.pattern-ready
   [any] _ -> yes
+  [reference] _ -> yes
   [equals Expression] Env -> (cc.pattern-value (cc.value Expression Env))
   _ _ -> [unknown "unsupported receive pattern"])
 (define cc.pattern-value
@@ -80,6 +81,8 @@
     (cc.select-match (cc.match Pattern Message Env) Message More Pattern Env))
 (define cc.match
   [any] _ _ -> yes
+  [reference] [reference _] _ -> yes
+  [reference] _ _ -> no
   [equals Expression] Message Env -> (cc.match-value (cc.value Expression Env) Message)
   _ _ _ -> [unknown "unsupported receive pattern"])
 (define cc.match-value
@@ -97,7 +100,9 @@
 \\ Every running process may independently take its own step or handle the
 \\ first pending signal. Both choices are emitted when both are enabled.
 (define cc.steps
-  [configuration Next Processes] -> (cc.steps-processes Processes Next Processes))
+  [configuration Next Processes] ->
+    (append (cc.steps-processes Processes Next Processes)
+      (cc.timer-steps Processes Next Processes)))
 (define cc.steps-processes
   [] _ _ -> []
   [Process | More] Next Processes ->
@@ -111,6 +116,66 @@
   [process Id Env _ _ _ [exiting Parent Reference Reason]] Next Processes ->
     (cc.monitor-down-step Id Env Parent Reference Reason Next Processes)
   _ _ _ -> [])
+(define cc.timer-steps
+  [] _ _ -> []
+  [[process Owner Env _ _ _ _] | More] Next Processes ->
+    (append (cc.timer-steps-owner Owner Env Next Processes)
+      (cc.timer-steps More Next Processes)))
+(define cc.timer-steps-owner
+  Owner [[timer-state Reference Target Message active] | More] Next Processes ->
+    (append (cc.timer-steps-owner Owner More Next Processes)
+      [[transition [fire-timer Owner Reference]
+        (cc.timer-fire Owner Reference Target Message Next Processes)]])
+  Owner [_ | More] Next Processes -> (cc.timer-steps-owner Owner More Next Processes)
+  _ [] _ _ -> [])
+(define cc.timer-fire
+  Owner Reference Target Message Next Processes ->
+    (let Updated [configuration Next (cc.timer-set Owner Reference fired Processes)]
+      (cc.enqueue Updated -1 Target Message)))
+(define cc.timer-set
+  Owner Reference Status [[process Owner Env Code Queue Mailbox ProcessStatus] | More] ->
+    [[process Owner (cc.timer-set-env Reference Status Env) Code Queue Mailbox ProcessStatus] | More]
+  Owner Reference Status [Process | More] ->
+    [Process | (cc.timer-set Owner Reference Status More)]
+  _ _ _ [] -> [])
+(define cc.timer-set-env
+  Reference Status [[timer-state Reference Target Message _] | More] ->
+    [[timer-state Reference Target Message Status] | More]
+  Reference Status [Binding | More] -> [Binding | (cc.timer-set-env Reference Status More)]
+  _ _ [] -> [])
+(define cc.timer-prune-processes
+  Target [[process Id Env Code Queue Mailbox Status] | More] ->
+    [[process Id (cc.timer-prune-env Target Env) Code Queue Mailbox Status]
+      | (cc.timer-prune-processes Target More)]
+  _ [] -> [])
+(define cc.timer-prune-env
+  Target [[timer-state Reference Destination Message Status] | More] ->
+    (if (= Target Destination)
+      [[timer-state Reference Destination Message cancelled]
+        | (cc.timer-prune-env Target More)]
+      [[timer-state Reference Destination Message Status]
+        | (cc.timer-prune-env Target More)])
+  Target [Binding | More] -> [Binding | (cc.timer-prune-env Target More)]
+  _ [] -> [])
+(define cc.timer-state
+  Reference [[timer-state Reference _ _ Status] | _] -> Status
+  Reference [_ | More] -> (cc.timer-state Reference More)
+  _ [] -> missing)
+(define cc.timer-global-info
+  Reference [[process Owner Env _ _ _ _] | More] ->
+    (cc.timer-global-info-next (cc.timer-env-info Owner Reference Env)
+      Reference More)
+  _ [] -> missing)
+(define cc.timer-global-info-next
+  missing Reference More -> (cc.timer-global-info Reference More)
+  Info _ _ -> Info)
+(define cc.timer-env-info
+  Owner Reference [[timer-state Reference _ _ Status] | _] -> [found [Owner Status]]
+  Owner Reference [_ | More] -> (cc.timer-env-info Owner Reference More)
+  _ _ [] -> missing)
+(define cc.running?
+  [found [process _ _ _ _ _ running]] -> yes
+  _ -> no)
 (define cc.handle
   _ _ _ [] _ _ _ _ -> []
   Id Env _ [[exit-signal Id Reason] | More] Mailbox [await-exit] Next Processes ->
@@ -154,6 +219,12 @@
       Id Env Queue Mailbox Next Processes)
   Id Env [[exit-send Name Target Reason] | More] Queue Mailbox Next Processes ->
     (cc.exit-send-values (cc.value Target Env) (cc.value Reason Env)
+      Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[send-after Name Target Message] | More] Queue Mailbox Next Processes ->
+    (cc.send-after-values (cc.value Target Env) (cc.value Message Env)
+      Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[cancel-timer Name Reference] | More] Queue Mailbox Next Processes ->
+    (cc.cancel-timer-values (cc.value Reference Env)
       Name Id Env More Queue Mailbox Next Processes)
   Id Env [[receive Name Pattern] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
@@ -213,7 +284,8 @@
   Id Env _ _ _ _ Next Processes Source Reason ->
     [[transition [exit-signal Id Source Reason] [configuration Next
       (cc.replace Id [process Id Env [] [] []
-        (cc.process-exit-status (cc.monitor-info Env) (cc.exit-reason Reason))] Processes)]]])
+        (cc.process-exit-status (cc.monitor-info Env) (cc.exit-reason Reason))]
+        (cc.timer-prune-processes Id Processes))]]])
 (define cc.enqueue-exit
   [configuration Next Processes] Source Target Reason ->
     (cc.enqueue-exit-found (cc.find Target Processes) Next Processes Source Reason))
@@ -238,10 +310,50 @@
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ _ _ _ _ _ _ _ _ _ -> [[unsupported "exit-send target is not a PID"]])
+(define cc.send-after-values
+  [found [pid Target]] [found Message] Name Id Env More Queue Mailbox Next Processes ->
+    (if (and (string? Name) (= (cc.running? (cc.find Target Processes)) yes))
+      (let Reference [reference Next]
+           Parent [process Id [[Name Reference] [timer-state Reference Target Message active] | Env]
+             More Queue Mailbox running]
+        [[transition [send-after Id Reference Target Message]
+          [configuration (+ Next 1) (cc.replace Id Parent Processes)]]])
+      [[unsupported "send_after destination is outside the live local PID fragment"]])
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ _ _ -> [[unsupported "send_after destination is not a PID"]])
+(define cc.cancel-timer-values
+  [found [reference Reference]] Name Id Env More Queue Mailbox Next Processes ->
+    (cc.cancel-timer-owner (cc.timer-global-info [reference Reference] Processes)
+      Reference Name Id Env More Queue Mailbox Next Processes)
+  [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ _ -> [[unsupported "cancel_timer requires a reference"]])
+(define cc.cancel-timer-owner
+  [found [Owner active]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.cancel-timer-step active Owner Reference Name Id Env More Queue Mailbox Next Processes)
+  [found [Owner Status]] Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.cancel-timer-step Status Owner Reference Name Id Env More Queue Mailbox Next Processes)
+  missing Reference Name Id Env More Queue Mailbox Next Processes ->
+    (cc.cancel-timer-step missing Id Reference Name Id Env More Queue Mailbox Next Processes))
+(define cc.cancel-timer-step
+  active Owner Reference Name Id Env More Queue Mailbox Next Processes ->
+    (let Result [integer 0]
+         UpdatedProcesses (cc.timer-set Owner [reference Reference] cancelled Processes)
+         UpdatedEnv [[Name Result] | (cc.timer-set-env [reference Reference] cancelled Env)]
+      [[transition [cancel-timer Id Reference [integer 0]]
+        [configuration Next (cc.replace Id
+          [process Id UpdatedEnv More Queue Mailbox running] UpdatedProcesses)]]])
+  _ _ Reference Name Id Env More Queue Mailbox Next Processes ->
+    (let Result [atom "false"]
+         UpdatedEnv [[Name Result] | Env]
+      [[transition [cancel-timer Id Reference [atom "false"]]
+        [configuration Next (cc.replace Id
+          [process Id UpdatedEnv More Queue Mailbox running] Processes)]]]))
 \\ A monitor belongs to the process record, outside closure captures.
 (define cc.capture-env
   [[monitor _ _] | More] -> (cc.capture-env More)
   [[watching _] | More] -> (cc.capture-env More)
+  [[timer-state _ _ _ _] | More] -> (cc.capture-env More)
   [Binding | More] -> [Binding | (cc.capture-env More)]
   [] -> [])
 (define cc.monitor-info
@@ -292,12 +404,20 @@
   [selected Message Rest] _ Name Id Env MatchCode _ Queue Mailbox Next Processes ->
     [[transition [receive Id Message] [configuration Next
       (cc.replace Id [process Id [[Name Message] | Env] MatchCode Queue Rest running] Processes)]]]
-  none [found Timeout] Name Id Env _ TimeoutCode [] Mailbox Next Processes ->
-    [[transition [timeout Id] [configuration Next
-      (cc.replace Id [process Id [[Name Timeout] | Env] TimeoutCode [] Mailbox running] Processes)]]]
-  none [found _] _ _ _ _ [_ | _] _ _ _ _ -> []
+  none [found Timeout] Name Id Env _ TimeoutCode Queue Mailbox Next Processes ->
+    (cc.receive-timeout-or-clock-queue (cc.only-clock-signals? Queue)
+      Timeout Name Id Env TimeoutCode Queue Mailbox Next Processes)
   [unknown Reason] _ _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.only-clock-signals?
+  [] -> yes
+  [[signal -1 _] | More] -> (cc.only-clock-signals? More)
+  _ -> no)
+(define cc.receive-timeout-or-clock-queue
+  yes Timeout Name Id Env TimeoutCode Queue Mailbox Next Processes ->
+    [[transition [timeout Id] [configuration Next
+      (cc.replace Id [process Id [[Name Timeout] | Env] TimeoutCode Queue Mailbox running] Processes)]]]
+  _ _ _ _ _ _ _ _ _ _ -> [])
 (define cc.demonitor-values
   [found [reference Reference]] [found Options] Name Id Env More Queue Mailbox Next Processes ->
     (cc.demonitor-options Options [reference Reference] Name Id Env More Queue Mailbox Next Processes)
@@ -394,7 +514,8 @@
   [found Value] Id Env Queue Mailbox Next Processes ->
     [[transition [exit Id Value] [configuration Next
       (cc.replace Id [process Id Env [] Queue Mailbox
-        (cc.return-process-status (cc.monitor-info Env) Value)] Processes)]]]
+        (cc.return-process-status (cc.monitor-info Env) Value)]
+        (cc.timer-prune-processes Id Processes))]]]
   [unknown Reason] _ _ _ _ _ _ -> [[unsupported Reason]])
 
 (define cc.finished?

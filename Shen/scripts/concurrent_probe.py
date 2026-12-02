@@ -210,7 +210,8 @@ class Compiler:
                 return self.call_source(target, name, args, continuation, depth - 1)
             expected_purity = {"self": "sequential", "spawn": "concurrent", "spawn_monitor": "concurrent",
                                "send": "concurrent", "exit": "concurrent", "element": "pure",
-                               "demonitor": "concurrent",
+                               "demonitor": "concurrent", "send_after": "concurrent",
+                               "cancel_timer": "concurrent",
                                "+": "pure", "==": "pure", "=:=": "pure"}.get(name)
             if expected_purity is None or node.get("purity") != expected_purity:
                 raise Unsupported("unsupported or inconsistent Erlang call purity")
@@ -243,6 +244,13 @@ class Compiler:
                 return [form("builtin", out, "element", [self.term(args[0]), self.term(args[1])])] + continuation(form("variable", out))
             if name == "demonitor" and len(args) == 2:
                 return [form("demonitor", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
+            if name == "send_after" and len(args) == 3:
+                timeout = self.term(args[0])
+                if timeout != form("literal", form("integer", 0)):
+                    raise Unsupported("only zero-delay send_after is modeled")
+                return [form("send-after", out, self.term(args[1]), self.term(args[2]))] + continuation(form("variable", out))
+            if name == "cancel_timer" and len(args) == 1:
+                return [form("cancel-timer", out, self.term(args[0]))] + continuation(form("variable", out))
             if name in ("+", "==", "=:=") and len(args) == 2:
                 operation = "add" if name == "+" else "equal"
                 return [form("builtin", out, operation, [self.term(arg) for arg in args])] + continuation(form("variable", out))
@@ -255,12 +263,28 @@ class Compiler:
             case = cases[0]
             pattern = case.get("pattern", {})
             guard = case.get("guard", {})
-            if guard.get("kind") != "return" or guard.get("values") != [{"kind": "atom", "value": "true", "span": []}]:
+            reference_guard = (
+                guard.get("kind") == "remote_call"
+                and guard.get("module") == "Erlang.erlang"
+                and guard.get("name") == "is_reference"
+                and guard.get("purity") == "pure"
+                and len(guard.get("args", [])) == 1
+                and variable(guard["args"][0]) == variable(node.get("message", {}))
+            )
+            true_guard = (guard.get("kind") == "return"
+                          and guard.get("values") == [{"kind": "atom", "value": "true", "span": []}])
+            if not true_guard and not reference_guard:
                 raise Unsupported("receive guard is unsupported")
             out = self.fresh()
             extended = dict(env)
             binders = case.get("vars", [])
-            if pattern.get("kind") == "var":
+            if reference_guard:
+                if (pattern.get("kind") != "var" or len(binders) != 1
+                        or variable(binders[0]) != variable(pattern)):
+                    raise Unsupported("is_reference guard is not bound to its receive pattern")
+                extended[variable(pattern)] = form("variable", out)
+                selector = form("reference")
+            elif pattern.get("kind") == "var":
                 if binders == []:
                     pass
                 elif len(binders) == 1 and variable(binders[0]) == variable(pattern):
@@ -324,9 +348,9 @@ def compile_function(request, module, name):
     tables = [file.get("module") + "." + item.get("name") for file in files
               for item in file.get("contents", []) if item.get("kind") == "fun_table"
               and isinstance(file.get("module"), str) and isinstance(item.get("name"), str)]
-    if len(tables) != 1:
+    if len(tables) > 1:
         raise Unsupported("closed function requires one unambiguous function table")
-    compiler = Compiler(files, tables[0])
+    compiler = Compiler(files, tables[0] if tables else "Erlang.program.fun_table")
     return compiler.call_closed_function(module, name)
 
 

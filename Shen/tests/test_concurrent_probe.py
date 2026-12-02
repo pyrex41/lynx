@@ -18,6 +18,7 @@ MONITOR_KILL_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_kill_request.json"
 EXIT_SEND_RACE_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_race_request.json"
 EXIT_SEND_INTERLEAVING_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_interleaving_request.json"
 DEMONITOR_FLUSH_FIXTURE = ROOT / "Shen/tests/fixtures/demonitor_flush_request.json"
+TIMER_CANCEL_FIXTURE = ROOT / "Shen/tests/fixtures/timer_cancel_request.json"
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -269,3 +270,61 @@ class ConcurrentProbeTests(unittest.TestCase):
                                  "flush=[{false,timeout},{true,timeout}]"})
         self.assertIn(lines[1], {"without=[{false,{'DOWN',normal}}]",
                                  "without=[{false,{'DOWN',normal}},{true,timeout}]"})
+
+    def test_closed_timer_cancel_race_and_forced_fire_before_cancel(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        expected = {
+            "run": (
+                "[[tuple [[integer 0] [atom timeout]]] [tuple [[atom false] [atom timeout]]] "
+                "[tuple [[atom false] [atom fired]]]]",
+                "[[] [[atom fired]]]",
+            ),
+            "fire_first": (
+                "[[tuple [[atom false] [atom fired]]]]",
+                "[[[atom fired]]]",
+            ),
+            "cross_process": (
+                "[[integer 0] [atom false]]",
+                "[[[integer 0]] [[atom false]]]",
+            ),
+            "target_exit": (
+                "[[atom false]]",
+                "[[[tuple [[atom DOWN] [atom normal]]]]]",
+            ),
+        }
+        for function, (outcomes, receives) in expected.items():
+            with self.subTest(function=function):
+                result = subprocess.run(
+                    ["python3", str(SCRIPT), str(TIMER_CANCEL_FIXTURE), "--module",
+                     "Erlang.timer_cancel_probe", "--function", function,
+                     "--host", str(HOST), "--fuel", "14"],
+                    cwd=ROOT, text=True, capture_output=True, timeout=35)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                shen = json.loads(result.stdout)
+                self.assertEqual(shen["status"], "explored")
+                self.assertFalse(shen["accepted"])
+                self.assertGreater(shen["terminal_runs"], 0)
+                self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+                self.assertEqual(shen["root_outcomes_shen"], outcomes)
+                self.assertEqual(shen["root_receive_witnesses_shen"], receives)
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/timer_cancel_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Race=lists:usort([Module:run()||_<-lists:seq(1,10000)]), '
+             'Fire=lists:usort([Module:fire_first()||_<-lists:seq(1,10000)]), '
+             'Cross=lists:usort([Module:cross_process()||_<-lists:seq(1,10000)]), '
+             'TargetExit=lists:usort([Module:target_exit()||_<-lists:seq(1,10000)]), '
+             'io:format("OTP=~s~nrace=~w~nfire=~w~ncross=~w~ntarget_exit=~w~n",'
+             '[erlang:system_info(otp_release),Race,Fire,Cross,TargetExit]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=60)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        lines = otp.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 5, otp.stdout)
+        self.assertTrue(lines[0].startswith("OTP="), otp.stdout)
+        self.assertEqual(lines[1], "race=[{0,timeout}]")
+        self.assertEqual(lines[2], "fire=[{false,fired}]")
+        self.assertIn(lines[3], {"cross=[0]", "cross=[false]", "cross=[0,false]", "cross=[false,0]"})
+        self.assertEqual(lines[4], "target_exit=[false]")

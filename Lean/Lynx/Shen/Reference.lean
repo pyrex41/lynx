@@ -2,6 +2,8 @@ module
 
 public import Lynx.Term
 
+import Lynx.Shen.IntegerSign
+
 /-! Small kernel-checked facts intended for the pure Shen certificate checker.
 
 These are kept under `Lynx.Shen` until the executable certificate judgments
@@ -71,6 +73,7 @@ public inductive ReturnGoal (Atom : Type) where
   | allTerms (body : Term → ReturnGoal Atom)
   | someTerm (body : Term → ReturnGoal Atom)
   | allIntegers (body : Int → ReturnGoal Atom)
+  | allNonnegativeIntegers (body : Int → ReturnGoal Atom)
   | someInteger (body : Int → ReturnGoal Atom)
 
 @[expose] public def ReturnGoal.Holds (returns : Atom → Prop) : ReturnGoal Atom → Prop
@@ -80,6 +83,7 @@ public inductive ReturnGoal (Atom : Type) where
   | .allTerms body => ∀ value, (body value).Holds returns
   | .someTerm body => ∃ value, (body value).Holds returns
   | .allIntegers body => ∀ value, (body value).Holds returns
+  | .allNonnegativeIntegers body => ∀ value, 0 ≤ value → (body value).Holds returns
   | .someInteger body => ∃ value, (body value).Holds returns
 
 /-- Derivation rules for the scoped return judgment. The evaluator may
@@ -107,6 +111,12 @@ public inductive ReturnProof {Atom : Type} (evaluates : Atom → Prop) :
   | allIntegersIntro : (∀ value, ReturnProof evaluates context (body value)) →
       ReturnProof evaluates context (.allIntegers body)
   | allIntegersElim : ReturnProof evaluates context (.allIntegers body) →
+      ReturnProof evaluates context (body value)
+  | allNonnegativeIntegersIntro :
+      (∀ value, 0 ≤ value → ReturnProof evaluates context (body value)) →
+      ReturnProof evaluates context (.allNonnegativeIntegers body)
+  | allNonnegativeIntegersElim : 0 ≤ value →
+      ReturnProof evaluates context (.allNonnegativeIntegers body) →
       ReturnProof evaluates context (body value)
   | someIntegerIntro : ReturnProof evaluates context (body value) →
       ReturnProof evaluates context (.someInteger body)
@@ -147,6 +157,8 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
       · exact assumptions _ member
   | allIntegersIntro _ ih => exact fun value => ih value assumptions
   | allIntegersElim _ ih => exact ih assumptions _
+  | allNonnegativeIntegersIntro _ ih => exact fun value nonnegative => ih value nonnegative assumptions
+  | allNonnegativeIntegersElim nonnegative _ ih => exact ih assumptions _ nonnegative
   | someIntegerIntro _ ih => exact ⟨_, ih assumptions⟩
   | someIntegerElim _ _ ihWitness ihBody =>
       obtain ⟨value, witness⟩ := ihWitness assumptions
@@ -156,6 +168,35 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
       · exact witness
       · exact assumptions _ member
   | evaluate evaluated => exact evaluationSound _ evaluated
+
+/-- Soundness of the two-base-case induction rule, with earlier return
+propositions in scope only in the recursive branch. -/
+public theorem ReturnProof.nonnegativeInductionFromTwoSound {Atom : Type} {evaluates returns : Atom → Prop}
+    {context : List (ReturnGoal Atom)} {goal : Int → ReturnGoal Atom}
+    (zero : ReturnProof evaluates context (goal 0))
+    (one : ReturnProof evaluates context (goal 1))
+    (step : ∀ index, 2 ≤ index →
+      ReturnProof evaluates
+        ((.allNonnegativeIntegers fun smaller =>
+          if smaller < index then goal smaller else .implies (goal smaller) (goal smaller)) :: context)
+        (goal index))
+    (evaluationSound : ∀ claim, evaluates claim → returns claim)
+    (assumptions : ∀ premise ∈ context, premise.Holds returns) :
+    (ReturnGoal.allNonnegativeIntegers goal).Holds returns := by
+  apply IntegerSign.nonnegativeInductionFromTwo (fun value => (goal value).Holds returns)
+  · exact zero.sound evaluationSound assumptions
+  · exact one.sound evaluationSound assumptions
+  · intro index atLeast earlier
+    apply (step index atLeast).sound evaluationSound
+    intro premise member
+    rcases List.mem_cons.mp member with rfl | member
+    · intro smaller nonnegative
+      by_cases less : smaller < index
+      · simp only [ite_eq_left less]
+        have indexSub : index - (index - smaller) = smaller := by omega
+        simpa only [indexSub] using earlier (index - smaller) (by omega) (by omega)
+      · simpa only [ite_eq_right less, ReturnGoal.Holds] using (id : (goal smaller).Holds returns → (goal smaller).Holds returns)
+    · exact assumptions premise member
 
 /-- A certificate may assume the tail goal in the cons branch. All other
 branches are proved in the original context. -/

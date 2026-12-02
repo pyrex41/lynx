@@ -17,6 +17,8 @@ EXAMPLES = {
     "sum": ("sum.exs", "sum_append", "sum_empty and sum_append"),
     "reverse": ("reverse.exs", "reverse_list", "reverse_empty and reverse_list"),
     "string": ("elixir/string.exs", "string_next_codepoint", "next_codepoint_recovers_prefix"),
+    "queue": ("otp/queue.exs", "queue_structural",
+              "reverse_involution, reverse_exchanges_ends, and front_insert_peek"),
 }
 
 
@@ -45,8 +47,11 @@ def main():
     source = PROJECT / "examples" / filename
     certificate = PROJECT / "Shen/proofs" / f"{proof_name}.sexp"
     # Mix selects the build before evaluating the example's backend.
+    lean_setup = 'System.delete_env("LYNX_BACKEND"); '
+    if args.example == "queue":
+        lean_setup += "ExUnit.start(exclude: [module: QueueProofsTest]); "
     lean_command = ["mix", "run", "--no-compile", "-e",
-                    f'System.delete_env("LYNX_BACKEND"); Code.require_file("examples/{filename}")']
+                    lean_setup + f'Code.require_file("examples/{filename}")']
     shen_command = ["mix", "run", "--no-compile", str(source)]
     env = dict(os.environ, LYNX_BACKEND="shen", MIX_ENV="test", LYNX_CACHE="0")
     for key in ("LYNX_DEBUG", "LYNX_EXPORT", "LYNX_SHEN_CHECKER"):

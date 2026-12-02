@@ -1,0 +1,66 @@
+{
+  "source_revision": "fb2f3ca8b88e1f2019680ca29268b624dd38a1f6",
+  "toolchains": {
+    "lean": "4.36.0",
+    "shen_jit": "0.13",
+    "otp": "29.1.2",
+    "elixir": "1.20.4"
+  },
+  "native_checker_sha256": "f7a9f3c6a17ebe82ecf0d3d1b69d1828e36c91494124ea35fd88cbf69238aa90",
+  "measurement_note": "Other test jobs were active during sampling. All three backends ran the same queue laws. The queue split law was excluded.",
+  "workload": "examples/otp/queue.exs: reverse_involution, reverse_exchanges_ends, and front_insert_peek",
+  "source_sha256": "56ed06f49d736e7f9052e97501dfb495a5c183008c691442714b21173bed70fa",
+  "certificate_sha256": "ba48d0a9bd30e8fcd7fc6cb3eea72fbb6440dad4090da4738ef006e649cb7d96",
+  "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",
+  "excluded": "toolchain setup and one initial Mix compile",
+  "cache": "verification cache disabled, one untimed warmup per backend",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.43",
+    "cpu_count": 10
+  },
+  "rounds": 5,
+  "results": {
+    "lean": {
+      "samples": 5,
+      "median_ms": 4932.303939,
+      "min_ms": 4173.408307,
+      "max_ms": 5036.531476,
+      "p95_ms": 5036.531476,
+      "samples_ms": [
+        5036.531476,
+        4932.303939,
+        4173.408307,
+        4365.173778,
+        5033.884809
+      ]
+    },
+    "shen_host": {
+      "samples": 5,
+      "median_ms": 653.933234,
+      "min_ms": 640.41055,
+      "max_ms": 802.459496,
+      "p95_ms": 802.459496,
+      "samples_ms": [
+        802.459496,
+        653.933234,
+        640.41055,
+        646.704896,
+        786.555273
+      ]
+    },
+    "shen_native": {
+      "samples": 5,
+      "median_ms": 599.25528,
+      "min_ms": 534.310572,
+      "max_ms": 655.493206,
+      "p95_ms": 655.493206,
+      "samples_ms": [
+        655.493206,
+        632.253181,
+        573.102602,
+        534.310572,
+        599.25528
+      ]
+    }
+  }
+}

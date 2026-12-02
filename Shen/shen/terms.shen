@@ -1,0 +1,431 @@
+\\ Tuple and map support for the conservative Lynx term runtime.
+
+(define st.value-kind!
+  "tuple" Node Env ->
+    (let Fields (sr.fields! Node ["kind" "elements" "span"])
+         Items (sr.array (sr.get Node "elements"))
+      (sr.values! Items Env))
+  "map" Node Env ->
+    (let Fields (sr.fields! Node ["kind" "entries" "span"])
+         Pairs (sr.array (sr.get Node "entries"))
+      (st.json-pairs! Pairs Env))
+  "var" Node Env -> (sr.value-kind! "var" Node Env)
+  "integer" Node Env -> (sr.value-kind! "integer" Node Env)
+  "atom" Node Env -> (sr.value-kind! "atom" Node Env)
+  "nil" Node Env -> (sr.value-kind! "nil" Node Env)
+  "cons" Node Env -> (sr.value-kind! "cons" Node Env)
+  _ _ _ -> (sr.fail "unsupported leanJ value node"))
+
+(define st.json-pairs!
+  [] _ -> true
+  [Entry | More] Env ->
+    (let Fields (sr.fields! Entry ["key" "value" "span"])
+      (and (sr.value! (sr.get Entry "key") Env)
+           (and (sr.value! (sr.get Entry "value") Env) (st.json-pairs! More Env))))
+  _ _ -> (sr.fail "malformed map entries"))
+
+(define st.eval-value-kind
+  "tuple" Node Env -> [ev-tuple (sr.eval-values (sr.array (sr.get Node "elements")) Env)]
+  "map" Node Env -> [ev-map (st.eval-pairs (sr.array (sr.get Node "entries")) Env)]
+  "var" Node Env -> (sr.eval-value-kind "var" Node Env)
+  "integer" Node Env -> (sr.eval-value-kind "integer" Node Env)
+  "atom" Node Env -> (sr.eval-value-kind "atom" Node Env)
+  "nil" Node Env -> (sr.eval-value-kind "nil" Node Env)
+  "cons" Node Env -> (sr.eval-value-kind "cons" Node Env)
+  _ _ _ -> (sr.fail "unsupported value reached evaluation"))
+
+(define st.eval-pairs
+  [] _ -> []
+  [Entry | More] Env -> (append (st.eval-pairs More Env)
+    [[(sr.eval-value (sr.get Entry "key") Env) (sr.eval-value (sr.get Entry "value") Env)]])
+  _ _ -> (sr.fail "malformed map entries"))
+
+(define st.pattern-kind
+  "wildcard" Node -> (let Fields (sr.fields! Node ["kind" "span"]) [])
+  "alias" Node ->
+    (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
+      (append [(sr.binder (sr.get Node "var"))] (st.pattern-binders (sr.get Node "pattern"))))
+  "tuple" Node ->
+    (let Fields (sr.fields! Node ["kind" "elements" "span"])
+      (st.patterns-binders (sr.array (sr.get Node "elements"))))
+  "map" Node ->
+    (let Fields (sr.fields! Node ["kind" "entries" "span"])
+      (st.pattern-pair-binders (sr.array (sr.get Node "entries"))))
+  "cons" Node ->
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+      (append (st.pattern-binders (sr.get Node "head"))
+              (st.pattern-binders (sr.get Node "tail"))))
+  "var" Node -> (sr.pattern-kind "var" Node)
+  "integer" Node -> (sr.pattern-kind "integer" Node)
+  "atom" Node -> (sr.pattern-kind "atom" Node)
+  "nil" Node -> (sr.pattern-kind "nil" Node)
+  "cons" Node -> (sr.pattern-kind "cons" Node)
+  _ _ -> (sr.fail "unsupported leanJ pattern"))
+
+(define st.pattern-pair-binders
+  [] -> []
+  [Entry | More] ->
+    (let Fields (sr.fields! Entry ["key" "value" "span"])
+      (do (sr.value! (sr.get Entry "key") [])
+          (append (st.pattern-binders (sr.get Entry "value")) (st.pattern-pair-binders More))))
+  _ -> (sr.fail "malformed map pattern entries"))
+
+(define st.pattern-binders
+  Node -> (st.pattern-kind (sr.get Node "kind") Node))
+(define st.patterns-binders
+  [] -> []
+  [Pattern | More] -> (append (st.pattern-binders Pattern) (st.patterns-binders More)))
+
+(define st.shape
+  [ev-tuple _] -> tuple
+  [ev-map _] -> map
+  Value -> (sr.shape Value))
+
+(define st.equal
+  [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal-list A B Context Exact)
+  [ev-map A] [ev-map B] Context Exact -> (st.equal-map A B Context Exact)
+  Left Right Context Exact -> (sr.equal Left Right Context Exact))
+
+(define st.equal-list
+  [] [] _ _ -> yes
+  [A | As] [B | Bs] Context Exact ->
+    (sr.and-status (st.equal A B Context Exact) (st.equal-list As Bs Context Exact))
+  _ _ _ _ -> no)
+
+(define st.equal-map
+  Left Right Context Exact ->
+    (st.equal-map-visible (st.visible Left) (st.visible Right) Context Exact))
+(define st.equal-map-visible
+  [visible A] [visible B] Context Exact ->
+    (if (= (length A) (length B)) (st.equal-map-entries A B Context Exact) no)
+  _ _ _ _ -> unknown)
+(define st.equal-map-entries
+  [] _ _ _ -> yes
+  [[K V] | More] Right Context Exact ->
+    (let Found (st.map-find K Right Context)
+      (st.equal-map-binding Found V More Right Context Exact)))
+(define st.equal-map-binding
+  absent _ _ _ _ _ -> no
+  unknown _ _ _ _ _ -> unknown
+  [found Value] Expected More Right Context Exact ->
+    (sr.and-status (st.equal Expected Value Context Exact)
+                   (st.equal-map-entries More Right Context Exact)))
+
+(define st.match-kind
+  "wildcard" _ _ _ -> [matched []]
+  "alias" Pattern Value Context ->
+    (let Alias (sr.binder (sr.get Pattern "var"))
+      (st.alias-match Alias (st.match-pattern (sr.get Pattern "pattern") Value Context) Value))
+  "tuple" Pattern [ev-tuple Values] Context ->
+    (let Patterns (sr.array (sr.get Pattern "elements"))
+      (if (= (length Patterns) (length Values))
+          (st.match-patterns Patterns Values Context)
+          no))
+  "tuple" _ Value Context -> (sr.constructor-mismatch tuple Value Context)
+  "map" Pattern [ev-map Pairs] Context -> (st.match-map-pattern (sr.array (sr.get Pattern "entries")) Pairs Context)
+  "map" _ Value Context -> (sr.constructor-mismatch map Value Context)
+  "cons" Pattern [ev-cons Head Tail] Context ->
+    (sr.combine-match (st.match-pattern (sr.get Pattern "head") Head Context)
+                      (st.match-pattern (sr.get Pattern "tail") Tail Context))
+  "cons" _ Value Context -> (sr.constructor-mismatch cons Value Context)
+  "var" Pattern Value Context -> (sr.match-kind "var" Pattern Value Context)
+  "integer" Pattern Value Context -> (sr.match-kind "integer" Pattern Value Context)
+  "atom" Pattern Value Context -> (sr.match-kind "atom" Pattern Value Context)
+  "nil" Pattern Value Context -> (sr.match-kind "nil" Pattern Value Context)
+  _ _ _ _ -> unknown)
+
+(define st.match-pattern
+  Pattern Value Context -> (st.match-kind (sr.get Pattern "kind") Pattern Value Context))
+(define st.match-patterns
+  [] [] _ -> [matched []]
+  [Pattern | Patterns] [Value | Values] Context ->
+    (sr.combine-match (st.match-pattern Pattern Value Context)
+                      (st.match-patterns Patterns Values Context))
+  _ _ _ -> (sr.fail "case arity mismatch during term pattern matching"))
+
+(define st.alias-match
+  Alias [matched Bindings] Value -> [matched [[Alias Value] | Bindings]]
+  _ no _ -> no
+  _ unknown _ -> unknown)
+
+(define st.match-map-pattern
+  [] _ _ -> [matched []]
+  [Entry | More] Pairs Context ->
+    (let Fields (sr.fields! Entry ["key" "value" "span"])
+         ValuePat (sr.get Entry "value")
+         Found (st.map-find (st.pattern-key (sr.get Entry "key")) Pairs Context)
+      (st.map-match-found Found ValuePat More Pairs Context))
+  _ _ _ -> unknown)
+
+\\ Map patterns are only executable when key matching is decidable. The
+\\ general clause above delegates value-pattern handling after exact lookup.
+(define st.pattern-key
+  Pattern -> (st.eval-value-kind (sr.get Pattern "kind") Pattern []))
+
+(define st.map-find
+  _ [] _ -> absent
+  Key [[K V] | More] Context ->
+    (let E (st.equal Key K Context true)
+      (if (= E yes) [found V] (if (= E unknown) unknown (st.map-find Key More Context)))))
+
+(define st.map-match-found
+  absent _ _ _ _ -> no
+  unknown _ _ _ _ -> unknown
+  [found Value] Pattern More Pairs Context ->
+    (sr.combine-match (st.match-pattern Pattern Value Context)
+      (st.match-map-pattern More Pairs Context)))
+
+(define st.builtin?
+  "Erlang.erlang" "tuple_size" 1 -> true
+  "Erlang.erlang" "element" 2 -> true
+  "Erlang.erlang" "setelement" 3 -> true
+  "Erlang.erlang" "map_size" 1 -> true
+  "Erlang.erlang" "map_get" 2 -> true
+  "Erlang.erlang" "is_map_key" 2 -> true
+  "Erlang.erlang" "is_tuple" 1 -> true
+  "Erlang.erlang" "is_atom" 1 -> true
+  "Erlang.erlang" "is_list" 1 -> true
+  "Erlang.erlang" "is_map" 1 -> true
+  "Erlang.erlang" "is_boolean" 1 -> true
+  "Erlang.erlang" "is_number" 1 -> true
+  "Erlang.erlang" "hd" 1 -> true
+  "Erlang.erlang" "tl" 1 -> true
+  "Erlang.erlang" "length" 1 -> true
+  "Erlang.erlang" "++" 2 -> true
+  "Erlang.maps" "get" 2 -> true
+  "Erlang.maps" "find" 2 -> true
+  "Erlang.maps" "is_key" 2 -> true
+  "Erlang.maps" "put" 3 -> true
+  "Erlang.maps" "remove" 2 -> true
+  "Erlang.maps" "from_list" 1 -> true
+  _ _ _ -> false)
+
+(define st.builtin
+  \\ OTP lowers maps:get/2 and maps:is_key/2 to these guard BIFs. Their
+  \\ definitions in Guards.lean have the same exact-key/error semantics.
+  "Erlang.erlang" "map_get" Args Context -> (st.builtin "Erlang.maps" "get" Args Context)
+  "Erlang.erlang" "is_map_key" Args Context -> (st.builtin "Erlang.maps" "is_key" Args Context)
+  "Erlang.erlang" "is_tuple" [V] _ -> (st.known-shape-bool V tuple)
+  "Erlang.erlang" "is_map" [V] _ -> (st.known-shape-bool V map)
+  "Erlang.erlang" "is_atom" [[ev-atom _]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_atom" [[ev-var _]] _ -> [blocked "symbolic atom predicate is undecided"]
+  "Erlang.erlang" "is_atom" [V] _ -> (st.known-shape-bool V atom)
+  "Erlang.erlang" "is_boolean" [[ev-atom "true"]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_boolean" [[ev-atom "false"]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_boolean" [[ev-var _]] _ -> [blocked "symbolic boolean predicate is undecided"]
+  "Erlang.erlang" "is_boolean" [V] _ -> (st.known-shape-bool V boolean)
+  "Erlang.erlang" "is_list" [[ev-nil]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_list" [[ev-cons _ _]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_list" [[ev-var _]] _ -> [blocked "symbolic list predicate is undecided"]
+  "Erlang.erlang" "is_list" [_] _ -> [ok [ev-atom "false"]]
+  "Erlang.erlang" "is_number" [[ev-int _]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_number" [[ev-add _ _]] _ -> [ok [ev-atom "true"]]
+  "Erlang.erlang" "is_number" [[ev-var _]] _ -> [blocked "symbolic number predicate is undecided"]
+  "Erlang.erlang" "is_number" [V] _ -> (st.known-nonnumber-bool V)
+  "Erlang.erlang" "hd" [[ev-cons Head _]] _ -> [ok Head]
+  "Erlang.erlang" "hd" [[ev-var _]] _ -> [blocked "symbolic list head is undecided"]
+  "Erlang.erlang" "hd" [_] _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.erlang" "tl" [[ev-cons _ Tail]] _ -> [ok Tail]
+  "Erlang.erlang" "tl" [[ev-var _]] _ -> [blocked "symbolic list tail is undecided"]
+  "Erlang.erlang" "tl" [_] _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.erlang" "length" [V] _ -> (st.list-length V)
+  "Erlang.erlang" "++" [Left Right] _ -> (st.list-append Left Right)
+  "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
+  "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
+  "Erlang.erlang" "tuple_size" [_] _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.erlang" "map_size" [[ev-map Pairs]] _ -> (st.map-size-result Pairs)
+  "Erlang.erlang" "map_size" [[ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.erlang" "map_size" [Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.erlang" "element" [[ev-int Index] [ev-tuple Items]] _ -> (st.tuple-at Index Items)
+  "Erlang.erlang" "element" [[ev-var _] _] _ -> [blocked "symbolic element index is undecided"]
+  "Erlang.erlang" "element" [[ev-add _ _] _] _ -> [blocked "symbolic element index is undecided"]
+  "Erlang.erlang" "element" [[ev-int _] [ev-var _]] _ -> [blocked "symbolic element tuple is undecided"]
+  "Erlang.erlang" "element" [[ev-int _] [ev-add _ _]] _ -> [blocked "symbolic element tuple is undecided"]
+  "Erlang.erlang" "setelement" [[ev-int Index] [ev-tuple Items] Value] _ -> (st.tuple-set Index Value Items)
+  "Erlang.erlang" "setelement" [[ev-var _] _ _] _ -> [blocked "symbolic setelement index is undecided"]
+  "Erlang.erlang" "setelement" [[ev-add _ _] _ _] _ -> [blocked "symbolic setelement index is undecided"]
+  "Erlang.erlang" "setelement" [_ [ev-var _] _] _ -> [blocked "symbolic setelement tuple is undecided"]
+  "Erlang.erlang" "setelement" [_ [ev-add _ _] _] _ -> [blocked "symbolic setelement tuple is undecided"]
+  "Erlang.erlang" "setelement" _ _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.erlang" "element" _ _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.maps" "get" [Key [ev-map Pairs]] Context -> (st.map-get Key Pairs Context)
+  "Erlang.maps" "get" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "get" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "get" [Key Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "find" [Key [ev-map Pairs]] Context -> (st.map-find-result Key Pairs Context)
+  "Erlang.maps" "find" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "find" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "find" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "is_key" [Key [ev-map Pairs]] Context -> (st.map-key-result Key Pairs Context)
+  "Erlang.maps" "is_key" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "is_key" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "is_key" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "put" [Key Value [ev-map Pairs]] _ -> [ok [ev-map [[Key Value] | Pairs]]]
+  "Erlang.maps" "put" [_ _ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "put" [_ _ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "put" [_ _ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "remove" [Key [ev-map Pairs]] Context -> (st.map-remove-result Key Pairs Context)
+  "Erlang.maps" "remove" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "remove" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
+  "Erlang.maps" "remove" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "from_list" [List] Context -> (st.map-from-list List Context)
+  "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
+  "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
+  _ _ _ _ -> (sr.fail "unsupported module passed to term builtin"))
+
+(define st.pairs-list
+  [] -> [ev-nil]
+  [[K V] | More] -> [ev-cons [ev-tuple [K V]] (st.pairs-list More)])
+
+(define st.list-length
+  [ev-nil] -> [ok [ev-int "0"]]
+  [ev-cons _ Tail] -> (st.list-length-step (st.list-length Tail))
+  [ev-var _] -> [blocked "symbolic list length is undecided"]
+  _ -> [error "error" [ev-atom "badarg"]])
+(define st.list-length-step
+  [ok [ev-int N]] -> [ok [ev-int (st.decimal-increment N)]]
+  Other -> Other)
+(define st.decimal-increment
+  Text -> (st.codes-string (reverse (st.increment-digits (reverse (st.string-codes Text))))))
+(define st.string-codes
+  "" -> []
+  Text -> [(string->n (pos Text 0)) | (st.string-codes (tlstr Text))])
+(define st.codes-string
+  [] -> ""
+  [Code | More] -> (cn (n->string Code) (st.codes-string More)))
+(define st.increment-digits
+  [] -> [49]
+  [Code | More] ->
+    (if (< Code 57) [(+ Code 1) | More]
+        [48 | (st.increment-digits More)]))
+(define st.count-decimal
+  0 Text -> Text
+  N Text -> (st.count-decimal (- N 1) (st.decimal-increment Text)))
+(define st.list-append
+  [ev-nil] Right -> [ok Right]
+  [ev-cons H T] Right -> (st.list-append-step (st.list-append T Right) H)
+  [ev-var _] _ -> [blocked "symbolic list append is undecided"]
+  _ _ -> [error "error" [ev-atom "badarg"]])
+(define st.list-append-step
+  [ok Tail] Head -> [ok [ev-cons Head Tail]]
+  Other _ -> Other)
+(define st.map-from-list
+  [ev-nil] _ -> [ok [ev-map []]]
+  [ev-cons [ev-tuple [K V]] Tail] Context ->
+    (st.map-from-list-step (st.map-from-list Tail Context) K V)
+  [ev-cons [ev-var _] _] _ -> [blocked "symbolic map pair is undecided"]
+  [ev-var _] _ -> [blocked "symbolic map list conversion is undecided"]
+  _ _ -> [error "error" [ev-atom "badarg"]])
+(define st.map-from-list-step
+  [ok [ev-map Pairs]] Key Value -> [ok [ev-map (append Pairs [[Key Value]])]]
+  Other _ _ -> Other)
+
+(define st.bool
+  yes -> [ok [ev-atom "true"]]
+  no -> [ok [ev-atom "false"]]
+  _ -> [blocked "symbolic predicate is undecided"])
+
+(define st.known-shape-bool
+  Value Expected -> (let Actual (st.shape Value)
+    (if (= Actual unknown) [blocked "symbolic type predicate is undecided"]
+        [ok [ev-atom (if (= Actual Expected) "true" "false")]])))
+(define st.known-nonnumber-bool
+  Value -> (let Actual (st.shape Value)
+    (if (= Actual unknown) [blocked "symbolic number predicate is undecided"]
+        [ok [ev-atom "false"]])))
+(define st.map-size
+  Pairs -> (st.map-size-visible (st.visible Pairs)))
+(define st.map-size-result
+  Pairs -> (st.map-size-status (st.visible Pairs)))
+(define st.map-size-status
+  [visible Pairs] -> [ok [ev-int (st.count-decimal (length Pairs) "0")]]
+  _ -> [blocked "symbolic map key comparison is undecided"])
+(define st.map-size-visible
+  [visible Pairs] -> [ok [ev-int (st.count-decimal (length Pairs) "0")]]
+  _ -> [blocked "symbolic map key comparison is undecided"])
+
+(define st.map-get
+  Key Pairs Context -> (st.map-get-found (st.map-find Key Pairs Context) Key))
+(define st.map-get-found
+  [found V] _ -> [ok V]
+  absent Key -> [error "error" [ev-tuple [[ev-atom "badkey"] Key]]]
+  unknown _ -> [blocked "symbolic map key comparison is undecided"])
+(define st.map-find-result
+  Key Pairs Context -> (st.map-find-result-status (st.map-find Key Pairs Context)))
+(define st.map-find-result-status
+  [found V] -> [ok [ev-tuple [[ev-atom "ok"] V]]]
+  absent -> [ok [ev-atom "error"]]
+  unknown -> [blocked "symbolic map key comparison is undecided"])
+(define st.map-key-result
+  Key Pairs Context -> (st.bool (st.map-key-status (st.map-find Key Pairs Context))))
+(define st.map-key-status
+  [found _] -> yes
+  absent -> no
+  unknown -> unknown)
+(define st.map-remove
+  _ [] _ -> []
+  Key [[K V] | More] Context ->
+    (let E (st.equal Key K Context true)
+      (if (= E yes) (st.map-remove Key More Context)
+          (if (= E unknown) (sr.fail "undecidable map removal key comparison")
+              [[K V] | (st.map-remove Key More Context)]))))
+(define st.map-remove-result
+  Key Pairs Context -> (st.map-remove-result-check (st.map-has-unknown? Key Pairs Context)
+                                                   Key Pairs Context))
+(define st.map-remove-result-check
+  true _ _ _ -> [blocked "symbolic map key comparison is undecided"]
+  false Key Pairs Context -> [ok [ev-map (st.map-remove Key Pairs Context)]])
+(define st.map-has-unknown?
+  _ [] _ -> false
+  Key [[K _] | More] Context ->
+    (let Equal (st.equal Key K Context true)
+      (if (= Equal unknown) true
+          (if (= Equal yes) (st.map-has-unknown? Key More Context)
+              (st.map-has-unknown? Key More Context)))))
+(define st.visible
+  [] -> [visible []]
+  [[K V] | More] -> (st.visible-head K V (st.remove-key K More [])))
+(define st.visible-head
+  K V [visible More] -> (st.visible-prepend K V (st.visible More))
+  _ _ unknown -> unknown)
+(define st.visible-prepend
+  K V [visible More] -> [visible [[K V] | More]]
+  _ _ unknown -> unknown)
+(define st.remove-key
+  _ [] _ -> [visible []]
+  K [[Other V] | More] Context ->
+    (let E (st.equal K Other Context true)
+      (if (= E yes) (st.remove-key K More Context)
+          (if (= E unknown) unknown
+              (st.remove-key-keep K Other V More Context)))))
+(define st.remove-key-keep
+  K Other V More Context -> (st.remove-key-prepend Other V (st.remove-key K More Context)))
+(define st.remove-key-prepend
+  K V [visible More] -> [visible [[K V] | More]]
+  _ _ unknown -> unknown)
+(define st.tuple-at
+  Index Items ->
+    (if (not (sr.decimal? Index)) [error "error" [ev-atom "badarg"]]
+      (if (= (sr.canonical-int Index) "0") [error "error" [ev-atom "badarg"]]
+        (st.tuple-walk Index Items "1"))))
+(define st.tuple-walk
+  _ [] _ -> [error "error" [ev-atom "badarg"]]
+  Index [Value | More] At ->
+    (if (= Index At) [ok Value]
+        (st.tuple-walk Index More (st.decimal-increment At))))
+(define st.tuple-set
+  Index Value Items ->
+    (if (not (sr.decimal? Index)) [error "error" [ev-atom "badarg"]]
+      (if (= (sr.canonical-int Index) "0") [error "error" [ev-atom "badarg"]]
+        (st.tuple-set-result (st.tuple-set-walk (sr.canonical-int Index) Value Items "1")))))
+(define st.tuple-set-result
+  no -> [error "error" [ev-atom "badarg"]]
+  Items -> [ok [ev-tuple Items]])
+(define st.tuple-set-walk
+  _ _ [] _ -> no
+  Index Value [Head | More] At ->
+    (if (= Index At) [Value | More]
+        (st.tuple-set-cons Head (st.tuple-set-walk Index Value More (st.decimal-increment At)))))
+(define st.tuple-set-cons
+  _ no -> no
+  Head More -> [Head | More])

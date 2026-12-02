@@ -1,0 +1,10 @@
+{
+  "repo": "tizoc/shen-jit",
+  "tag": "v0.13",
+  "commit": "8eef99690ea6c4a1aae7f8996c2232dbc86773c6",
+  "published_at": "2026-11-26T00:18:36Z",
+  "url": "https://github.com/tizoc/shen-jit/releases/download/v0.13/shen-jit-0.13.tar.gz",
+  "sha256": "6dc45fd9e854d794560e71b93dc32afd3f977471de1da8a38889c373448b35f2",
+  "checksum_match": true,
+  "path": "/workspace/scratch/36f40cfca931/toolchains/shen-jit-0.13"
+}

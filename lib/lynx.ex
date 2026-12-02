@@ -610,6 +610,7 @@ defmodule Lynx do
 
   """
   @lean_dir Path.expand("../Lean", __DIR__)
+  @shen_dir Path.expand("../Shen", __DIR__)
 
   @typedoc "A law to verify. See `verify/3`."
   @type law :: %{
@@ -756,6 +757,15 @@ defmodule Lynx do
 
   ## Options
 
+  Pass `backend: :shen` to use the experimental Shen certificate checker.
+  The Erlang/Elixir extraction, dependency translation and law predicates are
+  unchanged. For this backend, `:proof` is a binary containing an inert
+  S-expression certificate. Unsupported runtime operations and certificates
+  fail verification; this backend does not accept Lean proof source. Set
+  `LYNX_BACKEND=shen` when compiling this project to skip building Lean.
+  The default backend remains `:lean`. The Shen backend accepts `cache: false`,
+  `debug_dir: dir` to save request/verdict evidence, and `timeout: milliseconds`.
+
   Pass `termination_suffixes: %{{module, function, arity} => lean_source}` to attach
   a `Lynx.Lean` termination suffix to a translated function. The suffix does not
   change the function's embedding (see "Embedding levels model"). Targets must be
@@ -805,6 +815,14 @@ defmodule Lynx do
   """
   @spec verify(module() | binary(), [law()], keyword()) :: [report()]
   def verify(module, laws, opts \\ []) when is_list(laws) and is_list(opts) do
+    {backend, opts} = Keyword.pop(opts, :backend, :lean)
+
+    unless backend in [:lean, :shen] do
+      raise ArgumentError, "backend must be :lean or :shen, got: #{inspect(backend)}"
+    end
+
+    if backend == :shen, do: Lynx.Shen.validate_options!(opts)
+
     # Cached modules are not elaborated, so exports always verify from scratch.
     opts = if opts[:export], do: Keyword.put(opts, :cache, false), else: opts
     translation = Lynx.Translation.new(opts)
@@ -828,9 +846,15 @@ defmodule Lynx do
       |> Lynx.Translation.verify(name, laws)
       |> Lynx.Translation.assemble()
 
-    opts =
-      Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+    case backend do
+      :lean ->
+        opts =
+          Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
 
-    Lynx.Commands.verify!(@lean_dir, files, opts)
+        Lynx.Commands.verify!(@lean_dir, files, opts)
+
+      :shen ->
+        Lynx.Shen.verify!(@shen_dir, files, Keyword.take(opts, [:cache, :debug_dir, :timeout]))
+    end
   end
 end

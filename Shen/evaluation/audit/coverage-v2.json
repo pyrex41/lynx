@@ -1,0 +1,555 @@
+{
+  "kind": "post-port registered runtime and backend scope audit",
+  "schema": 2,
+  "base_commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
+  "tests_executed_by_this_audit": false,
+  "inventory": {
+    "upstream_runtime_entrypoints": 182,
+    "upstream_runtime_modules": 12,
+    "upstream_marked_pure_entrypoints": 129,
+    "upstream_counts_by_module": {
+      "sets": 10,
+      "persistent_term": 5,
+      "math": 2,
+      "maps": 20,
+      "lists": 4,
+      "gen_server": 5,
+      "erts_internal": 2,
+      "erlang": 117,
+      "elixir_erl_pass": 2,
+      "binary": 6,
+      "Elixir.Lynx.Client": 3,
+      "Elixir.GenServer": 6
+    },
+    "registered_supported_entrypoints": 42,
+    "registered_supported_upstream_pure_entrypoints": 42,
+    "entrypoint_coverage_is_not_a_completion_percentage": true,
+    "port_entries_by_module": {
+      "Erlang.erlang": {
+        "count": 36,
+        "entrypoints": [
+          {
+            "module": "Erlang.erlang",
+            "name": "is_integer",
+            "arity": 1,
+            "subsystem": "runtime",
+            "upstream_entry": "is_integer/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "==",
+            "arity": 2,
+            "subsystem": "runtime",
+            "upstream_entry": "==/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "=:=",
+            "arity": 2,
+            "subsystem": "runtime",
+            "upstream_entry": "=:=/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "+",
+            "arity": 1,
+            "subsystem": "numeric",
+            "upstream_entry": "+/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "+",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "+/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "-",
+            "arity": 1,
+            "subsystem": "numeric",
+            "upstream_entry": "-/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "-",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "-/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "*",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "*/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "div",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "div/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "rem",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "rem/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "abs",
+            "arity": 1,
+            "subsystem": "numeric",
+            "upstream_entry": "abs/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "<",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "</2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "=<",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": "=</2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": ">",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": ">/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": ">=",
+            "arity": 2,
+            "subsystem": "numeric",
+            "upstream_entry": ">=/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "and",
+            "arity": 2,
+            "subsystem": "logic",
+            "upstream_entry": "and/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "or",
+            "arity": 2,
+            "subsystem": "logic",
+            "upstream_entry": "or/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "not",
+            "arity": 1,
+            "subsystem": "logic",
+            "upstream_entry": "not/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "/=",
+            "arity": 2,
+            "subsystem": "logic",
+            "upstream_entry": "/=/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "=/=",
+            "arity": 2,
+            "subsystem": "logic",
+            "upstream_entry": "=/=/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "tuple_size",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "tuple_size/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "element",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "element/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "setelement",
+            "arity": 3,
+            "subsystem": "terms",
+            "upstream_entry": "setelement/3",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "map_size",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "map_size/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_tuple",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_tuple/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_atom",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_atom/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_list",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_list/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_map",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_map/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_boolean",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_boolean/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_number",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "is_number/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "hd",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "hd/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "tl",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "tl/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "length",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "length/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "++",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "++/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "map_get",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "map_get/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.erlang",
+            "name": "is_map_key",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "is_map_key/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          }
+        ]
+      },
+      "Erlang.maps": {
+        "count": 6,
+        "entrypoints": [
+          {
+            "module": "Erlang.maps",
+            "name": "get",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "get/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.maps",
+            "name": "find",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "find/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.maps",
+            "name": "is_key",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "is_key/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.maps",
+            "name": "put",
+            "arity": 3,
+            "subsystem": "terms",
+            "upstream_entry": "put/3",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.maps",
+            "name": "remove",
+            "arity": 2,
+            "subsystem": "terms",
+            "upstream_entry": "remove/2",
+            "upstream_registered": true,
+            "upstream_pure": true
+          },
+          {
+            "module": "Erlang.maps",
+            "name": "from_list",
+            "arity": 1,
+            "subsystem": "terms",
+            "upstream_entry": "from_list/1",
+            "upstream_registered": true,
+            "upstream_pure": true
+          }
+        ]
+      }
+    },
+    "coverage_notes": [
+      "All listed entrypoints are registered as runtime builtins and match pure entries in Lean/modules.json.",
+      "Erlang.erlang map_get/2 and is_map_key/2 are aliases to the Erlang.maps get/2 and is_key/2 term implementations; they are distinct registered upstream names.",
+      "This inventory concerns BIF dispatch only. Original source definitions can execute recursively through the retained leanJ evaluator."
+    ]
+  },
+  "supported_source_and_runtime_forms": {
+    "source_declarations": [
+      "def",
+      "theorem",
+      "mutual pure definitions"
+    ],
+    "source_values": [
+      "var",
+      "integer (decimal string)",
+      "atom",
+      "nil",
+      "cons",
+      "tuple",
+      "map"
+    ],
+    "internal_symbolic_values": [
+      "ev-add (integer-refined symbolic addition only)",
+      "exception token (control-flow internal only)"
+    ],
+    "patterns": [
+      "var",
+      "integer",
+      "atom",
+      "nil",
+      "cons",
+      "wildcard",
+      "alias",
+      "tuple",
+      "map"
+    ],
+    "computations": [
+      "return",
+      "bind (one result)",
+      "local_call",
+      "remote_call (pure only)",
+      "match",
+      "raise",
+      "try",
+      "andalso",
+      "orelse",
+      "in",
+      "raise_dynamic",
+      "reraise",
+      "stacktrace"
+    ],
+    "proof_certificates": [
+      "normalize",
+      "vacuous",
+      "cases-integer",
+      "use (identical helper identity / prior theorem reuse)"
+    ]
+  },
+  "important_partial_type_and_semantic_restrictions": [
+    "Unrefined source variables range over unknown Terms; integer facts arise only from integer cases, recognized integer constructors, and explicit integer refinements. Unknown never becomes false or an exception.",
+    "Decimal integer payloads stay canonical arbitrary-precision strings. Host numeric operations are limited to decimal digits, carries, indexes, and small counters.",
+    "Arithmetic ports only integer behavior for +/1,+/2,-/1,-/2,*/2,div/2,rem/2,abs/1. Float arithmetic is unsupported and blocks; concrete known nonnumeric arithmetic operands raise badarith.",
+    "Integer comparisons are exact. Noninteger or symbolic comparison inputs block because Erlang ordering is total over terms and the complete term order is not implemented.",
+    "Loose/strict equality remains partial over supported term constructors. Floats, functions, bitstrings, pids, ports, references, and several identity-bearing values are not modeled.",
+    "Tuple/map/list operations are shape-aware but symbolic cases often block. Map lookup and equality are limited by available equality and key-visibility logic; this is not a complete OTP map implementation.",
+    "Function values, higher-order calls, bitstring construction/matching, process effects, receive/send, servers, and concurrent state transitions are unsupported by this pure backend.",
+    "The checker accepts a fixed certificate language, not Lean tactics/proofs. General hypotheses, induction, arbitrary theorem application, rewriting, and proof search are not available.",
+    "There is no machine-checked semantic simulation theorem connecting this Shen evaluator/checker to Lynx Lean, and no kernel proof of the Shen checker rules."
+  ],
+  "scope_based_remaining_work_estimate": {
+    "target": "A full alternate Lynx proof backend with comparable source/runtime breadth, proof expressiveness, state/concurrency behavior, diagnostics, and assurance expectations.",
+    "estimated_work_remaining_percent_range": [
+      75,
+      90
+    ],
+    "basis": "Effort-weighted engineering judgment across remaining semantic families, proof calculus, concurrency/state, and assurance. Existing implementation is a useful vertical slice but lacks general proof reasoning and major runtime families; it is not measured by registered BIF count or lines of code.",
+    "major_remaining_work_packages": [
+      {
+        "work_package": "Runtime and source-semantic parity",
+        "status": "substantial partial implementation",
+        "remaining_scope": "Floats, bitstrings, functions, full Erlang term order/equality, broader runtime libraries and OTP corner cases."
+      },
+      {
+        "work_package": "General proof language and automation",
+        "status": "fixed four-rule certificate checker",
+        "remaining_scope": "Hypothesis-aware derivations, induction, rewriting, helper instantiation, proof search, compatibility with general Lean proof payloads."
+      },
+      {
+        "work_package": "Sequential effects and higher-order semantics",
+        "status": "unsupported",
+        "remaining_scope": "Stateful process dictionary, effects, function values/applications, and related exception semantics."
+      },
+      {
+        "work_package": "Concurrency and servers",
+        "status": "unsupported",
+        "remaining_scope": "Process transition systems, races, timers, gen_server behavior, reduction correctness and trace semantics."
+      },
+      {
+        "work_package": "Assurance and semantic bridge",
+        "status": "not formally established",
+        "remaining_scope": "Machine-checked soundness/refinement argument for evaluator and certificates, plus trust-boundary and adversarial audits."
+      },
+      {
+        "work_package": "Operational completeness",
+        "status": "early backend integration",
+        "remaining_scope": "Broad corpus differential testing, compatibility diagnostics, performance characterization, maintenance and release hardening."
+      }
+    ],
+    "estimate_caveat": "This is a scope-based estimate, not a BIF-count ratio, LOC ratio, schedule commitment, or claim that full general Lean has a finite parity target."
+  },
+  "benchmark_protocol_followup": {
+    "script": "/workspace/scratch/36f40cfca931/lynx-shen-evaluation/shen/benchmark_backends.py",
+    "current_only_option": "--current-only",
+    "current_backends": [
+      "Shen/JIT 0.13 host",
+      "Shen/JIT 0.13 Yggdrasil checker",
+      "Lean 4.36.0"
+    ],
+    "explicit_paths": [
+      "--shen-host PATH",
+      "--shen-native-checker PATH (passed as LYNX_SHEN_CHECKER)"
+    ],
+    "output_default": "benchmark-results-current-v2.json",
+    "baseline": "Historical baseline is retained separately; current v2 benchmark was subsequently completed by root and is recorded under Shen/evaluation/shen/benchmark-results-current-v2.json.",
+    "suggested_command": "python3 Shen/evaluation/shen/benchmark_backends.py --current-only --shen-host Shen/.tools/shen-jit/build/shen-jit --shen-native-checker Shen/build/checker/lynx-shen-checker --rounds 20 --output Shen/evaluation/shen/benchmark-results.json"
+  },
+  "sources": [
+    "Lean/modules.json",
+    "Lean/Lynx/Modules/Erlang/erlang/Guards.lean",
+    "Lean/LynxTest/Modules/Erlang.lean",
+    "Shen/shen/runtime.shen",
+    "Shen/shen/numeric.shen",
+    "Shen/shen/terms.shen",
+    "Shen/shen/logic.shen",
+    "Shen/shen/control.shen",
+    "Shen/shen/kernel.shen",
+    "Shen/scripts/runner.py"
+  ]
+}

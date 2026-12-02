@@ -1,0 +1,244 @@
+defmodule Lynx.ShenTest do
+  use ExUnit.Case, async: false
+
+  if System.get_env("LYNX_BACKEND") != "shen" do
+    @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
+  end
+
+  alias Lynx.Translation
+
+  @fixture Path.expand("../fixtures/translations/sum.erl", __DIR__)
+
+  setup_all do
+    {:ok, :sum, beam} =
+      :compile.file(String.to_charlist(@fixture), [:binary, :debug_info, :return_errors])
+
+    {:ok, {:sum, [debug_info: {:debug_info_v1, backend, data}]}} =
+      :beam_lib.chunks(beam, [:debug_info])
+
+    {:ok, core} = backend.debug_info(:core_v1, :sum, data, [])
+
+    certificates = %{
+      sum_empty: "(normalize)",
+      sum_singleton: ~s|(cases-integer "x" (normalize) (vacuous))|,
+      sum_empty_again: ~s|(use "Erlang.sum.laws" "sum_empty" 0)|
+    }
+
+    # Change only the proof payloads of the existing upstream source laws.
+    laws =
+      for %{name: {name, _}} = law <- Lynx.Support.Fixtures.laws(core) do
+        %{law | proof: Map.fetch!(certificates, name)}
+      end
+
+    {:ok, beam: beam, laws: laws}
+  end
+
+  test "the original Erlang fixture and its OTP dependency verify through Shen", context do
+    reports = Lynx.verify(context.beam, context.laws, backend: :shen)
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.all?(reports, &(&1.cached == false))
+    assert Enum.any?(reports, &(&1.module == "Erlang.lists"))
+
+    assert %{theorems: theorems} = Enum.find(reports, &(&1.module == "Erlang.sum.laws"))
+
+    assert Enum.map(theorems, & &1.name) == [
+             "sum_empty/0",
+             "sum_singleton/1",
+             "sum_empty_again/0"
+           ]
+  end
+
+  @tag :tmp_dir
+  test "the backend receives exactly upstream assembled bodies and law predicates", context do
+    expected =
+      Translation.new()
+      |> Translation.add(context.beam)
+      |> Translation.verify(:sum, context.laws)
+      |> Translation.assemble()
+
+    reports =
+      Lynx.verify(context.beam, context.laws, backend: :shen, debug_dir: context.tmp_dir)
+
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    request = context.tmp_dir |> Path.join("request.json") |> File.read!() |> JSON.decode!()
+
+    assert %{"command" => "verify", "version" => "1.0", "files" => ^expected} = request
+
+    assert %{"contents" => [_empty, singleton, _again]} =
+             Enum.find(request["files"], &(&1["module"] == "Erlang.sum.laws"))
+
+    assert %{
+             "requires" => %{"name" => "sum_singleton_requires"},
+             "ensures" => %{"name" => "sum_singleton_ensures"},
+             "params" => ["x"]
+           } = singleton
+  end
+
+  test "an invalid certificate fails without changing the source theorem", context do
+    [empty | _] = context.laws
+    reports = Lynx.verify(context.beam, [%{empty | proof: "(vacuous)"}], backend: :shen)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    assert Enum.any?(
+             reports,
+             &Enum.any?(&1.diagnostics, fn diagnostic -> diagnostic.severity == :error end)
+           )
+  end
+
+  test "ordinary Elixir functions verify with their original requires predicate" do
+    {module, beam} =
+      compile_elixir("""
+      def sum([]), do: 0
+      def sum([head | tail]), do: head + sum(tail)
+      def requires(x), do: is_integer(x)
+      def ensures(x), do: sum([x]) == x
+      """)
+
+    assert apply(module, :requires, ["not an integer"]) == false
+    assert apply(module, :requires, [123_456_789_012_345_678_901_234_567_890]) == true
+
+    law = %{
+      name: {:singleton, [Lynx.var(:x)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~s|(cases-integer "x" (normalize) (vacuous))|
+    }
+
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
+  test "changing an Elixir expectation to a false one invalidates the same certificate" do
+    {_module, beam} =
+      compile_elixir("""
+      def sum([]), do: 0
+      def sum([head | tail]), do: head + sum(tail)
+      def requires(x), do: is_integer(x)
+      def ensures(x), do: sum([x]) == x + 1
+      """)
+
+    reports =
+      Lynx.verify(
+        beam,
+        [
+          %{
+            name: {:singleton, [Lynx.var(:x)]},
+            requires: :requires,
+            ensures: :ensures,
+            proof: ~s|(cases-integer "x" (normalize) (vacuous))|
+          }
+        ],
+        backend: :shen
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+
+  test "ported arithmetic, maps, tuples and catches verify from live Elixir Core" do
+    {module, beam} =
+      compile_elixir("""
+      def calculate(x), do: x * 7 - 3
+      def arithmetic_law(), do: calculate(13) == 88
+      def store_lookup(x), do: :maps.get(:a, :maps.put(:a, x, %{}))
+      def map_law(), do: store_lookup(17) == 17
+      def rotate(t), do: {elem(t, 1), elem(t, 0)}
+      def tuple_law(), do: rotate({:a, :b}) == {:b, :a}
+      def caught(x) do
+        try do
+          x + 1
+        catch
+          :error, :badarith -> :caught
+        end
+      end
+      def exception_law(), do: caught(:bad) == :caught
+      """)
+
+    helpers = [:arithmetic_law, :map_law, :tuple_law, :exception_law]
+    assert Enum.all?(helpers, &apply(module, &1, []))
+
+    laws =
+      for helper <- helpers do
+        %{name: {helper, []}, ensures: helper, proof: "(normalize)"}
+      end
+
+    reports = Lynx.verify(beam, laws, backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.sum(Enum.map(reports, &length(&1.theorems))) == 4
+  end
+
+  test "the original precondition cannot be omitted silently" do
+    {_module, beam} =
+      compile_elixir("""
+      def sum([]), do: 0
+      def sum([head | tail]), do: head + sum(tail)
+      def ensures(x), do: sum([x]) == x
+      """)
+
+    reports =
+      Lynx.verify(
+        beam,
+        [
+          %{
+            name: {:singleton, [Lynx.var(:x)]},
+            ensures: :ensures,
+            proof: ~s|(cases-integer "x" (normalize) (vacuous))|
+          }
+        ],
+        backend: :shen
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+
+  test "unsupported backend options fail before any runner is invoked", context do
+    for opts <- [
+          [cache: true],
+          [cache: "/tmp/untrusted-cache"],
+          [options: [maxRecDepth: 100]],
+          [prelude: "/tmp/prelude"],
+          [termination_suffixes: %{placeholder: "by decide"}]
+        ] do
+      assert_raise ArgumentError, fn ->
+        Lynx.verify(context.beam, context.laws, [backend: :shen] ++ opts)
+      end
+    end
+
+    assert_raise ArgumentError, ~r/backend must be/, fn ->
+      Lynx.verify(context.beam, context.laws, backend: :unknown)
+    end
+  end
+
+  defp compile_elixir(body) do
+    name = "LynxShenLive#{System.unique_integer([:positive, :monotonic])}"
+    # Mix's test compiler may disable debug information globally. Lynx needs
+    # it for the original Elixir backend's Core extraction, as Lynx.Case does.
+    [{module, beam}] =
+      Code.compile_string("defmodule #{name} do\n@compile :debug_info\n#{body}\nend\n")
+
+    {module, beam}
+  end
+end
+
+defmodule Lynx.ShenCaseIntegrationTest do
+  use ExUnit.Case, async: false
+  use Lynx.Case, backend: :shen
+
+  if System.get_env("LYNX_BACKEND") != "shen" do
+    @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
+  end
+
+  def sum([]), do: 0
+  def sum([head | tail]), do: head + sum(tail)
+
+  laws "the original law DSL with Shen certificates" do
+    law empty,
+      expects: sum([]) == 0,
+      proof: "(normalize)"
+
+    law singleton(x),
+      requires: is_integer(x),
+      expects: sum([x]) == x,
+      proof: ~s|(cases-integer "x" (normalize) (vacuous))|
+  end
+end

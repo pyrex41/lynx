@@ -1,0 +1,49 @@
+{
+  "directory": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room",
+  "copied": [
+    "Shen/toolchains.json",
+    "Shen/scripts/bootstrap.py"
+  ],
+  "path": "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+  "initial_tools_on_path": {
+    "escript": null,
+    "erl": null,
+    "elixir": null,
+    "mix": null,
+    "shen-jit": null
+  },
+  "inputs_sha256": {
+    "Shen/toolchains.json": "85bf2fea05ee52a944551ecfd358172b3b44430760d467a39ae3db6f5e596383",
+    "Shen/scripts/bootstrap.py": "1d087726235187449de9592af2b400b680da861be89ac9f18c1bd031247c9daa"
+  },
+  "reused_downloads": false,
+  "runs": [
+    {
+      "name": "bootstrap",
+      "exit_code": 0,
+      "seconds": 46.029
+    },
+    {
+      "name": "check",
+      "exit_code": 0,
+      "seconds": 0.695
+    },
+    {
+      "name": "fresh-tools-frontend",
+      "exit_code": 0,
+      "seconds": 4.119,
+      "project": "/workspace/scratch/36f40cfca931/lynx-shen",
+      "build_path": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room/mix-build",
+      "runtime_cwd": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room"
+    }
+  ],
+  "resolved_tool_paths": {
+    "shen": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room/Shen/.tools/shen-jit/build/shen-jit",
+    "otp": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room/Shen/.tools/otp-packages/usr/lib/erlang/bin/escript",
+    "elixir": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room/Shen/.tools/elixir/bin/elixir",
+    "yggdrasil": "/workspace/scratch/36f40cfca931/lynx-shen-clean-room/Shen/.tools/yggdrasil"
+  },
+  "all_tools_within_clean_room": true,
+  "otp_version": "27.3.4.1",
+  "otp_source_header_present": true
+}

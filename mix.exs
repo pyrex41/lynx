@@ -18,7 +18,7 @@ defmodule Lynx.MixProject do
       package: package(),
       test_ignore_filters: ["test/fixtures/translations/regenerate.exs"],
       aliases: [
-        compile: [&build_lean/1, "compile"],
+        compile: [&build_backend/1, "compile"],
         precommit: ["format", "test.all"],
         "test.lean": ["cmd --cd Lean lake test"],
         "test.all": ["test", "test.lean"],
@@ -31,10 +31,16 @@ defmodule Lynx.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   defp deps do
-    [
-      {:ex_doc, "~> 0.38", only: :docs},
-      {:makeup_syntect, "~> 0.1", only: :docs}
-    ]
+    # The Shen runtime has no Hex dependencies. Avoid requiring Hex merely to
+    # resolve the upstream documentation tools during a Shen-only build.
+    if System.get_env("LYNX_BACKEND") == "shen" and Mix.env() != :docs do
+      []
+    else
+      [
+        {:ex_doc, "~> 0.38", only: :docs},
+        {:makeup_syntect, "~> 0.1", only: :docs}
+      ]
+    end
   end
 
   defp docs do
@@ -55,6 +61,7 @@ defmodule Lynx.MixProject do
         "lib",
         "src",
         "Lean",
+        "Shen",
         "examples/concurrency",
         "examples/elixir",
         "examples/deps",
@@ -64,8 +71,20 @@ defmodule Lynx.MixProject do
         "README.md",
         "LICENSE"
       ],
-      exclude_patterns: [~r"^Lean/\.lake", ~r"^Lean/LynxTest"]
+      exclude_patterns: [
+        ~r"^Lean/\.lake",
+        ~r"^Lean/LynxTest",
+        ~r"^Shen/(?:\.tools|build|__pycache__)"
+      ]
     ]
+  end
+
+  defp build_backend(args) do
+    case System.get_env("LYNX_BACKEND", "lean") do
+      "lean" -> build_lean(args)
+      "shen" -> :ok
+      other -> Mix.raise("LYNX_BACKEND must be lean or shen, got: #{inspect(other)}")
+    end
   end
 
   defp build_lean(_args) do

@@ -1,0 +1,156 @@
+{
+  "complete": true,
+  "case_count": 3,
+  "checked": 3,
+  "results": [
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.mutual",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 519
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 411
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 13
+            }
+          ],
+          "time_ms": 337
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 2015.393998,
+      "process_to_response_ms": 2016.753815,
+      "id": "mutual_odd_singleton",
+      "category": "mutually recursive source definitions",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.mutual",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 483
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 328
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 14
+            }
+          ],
+          "time_ms": 360
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1172.69313,
+      "process_to_response_ms": 3190.499265,
+      "id": "mutual_even_two",
+      "category": "mutually recursive source definitions",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.mutual",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 469
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "mutual.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 439
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/0",
+              "file": "mutual.erl",
+              "message": "Tactic `rfl` failed: The left-hand side\n  «ensures/0»\nis not definitionally equal to the right-hand side\n  Except.ok Lynx.Term.true\n\n⊢ «ensures/0» = Except.ok Lynx.Term.true",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "mutual.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 18
+            }
+          ],
+          "time_ms": 436
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1345.411051,
+      "process_to_response_ms": 4536.533929,
+      "id": "mutual_odd_empty_false_claim",
+      "category": "mutually recursive source definitions",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    }
+  ]
+}

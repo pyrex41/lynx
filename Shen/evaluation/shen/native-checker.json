@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "backend": "shen",
+  "profile": "lynx-pure-symbolic-v2",
+  "upstream_commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
+  "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8",
+  "shen_version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "runtime.shen": "e13bdda9e100397174c749b6489cea7b2408d60fab5d5c13410f8f6b0ff9667d",
+    "numeric.shen": "09d3382f77e517cbdb800ece33f911ee3b8dd5e594eff5f54629466076628d6e",
+    "terms.shen": "9e2da093d22cde47f14f615d11bc531838757fa6898ceb27102b8c41948f29b9",
+    "logic.shen": "ef5425b256c4a9a9f91653246cd5689a1c8690e78362a86714336adc36db529d",
+    "control.shen": "b88e3c92eed8914a75931c3e6a9a549da6d15aa87e4da94c83ad5bfd0b812618",
+    "kernel.shen": "3c14ecc37c5e58e56b5d67c41b8858d46cf985fcc119b65217b2667b1a96d9d5",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+  },
+  "binary_sha256": "407ac5f885b7f948bdbbda907a7692d609cfec8e9decab6889e4a087b35e06fe",
+  "binary_bytes": 2174912,
+  "kernel_definitions": 168,
+  "kl_sha256": {
+    "checker.kl": "66afbadb4121b166a300a87c9b77d0cf85e0773677048380df0bf3f3b0ccfa16",
+    "kernel.kl": "372cf8088cae7b779d3cd43c64ca4012416bba8e01a9564a76d5c98cea72e7d3",
+    "lynx_shen_codec.kl": "cd31c83c5be4ab286647a5aece2ffa08a4d36eca2e5e228160bb111ce135b31d",
+    "lynx_shen_control.kl": "3a58147d51cee1127f234a06993b3024bd3fe6fec3161f3074193fb23f24074c",
+    "lynx_shen_driver.kl": "039fd6a8ad1d16ff73477639114dffec96b7998dd2ba2678fe32b6710437d22c",
+    "lynx_shen_kernel.kl": "f3abcac11b30a2e5bf0148e6cedaa51075f88507dfe773f297b4246a8de7228e",
+    "lynx_shen_logic.kl": "e572b66851368184c7ea70f50bbd96a1b0009689f0efcfa1af8888edd6d57e04",
+    "lynx_shen_numeric.kl": "3589511028b55cbf32b1e9d5026bd26f91abaf5b8f7724218ee2aa8917e1a0d7",
+    "lynx_shen_runtime.kl": "73d1857e41a39c1bf24f46ec486608afd0fcab4eb070ff15379b0009c218c3a2",
+    "lynx_shen_terms.kl": "3b5f3e880d90031856076a74467fbcbae45e4a92ea7359fcf5eba3e319e05387"
+  },
+  "manifest_sha256": "4f28f178bc7b69f8cd73fe0b7e6383a7ecd6a905c021a46b2c6a9cb70803ec29",
+  "needs_eval": false,
+  "cannot_reach_eval": true
+}

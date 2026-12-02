@@ -1,0 +1,123 @@
+{
+  "project": "Lynx Shen backend port",
+  "status": "passed",
+  "upstream": {
+    "repository": "https://github.com/josevalim/lynx",
+    "commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
+    "unchanged_files": {
+      "src/lynx_core_to_leanj.erl": {
+        "unchanged": true,
+        "sha256": "a9cf2256f4df494218ec402d5bd19525ed048265cd920a61442ab124342166a1"
+      },
+      "lib/lynx/translation.ex": {
+        "unchanged": true,
+        "sha256": "50cf13e141ddf8ee57d26c6520860c98c375305dcb9b445f04449a16cede2b04"
+      },
+      "lib/lynx/bytecode.ex": {
+        "unchanged": true,
+        "sha256": "d608aa3083e187f07c6a37cc9d0c31648fd7c0137a5c3f7be58ba7ce8387863e"
+      },
+      "README.md": {
+        "unchanged": true,
+        "sha256": "e785f377108fc215c0ecf0662c09006bbc8868546982b8078a927a6cb6da6071"
+      },
+      "test/fixtures/translations/sum.json": {
+        "unchanged": true,
+        "sha256": "3f35f913549cb6da55310012505c0568042664b900cbc482053d461e527abbbf"
+      },
+      "test/fixtures/translations/sum.erl": {
+        "unchanged": true,
+        "sha256": "7e919c5ef83d604bb0cb263b024813a3d156850c257c1945e8a7951172083167"
+      }
+    }
+  },
+  "implementation": {
+    "frontend": "original Lynx Erlang/Elixir Core-to-leanJ pipeline",
+    "backend": "Shen runtime and fixed certificate checker",
+    "api": "Lynx.verify(module_or_beam, laws, backend: :shen)",
+    "exunit": "use Lynx.Case, backend: :shen",
+    "lean_execution_required_for_shen_backend": false,
+    "original_law_predicates_preserved": true,
+    "law_quantification": "all original dynamic Erlang term arguments; requires=ok true implies ensures=ok true",
+    "source_specs_required": false
+  },
+  "original_fixture": {
+    "path": "test/fixtures/translations/sum.json",
+    "translated_definitions": 6,
+    "laws": [
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_empty",
+        "arity": 0
+      },
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_singleton",
+        "arity": 1
+      },
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_empty_again",
+        "arity": 0
+      }
+    ],
+    "host": "verified",
+    "native": "verified"
+  },
+  "validation": {
+    "frontend_and_live": {
+      "exunit_report": "1 laws, 117 tests, 0 failures, 2 excluded",
+      "executed_entries": 116,
+      "failures": 0,
+      "excluded": 2,
+      "excluded_reason": "existing Lean cache tests require Lake"
+    },
+    "backend_host": {
+      "passed": 37,
+      "failed": 0,
+      "skipped": 0
+    },
+    "backend_native": {
+      "kernel_passed": 17,
+      "protocol_passed": 3,
+      "failed": 0,
+      "skipped": 0
+    },
+    "live_frontend_native": {
+      "exunit_report": "1 laws, 7 tests, 0 failures",
+      "executed_entries": 8,
+      "failures": 0
+    },
+    "fresh_install": {
+      "status": "passed",
+      "fresh_downloads": true,
+      "live_frontend_executed_entries": 8,
+      "failures": 0
+    },
+    "upstream_patch": "applies to the pinned upstream commit"
+  },
+  "native_checker": {
+    "binary_bytes": 1901816,
+    "kernel_definitions": 168,
+    "needs_eval": false,
+    "cannot_reach_eval": true,
+    "binary_sha256": "73cc65b32d133a7aceb828baa06f977b9f5b1be5d17351a82885d46e3c50715d",
+    "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  },
+  "scope": {
+    "profile": "lynx-pure-symbolic-v1",
+    "rules": [
+      "normalize",
+      "vacuous",
+      "cases-integer",
+      "use"
+    ],
+    "general_induction": false,
+    "concurrency": false,
+    "higher_order": false,
+    "full_lynx_runtime_parity": false,
+    "kernel_soundness_metatheorem": "not mechanically proved",
+    "unsupported_features": "explicitly rejected; no assumed summaries or narrowed input domains"
+  },
+  "distribution": "Complete source fork with patch, original license, tests, certificates, bootstrap and evidence; toolchains/native binary rebuilt locally."
+}

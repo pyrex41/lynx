@@ -15,6 +15,14 @@ defmodule Lynx.Case do
   Each group registers one ExUnit test of type `:laws`. Run groups with
   `mix test --only laws`.
 
+  The experimental Shen backend is selected with
+  `use Lynx.Case, backend: :shen`. Use plain proof strings containing inert
+  Shen certificates; the `requires:` and `expects:` expressions remain ordinary
+  Elixir predicates. Compile with `LYNX_BACKEND=shen` to skip the Lean build.
+  This backend verifies from scratch and saves request/verdict evidence below
+  `tmp/<test module>/<group>/`. The Lean-specific settings below apply to the
+  default backend.
+
   Set `LYNX_DEBUG=lean` to print each translated module's reported
   verification time in milliseconds, status, and whether it was cached,
   as well as the elaboration time of any law. The translated .lean files are
@@ -40,10 +48,11 @@ defmodule Lynx.Case do
   """
 
   @lean_dir Path.expand("../../Lean", __DIR__)
+  @shen_dir Path.expand("../../Shen", __DIR__)
 
-  defmacro __using__(_opts) do
+  defmacro __using__(opts) do
     quote do
-      Lynx.Case.__register__(__MODULE__)
+      Lynx.Case.__register__(__MODULE__, unquote(opts))
 
       import Lynx.Case
       import Lynx.Lean, only: [sigil_LEAN: 2]
@@ -51,10 +60,19 @@ defmodule Lynx.Case do
   end
 
   @doc false
-  def __register__(module) do
+  def __register__(module, opts \\ []) do
     unless Module.has_attribute?(module, :ex_unit_tests) do
       raise ArgumentError, "you must Lynx.Case after use ExUnit.Case"
     end
+
+    opts = Keyword.validate!(opts, backend: :lean)
+    backend = Keyword.fetch!(opts, :backend)
+
+    unless backend in [:lean, :shen] do
+      raise ArgumentError, "backend must be :lean or :shen, got: #{inspect(backend)}"
+    end
+
+    Module.put_attribute(module, :lynx_backend, backend)
 
     ExUnit.plural_rule("laws", "laws")
 
@@ -162,7 +180,7 @@ defmodule Lynx.Case do
       quote do
         %{
           unquote_splicing(Macro.escape(Map.to_list(law))),
-          proof: Lynx.Case.__proof__(unquote(proof))
+          proof: Lynx.Case.__proof__(unquote(proof), __MODULE__)
         }
       end
 
@@ -507,7 +525,7 @@ defmodule Lynx.Case do
         %{
           unquote_splicing(Macro.escape(Map.to_list(law))),
           bound: unquote(bound),
-          proof: Lynx.Case.__proof__(unquote(proof))
+          proof: Lynx.Case.__proof__(unquote(proof), __MODULE__)
         }
       end
 
@@ -598,6 +616,17 @@ defmodule Lynx.Case do
   @doc false
   def __proof__(%Lynx.Lean{} = proof), do: proof
   def __proof__(_proof), do: raise(ArgumentError, "proof must be a Lynx.Lean value")
+
+  @doc false
+  def __proof__(proof, module) do
+    if Module.get_attribute(module, :lynx_backend) == :shen do
+      if is_binary(proof),
+        do: proof,
+        else: raise(ArgumentError, "Shen proof must be an inert certificate string")
+    else
+      __proof__(proof)
+    end
+  end
 
   defp compile_error!(env, description) do
     raise CompileError, file: env.file, line: env.line, description: description
@@ -967,6 +996,11 @@ defmodule Lynx.Case do
         postlude: Module.get_attribute(module, :lynx_postlude)
       ]
 
+      translation =
+        if Module.get_attribute(module, :lynx_backend) == :shen,
+          do: Keyword.put(translation, :backend, :shen),
+          else: translation
+
       {name, group_laws, translation, options}
     after
       Module.delete_attribute(module, :lynx_laws)
@@ -993,6 +1027,8 @@ defmodule Lynx.Case do
 
   @doc false
   def __verify__(module, name, laws, translation, options) do
+    {backend, translation} = Keyword.pop(translation, :backend, :lean)
+
     export =
       case System.get_env("LYNX_EXPORT") do
         nil -> []
@@ -1001,7 +1037,7 @@ defmodule Lynx.Case do
       end
 
     # Cached modules are not elaborated, so exports always verify from scratch.
-    cache = export == [] and System.get_env("LYNX_CACHE") != "0"
+    cache = backend == :lean and export == [] and System.get_env("LYNX_CACHE") != "0"
 
     debug =
       case System.get_env("LYNX_DEBUG", "") do
@@ -1018,6 +1054,12 @@ defmodule Lynx.Case do
     {directories, translation} = Keyword.split(translation, [:prelude, :postlude])
     directories = for {kind, dir} <- directories, dir, do: {kind, dir}
 
+    if backend == :shen do
+      Lynx.Shen.validate_options!(
+        [options: options] ++ translation ++ directories ++ debug ++ export
+      )
+    end
+
     files =
       Lynx.Translation.new(translation)
       |> Lynx.Translation.add(Lynx.Bytecode.fetch!(module))
@@ -1032,11 +1074,17 @@ defmodule Lynx.Case do
       end
 
     reports =
-      Lynx.Commands.verify!(
-        @lean_dir,
-        files,
-        [options: options, debug_dir: dir, cache: cache] ++ directories ++ debug ++ export
-      )
+      case backend do
+        :lean ->
+          Lynx.Commands.verify!(
+            @lean_dir,
+            files,
+            [options: options, debug_dir: dir, cache: cache] ++ directories ++ debug ++ export
+          )
+
+        :shen ->
+          Lynx.Shen.verify!(@shen_dir, files, debug_dir: dir, cache: false)
+      end
 
     if debug != [] do
       for report <- reports do
@@ -1099,7 +1147,10 @@ defmodule Lynx.Case do
     if errors != [] do
       errors =
         List.update_at(errors, -1, fn {kind, error, stack} ->
-          message = error.message <> "\n\nThe translated .lean files are available at #{dir}"
+          evidence =
+            if backend == :shen, do: "Shen verification evidence", else: "translated .lean files"
+
+          message = error.message <> "\n\nThe #{evidence} are available at #{dir}"
           {kind, %{error | message: message}, stack}
         end)
 

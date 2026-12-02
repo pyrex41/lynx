@@ -1,0 +1,8 @@
+test_duplicate_json_keys_and_unknown_protocol_fields_fail_closed (test_runner.RunnerIntegrationTests.test_duplicate_json_keys_and_unknown_protocol_fields_fail_closed) ... ok
+test_false_recheck_never_leaves_a_verified_report (test_runner.RunnerIntegrationTests.test_false_recheck_never_leaves_a_verified_report) ... ok
+test_original_protocol_preserves_unicode_strings_and_law_parameters (test_runner.RunnerIntegrationTests.test_original_protocol_preserves_unicode_strings_and_law_parameters) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.466s
+
+OK

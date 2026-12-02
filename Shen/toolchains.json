@@ -1,0 +1,63 @@
+{
+  "schema": 1,
+  "shen_jit": {
+    "version": "0.13",
+    "kernel": "43.7",
+    "url": "https://github.com/tizoc/shen-jit/releases/download/v0.13/shen-jit-0.13.tar.gz",
+    "sha256": "6dc45fd9e854d794560e71b93dc32afd3f977471de1da8a38889c373448b35f2"
+  },
+  "yggdrasil": {
+    "url": "https://github.com/pyrex41/yggdrasil.git",
+    "commit": "32bb2163907592221bf98b0b17e6959ef45183a8"
+  },
+  "erlang": {
+    "tested_otp_release": "27",
+    "tested_erts_version": "15.2.7",
+    "debian_13_amd64": {
+      "base_url": "https://deb.debian.org/debian/",
+      "packages": [
+        {
+          "name": "erlang-base",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-base_27.3.4.1+dfsg-1+deb13u4_amd64.deb",
+          "sha256": "4e7549befce957e9f52de97f32263eb74c12e7a782f3eb4c0f9099c416b6f355"
+        },
+        {
+          "name": "erlang-dev",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-dev_27.3.4.1+dfsg-1+deb13u4_amd64.deb",
+          "sha256": "bbb99a3f4920902e32eac4fe267117f2a52d39bf1d9c94cbaeb16cc54c3f38e9"
+        },
+        {
+          "name": "erlang-crypto",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-crypto_27.3.4.1+dfsg-1+deb13u4_amd64.deb",
+          "sha256": "73f0da9331a72320f89be3f16925e071c98272504212f6482f00ae698f47d585"
+        },
+        {
+          "name": "erlang-syntax-tools",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-syntax-tools_27.3.4.1+dfsg-1+deb13u4_amd64.deb",
+          "sha256": "9911e92239bf1b0ff77e1b39a07f2e57ee7cd716fc5d9024c196d6c7c72ed339"
+        },
+        {
+          "name": "erlang-src",
+          "version": "1:27.3.4.1+dfsg-1+deb13u4",
+          "filename": "pool/main/e/erlang/erlang-src_27.3.4.1+dfsg-1+deb13u4_all.deb",
+          "sha256": "446277907f1b6c0f5425e3fc69ea4ea913445b6e0cedecac5396770ffbc1c89c"
+        }
+      ]
+    }
+  },
+  "profile": "lynx-pure-symbolic-v2",
+  "lynx": {
+    "url": "https://github.com/josevalim/lynx.git",
+    "commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796"
+  },
+  "elixir": {
+    "version": "1.18.4",
+    "otp_release": "27",
+    "url": "https://github.com/elixir-lang/elixir/releases/download/v1.18.4/elixir-otp-27.zip",
+    "sha256": "5be18f35e329f7c5914a80dd9f323d7bbb144616df1ed16f6f0862a1900b4bb5"
+  }
+}

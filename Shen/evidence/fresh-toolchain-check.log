@@ -1,0 +1,7 @@
+Shen/JIT: 43.7 (port ("native" "0.11") implementation ("shen-jit" "0.11"))
+Erlang/OTP: 27
+Yggdrasil: 32bb2163907592221bf98b0b17e6959ef45183a8
+Erlang/OTP 27 [erts-15.2.7] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [jit:ns]
+
+Elixir 1.18.4 (compiled with Erlang/OTP 27)
+Toolchain setup checked.

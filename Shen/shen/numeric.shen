@@ -1,0 +1,192 @@
+\\ Exact INTEGER primitives for the Shen evaluator. Source correspondences:
+\\ Lynx/Modules/Erlang/erlang.lean: +/2, -/2, */2, rem/2, div/2, abs/1;
+\\ Guards.lean: comparison operators. Payloads stay canonical decimal strings.
+(define sn.digit
+  S -> (- (string->n (pos S 0)) 48))
+(define sn.digit-string
+  N -> (n->string (+ N 48)))
+(define sn.zeroes
+  "" -> "0"
+  (@s"0" More) -> (sn.zeroes More)
+  S -> S)
+(define sn.mag-compare
+  A B -> (cond ((> (length (sn.chars A)) (length (sn.chars B))) gt)
+               ((< (length (sn.chars A)) (length (sn.chars B))) lt)
+               ((= A B) eq)
+               ((> (sn.digit (pos A 0)) (sn.digit (pos B 0))) gt)
+               ((< (sn.digit (pos A 0)) (sn.digit (pos B 0))) lt)
+               (true (sn.mag-compare (tlstr A) (tlstr B)))))
+(define sn.parts
+  (@s"-" More) -> ["-" More]
+  S -> ["+" S])
+(define sn.canonical
+  S -> (let P (sn.parts S)
+        (let Sign (hd P)
+        (let Mag (hd (tl P))
+        (let M (sn.zeroes Mag) (if (= M "0") "0" (cn (if (= Sign "-") "-" "") M)))))))
+(define sn.sign
+  "0" -> "+"
+  (@s"-" _) -> "-"
+  _ -> "+")
+(define sn.mag
+  (@s"-" More) -> More
+  S -> S)
+(define sn.rev
+  [] Acc -> Acc
+  [X | More] Acc -> (sn.rev More [X | Acc]))
+(define sn.chars
+  "" -> []
+  S -> [(pos S 0) | (sn.chars (tlstr S))])
+(define sn.str-chars
+  [] -> ""
+  [C | More] -> (cn C (sn.str-chars More)))
+(define sn.add-mag-rev
+  [] [] Carry -> (if (= Carry 0) [] [(sn.digit-string Carry)])
+  [A | As] [] Carry -> (let Total (+ (sn.digit A) Carry)
+    (if (>= Total 10) [(sn.digit-string (- Total 10)) | (sn.add-mag-rev As [] 1)]
+      [(sn.digit-string Total) | (sn.add-mag-rev As [] 0)]))
+  [] [B | Bs] Carry -> (let Total (+ (sn.digit B) Carry)
+    (if (>= Total 10) [(sn.digit-string (- Total 10)) | (sn.add-mag-rev [] Bs 1)]
+      [(sn.digit-string Total) | (sn.add-mag-rev [] Bs 0)]))
+  [A | As] [B | Bs] Carry -> (let Total (+ (+ (sn.digit A) (sn.digit B)) Carry)
+    (if (>= Total 10) [(sn.digit-string (- Total 10)) | (sn.add-mag-rev As Bs 1)]
+      [(sn.digit-string Total) | (sn.add-mag-rev As Bs 0)])))
+(define sn.emit-sum
+  A B Carry -> (+ (+ (sn.digit A) (sn.digit B)) Carry))
+(define sn.add-mag
+  A B -> (sn.zeroes (sn.str-chars (sn.rev (sn.add-mag-rev (sn.rev (sn.chars A) []) (sn.rev (sn.chars B) []) 0) []))))
+(define sn.sub-mag-rev
+  [] [] Borrow -> []
+  [A | As] [] Borrow -> (sn.sub-mag-rev As [] (sn.emit-sub A "0" Borrow))
+  [A | As] [B | Bs] Borrow -> (sn.sub-mag-rev As Bs (sn.emit-sub A B Borrow)))
+(define sn.emit-sub
+  A B Borrow -> (let D (- (- (sn.digit A) (sn.digit B)) Borrow)
+    (if (< D 0) (+ D 10) D)))
+(define sn.sub-borrow
+  A B Borrow -> (if (< (- (- (sn.digit A) (sn.digit B)) Borrow) 0) 1 0))
+(define sn.sub-mag-rev2
+  [] [] Borrow -> []
+  [A | As] [] Borrow -> [(sn.digit-string (sn.emit-sub A "0" Borrow)) | (sn.sub-mag-rev2 As [] (sn.sub-borrow A "0" Borrow))]
+  [A | As] [B | Bs] Borrow -> [(sn.digit-string (sn.emit-sub A B Borrow)) | (sn.sub-mag-rev2 As Bs (sn.sub-borrow A B Borrow))])
+(define sn.sub-mag
+  A B -> (sn.zeroes (sn.str-chars (sn.rev (sn.sub-mag-rev2 (sn.rev (sn.chars A) []) (sn.rev (sn.chars B) []) 0) []))))
+(define sn.add-signed
+  A B -> (let A (sn.canonical A) B (sn.canonical B)
+    (let SA (sn.sign A) SB (sn.sign B) MA (sn.mag A) MB (sn.mag B)
+    (if (= SA SB) (let M (sn.add-mag MA MB) (if (= SA "-") (cn "-" M) M))
+      (let C (sn.mag-compare MA MB)
+        (cond ((= C eq) "0") ((= C gt) (let M (sn.sub-mag MA MB) (if (= SA "-") (cn "-" M) M)))
+          (true (let M (sn.sub-mag MB MA) (if (= SB "-") (cn "-" M) M)))))))))
+(define sn.compare-int
+  A B -> (let A (sn.canonical A) B (sn.canonical B) SA (sn.sign A) SB (sn.sign B)
+    (cond ((and (= SA "-") (not (= SB "-"))) lt)
+          ((and (not (= SA "-")) (= SB "-")) gt)
+          ((= SA "-") (let C (sn.mag-compare (sn.mag A) (sn.mag B)) (cond ((= C lt) gt) ((= C gt) lt) (true eq))))
+          (true (sn.mag-compare (sn.mag A) (sn.mag B))))))
+(define sn.add-normal
+  [ev-int "0"] Right -> Right
+  Left [ev-int "0"] -> Left
+  [ev-add A B] Right -> (sn.add-normal A (sn.add-normal B Right))
+  [ev-int A] [ev-int B] -> [ev-int (sn.add-signed A B)]
+  Left Right -> [ev-add Left Right])
+(define sn.builtin?
+  "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true
+  "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
+  "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
+  _ _ -> false)
+(define sn.bad -> [error "error" [ev-atom "badarith"]])
+(define sn.numeric
+  "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
+  "+" [Value] Context ->
+    (if (= (sr.integer-status Value Context) yes) [ok Value]
+      (if (sn.badarith-value? Value) (sn.bad)
+        [blocked "unary plus requires a known integer case"]))
+  "+" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A B)]]
+  "+" [Left Right] Context -> (sn.add Left Right Context)
+  "-" [[ev-int A]] _ -> [ok [ev-int (sn.negate A)]]
+  "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
+  "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
+  "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
+  "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
+  "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
+  "<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "<" (sn.compare-int A B))
+  "=<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "=<" (sn.compare-int A B))
+  ">" [[ev-int A] [ev-int B]] _ -> (sn.compare-result ">" (sn.compare-int A B))
+  ">=" [[ev-int A] [ev-int B]] _ -> (sn.compare-result ">=" (sn.compare-int A B))
+  "<" Args _ -> [blocked "term comparison requires the complete term order"]
+  "=<" Args _ -> [blocked "term comparison requires the complete term order"]
+  ">" Args _ -> [blocked "term comparison requires the complete term order"]
+  ">=" Args _ -> [blocked "term comparison requires the complete term order"]
+  _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)
+    [blocked "integer operation requires concrete integers"]))
+(define sn.add
+  Left Right Context ->
+    (if (and (= (sr.integer-status Left Context) yes)
+             (= (sr.integer-status Right Context) yes))
+      [ok (sn.add-normal Left Right)]
+      (if (or (sn.badarith-value? Left) (sn.badarith-value? Right))
+        (sn.bad)
+        [blocked "addition requires a known integer case"])))
+(define sn.badarith-args?
+  [] -> false
+  [Value | More] -> (or (sn.badarith-value? Value) (sn.badarith-args? More)))
+(define sn.badarith-value?
+  [ev-atom _] -> true
+  [ev-nil] -> true
+  [ev-cons _ _] -> true
+  [ev-tuple _] -> true
+  [ev-map _] -> true
+  _ -> false)
+(define sn.multiply
+  A B -> (let A (sn.canonical A) B (sn.canonical B)
+    (let M (sn.multiply-mag (sn.mag A) (sn.mag B))
+      (if (or (= M "0") (= (sn.sign A) (sn.sign B))) [ok [ev-int M]]
+        [ok [ev-int (cn "-" M)]]))))
+(define sn.mul-digit-rev
+  [] _ Carry -> (if (= Carry 0) [] [(sn.digit-string Carry)])
+  [A | As] N Carry -> (let Total (+ (* (sn.digit A) N) Carry)
+    [(sn.digit-string (sn.small-rem Total)) | (sn.mul-digit-rev As N (sn.small-quot Total))]))
+(define sn.small-quot
+  N -> (if (< N 10) 0 (+ 1 (sn.small-quot (- N 10)))))
+(define sn.small-rem
+  N -> (if (< N 10) N (sn.small-rem (- N 10))))
+(define sn.multiply-mag
+  A B -> (sn.multiply-mag-loop (sn.rev (sn.chars B) []) A "0"))
+(define sn.multiply-mag-loop
+  [] _ Total -> Total
+  [Digit | More] A Total -> (let Part (sn.zeroes (sn.str-chars (sn.rev (sn.mul-digit-rev (sn.rev (sn.chars A) []) (sn.digit Digit) 0) [])))
+    (sn.multiply-mag-loop More (cn A "0") (sn.add-mag Total Part))))
+(define sn.compare-result
+  "<" lt -> [ok [ev-atom "true"]]
+  "=<" lt -> [ok [ev-atom "true"]]
+  "=<" eq -> [ok [ev-atom "true"]]
+  ">" gt -> [ok [ev-atom "true"]]
+  ">=" gt -> [ok [ev-atom "true"]]
+  ">=" eq -> [ok [ev-atom "true"]]
+  _ _ -> [ok [ev-atom "false"]])
+(define sn.negate
+  "0" -> "0"
+  (@s"-" More) -> More
+  A -> (cn "-" A))
+(define sn.divide
+  A B WantRem -> (let A (sn.canonical A) B (sn.canonical B)
+    (if (= B "0") (sn.bad)
+    (let Pair (sn.div-mag (sn.mag A) (sn.mag B))
+      (let Q (hd Pair) R (hd (tl Pair))
+        (if WantRem
+          [ok [ev-int (if (= R "0") "0" (if (= (sn.sign A) "-") (cn "-" R) R))]]
+          [ok [ev-int (if (= Q "0") "0" (if (= (sn.sign A) (sn.sign B)) Q (cn "-" Q)))]]))))))
+(define sn.div-mag
+  A B -> (sn.div-loop (sn.chars A) B "" ""))
+(define sn.div-loop
+  [] _ Q R -> [ (sn.zeroes Q) (sn.zeroes R) ]
+  [D | More] B Q R -> (let Next (sn.zeroes (cn R D))
+    (let QR (sn.div-digit Next B 0)
+      (sn.div-loop More B (cn Q (sn.digit-string (hd QR))) (hd (tl QR)))) ))
+(define sn.div-digit
+  R B N -> (let C (sn.mag-compare R B)
+    (if (= C lt) [N R]
+      (if (= N 9) [9 (sn.sub-mag R B)]
+        (sn.div-digit (sn.sub-mag R B) B (+ N 1))))))
+(define sn.builtin
+  Name Args Context -> (sn.numeric Name Args Context))

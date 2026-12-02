@@ -1,0 +1,279 @@
+{
+  "results": [
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "/Users/runner/work/otp_builds/otp_builds/tmp/otp_builds/otp-OTP-29.1.2-src/lib/stdlib/src/lists.erl",
+          "module": "Erlang.lists",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 321
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 372
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "sum_empty/0",
+              "time_ms": 83
+            },
+            {
+              "name": "sum_singleton/1",
+              "time_ms": 115
+            },
+            {
+              "name": "sum_empty_again/0",
+              "time_ms": 113
+            }
+          ],
+          "time_ms": 432
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1769.136567,
+      "process_to_response_ms": 1770.169141,
+      "name": "original",
+      "expected_accepted": true,
+      "reason": "Unmodified original upstream sum fixture, 3 laws",
+      "file": "/workspace/scratch/36f40cfca931/lynx-shen-evaluation/lean/fixture-cases/original.json",
+      "accepted": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "/Users/runner/work/otp_builds/otp_builds/tmp/otp_builds/otp-OTP-29.1.2-src/lib/stdlib/src/lists.erl",
+          "module": "Erlang.lists",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 355
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 323
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "sum_empty/0",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "unsolved goals\n\u22a2 False",
+              "module": "Erlang.sum.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "sum_empty/0",
+              "time_ms": 108
+            },
+            {
+              "name": "sum_singleton/1",
+              "time_ms": 132
+            },
+            {
+              "name": "sum_empty_again/0",
+              "time_ms": 129
+            }
+          ],
+          "time_ms": 418
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1096.826989,
+      "process_to_response_ms": 2867.765506,
+      "name": "false_empty_expectation",
+      "expected_accepted": false,
+      "reason": "Original sum([]) now claimed equal to1",
+      "file": "/workspace/scratch/36f40cfca931/lynx-shen-evaluation/lean/fixture-cases/false_empty_expectation.json",
+      "accepted": false
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "/Users/runner/work/otp_builds/otp_builds/tmp/otp_builds/otp-OTP-29.1.2-src/lib/stdlib/src/lists.erl",
+          "module": "Erlang.lists",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 338
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 402
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "sum_singleton/1",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "unsolved goals\ncase float\na\u271d : Lynx.Term.FiniteFloat\n\u22a2 (do\n      let _1 \u2190\n        match (Lynx.Term.FiniteFloat.ofInt 0).bind fun x => x.add a\u271d with\n          | some result => Except.ok (Lynx.Term.float result)\n          | none => Except.error (Lynx.Exception.error (Lynx.Term.atom \"badarith\"))\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (Lynx.Term.float a\u271d)) _1 (Lynx.Term.float a\u271d) = Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase atom\na\u271d : String\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.atom a\u271d)\n      Except.ok\n          (if Lynx.Term.equal (_1.fuel (Lynx.Term.atom a\u271d)) _1 (Lynx.Term.atom a\u271d) = true then Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase reference\na\u271d : List Nat\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.reference a\u271d)\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (Lynx.Term.reference a\u271d)) _1 (Lynx.Term.reference a\u271d) = Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase function\nexternal\u271d : Bool\nmodule\u271d name\u271d : String\narity\u271d : Nat\ncaptures\u271d : Array Lynx.Term\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.function external\u271d module\u271d name\u271d arity\u271d captures\u271d)\n      Except.ok\n          (if\n              Lynx.Term.compare (_1.fuel (Lynx.Term.function external\u271d module\u271d name\u271d arity\u271d captures\u271d)) _1\n                  (Lynx.Term.function external\u271d module\u271d name\u271d arity\u271d captures\u271d) =\n                Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase pid\na\u271d : Lynx.PID\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.pid a\u271d)\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (Lynx.Term.pid a\u271d)) _1 (Lynx.Term.pid a\u271d) = Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase tuple\na\u271d : Array Lynx.Term\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.tuple a\u271d)\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (Lynx.Term.tuple a\u271d)) _1 (Lynx.Term.tuple a\u271d) = Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase map\na\u271d : List (Lynx.Term \u00d7 Lynx.Term)\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.map a\u271d)\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (Lynx.Term.map a\u271d)) _1 (Lynx.Term.map a\u271d) = Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase nil\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) Lynx.Term.nil\n      Except.ok\n          (if Lynx.Term.equal (_1.fuel Lynx.Term.nil) _1 Lynx.Term.nil = true then Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase cons\na\u271d\u00b9 a\u271d : Lynx.Term\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (a\u271d\u00b9.cons a\u271d)\n      Except.ok\n          (if Lynx.Term.compare (_1.fuel (a\u271d\u00b9.cons a\u271d)) _1 (a\u271d\u00b9.cons a\u271d) = Ordering.eq then Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase bitstring\nbytes\u271d : ByteArray\nlastBits\u271d : Fin 8\nvalid\u271d : Lynx.Term.Bitstring.Valid bytes\u271d lastBits\u271d\n\u22a2 (do\n      let _1 \u2190 erlang.\u00ab+/2\u00bb (Lynx.Term.integer 0) (Lynx.Term.bitstring bytes\u271d lastBits\u271d valid\u271d)\n      Except.ok\n          (if\n              Lynx.Term.compare (_1.fuel (Lynx.Term.bitstring bytes\u271d lastBits\u271d valid\u271d)) _1\n                  (Lynx.Term.bitstring bytes\u271d lastBits\u271d valid\u271d) =\n                Ordering.eq then\n            Lynx.Term.atom \"true\"\n          else Lynx.Term.atom \"false\")) =\n    Except.ok (Lynx.Term.atom \"true\")",
+              "module": "Erlang.sum.laws",
+              "severity": "error"
+            },
+            {
+              "declaration": "sum_singleton/1",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "This simp argument is unused:\n  \u00absum_singleton_requires/1\u00bb\n\nHint: Omit it from the simp argument list.\n  [apply] simp [\u00absum_singleton_ensures/1\u00bb, Erlang.erlang.\u00abis_integer/1\u00bb, \u00absum/1\u00bb, Erlang.lists.\u00absum/1\u00bb,\n    Erlang.lists.\u00absum/2\u00bb, Erlang.erlang.\u00ab==/2\u00bb]\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`",
+              "module": "Erlang.sum.laws",
+              "severity": "warning"
+            },
+            {
+              "declaration": "sum_singleton/1",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "This simp argument is unused:\n  Erlang.erlang.\u00abis_integer/1\u00bb\n\nHint: Omit it from the simp argument list.\n  [apply] simp [\u00absum_singleton_requires/1\u00bb, \u00absum_singleton_ensures/1\u00bb, \u00absum/1\u00bb, Erlang.lists.\u00absum/1\u00bb,\n    Erlang.lists.\u00absum/2\u00bb, Erlang.erlang.\u00ab==/2\u00bb]\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`",
+              "module": "Erlang.sum.laws",
+              "severity": "warning"
+            }
+          ],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "sum_empty/0",
+              "time_ms": 89
+            },
+            {
+              "name": "sum_singleton/1",
+              "time_ms": 205
+            },
+            {
+              "name": "sum_empty_again/0",
+              "time_ms": 203
+            }
+          ],
+          "time_ms": 556
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1298.017177,
+      "process_to_response_ms": 4166.191591,
+      "name": "missing_integer_precondition",
+      "expected_accepted": false,
+      "reason": "Singleton sum law over all dynamic terms, without original integer precondition",
+      "file": "/workspace/scratch/36f40cfca931/lynx-shen-evaluation/lean/fixture-cases/missing_integer_precondition.json",
+      "accepted": false
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "/Users/runner/work/otp_builds/otp_builds/tmp/otp_builds/otp-OTP-29.1.2-src/lib/stdlib/src/lists.erl",
+          "module": "Erlang.lists",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 497
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 340
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "sum_empty/0",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "unsolved goals\n\u22a2 False",
+              "module": "Erlang.sum.laws",
+              "severity": "error"
+            },
+            {
+              "declaration": "sum_empty/0",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "This simp argument is unused:\n  Erlang.lists.\u00absum/2\u00bb\n\nHint: Omit it from the simp argument list.\n  [apply] simp [\u00absum_empty_ensures/0\u00bb, \u00absum/1\u00bb, Erlang.lists.\u00absum/1\u00bb, Erlang.erlang.\u00ab==/2\u00bb]\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`",
+              "module": "Erlang.sum.laws",
+              "severity": "warning"
+            },
+            {
+              "declaration": "sum_singleton/1",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "unsolved goals\ncase integer\na\u271d : Int\nrequires : True\n\u22a2 1 = a\u271d",
+              "module": "Erlang.sum.laws",
+              "severity": "error"
+            },
+            {
+              "declaration": "sum_singleton/1",
+              "file": "../test/fixtures/translations/sum.erl",
+              "message": "This simp argument is unused:\n  Erlang.lists.\u00absum/2\u00bb\n\nHint: Omit it from the simp argument list.\n  [apply] simp [\u00absum_singleton_requires/1\u00bb, \u00absum_singleton_ensures/1\u00bb, Erlang.erlang.\u00abis_integer/1\u00bb, \u00absum/1\u00bb,\n    Erlang.lists.\u00absum/1\u00bb, Erlang.erlang.\u00ab==/2\u00bb] at requires \u22a2\n\nNote: This linter can be disabled with `set_option linter.unusedSimpArgs false`",
+              "module": "Erlang.sum.laws",
+              "severity": "warning"
+            }
+          ],
+          "file": "../test/fixtures/translations/sum.erl",
+          "module": "Erlang.sum.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "sum_empty/0",
+              "time_ms": 90
+            },
+            {
+              "name": "sum_singleton/1",
+              "time_ms": 103
+            },
+            {
+              "name": "sum_empty_again/0",
+              "time_ms": 101
+            }
+          ],
+          "time_ms": 413
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1253.60215,
+      "process_to_response_ms": 5420.323168,
+      "name": "mutated_imported_sum_body",
+      "expected_accepted": false,
+      "reason": "Actual supplied lists.sum/1 body returns1; empty sum law fails",
+      "file": "/workspace/scratch/36f40cfca931/lynx-shen-evaluation/lean/fixture-cases/mutated_imported_sum_body.json",
+      "accepted": false
+    }
+  ]
+}

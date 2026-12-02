@@ -1,0 +1,121 @@
+# Reproducing the backend evaluation
+
+These scripts compare the Shen backend with the repository's Lean runner over
+the same translated leanJ corpus. They are external evaluation tools, not part
+of the checker or its trust boundary. The corpus checks finite behavior; it is
+not a soundness proof.
+
+## Tool setup
+
+From the repository root, install the pinned Lean toolchain and build its
+runner:
+
+```sh
+elan toolchain install "$(cat lean-toolchain)"
+export LEAN_TOOLCHAIN="$(dirname "$(dirname "$(elan which lean)")")"
+export PATH="$LEAN_TOOLCHAIN/bin:$PATH"
+(cd Lean && lake build Lynx.Runner)
+```
+
+Install the pinned Shen/JIT and native checker if needed:
+
+```sh
+python3 Shen/scripts/bootstrap.py
+python3 Shen/scripts/runner.py build-checker
+```
+
+Set explicit executable paths for the corpus and benchmark commands. With
+the default bootstrap and checker build locations:
+
+```sh
+export LYNX_SHEN_HOST="$PWD/Shen/.tools/shen-jit/build/shen-jit"
+export LYNX_SHEN_CHECKER="$PWD/Shen/build/checker/lynx-shen-checker"
+```
+
+`LYNX_EVAL_REPO` can point the Lean protocol and benchmark scripts at a
+repository checkout when the scripts are copied elsewhere. By default they
+derive the repository root from their own location. `LEAN_TOOLCHAIN` names the
+installed Lean toolchain root (the directory containing `bin/lean`); the
+protocol adds its `bin` directory to `PATH`. The runner defaults to
+`Lean/.lake/build/bin/Lynx-Runner`, with `LYNX_LEAN_RUNNER` available as an
+override.
+
+## Run the complete comparison
+
+The delivered `corpus/combined-cases.json` contains all **358** cases: 172
+baseline cases, 170 expanded cases, 13 map alias/guard cases and three cases
+using the original upstream mutual-recursion fixture. It records 206 expected
+true laws and 152 expected false laws. The combined corpus updates the four
+old arithmetic gaps to expect acceptance by the expanded checker.
+
+Use this file for the current backend comparison:
+
+```sh
+python3 Shen/evaluation/corpus/run_shen.py \
+  --repo "$PWD" --cases Shen/evaluation/corpus/combined-cases.json \
+  --host "$LYNX_SHEN_HOST" --out Shen/evaluation/corpus/shen-host-results.json
+python3 Shen/evaluation/corpus/run_shen.py \
+  --repo "$PWD" --cases Shen/evaluation/corpus/combined-cases.json \
+  --host "$LYNX_SHEN_HOST" --checker "$LYNX_SHEN_CHECKER" \
+  --out Shen/evaluation/corpus/shen-native-results.json
+python3 Shen/evaluation/lean/check_corpus.py \
+  --corpus Shen/evaluation/corpus/combined-cases.json \
+  --out Shen/evaluation/lean/combined-results.json
+python3 Shen/evaluation/compare.py
+```
+
+The comparison checks corpus hashes, complete case coverage, matching checker
+sources, verdicts, and whether negative cases fail at the theorem rather than
+at program setup. All three backends agree in the delivered records. These
+finite checks do not prove equivalence for all Erlang programs or inputs.
+
+## Component corpus generators
+
+The generators require an explicit repository path because they import the
+fixture constructors from `Shen/tests`:
+
+```sh
+python3 Shen/evaluation/corpus/generate.py \
+  --repo "$PWD" --out Shen/evaluation/corpus/cases.json
+python3 Shen/evaluation/corpus/generate_expanded.py \
+  --repo "$PWD" --out Shen/evaluation/corpus/expanded-cases.json
+```
+
+The original `cases.json` preserves the first milestone's four known arithmetic
+gaps for historical comparison. Use `combined-cases.json` above for the current
+expected Shen verdicts. `alias-cases.json` and `mutual-cases.json` contain the
+supplemental cases as complete, inspectable inputs. The Lean and Shen corpus
+runners write incremental JSON reports so an interrupted run can be inspected.
+
+## Compare current backends
+
+The 20-round benchmark compares Shen/JIT 0.13 host execution, the same Shen
+checker compiled to its native/Yggdrasil target, and Lean:
+
+```sh
+python3 Shen/evaluation/shen/benchmark_backends.py --current-only \
+  --shen-host "$LYNX_SHEN_HOST" \
+  --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --rounds 20 \
+  --output Shen/evaluation/shen/benchmark-results.json
+```
+
+The benchmark uses the original three sum laws. Source functions and theorem
+predicates are identical; only proof payloads differ because the Shen checker
+and Lean accept different proof languages. The script checks this condition
+before timing.
+
+The timed boundary is the JSON verification protocol. Fresh-process samples
+include verifier startup; retained-process samples reuse the protocol process.
+An untimed warm-up populates OS file caches, while proof-result caches are
+required to be unused. The Shen adapter launches its native checker for each
+request even in retained-process mode. Toolchain builds and the shared
+Erlang/Elixir frontend are outside the measured boundary. This small workload
+does not characterize general proof search or induction, and its Shen checker
+and Lean kernel have different assurance paths.
+
+The historical `benchmark-results-baseline.json` is optional and is not
+required by these scripts. If a baseline file is present beside the benchmark
+script, its SHA-256 is recorded; the script refuses to overwrite it. Benchmark
+results are separate output artifacts and should be retained alongside the
+command, tool versions, and machine details for review.

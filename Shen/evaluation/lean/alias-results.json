@@ -1,0 +1,541 @@
+{
+  "complete": true,
+  "case_count": 13,
+  "checked": 13,
+  "results": [
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 453
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 18
+            }
+          ],
+          "time_ms": 456
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 1660.458558,
+      "process_to_response_ms": 1661.266143,
+      "id": "alias_map_get_present",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 436
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 50
+            }
+          ],
+          "time_ms": 547
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 984.84462,
+      "process_to_response_ms": 2646.768922,
+      "id": "alias_map_get_missing",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 377
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 41
+            }
+          ],
+          "time_ms": 491
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 869.483206,
+      "process_to_response_ms": 3517.235823,
+      "id": "alias_map_get_badmap",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 349
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/1",
+              "file": "test.erl",
+              "message": "unsolved goals\ncase integer\na✝ : Int\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.integer a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase float\na✝ : Lynx.Term.FiniteFloat\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.float a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase atom\na✝ : String\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.atom a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase reference\na✝ : List Nat\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.reference a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase function\nexternal✝ : Bool\nmodule✝ name✝ : String\narity✝ : Nat\ncaptures✝ : Array Lynx.Term\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.function external✝ module✝ name✝ arity✝ captures✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase pid\na✝ : Lynx.PID\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.pid a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase tuple\na✝ : Array Lynx.Term\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.tuple a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase map\na✝ : List (Lynx.Term × Lynx.Term)\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.map a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase nil\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") Lynx.Term.nil with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase cons\na✝¹ a✝ : Lynx.Term\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (a✝¹.cons a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase bitstring\nbytes✝ : ByteArray\nlastBits✝ : Fin 8\nvalid✝ : Lynx.Term.Bitstring.Valid bytes✝ lastBits✝\n⊢ (match erlang.«map_get/2» (Lynx.Term.atom \"a\") (Lynx.Term.bitstring bytes✝ lastBits✝ valid✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/1",
+              "time_ms": 101
+            }
+          ],
+          "time_ms": 543
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 894.905481,
+      "process_to_response_ms": 4412.880153,
+      "id": "alias_map_get_unknown",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "cases x0 <;> simp [«ensures/1», Lynx.Except.tryWith]",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 400
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 20
+            }
+          ],
+          "time_ms": 447
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 849.836115,
+      "process_to_response_ms": 5263.325928,
+      "id": "alias_is_map_key_present",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 430
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/0",
+              "file": "test.erl",
+              "message": "Tactic `rfl` failed: The left-hand side\n  «ensures/0»\nis not definitionally equal to the right-hand side\n  Except.ok Lynx.Term.true\n\n⊢ «ensures/0» = Except.ok Lynx.Term.true",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 24
+            }
+          ],
+          "time_ms": 365
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 796.269335,
+      "process_to_response_ms": 6060.194778,
+      "id": "alias_is_map_key_missing",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 374
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 32
+            }
+          ],
+          "time_ms": 446
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 820.198348,
+      "process_to_response_ms": 6881.337928,
+      "id": "alias_is_map_key_badmap",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 427
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/1",
+              "file": "test.erl",
+              "message": "unsolved goals\ncase integer\na✝ : Int\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.integer a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase float\na✝ : Lynx.Term.FiniteFloat\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.float a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase atom\na✝ : String\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.atom a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase reference\na✝ : List Nat\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.reference a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase function\nexternal✝ : Bool\nmodule✝ name✝ : String\narity✝ : Nat\ncaptures✝ : Array Lynx.Term\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.function external✝ module✝ name✝ arity✝ captures✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase pid\na✝ : Lynx.PID\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.pid a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase tuple\na✝ : Array Lynx.Term\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.tuple a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase map\na✝ : List (Lynx.Term × Lynx.Term)\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.map a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase nil\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") Lynx.Term.nil with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase cons\na✝¹ a✝ : Lynx.Term\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (a✝¹.cons a✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")\n\ncase bitstring\nbytes✝ : ByteArray\nlastBits✝ : Fin 8\nvalid✝ : Lynx.Term.Bitstring.Valid bytes✝ lastBits✝\n⊢ (match erlang.«is_map_key/2» (Lynx.Term.atom \"a\") (Lynx.Term.bitstring bytes✝ lastBits✝ valid✝) with\n    | Except.ok value => Except.ok (Lynx.Term.atom \"false\")\n    | Except.error Lynx.Exception.exhausted => Except.error Lynx.Exception.exhausted\n    | Except.error exception => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/1",
+              "time_ms": 100
+            }
+          ],
+          "time_ms": 549
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 976.740041,
+      "process_to_response_ms": 7858.735678,
+      "id": "alias_is_map_key_unknown",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "cases x0 <;> simp [«ensures/1», Lynx.Except.tryWith]",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 384
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/0",
+              "file": "test.erl",
+              "message": "Tactic `rfl` failed: The left-hand side\n  «ensures/0»\nis not definitionally equal to the right-hand side\n  Except.ok Lynx.Term.true\n\n⊢ «ensures/0» = Except.ok Lynx.Term.true",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 17
+            }
+          ],
+          "time_ms": 492
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 878.385784,
+      "process_to_response_ms": 8738.171408,
+      "id": "alias_map_get_shadowed_wrong_value",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 424
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 24
+            }
+          ],
+          "time_ms": 374
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 798.296579,
+      "process_to_response_ms": 9537.559583,
+      "id": "guard_false_falls_through",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 332
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 11
+            }
+          ],
+          "time_ms": 426
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 759.777227,
+      "process_to_response_ms": 10298.080916,
+      "id": "guard_true_selects_body",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 438
+        },
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "ok",
+          "theorems": [
+            {
+              "name": "law/0",
+              "time_ms": 6
+            }
+          ],
+          "time_ms": 355
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 794.092146,
+      "process_to_response_ms": 11094.03757,
+      "id": "guard_error_falls_through",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "accepted": true,
+      "proof": "rfl",
+      "matched_expected_truth": true
+    },
+    {
+      "messages": [
+        {
+          "cached": false,
+          "diagnostics": [],
+          "file": "test.erl",
+          "module": "Erlang.subject",
+          "status": "ok",
+          "theorems": [],
+          "time_ms": 355
+        },
+        {
+          "cached": false,
+          "diagnostics": [
+            {
+              "declaration": "law/1",
+              "file": "test.erl",
+              "message": "unsolved goals\ncase atom\na✝ : String\n⊢ (match Lynx.Term.atom a✝ with\n    | Lynx.Term.atom \"true\" => Except.ok (Lynx.Term.atom \"false\")\n    | x => Except.ok (Lynx.Term.atom \"true\")) =\n    Except.ok (Lynx.Term.atom \"true\")",
+              "module": "Erlang.subject.laws",
+              "severity": "error"
+            }
+          ],
+          "file": "test.erl",
+          "module": "Erlang.subject.laws",
+          "status": "error",
+          "theorems": [
+            {
+              "name": "law/1",
+              "time_ms": 58
+            }
+          ],
+          "time_ms": 454
+        },
+        {
+          "status": "done"
+        }
+      ],
+      "request_ms": 810.924551,
+      "process_to_response_ms": 11906.324079,
+      "id": "guard_symbolic_does_not_prove_fallback",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": false,
+      "accepted": false,
+      "proof": "cases x0 <;> simp [«ensures/1»]",
+      "matched_expected_truth": true
+    }
+  ]
+}

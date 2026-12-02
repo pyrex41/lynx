@@ -1,0 +1,8 @@
+Compiling 1 file (.erl)
+Compiling 13 files (.ex)
+Generated lynx app
+Running ExUnit with seed: 0, max_cases: 4
+
+........
+Finished in 1.1 seconds (0.1s on load, 0.00s async, 1.0s sync)
+1 laws, 7 tests, 0 failures

@@ -1,0 +1,308 @@
+"""Adversarial checks of the Shen certificate boundary on actual leanJ data.
+
+These are executable regression checks, not a proof of the checker's soundness.
+The positive fixture is Lynx's original sum.json, including its dynamic laws.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SHEN = ROOT / "Shen"
+HOST = Path(os.environ.get("LYNX_SHEN_HOST", os.environ.get(
+    "ERLANG_SHEN_HOST", str(SHEN / ".tools/shen-jit/build/shen-jit"))))
+NATIVE = os.environ.get("LYNX_SHEN_CHECKER")
+MODULES = ("codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
+           "logic.shen", "control.shen", "kernel.shen", "driver.shen")
+
+
+class Symbol(str):
+    pass
+
+
+def node(tag, *args):
+    return [Symbol(tag), *args]
+
+
+def sexp(value):
+    if isinstance(value, Symbol):
+        if not value or any(char.isspace() or char in '()"' for char in value):
+            raise ValueError("invalid controlled symbol")
+        return str(value)
+    if isinstance(value, str):
+        return "(jb (" + " ".join(str(byte) for byte in value.encode("utf-8")) + "))"
+    if isinstance(value, int):
+        return str(value)
+    if isinstance(value, list):
+        return "(" + " ".join(sexp(part) for part in value) + ")"
+    raise TypeError(type(value))
+
+
+def json_data(value):
+    if value is None:
+        return Symbol("jnull")
+    if isinstance(value, bool):
+        return Symbol("jtrue" if value else "jfalse")
+    if isinstance(value, str):
+        return value
+    if isinstance(value, int):
+        return node("ji", str(value))
+    if isinstance(value, list):
+        return node("ja", [json_data(part) for part in value])
+    if isinstance(value, dict):
+        return node("jo", [[key, json_data(part)] for key, part in value.items()])
+    raise TypeError(type(value))
+
+
+def var(name=0):
+    return {"kind": "var", "name": name, "span": []}
+
+
+def atom(name):
+    return {"kind": "atom", "value": name, "span": []}
+
+
+def integer(value):
+    return {"kind": "integer", "value": value, "span": []}
+
+
+def returned(value):
+    return {"kind": "return", "values": [value], "span": []}
+
+
+def remote(name, *args, module="Erlang.erlang"):
+    return {"kind": "remote_call", "module": module, "name": name,
+            "args": list(args), "purity": "pure", "span": []}
+
+
+def local(name, *args):
+    return {"kind": "local_call", "name": name, "args": list(args), "span": []}
+
+
+def definition(name, arity, body):
+    return {"kind": "def", "name": name, "params": [var(i) for i in range(arity)],
+            "body": body, "purity": "pure", "span": []}
+
+
+def theorem(name, params, requires=None, ensures="ensures"):
+    result = {"kind": "theorem", "name": name, "params": list(params),
+              "ensures": {"name": ensures, "purity": "pure"},
+              "proof": {"source": "(normalize)", "indentation": 0, "span": []},
+              "span": []}
+    if requires is not None:
+        result["requires"] = {"name": requires, "purity": "pure"}
+    return result
+
+
+def fixture(arity=0, body=None, requires=None, extra_definitions=()):
+    params = [f"x{i}" for i in range(arity)]
+    definitions = [definition("ensures", arity, returned(atom("true")) if body is None else body)]
+    if requires is not None:
+        definitions.append(definition("requires", arity, requires))
+    definitions.extend(extra_definitions)
+    return {"version": "1.0", "files": [
+        {"module": "Erlang.subject", "file": "test.erl", "imports": ["Erlang.erlang"],
+         "contents": definitions},
+        {"module": "Erlang.subject.laws", "file": "test.erl", "imports": ["Erlang.subject"],
+         "contents": [theorem("law", params, "requires" if requires is not None else None)]},
+    ]}
+
+
+def key_table(program, certificate=None):
+    return [[file["module"], declaration["name"], len(declaration["params"]),
+             node("normalize") if certificate is None else certificate]
+            for file in program["files"] for declaration in file["contents"]
+            if declaration["kind"] == "theorem"]
+
+
+@unittest.skipUnless(HOST.is_file() or NATIVE, "set LYNX_SHEN_HOST to the Shen/JIT executable")
+class KernelBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="lynx-shen-kernel-")
+        self.directory = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def verify(self, program, certificate=None, table=None):
+        program_path = self.directory / "request.sexp"
+        proof_path = self.directory / "proofs.sexp"
+        program_path.write_text(sexp(json_data(program)) + "\n")
+        proof_path.write_text(sexp(key_table(program, certificate) if table is None else table) + "\n")
+        request = node("request", list(str(program_path).encode("utf-8")),
+                       list(str(proof_path).encode("utf-8")))
+        if NATIVE:
+            command = [NATIVE]
+        else:
+            command = [str(HOST), "eval", "-q"]
+            for source in MODULES:
+                command += ["-l", str(SHEN / "shen" / source)]
+            command += ["-e", "(sd.main)"]
+        result = subprocess.run(command, input=sexp(request) + "\n", text=True,
+                                capture_output=True, cwd=ROOT, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        verdicts = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        self.assertEqual(len(verdicts), 1, result.stdout + result.stderr)
+        return verdicts[0]
+
+    def verified(self, *args, **kwargs):
+        result = self.verify(*args, **kwargs)
+        self.assertEqual(result["status"], "verified", result)
+        return result
+
+    def rejected(self, *args, **kwargs):
+        result = self.verify(*args, **kwargs)
+        self.assertEqual(result["status"], "rejected", result)
+        return result
+
+    def test_original_upstream_sum_fixture(self):
+        program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
+        table = [
+            ["Erlang.sum.laws", "sum_empty", 0, node("normalize")],
+            ["Erlang.sum.laws", "sum_singleton", 1,
+             node("cases-integer", "x", node("normalize"), node("vacuous"))],
+            ["Erlang.sum.laws", "sum_empty_again", 0,
+             node("use", "Erlang.sum.laws", "sum_empty", 0)],
+        ]
+        result = self.verified(program, table=table)
+        self.assertEqual(result["laws"], [
+            {"module": "Erlang.sum.laws", "name": row[1], "arity": row[2]}
+            for row in table
+        ])
+
+    def test_boolean_result_must_be_successful_true(self):
+        self.verified(fixture())
+        for body in (returned(atom("false")), returned(integer(1)),
+                     {"kind": "raise", "class": "error", "reason": atom("badarg"), "span": []}):
+            with self.subTest(body=body):
+                self.rejected(fixture(body=body))
+
+    def test_distinct_unicode_atom_names_do_not_collide(self):
+        # Shen/JIT's n->string takes bytes below 256. Encoding Unicode scalar
+        # values individually formerly conflated these distinct atom names.
+        self.rejected(fixture(body=remote("==", atom("\u00c4\u008d"), atom("\u010d"))))
+        self.verified(fixture(body=remote("==", atom("\u010d"), atom("\u010d"))))
+
+    def test_unknown_rules_and_code_are_inert(self):
+        for certificate in (node("sorry"), node("axiom", "false"), node("refl"),
+                            node("eval", node("simple-error", "executed")),
+                            node("do", node("set", Symbol("*hush*"), Symbol("false")), node("normalize"))):
+            with self.subTest(certificate=certificate):
+                self.rejected(fixture(), certificate)
+
+    def test_exact_table_coverage_and_key_arity(self):
+        program = fixture()
+        table = key_table(program)
+        for invalid in ([], table + table, table + [["Erlang.subject.laws", "extra", 0, node("normalize")]],
+                        [["Erlang.subject.laws", "law", 1, node("normalize")]],
+                        [["other", "law", 0, node("normalize")]],
+                        [["Erlang.subject.laws", "law", 0, node("normalize"), node("axiom")]]):
+            with self.subTest(table=invalid):
+                self.rejected(program, table=invalid)
+
+    def test_all_dynamic_inputs_are_retained(self):
+        program = fixture(1, remote("is_integer", var()))
+        self.rejected(program)
+        self.rejected(program, node("cases-integer", "x0", node("normalize"), node("normalize")))
+        self.rejected(program, node("cases-integer", "x0", node("normalize"), node("vacuous")))
+
+    def test_integer_case_requires_both_actual_branches(self):
+        program = fixture(1, remote("is_integer", var()), remote("is_integer", var()))
+        proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+        self.verified(program, proof)
+        for invalid in (node("cases-integer", "free", node("normalize"), node("vacuous")),
+                        node("cases-integer", "x0", node("normalize")),
+                        node("cases-integer", "x0", node("vacuous"), node("normalize")),
+                        node("cases-integer", "x0", node("normalize"), node("normalize")),
+                        node("cases-integer", "x0", node("normalize"),
+                             node("cases-integer", "x0", node("normalize"), node("vacuous")))):
+            with self.subTest(certificate=invalid):
+                self.rejected(program, invalid)
+
+    def test_vacuity_needs_a_definite_failed_premise(self):
+        self.verified(fixture(body=returned(atom("false")), requires=returned(atom("false"))), node("vacuous"))
+        self.rejected(fixture(), node("vacuous"))
+        self.rejected(fixture(1, returned(atom("false")), returned(var())), node("vacuous"))
+        self.rejected(fixture(body=returned(atom("false")), requires=returned(atom("true"))), node("vacuous"))
+
+    def test_missing_precondition_cannot_be_reintroduced_by_certificate(self):
+        program = fixture(1, remote("==", remote("+", integer(0), var()), var()))
+        self.rejected(program, node("cases-integer", "x0", node("normalize"), node("vacuous")))
+
+    def test_prior_law_reuse_checks_statement_and_order(self):
+        program = fixture()
+        program["files"][1]["contents"].append(theorem("again", []))
+        table = key_table(program)
+        table[1][3] = node("use", "Erlang.subject.laws", "law", 0)
+        self.verified(program, table=table)
+        for cert in (node("use", "Erlang.subject.laws", "again", 0),
+                     node("use", "Erlang.subject.laws", "missing", 0),
+                     node("use", "Erlang.subject.laws", "law", 1)):
+            invalid = copy.deepcopy(table)
+            invalid[0][3] = cert
+            self.rejected(program, table=invalid)
+        changed = copy.deepcopy(program)
+        changed["files"][0]["contents"].append(definition("other", 0, returned(atom("false"))))
+        changed["files"][1]["contents"][1]["ensures"]["name"] = "other"
+        self.rejected(changed, table=table)
+        changed = copy.deepcopy(program)
+        changed["files"][0]["contents"].append(definition("requires", 0, returned(atom("true"))))
+        changed["files"][1]["contents"][0]["requires"] = {"name": "requires", "purity": "pure"}
+        self.rejected(changed, table=table)
+
+    def test_helper_identity_is_not_an_arbitrary_imported_name(self):
+        program = fixture()
+        program["files"][0]["module"] = "Erlang.unrelated"
+        program["files"][1]["imports"] = ["Erlang.unrelated"]
+        self.rejected(program)
+        program = fixture()
+        program["files"][1]["imports"] = []
+        self.rejected(program)
+
+    def test_fuel_exhaustion_does_not_prove_a_false_or_vacuous_law(self):
+        loop = definition("loop", 0, local("loop"))
+        self.rejected(fixture(body=local("loop"), extra_definitions=[loop]))
+        self.rejected(fixture(body=returned(atom("false")), requires=local("loop"),
+                              extra_definitions=[loop]), node("vacuous"))
+
+    def test_unsupported_operations_are_not_exceptions_for_vacuity(self):
+        unsupported = remote("definitely_not_a_bif")
+        self.rejected(fixture(body=returned(atom("false")), requires=unsupported), node("vacuous"))
+
+    def test_native_trust_and_changed_statement_forms_are_rejected(self):
+        for changes in ({"trust": "native"}, {"reaches": {"name": "ensures", "purity": "pure"}},
+                        {"servers": 1}, {"table": "invented"}):
+            program = fixture()
+            program["files"][1]["contents"][0].update(changes)
+            self.rejected(program)
+
+    def test_duplicate_parameters_and_theorems_are_rejected(self):
+        program = fixture(2)
+        program["files"][1]["contents"][0]["params"] = ["x", "x"]
+        self.rejected(program)
+        program = fixture()
+        program["files"][1]["contents"] *= 2
+        self.rejected(program)
+
+    def test_empty_theorem_collection_is_not_verified(self):
+        program = fixture()
+        program["files"][1]["contents"] = []
+        self.rejected(program, table=[])
+
+    def test_embedded_certificate_source_is_exactly_one_inert_form(self):
+        self.verified(fixture(), "(normalize)")
+        for source in ("", "(normalize) (normalize)", "(eval (simple-error \"executed\"))"):
+            with self.subTest(source=source):
+                self.rejected(fixture(), source)
+
+
+if __name__ == "__main__":
+    unittest.main()

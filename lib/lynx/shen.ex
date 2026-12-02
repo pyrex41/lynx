@@ -1,0 +1,231 @@
+defmodule Lynx.Shen do
+  @moduledoc """
+  Runs the experimental Shen backend on Lynx's assembled translation data.
+
+  The frontend and the `requires`/`ensures` predicate functions are shared with
+  the Lean backend. Proof binaries contain inert certificate data. This backend
+  checks its supported fragment, rejects unsupported features, and does not
+  execute Lean or evaluate a certificate as Shen source.
+  """
+
+  @protocol_version "1.0"
+  @statuses %{"ok" => :ok, "error" => :error, "skipped" => :skipped}
+  @severities %{"error" => :error, "warning" => :warning, "information" => :information}
+  @default_timeout 120_000
+
+  @doc false
+  def validate_options!(opts) do
+    allowed = [:cutoffs, :dynamic, :termination_suffixes, :options, :cache, :debug_dir, :timeout]
+
+    for {key, _} <- opts, key not in allowed do
+      raise ArgumentError, "unsupported Shen backend option: #{inspect(key)}"
+    end
+
+    unless Keyword.get(opts, :termination_suffixes, %{}) == %{} do
+      raise ArgumentError, "the Shen backend does not accept Lean termination suffixes"
+    end
+
+    unless Keyword.get(opts, :options, []) == [] do
+      raise ArgumentError, "the Shen backend does not accept Lean elaborator options"
+    end
+
+    unless Keyword.get(opts, :cache, false) == false do
+      raise ArgumentError, "the Shen backend currently verifies from scratch; use cache: false"
+    end
+
+    timeout = Keyword.get(opts, :timeout, @default_timeout)
+
+    unless is_integer(timeout) and timeout > 0 do
+      raise ArgumentError, "Shen backend timeout must be a positive number of milliseconds"
+    end
+
+    case Keyword.fetch(opts, :debug_dir) do
+      :error -> :ok
+      {:ok, directory} when is_binary(directory) -> :ok
+      {:ok, other} -> raise ArgumentError, "debug_dir must be a path, got: #{inspect(other)}"
+    end
+
+    :ok
+  end
+
+  @doc false
+  @spec verify!(String.t(), [map()], keyword()) :: [Lynx.report()]
+  def verify!(project_dir, files, opts \\ []) when is_list(files) and is_list(opts) do
+    validate_options!(opts)
+
+    request = %{
+      "command" => "verify",
+      "version" => @protocol_version,
+      "options" => %{},
+      "files" => files
+    }
+
+    request =
+      case Keyword.fetch(opts, :debug_dir) do
+        {:ok, directory} -> Map.put(request, "debug_dir", Path.expand(directory))
+        :error -> request
+      end
+
+    reports =
+      project_dir
+      |> runner!(request, Keyword.get(opts, :timeout, @default_timeout))
+      |> Enum.map(&decode_verify!/1)
+
+    unless Enum.map(reports, & &1.module) == Enum.map(files, &Map.fetch!(&1, "module")) do
+      raise "Shen runner did not report every translated module exactly once in dependency order"
+    end
+
+    if Enum.any?(reports, &(&1.status != :ok)) &&
+         not Enum.any?(reports, fn report ->
+           Enum.any?(report.diagnostics, &(&1.severity == :error))
+         end) do
+      raise "Shen runner reported a failed verification without an error diagnostic"
+    end
+
+    reports
+  end
+
+  @doc false
+  def runner!(project_dir, request, timeout \\ @default_timeout) do
+    executable = System.get_env("LYNX_SHEN_PYTHON", "python3")
+
+    python =
+      System.find_executable(executable) ||
+        raise "Python executable #{inspect(executable)} not found for the Shen backend"
+
+    runner = Path.join(project_dir, "scripts/runner.py")
+
+    unless File.regular?(runner) do
+      raise "Shen runner not found at #{runner}"
+    end
+
+    port =
+      Port.open({:spawn_executable, String.to_charlist(python)}, [
+        :binary,
+        :exit_status,
+        :use_stdio,
+        :hide,
+        {:line, 1_000_000},
+        {:args, [runner, "--stdio"]},
+        {:cd, project_dir}
+      ])
+
+    ref = Port.monitor(port)
+    deadline = System.monotonic_time(:millisecond) + timeout
+
+    try do
+      Port.command(port, JSON.encode!(request) <> "\n")
+      collect_responses(port, ref, [], deadline)
+    after
+      if Port.demonitor(ref, [:flush, :info]), do: Port.close(port)
+    end
+  end
+
+  defp collect_responses(port, ref, responses, deadline) do
+    output = collect_response(port, ref, [], deadline)
+
+    response =
+      case JSON.decode(output) do
+        {:ok, response} -> response
+        {:error, reason} -> raise "Shen runner returned invalid JSON: #{inspect(reason)}"
+      end
+
+    case response do
+      %{"status" => "failure", "message" => message} when is_binary(message) ->
+        raise message
+
+      %{"status" => "done"} ->
+        Enum.reverse(responses)
+
+      %{"status" => status} when status in ["ok", "error", "skipped"] ->
+        collect_responses(port, ref, [response | responses], deadline)
+
+      _ ->
+        raise "Shen runner returned an unexpected response: #{inspect(response)}"
+    end
+  end
+
+  defp collect_response(port, ref, chunks, deadline) do
+    remaining = max(deadline - System.monotonic_time(:millisecond), 0)
+
+    receive do
+      {^port, {:data, {:eol, data}}} ->
+        [data | chunks] |> Enum.reverse() |> IO.iodata_to_binary()
+
+      {^port, {:data, {:noeol, data}}} ->
+        collect_response(port, ref, [data | chunks], deadline)
+
+      {^port, {:exit_status, status}} ->
+        raise "Shen runner exited with status #{status} before completing its response"
+
+      {:DOWN, ^ref, :port, ^port, reason} ->
+        raise "Shen runner stopped before completing its response: #{inspect(reason)}"
+    after
+      remaining -> raise "Shen runner timed out before completing its response"
+    end
+  end
+
+  defp decode_verify!(%{
+         "status" => status,
+         "file" => file,
+         "module" => module,
+         "time_ms" => time,
+         "cached" => false,
+         "theorems" => theorems,
+         "diagnostics" => diagnostics
+       })
+       when status in ["ok", "error", "skipped"] and is_binary(file) and is_binary(module) and
+              is_integer(time) and time >= 0 and is_list(theorems) and is_list(diagnostics) do
+    %{
+      status: Map.fetch!(@statuses, status),
+      file: file,
+      module: module,
+      time_ms: time,
+      cached: false,
+      theorems: Enum.map(theorems, &decode_theorem!/1),
+      diagnostics: Enum.map(diagnostics, &decode_diagnostic!/1)
+    }
+  end
+
+  defp decode_verify!(response),
+    do: raise("Shen runner returned an invalid verification report: #{inspect(response)}")
+
+  defp decode_theorem!(%{"name" => name, "time_ms" => time})
+       when is_binary(name) and is_integer(time) and time >= 0,
+       do: %{name: name, time_ms: time}
+
+  defp decode_theorem!(theorem),
+    do: raise("Shen runner returned an invalid theorem timing: #{inspect(theorem)}")
+
+  defp decode_diagnostic!(
+         %{
+           "file" => file,
+           "module" => module,
+           "declaration" => declaration,
+           "severity" => severity,
+           "message" => message
+         } = diagnostic
+       )
+       when is_binary(file) and is_binary(module) and
+              (is_binary(declaration) or is_nil(declaration)) and
+              severity in ["error", "warning", "information"] and is_binary(message) do
+    decoded = %{
+      file: file,
+      module: module,
+      declaration: declaration,
+      severity: Map.fetch!(@severities, severity),
+      message: message
+    }
+
+    Enum.reduce([{"line", :line}, {"column", :column}], decoded, fn {key, atom}, decoded ->
+      case Map.fetch(diagnostic, key) do
+        :error -> decoded
+        {:ok, value} when is_integer(value) and value > 0 -> Map.put(decoded, atom, value)
+        _ -> raise "Shen runner returned an invalid diagnostic: #{inspect(diagnostic)}"
+      end
+    end)
+  end
+
+  defp decode_diagnostic!(diagnostic),
+    do: raise("Shen runner returned an invalid diagnostic: #{inspect(diagnostic)}")
+end

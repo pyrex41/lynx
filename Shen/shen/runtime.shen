@@ -1,0 +1,574 @@
+\\ A conservative symbolic consumer of Lynx's original leanJ JSON IR.
+\\ This is a backend runtime, not a new source language or a spec checker.
+\\ Unknown variables range over ALL Lynx.Term constructors, including floats,
+\\ maps, functions, and improper lists. Only the proof kernel may refine them.
+\\ Supported code is pure and first order. Unsupported syntax is rejected;
+\\ undecidable evaluation and finite evaluator fuel never count as errors.
+\\ Erlang integer payloads remain decimal strings, never Shen host numbers.
+
+(define sr.fail
+  Message -> (simple-error (cn "lynx-shen runtime: " Message)))
+
+(define sr.require
+  true _ -> true
+  _ Message -> (sr.fail Message))
+
+(define sr.proper?
+  [] -> true
+  [_ | More] -> (sr.proper? More)
+  _ -> false)
+
+(define sr.unique?
+  [] -> true
+  [X | More] -> (and (not (element? X More)) (sr.unique? More))
+  _ -> false)
+
+(define sr.names?
+  [] -> true
+  [X | More] -> (and (string? X) (and (not (= X "")) (sr.names? More)))
+  _ -> false)
+
+(define sr.entries
+  [jo Entries] -> Entries
+  _ -> (sr.fail "expected a JSON object"))
+
+(define sr.entry
+  Key [[Key Value] | _] _ -> Value
+  Key [_ | More] Default -> (sr.entry Key More Default)
+  _ [] Default -> Default
+  _ _ _ -> (sr.fail "malformed JSON object"))
+
+(define sr.get-or
+  Object Key Default -> (sr.entry Key (sr.entries Object) Default))
+
+(define sr.required
+  missing -> (sr.fail "required JSON field is absent")
+  Value -> Value)
+
+(define sr.get
+  Object Key -> (sr.required (sr.get-or Object Key missing)))
+
+(define sr.array
+  [ja Values] -> (if (sr.proper? Values) Values (sr.fail "improper JSON array"))
+  _ -> (sr.fail "expected a JSON array"))
+
+(define sr.keys
+  [] -> []
+  [[Key _] | More] -> [Key | (sr.keys More)]
+  _ -> (sr.fail "malformed JSON object entries"))
+
+(define sr.allowed?
+  [] _ -> true
+  [Key | More] Allowed -> (and (element? Key Allowed) (sr.allowed? More Allowed)))
+
+(define sr.fields!
+  Object Allowed ->
+    (let Keys (sr.keys (sr.entries Object))
+      (sr.require (and (sr.names? Keys)
+                       (and (sr.unique? Keys) (sr.allowed? Keys Allowed)))
+                  "unknown, repeated, or invalid JSON field")))
+
+(define sr.digits?
+  "" -> true
+  S -> (let N (string->n (pos S 0))
+        (and (and (>= N 48) (<= N 57)) (sr.digits? (tlstr S)))))
+
+(define sr.decimal?
+  "" -> false
+  (@s "-" Rest) -> (and (not (= Rest "")) (sr.digits? Rest))
+  S -> (and (string? S) (sr.digits? S)))
+
+(define sr.strip-zeroes
+  "" -> "0"
+  (@s "0" Rest) -> (sr.strip-zeroes Rest)
+  S -> S)
+
+(define sr.canonical-int
+  (@s "-" Rest) ->
+    (let Digits (sr.strip-zeroes Rest) (if (= Digits "0") "0" (cn "-" Digits)))
+  S -> (sr.strip-zeroes S))
+
+(define sr.integer
+  [ji Text] ->
+    (if (sr.decimal? Text) (sr.canonical-int Text) (sr.fail "invalid exact integer"))
+  _ -> (sr.fail "integer node requires an exact JSON integer"))
+
+(define sr.json-entries!
+  [] -> true
+  [[_ Value] | More] -> (and (sr.json! Value) (sr.json-entries! More))
+  _ -> (sr.fail "malformed JSON object entries"))
+
+(define sr.json-list!
+  [] -> true
+  [Value | More] -> (and (sr.json! Value) (sr.json-list! More))
+  _ -> (sr.fail "malformed JSON array"))
+
+(define sr.json!
+  [jo Entries] ->
+    (let Keys (sr.keys Entries)
+         Valid (sr.require (and (sr.names? Keys) (sr.unique? Keys))
+                           "invalid or duplicate JSON object key")
+      (sr.json-entries! Entries))
+  [ja Values] -> (sr.json-list! Values)
+  [ji Text] -> (sr.require (sr.decimal? Text) "invalid exact JSON integer")
+  jtrue -> true
+  jfalse -> true
+  jnull -> true
+  String -> (if (string? String) true (sr.fail "unsupported JSON value")))
+
+(define sr.files
+  Request -> (sr.array (sr.get Request "files")))
+
+\\ Numeric and textual variable names are distinct in leanJ. Do not turn
+\\ a source identifier into a proof variable, or substitute inside its value.
+(define sr.var-id
+  [ji Text] -> [num (sr.integer [ji Text])]
+  Name -> (if (string? Name) [str Name] (sr.fail "invalid source variable name")))
+
+(define sr.binder
+  Node ->
+    (let Fields (sr.fields! Node ["kind" "name" "span"])
+         Kind (sr.require (= (sr.get Node "kind") "var") "expected a variable binder")
+      (sr.var-id (sr.get Node "name"))))
+
+(define sr.binders
+  [] -> []
+  [Node | More] -> [(sr.binder Node) | (sr.binders More)])
+
+(define sr.value!
+  Node Env -> (sr.value-kind! (sr.get Node "kind") Node Env))
+
+\\ Binder scopes are ordered. An exception token is not a Term, even if an
+\\ outer ordinary binder with the same source identifier is still in scope.
+(define sr.term-bound?
+  _ [] -> false
+  Id [Id | _] -> true
+  Id [[Id [sc-exception-token]] | _] -> false
+  Id [_ | More] -> (sr.term-bound? Id More))
+
+(define sr.value-kind!
+  "var" Node Env ->
+    (let Id (sr.binder Node)
+      (sr.require (sr.term-bound? Id Env) "unbound source variable or raw exception used as a term"))
+  "integer" Node _ ->
+    (let Fields (sr.fields! Node ["kind" "value" "span"])
+         Integer (sr.integer (sr.get Node "value")) true)
+  "atom" Node _ ->
+    (let Fields (sr.fields! Node ["kind" "value" "span"])
+      (sr.require (string? (sr.get Node "value")) "atom must have a string name"))
+  "nil" Node _ -> (sr.fields! Node ["kind" "span"])
+  "cons" Node Env ->
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+      (and (sr.value! (sr.get Node "head") Env)
+           (sr.value! (sr.get Node "tail") Env)))
+  Kind Node Env -> (st.value-kind! Kind Node Env))
+
+(define sr.values!
+  [] _ -> true
+  [Node | More] Env -> (and (sr.value! Node Env) (sr.values! More Env)))
+
+\\ Patterns bind new source identifiers. Repeated names are rejected rather
+\\ than accidentally converting an equality constraint into rebinding.
+(define sr.pattern-binders
+  Node -> (sr.pattern-kind (sr.get Node "kind") Node))
+
+(define sr.pattern-kind
+  "var" Node -> [(sr.binder Node)]
+  "integer" Node -> (do (sr.value! Node []) [])
+  "atom" Node -> (do (sr.value! Node []) [])
+  "nil" Node -> (do (sr.value! Node []) [])
+  "cons" Node ->
+    (let Fields (sr.fields! Node ["kind" "head" "tail" "span"])
+      (append (sr.pattern-binders (sr.get Node "head"))
+              (sr.pattern-binders (sr.get Node "tail"))))
+  Kind Node -> (st.pattern-kind Kind Node))
+
+(define sr.patterns-binders
+  [] -> []
+  [Node | More] -> (append (sr.pattern-binders Node) (sr.patterns-binders More)))
+
+(define sr.def-key
+  Module Definition ->
+    [Module (sr.get Definition "name") (length (sr.array (sr.get Definition "params")))])
+
+(define sr.defs-in
+  _ [] -> []
+  Module [Node | More] ->
+    (if (= (sr.get Node "kind") "def")
+        [[(sr.def-key Module Node) Node] | (sr.defs-in Module More)]
+        (if (= (sr.get Node "kind") "mutual")
+            (append (sr.defs-in Module (sr.array (sr.get Node "defs")))
+                    (sr.defs-in Module More))
+            (sr.defs-in Module More))))
+
+(define sr.defs
+  [] -> []
+  [File | More] ->
+    (append (sr.defs-in (sr.get File "module") (sr.array (sr.get File "contents")))
+            (sr.defs More)))
+
+(define sr.def-keys
+  [] -> []
+  [[Key _] | More] -> [Key | (sr.def-keys More)])
+
+(define sr.find-def
+  Key [[Key Definition] | _] -> Definition
+  Key [_ | More] -> (sr.find-def Key More)
+  _ [] -> missing)
+
+(define sr.lookup-def
+  Files Module Name Arity ->
+    (sr.required (sr.find-def [Module Name Arity] (sr.defs Files))))
+
+(define sr.has-def?
+  Files Module Name Arity ->
+    (not (= (sr.find-def [Module Name Arity] (sr.defs Files)) missing)))
+
+(define sr.builtin?
+  "is_integer" 1 -> true
+  "+" 2 -> true
+  "==" 2 -> true
+  "=:=" 2 -> true
+  Name Arity -> (or (sn.builtin? Name Arity)
+                   (or (sb.builtin? Name Arity)
+                       (st.builtin? "Erlang.erlang" Name Arity))))
+
+(define sr.runtime-builtin?
+  "Erlang.erlang" Name Arity -> (sr.builtin? Name Arity)
+  Module Name Arity -> (st.builtin? Module Name Arity))
+
+(define sr.callee!
+  _ "Erlang.erlang" Name Arity ->
+    (sr.require (sr.builtin? Name Arity) "unsupported Erlang runtime primitive")
+  Files Module Name Arity ->
+    (sr.require (or (sr.runtime-builtin? Module Name Arity)
+                    (sr.has-def? Files Module Name Arity))
+                "missing source function or wrong arity"))
+
+(define sr.comp!
+  Node Env Files Module -> (sr.comp-kind! (sr.get Node "kind") Node Env Files Module))
+
+(define sr.comp-kind!
+  "return" Node Env _ _ ->
+    (let Fields (sr.fields! Node ["kind" "values" "span"])
+         Values (sr.array (sr.get Node "values"))
+         Single (sr.require (= (length Values) 1) "only single-value returns are supported")
+      (sr.values! Values Env))
+  "local_call" Node Env Files Module ->
+    (let Fields (sr.fields! Node ["kind" "name" "args" "span"])
+         Args (sr.array (sr.get Node "args"))
+         Values (sr.values! Args Env)
+      (sr.callee! Files Module (sr.get Node "name") (length Args)))
+  "remote_call" Node Env Files _ ->
+    (let Fields (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
+         Pure (sr.require (= (sr.get Node "purity") "pure") "only pure remote calls are supported")
+         Args (sr.array (sr.get Node "args"))
+         Values (sr.values! Args Env)
+      (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))
+  "bind" Node Env Files Module ->
+    (let Fields (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
+         Binders (sr.binders (sr.array (sr.get Node "vars")))
+         Single (sr.require (= (length Binders) 1) "only single-value binds are supported")
+         Computation (sr.comp! (sr.get Node "computation") Env Files Module)
+      (sr.comp! (sr.get Node "body") (append Binders Env) Files Module))
+  "match" Node Env Files Module ->
+    (sc.comp-kind! "match" Node Env Files Module)
+  "raise" Node Env _ _ ->
+    (let Fields (sr.fields! Node ["kind" "class" "reason" "span"])
+         Class (sr.require (element? (sr.get Node "class") ["error" "throw" "exit"])
+                           "unsupported exception class")
+      (sr.value! (sr.get Node "reason") Env))
+  Kind Node Env Files Module -> (sc.comp-kind! Kind Node Env Files Module))
+
+(define sr.cases!
+  [] _ _ _ _ -> true
+  [Case | More] Arity Env Files Module ->
+    (let Fields (sr.fields! Case ["patterns" "body" "span"])
+         Patterns (sr.array (sr.get Case "patterns"))
+         ArityOK (sr.require (= (length Patterns) Arity) "case pattern arity mismatch")
+         Binders (sr.patterns-binders Patterns)
+         Unique (sr.require (sr.unique? Binders) "repeated pattern binder is unsupported")
+         Body (sr.comp! (sr.get Case "body") (append Binders Env) Files Module)
+      (sr.cases! More Arity Env Files Module)))
+
+(define sr.content!
+  "theorem" _ _ _ -> true
+  "mutual" Node Files Module -> (sc.mutual! Node Files Module)
+  "def" Node Files Module ->
+    (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "span"])
+         NameOK (sr.require (sr.names? [(sr.get Node "name")]) "invalid definition name")
+         Pure (sr.require (= (sr.get Node "purity") "pure") "only pure definitions are supported")
+         ModuleOK (sr.require (not (= Module "Erlang.erlang"))
+                              "source definitions may not replace runtime primitives")
+         Binders (sr.binders (sr.array (sr.get Node "params")))
+         RuntimeOK (sr.require (not (sr.runtime-builtin? Module (sr.get Node "name") (length Binders)))
+                               "source definitions may not replace runtime primitives")
+         Unique (sr.require (sr.unique? Binders) "duplicate parameter")
+      (sr.comp! (sr.get Node "body") Binders Files Module))
+  _ _ _ _ -> (sr.fail "only ordinary def and theorem declarations are supported"))
+
+(define sr.contents!
+  [] _ _ -> true
+  [Node | More] Files Module ->
+    (and (sr.content! (sr.get Node "kind") Node Files Module)
+         (sr.contents! More Files Module)))
+
+(define sr.file!
+  File Files ->
+    (let Fields (sr.fields! File ["file" "module" "imports" "contents"])
+         Module (sr.get File "module")
+         ModuleOK (sr.require (sr.names? [Module]) "invalid module name")
+         PathOK (sr.require (string? (sr.get File "file")) "invalid source file metadata")
+         Imports (sr.array (sr.get File "imports"))
+         ImportsOK (sr.require (and (sr.names? Imports) (sr.unique? Imports)) "invalid imports")
+      (sr.contents! (sr.array (sr.get File "contents")) Files Module)))
+
+(define sr.files!
+  [] _ -> true
+  [File | More] Files -> (and (sr.file! File Files) (sr.files! More Files)))
+
+(define sr.module-names
+  [] -> []
+  [File | More] -> [(sr.get File "module") | (sr.module-names More)])
+
+(define sr.validate
+  Request ->
+    (let JSON (sr.json! Request)
+         Fields (sr.fields! Request ["version" "files" "command" "options" "debug_dir"])
+         Command (sr.require (= (sr.get-or Request "command" "verify") "verify")
+                             "unsupported Lynx backend command")
+         Options (sr.require (= (sr.get-or Request "options" [jo []]) [jo []])
+                             "Shen backend options are not implemented")
+         Debug (sr.require (string? (sr.get-or Request "debug_dir" ""))
+                           "debug_dir must be a string")
+         Version (sr.require (= (sr.get Request "version") "1.0") "unsupported leanJ version")
+         Files (sr.files Request)
+         Modules (sr.require (sr.unique? (sr.module-names Files)) "duplicate module")
+         Definitions (sr.require (sr.unique? (sr.def-keys (sr.defs Files))) "duplicate function")
+      (sr.files! Files Files)))
+
+\\ Symbolic values have no imposed source types. Case refinements only say
+\\ whether one original arbitrary Term is an integer; noninteger is broad.
+(define sr.refinement
+  Name [[Name Refinement] | _] -> Refinement
+  Name [_ | More] -> (sr.refinement Name More)
+  _ [] -> unknown)
+
+(define sr.integer-status
+  [ev-int _] _ -> yes
+  [ev-add _ _] _ -> yes
+  [ev-var Name] Context ->
+    (sr.refinement-status (sr.refinement Name Context))
+  [ev-atom _] _ -> no
+  [ev-nil] _ -> no
+  [ev-cons _ _] _ -> no
+  [ev-tuple _] _ -> no
+  [ev-map _] _ -> no
+  _ _ -> unknown)
+
+(define sr.refinement-status
+  integer -> yes
+  noninteger -> no
+  _ -> unknown)
+
+(define sr.nonnumeric?
+  [ev-atom _] -> true
+  [ev-nil] -> true
+  [ev-cons _ _] -> true
+  [ev-tuple _] -> true
+  [ev-map _] -> true
+  _ -> false)
+
+\\ Associativity and additive zero apply only AFTER both operands have
+\\ been established as integers. No machine-number arithmetic is used.
+(define sr.add-normal
+  Left Right -> (sn.add-normal Left Right))
+
+(define sr.add
+  Left Right Context ->
+    (if (and (= (sr.integer-status Left Context) yes)
+             (= (sr.integer-status Right Context) yes))
+      [ok (sr.add-normal Left Right)]
+      (if (or (sr.nonnumeric? Left) (sr.nonnumeric? Right))
+          [error "error" [ev-atom "badarith"]]
+          [blocked "addition requires a known numeric case"])))
+
+(define sr.truth-result
+  yes -> [ok [ev-atom "true"]]
+  no -> [ok [ev-atom "false"]]
+  _ -> [blocked "symbolic predicate is undecided"])
+
+(define sr.and-status
+  no _ -> no
+  _ no -> no
+  yes yes -> yes
+  _ _ -> unknown)
+
+\\ Equality is reflexive over arbitrary Erlang terms. Different symbolic
+\\ expressions are NOT evidence of inequality. Loose numeric equality may
+\\ equate an integer and a float, even in the noninteger case of a split.
+(define sr.equal
+  X X _ _ -> yes
+  [ev-int A] [ev-int B] _ _ -> (if (= A B) yes no)
+  [ev-atom A] [ev-atom B] _ _ -> (if (= A B) yes no)
+  [ev-cons AH AT] [ev-cons BH BT] Context Exact ->
+    (sr.and-status (sr.equal AH BH Context Exact) (sr.equal AT BT Context Exact))
+  [ev-tuple A] [ev-tuple B] Context Exact -> (st.equal [ev-tuple A] [ev-tuple B] Context Exact)
+  [ev-map A] [ev-map B] Context Exact -> (st.equal [ev-map A] [ev-map B] Context Exact)
+  Left Right Context Exact ->
+    (if (sr.definitely-distinct? Left Right Context Exact) no unknown))
+
+(define sr.shape
+  [ev-int _] -> integer
+  [ev-add _ _] -> integer
+  [ev-atom _] -> atom
+  [ev-nil] -> nil
+  [ev-cons _ _] -> cons
+  [ev-tuple _] -> tuple
+  [ev-map _] -> map
+  _ -> unknown)
+
+(define sr.definitely-distinct?
+  Left Right Context Exact ->
+    (let L (sr.shape Left)
+         R (sr.shape Right)
+      (or (and (not (= L unknown)) (and (not (= R unknown)) (not (= L R))))
+        (if Exact
+          (or (and (= (sr.integer-status Left Context) yes)
+                   (= (sr.integer-status Right Context) no))
+              (and (= (sr.integer-status Right Context) yes)
+                   (= (sr.integer-status Left Context) no)))
+          false))))
+
+(define sr.builtin
+  "is_integer" [Value] Context -> (sr.truth-result (sr.integer-status Value Context))
+  "+" [Left Right] Context -> (sr.add Left Right Context)
+  "==" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context false))
+  "=:=" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context true))
+  Name Args Context ->
+    (if (sn.builtin? Name (length Args)) (sn.builtin Name Args Context)
+      (if (sb.builtin? Name (length Args)) (sb.builtin Name Args Context)
+        (st.builtin "Erlang.erlang" Name Args Context))))
+
+(define sr.environment
+  [] [] -> []
+  [Param | Params] [Value | Values] ->
+    [[(sr.binder Param) Value] | (sr.environment Params Values)]
+  _ _ -> (sr.fail "source call arity mismatch"))
+
+(define sr.env-value
+  Id [[Id Value] | _] -> Value
+  Id [_ | More] -> (sr.env-value Id More)
+  _ [] -> (sr.fail "unbound source variable during evaluation"))
+
+(define sr.eval-value
+  Node Env -> (sr.eval-value-kind (sr.get Node "kind") Node Env))
+
+(define sr.eval-value-kind
+  "var" Node Env -> (sr.env-value (sr.binder Node) Env)
+  "integer" Node _ -> [ev-int (sr.integer (sr.get Node "value"))]
+  "atom" Node _ -> [ev-atom (sr.get Node "value")]
+  "nil" _ _ -> [ev-nil]
+  "cons" Node Env ->
+    [ev-cons (sr.eval-value (sr.get Node "head") Env)
+             (sr.eval-value (sr.get Node "tail") Env)]
+  Kind Node Env -> (st.eval-value-kind Kind Node Env))
+
+(define sr.eval-values
+  [] _ -> []
+  [Node | More] Env -> [(sr.eval-value Node Env) | (sr.eval-values More Env)])
+
+(define sr.eval-call
+  Files Module Name Args Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (if (= Module "Erlang.erlang") (sr.builtin Name Args Context)
+        (if (st.builtin? Module Name (length Args)) (st.builtin Module Name Args Context)
+        (let Definition (sr.lookup-def Files Module Name (length Args))
+             Env (sr.environment (sr.array (sr.get Definition "params")) Args)
+          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1)))))))
+
+(define sr.eval
+  Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.eval-kind (sr.get Node "kind") Node Env Files Module Context (- Fuel 1))))
+
+(define sr.eval-kind
+  "return" Node Env _ _ _ _ ->
+    [ok (sr.eval-value (hd (sr.array (sr.get Node "values"))) Env)]
+  "local_call" Node Env Files Module Context Fuel ->
+    (sr.eval-call Files Module (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
+  "remote_call" Node Env Files _ Context Fuel ->
+    (sr.eval-call Files (sr.get Node "module") (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
+  "bind" Node Env Files Module Context Fuel ->
+    (sr.after-bind (sr.eval (sr.get Node "computation") Env Files Module Context Fuel)
+      (hd (sr.array (sr.get Node "vars"))) (sr.get Node "body")
+      Env Files Module Context Fuel)
+  "match" Node Env Files Module Context Fuel ->
+    (sc.eval-kind "match" Node Env Files Module Context Fuel)
+  "raise" Node Env _ _ _ _ ->
+    [error (sr.get Node "class") (sr.eval-value (sr.get Node "reason") Env)]
+  Kind Node Env Files Module Context Fuel -> (sc.eval-kind Kind Node Env Files Module Context Fuel))
+
+(define sr.after-bind
+  [ok Value] Binder Body Env Files Module Context Fuel ->
+    (sr.eval Body [[(sr.binder Binder) Value] | Env] Files Module Context Fuel)
+  Result _ _ _ _ _ _ _ -> Result)
+
+\\ Match results are [matched bindings], no, or unknown. An unknown earlier
+\\ clause blocks evaluation; it never falls through to a function_clause.
+(define sr.match-pattern
+  Pattern Value Context -> (sr.match-kind (sr.get Pattern "kind") Pattern Value Context))
+
+(define sr.match-kind
+  "var" Pattern Value _ -> [matched [[(sr.binder Pattern) Value]]]
+  "integer" Pattern Value Context ->
+    (sr.match-status (sr.equal [ev-int (sr.integer (sr.get Pattern "value"))]
+                              Value Context true))
+  "atom" Pattern Value Context ->
+    (sr.match-status (sr.equal [ev-atom (sr.get Pattern "value")] Value Context true))
+  "nil" _ [ev-nil] _ -> [matched []]
+  "nil" _ Value Context -> (sr.constructor-mismatch nil Value Context)
+  "cons" Pattern [ev-cons Head Tail] Context ->
+    (sr.combine-match (sr.match-pattern (sr.get Pattern "head") Head Context)
+                      (sr.match-pattern (sr.get Pattern "tail") Tail Context))
+  "cons" _ Value Context -> (sr.constructor-mismatch cons Value Context)
+  Kind Pattern Value Context -> (st.match-kind Kind Pattern Value Context))
+
+(define sr.constructor-mismatch
+  _ Value Context ->
+    (if (or (not (= (sr.shape Value) unknown))
+            (= (sr.integer-status Value Context) yes)) no unknown))
+
+(define sr.match-status
+  yes -> [matched []]
+  no -> no
+  _ -> unknown)
+
+(define sr.combine-match
+  no _ -> no
+  _ no -> no
+  [matched Left] [matched Right] -> [matched (append Left Right)]
+  _ _ -> unknown)
+
+(define sr.match-patterns
+  [] [] _ -> [matched []]
+  [Pattern | Patterns] [Value | Values] Context ->
+    (sr.combine-match (sr.match-pattern Pattern Value Context)
+                      (sr.match-patterns Patterns Values Context))
+  _ _ _ -> (sr.fail "case arity mismatch during evaluation"))
+
+(define sr.eval-cases
+  [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
+  [Case | More] Values Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.after-match (sr.match-patterns (sr.array (sr.get Case "patterns")) Values Context)
+        Case More Values Env Files Module Context (- Fuel 1))))
+
+(define sr.after-match
+  [matched Bindings] Case _ _ Env Files Module Context Fuel ->
+    (sr.eval (sr.get Case "body") (append Bindings Env) Files Module Context Fuel)
+  no _ More Values Env Files Module Context Fuel ->
+    (sr.eval-cases More Values Env Files Module Context Fuel)
+  _ _ _ _ _ _ _ _ _ -> [blocked "earlier pattern is undecidable"])

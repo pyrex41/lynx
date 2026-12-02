@@ -1,0 +1,89 @@
+make: Entering directory '/workspace/scratch/36f40cfca931/lynx-shen/Shen'
+python3 scripts/bootstrap.py --check
+Shen/JIT: 43.7 (port ("native" "0.13") implementation ("shen-jit" "0.13"))
+Erlang/OTP: 27
+Yggdrasil: 32bb2163907592221bf98b0b17e6959ef45183a8
+Erlang/OTP 27 [erts-15.2.7] [source] [64-bit] [smp:2:2] [ds:2:2:10] [async-threads:1] [jit:ns]
+
+Elixir 1.18.4 (compiled with Erlang/OTP 27)
+Toolchain setup checked.
+cd .. && MIX_ENV=test mix compile
+cd .. && MIX_ENV=test mix test test/lynx/core_to_leanj_test.exs test/lynx/translation_test.exs test/lynx/shen_test.exs --exclude cache --seed 0
+Running ExUnit with seed: 0, max_cases: 4
+Excluding tags: [:cache]
+
+.....................................................................................................................
+Finished in 2.7 seconds (1.5s async, 1.2s sync)
+1 laws, 118 tests, 0 failures, 2 excluded
+cd .. && python3 -m unittest discover -s Shen/tests -v
+test_badbool_mode_preserves_elixir_operator_error_payload (test_control.ControlTests.test_badbool_mode_preserves_elixir_operator_error_payload) ... ok
+test_dynamic_exception_class_mapping (test_control.ControlTests.test_dynamic_exception_class_mapping) ... ok
+test_false_or_raising_clause_guards_fall_through (test_control.ControlTests.test_false_or_raising_clause_guards_fall_through) ... ok
+test_handler_exception_escapes_outer_try (test_control.ControlTests.test_handler_exception_escapes_outer_try) ... ok
+test_malformed_badbool_flag_is_rejected (test_control.ControlTests.test_malformed_badbool_flag_is_rejected) ... ok
+test_original_selective_catch_fixture_validates_with_raw_token_scope (test_control.ControlTests.test_original_selective_catch_fixture_validates_with_raw_token_scope) ... ok
+test_raw_exception_token_cannot_escape_as_return_value (test_control.ControlTests.test_raw_exception_token_cannot_escape_as_return_value) ... ok
+test_reraise_preserves_token_class_and_blocks_unknown_token (test_control.ControlTests.test_reraise_preserves_token_class_and_blocks_unknown_token) ... ok
+test_symbolic_dynamic_class_blocks (test_control.ControlTests.test_symbolic_dynamic_class_blocks) ... ok
+test_symbolic_short_circuit_operand_blocks_without_catching (test_control.ControlTests.test_symbolic_short_circuit_operand_blocks_without_catching) ... ok
+test_true_guard_body_keeps_pattern_bindings (test_control.ControlTests.test_true_guard_body_keeps_pattern_bindings) ... ok
+test_truth_classification_is_exact (test_control.ControlTests.test_truth_classification_is_exact) ... ok
+test_try_catches_raised_exception (test_control.ControlTests.test_try_catches_raised_exception) ... ok
+test_try_does_not_catch_fuel_exhaustion (test_control.ControlTests.test_try_does_not_catch_fuel_exhaustion) ... ok
+test_unknown_guard_blocks_instead_of_falling_through (test_control.ControlTests.test_unknown_guard_blocks_instead_of_falling_through) ... ok
+test_all_dynamic_inputs_are_retained (test_kernel.KernelBoundaryTests.test_all_dynamic_inputs_are_retained) ... ok
+test_boolean_result_must_be_successful_true (test_kernel.KernelBoundaryTests.test_boolean_result_must_be_successful_true) ... ok
+test_distinct_unicode_atom_names_do_not_collide (test_kernel.KernelBoundaryTests.test_distinct_unicode_atom_names_do_not_collide) ... ok
+test_duplicate_parameters_and_theorems_are_rejected (test_kernel.KernelBoundaryTests.test_duplicate_parameters_and_theorems_are_rejected) ... ok
+test_embedded_certificate_source_is_exactly_one_inert_form (test_kernel.KernelBoundaryTests.test_embedded_certificate_source_is_exactly_one_inert_form) ... ok
+test_empty_theorem_collection_is_not_verified (test_kernel.KernelBoundaryTests.test_empty_theorem_collection_is_not_verified) ... ok
+test_exact_table_coverage_and_key_arity (test_kernel.KernelBoundaryTests.test_exact_table_coverage_and_key_arity) ... ok
+test_fuel_exhaustion_does_not_prove_a_false_or_vacuous_law (test_kernel.KernelBoundaryTests.test_fuel_exhaustion_does_not_prove_a_false_or_vacuous_law) ... ok
+test_helper_identity_is_not_an_arbitrary_imported_name (test_kernel.KernelBoundaryTests.test_helper_identity_is_not_an_arbitrary_imported_name) ... ok
+test_integer_case_requires_both_actual_branches (test_kernel.KernelBoundaryTests.test_integer_case_requires_both_actual_branches) ... ok
+test_missing_precondition_cannot_be_reintroduced_by_certificate (test_kernel.KernelBoundaryTests.test_missing_precondition_cannot_be_reintroduced_by_certificate) ... ok
+test_native_trust_and_changed_statement_forms_are_rejected (test_kernel.KernelBoundaryTests.test_native_trust_and_changed_statement_forms_are_rejected) ... ok
+test_original_upstream_sum_fixture (test_kernel.KernelBoundaryTests.test_original_upstream_sum_fixture) ... ok
+test_prior_law_reuse_checks_statement_and_order (test_kernel.KernelBoundaryTests.test_prior_law_reuse_checks_statement_and_order) ... ok
+test_unknown_rules_and_code_are_inert (test_kernel.KernelBoundaryTests.test_unknown_rules_and_code_are_inert) ... ok
+test_unsupported_operations_are_not_exceptions_for_vacuity (test_kernel.KernelBoundaryTests.test_unsupported_operations_are_not_exceptions_for_vacuity) ... ok
+test_vacuity_needs_a_definite_failed_premise (test_kernel.KernelBoundaryTests.test_vacuity_needs_a_definite_failed_premise) ... ok
+test_arbitrary_precision_arithmetic_against_python_oracle (test_numeric.NumericPrimitiveTests.test_arbitrary_precision_arithmetic_against_python_oracle) ... ok
+test_concrete_nonintegers_are_badarith_unknowns_block (test_numeric.NumericPrimitiveTests.test_concrete_nonintegers_are_badarith_unknowns_block) ... ok
+test_integer_comparisons_and_symbolic_add_normalization (test_numeric.NumericPrimitiveTests.test_integer_comparisons_and_symbolic_add_normalization) ... ok
+test_unary_and_zero_boundary_cases (test_numeric.NumericPrimitiveTests.test_unary_and_zero_boundary_cases) ... ok
+test_vectors_from_lean_erlang_runtime (test_numeric.NumericPrimitiveTests.test_vectors_from_lean_erlang_runtime) ... ok
+test_duplicate_json_keys_and_unknown_protocol_fields_fail_closed (test_runner.RunnerIntegrationTests.test_duplicate_json_keys_and_unknown_protocol_fields_fail_closed) ... ok
+test_false_recheck_never_leaves_a_verified_report (test_runner.RunnerIntegrationTests.test_false_recheck_never_leaves_a_verified_report) ... ok
+test_original_protocol_preserves_unicode_strings_and_law_parameters (test_runner.RunnerIntegrationTests.test_original_protocol_preserves_unicode_strings_and_law_parameters) ... ok
+test_addition_reassociates_only_established_integers (test_runtime.RuntimeBoundaryTests.test_addition_reassociates_only_established_integers) ... ok
+test_cons_is_not_restricted_to_proper_lists (test_runtime.RuntimeBoundaryTests.test_cons_is_not_restricted_to_proper_lists) ... ok
+test_errors_propagate_through_original_bind (test_runtime.RuntimeBoundaryTests.test_errors_propagate_through_original_bind) ... ok
+test_exact_big_integer_literals_and_comparisons (test_runtime.RuntimeBoundaryTests.test_exact_big_integer_literals_and_comparisons) ... ok
+test_integer_predicate_respects_only_proved_refinements (test_runtime.RuntimeBoundaryTests.test_integer_predicate_respects_only_proved_refinements) ... ok
+test_loose_equality_does_not_rule_out_an_equal_float (test_runtime.RuntimeBoundaryTests.test_loose_equality_does_not_rule_out_an_equal_float) ... ok
+test_noninteger_case_includes_float_and_other_term_constructors (test_runtime.RuntimeBoundaryTests.test_noninteger_case_includes_float_and_other_term_constructors) ... ok
+test_original_fixture_executes_original_imported_definitions (test_runtime.RuntimeBoundaryTests.test_original_fixture_executes_original_imported_definitions) ... ok
+test_protocol_metadata_is_checked (test_runtime.RuntimeBoundaryTests.test_protocol_metadata_is_checked) ... ok
+test_recursion_exhausts_fuel_without_becoming_an_exception (test_runtime.RuntimeBoundaryTests.test_recursion_exhausts_fuel_without_becoming_an_exception) ... ok
+test_redefinitions_duplicate_binders_and_unbound_names_are_rejected (test_runtime.RuntimeBoundaryTests.test_redefinitions_duplicate_binders_and_unbound_names_are_rejected) ... ok
+test_source_binder_does_not_capture_symbolic_parameter (test_runtime.RuntimeBoundaryTests.test_source_binder_does_not_capture_symbolic_parameter) ... ok
+test_source_identifier_precision_and_string_number_separation (test_runtime.RuntimeBoundaryTests.test_source_identifier_precision_and_string_number_separation) ... ok
+test_unicode_atom_names_cannot_collide_in_json_transport (test_runtime.RuntimeBoundaryTests.test_unicode_atom_names_cannot_collide_in_json_transport) ... ok
+test_unknown_earlier_pattern_blocks_catchall (test_runtime.RuntimeBoundaryTests.test_unknown_earlier_pattern_blocks_catchall) ... ok
+test_unrestricted_singleton_is_not_assumed_integer (test_runtime.RuntimeBoundaryTests.test_unrestricted_singleton_is_not_assumed_integer) ... ok
+test_unsupported_effect_and_purity_are_rejected (test_runtime.RuntimeBoundaryTests.test_unsupported_effect_and_purity_are_rejected) ... ok
+test_decimal_counter_and_setelement_indices_above_nine (test_terms.TermHelpersTests.test_decimal_counter_and_setelement_indices_above_nine) ... ok
+test_exact_map_lookup_and_duplicate_first_binding (test_terms.TermHelpersTests.test_exact_map_lookup_and_duplicate_first_binding) ... ok
+test_improper_list_and_tuple_wildcard_patterns (test_terms.TermHelpersTests.test_improper_list_and_tuple_wildcard_patterns) ... ok
+test_tuple_size_element_and_bounds (test_terms.TermHelpersTests.test_tuple_size_element_and_bounds) ... ok
+test_unicode_atom_key_and_exact_atom_integer_distinction (test_terms.TermHelpersTests.test_unicode_atom_key_and_exact_atom_integer_distinction) ... ok
+test_unknown_builtin_inputs_block_and_unknown_pair_head_blocks (test_terms.TermHelpersTests.test_unknown_builtin_inputs_block_and_unknown_pair_head_blocks) ... ok
+test_unknown_symbolic_key_comparison_blocks_lookup (test_terms.TermHelpersTests.test_unknown_symbolic_key_comparison_blocks_lookup) ... ok
+test_unknown_tuple_predicate_is_not_assumed_false (test_terms.TermHelpersTests.test_unknown_tuple_predicate_is_not_assumed_false) ... ok
+
+----------------------------------------------------------------------
+Ran 65 tests in 16.471s
+
+OK
+make: Leaving directory '/workspace/scratch/36f40cfca931/lynx-shen/Shen'

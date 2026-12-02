@@ -1,0 +1,68 @@
+{
+  "review": "Lynx Shen control-flow soundness integration review",
+  "scope": [
+    "lynx-shen/Shen/shen/control.shen",
+    "lynx-shen/Shen/shen/runtime.shen",
+    "lynx-shen/Shen/shen/terms.shen"
+  ],
+  "status": "findings fixed in working tree; root owns final integration and verification",
+  "checks": {
+    "dispatch_recursion": {
+      "status": "no recursion found",
+      "detail": "sr.comp-kind! and sr.eval-kind route unmatched control kinds to sc; sc delegates only recognized base evaluation kinds back to sr, and rejects unknown computation kinds. Match is explicitly routed through sc after the integration change."
+    },
+    "exception_token_lookup": {
+      "status": "fixed",
+      "defect": "sc.exception! previously used unordered element? and accepted an outer exception-token marker even when a nearer ordinary binding shadowed the same identifier.",
+      "repro": "sc.exception! for variable identifier [num \"1\"] with Env [[num \"1\"] [[num \"1\"] [sc-exception-token]]] previously returned true, while sr.term-bound? correctly treated the nearest ordinary binder as non-token.",
+      "fix": "sc.token-bound? now walks the ordered environment: a nearest ordinary identifier returns false; a nearest token marker returns true.",
+      "probe_after_fix": "sc.token-bound? [num \"1\"] [[num \"1\"] [[num \"1\"] [sc-exception-token]]] returned false."
+    },
+    "guard_semantics": {
+      "status": "fixed",
+      "defect": "sc.cases! accepted Core case guard fields, but match evaluation delegated to sr.eval-cases, which ignored guards and immediately ran the first matching body. This could accept an outcome excluded by a false guard.",
+      "upstream_semantics": "Lean/Lynx/Term/Except.lean defines guard selection as body only for ok atom true; other values and catchable exceptions select the next clause. Exhaustion remains uncatchable.",
+      "fix": "sc.eval-kind now evaluates cases through sc.eval-cases/sc.after-guard. A false or catchable-error guard falls through, an exact true atom selects its body with the pattern bindings in scope, and blocked/unknown guards remain blocked instead of falling through.",
+      "regressions": [
+        "A false first guard and an erroring first guard both select the second clause.",
+        "A symbolic is_integer guard returns blocked and does not select the fallback clause.",
+        "A guard returning a symbolic term is blocked because it could evaluate to atom true.",
+        "A true guard body can read the pattern-bound variable."
+      ]
+    },
+    "raw_token_alias_patterns": {
+      "status": "mitigated by rejection",
+      "defect": "sc.case-token-binders marked only top-level var patterns. An alias pattern on a raw exception-token discriminant could bind the internal token as an ordinary identifier and allow nested term construction to bypass direct token checks.",
+      "fix": "sc.token-pattern-list! rejects raw-token discriminants unless their corresponding pattern is a simple var or wildcard. This rejects alias, tuple, map, cons, and literal patterns at token positions; simple vars are marked as token binders.",
+      "limitation": "Non-var/wildcard matching of the internal exception token is deliberately unsupported and fails validation."
+    },
+    "nested_term_escape": {
+      "status": "guarded by validation",
+      "detail": "sc.value! recursively validates cons children and delegates tuple/map values to st.value-kind!, whose variables use ordered sr.term-bound?. Raw token vars are rejected in ordinary terms, call arguments, membership operands, and return values. Raw token values may flow as match discriminants only through var/wildcard patterns, where the variable binder is tainted."
+    },
+    "symbolic_and_fuel_errors": {
+      "status": "safe conservative behavior observed",
+      "detail": "Symbolic boolean operands, symbolic dynamic exception classes, undecidable patterns, and blocked guards remain blocked. try catches only [error Class Reason], so [blocked ...] and fuel exhaustion are not caught."
+    }
+  },
+  "verification": {
+    "command": "python -m unittest discover -s Shen/tests -p test_control.py -v",
+    "result": "15 tests passed",
+    "fixtures": [
+      "Original tries.json selective_catch body validates with raw token matching."
+    ],
+    "additional_targeted_regressions": {
+      "passed": 2,
+      "log": "Shen/evaluation/validation/token-regressions.log",
+      "tests": [
+        "test_raw_exception_token_alias_pattern_is_rejected_for_nested_return",
+        "test_ordered_exception_token_shadowing_rejects_token_use_but_allows_term"
+      ]
+    }
+  },
+  "remaining_conservative_limits": [
+    "A match with no applicable clause returns blocked rather than constructing Lean's function_clause exception; this can lose proofs but does not turn an unknown case into success.",
+    "Raw exception tokens can only be matched by variable or wildcard patterns.",
+    "The Shen runtime's exception representation retains class and reason, while stacktrace remains the model's nil stacktrace."
+  ]
+}

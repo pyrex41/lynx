@@ -1,0 +1,370 @@
+\\ Control-flow extension for the leanJ pure evaluator. Load after runtime.shen.
+\\ The public entry points deliberately keep the existing evaluator's value
+\\ and environment representation.
+
+(define sc.comp-kind!
+  "try" Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "vars" "computation" "body" "handler" "exception_vars" "span"])
+         Vars (sr.binders (sr.array (sr.get Node "vars")))
+         EV (sr.array (sr.get Node "exception_vars"))
+         Arity (sr.require (or (= (length EV) 2) (= (length EV) 3))
+                           "try requires class/reason and optional raw exception")
+         VarCount (sr.require (= (length Vars) 1) "only single-value try binds are supported")
+         EVBinders (sr.binders EV)
+         UniqueAll (sr.require (sr.unique? (append Vars EVBinders))
+                               "duplicate or overlapping try binders")
+      (and (sc.comp! (sr.get Node "computation") Env Files Module)
+           (sc.comp! (sr.get Node "body") (append Vars Env) Files Module)
+           (sc.comp! (sr.get Node "handler") (append (sc.handler-env EV Env) Env) Files Module)))
+  "andalso" Node Env Files Module -> (sc.short-valid Node Env Files Module)
+  "orelse" Node Env Files Module -> (sc.short-valid Node Env Files Module)
+  "in" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "value" "elements" "span"])
+      (and (sc.value! (sr.get Node "value") Env)
+           (sc.values! (sr.array (sr.get Node "elements")) Env)))
+  "raise_dynamic" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "class" "reason" "exception" "span"])
+      (and (sc.value! (sr.get Node "class") Env)
+        (and (sc.value! (sr.get Node "reason") Env)
+             (sc.exception! (sr.get Node "exception") Env))))
+  "reraise" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "exception" "reason" "span"])
+      (and (sc.exception! (sr.get Node "exception") Env)
+           (sc.value! (sr.get Node "reason") Env)))
+  "stacktrace" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "exception" "span"])
+      (sc.exception! (sr.get Node "exception") Env))
+  "return" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "values" "span"])
+         Values (sr.array (sr.get Node "values"))
+         Width (sr.require (= (length Values) 1) "only single-value returns are supported")
+      (sc.values! Values Env))
+  "bind" Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
+         B (sr.binders (sr.array (sr.get Node "vars")))
+         Width (sr.require (= (length B) 1) "only single-value binds are supported")
+         Unique (sr.require (sr.unique? B) "duplicate bind variable")
+      (and (sc.comp! (sr.get Node "computation") Env Files Module)
+           (sc.comp! (sr.get Node "body") (append B Env) Files Module)))
+  "local_call" Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "name" "args" "span"])
+         Args (sr.array (sr.get Node "args"))
+      (and (sc.values! Args Env)
+           (sr.callee! Files Module (sr.get Node "name") (length Args))))
+  "remote_call" Node Env Files _ ->
+    (let F (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
+         Args (sr.array (sr.get Node "args"))
+      (and (sr.require (= (sr.get Node "purity") "pure") "only pure remote calls are supported")
+        (and (sc.values! Args Env)
+          (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))))
+  "match" Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "expressions" "cases" "span"])
+         E (sr.array (sr.get Node "expressions"))
+         Marked (sc.token-positions E Env 0)
+         Cases (sr.array (sr.get Node "cases"))
+         Nonempty (sr.require (not (= Cases [])) "match requires at least one case")
+         TokenPatterns (sc.token-patterns! Cases Marked)
+      (and (sc.values-match! E Env)
+        (sc.cases! Cases (length E) Env Files Module Marked)))
+  "raise" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "class" "reason" "span"])
+      (and (sr.require (element? (sr.get Node "class") ["error" "throw" "exit"]) "unsupported exception class")
+           (sc.value! (sr.get Node "reason") Env)))
+  _ _ _ _ _ -> (sr.fail "unsupported leanJ control computation"))
+
+(define sc.exception!
+  Node Env ->
+    (let Id (sr.binder Node)
+      (sr.require (sc.token-bound? Id Env)
+                  "raw exception token is not in scope")))
+
+(define sc.token-bound?
+  _ [] -> false
+  Id [Id | _] -> false
+  Id [[Id [sc-exception-token]] | _] -> true
+  Id [_ | More] -> (sc.token-bound? Id More))
+
+(define sc.value!
+  Node Env ->
+    (sc.value-kind! (sr.get Node "kind") Node Env))
+
+(define sc.value-kind!
+  "var" Node Env ->
+    (let Id (sr.binder Node)
+         Bound (sr.require (sr.term-bound? Id Env) "unbound source variable or raw exception used as a term")
+      true)
+  "cons" Node Env ->
+    (let F (sr.fields! Node ["kind" "head" "tail" "span"])
+      (and (sc.value! (sr.get Node "head") Env)
+           (sc.value! (sr.get Node "tail") Env)))
+  Kind Node Env -> (sr.value-kind! Kind Node Env))
+
+(define sc.values!
+  [] _ -> true
+  [N | Ns] Env -> (and (sc.value! N Env) (sc.values! Ns Env)))
+
+(define sc.values-match!
+  [] _ -> true
+  [N | Ns] Env ->
+    (if (and (= (sr.get N "kind") "var")
+             (sc.token-bound? (sr.binder N) Env))
+      (sc.values-match! Ns Env)
+      (and (sc.value! N Env) (sc.values-match! Ns Env))))
+
+(define sc.token-positions
+  [] _ _ -> []
+  [N | More] Env Position ->
+    (if (and (= (sr.get N "kind") "var")
+             (sc.token-bound? (sr.binder N) Env))
+      [Position | (sc.token-positions More Env (+ Position 1))]
+      (sc.token-positions More Env (+ Position 1))))
+
+(define sc.case-token-binders
+  [] _ _ _ -> []
+  [Pattern | More] Marked Position Env ->
+    (if (and (element? Position Marked) (= (sr.get Pattern "kind") "var"))
+      (append [(sr.binder Pattern)] (sc.case-token-binders More Marked (+ Position 1) Env))
+      (sc.case-token-binders More Marked (+ Position 1) Env)))
+
+(define sc.token-patterns!
+  [] _ -> true
+  [Case | More] Marked ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+         Check (sc.token-pattern-list! Patterns Marked 0)
+      (sc.token-patterns! More Marked)))
+
+(define sc.token-pattern-list!
+  [] _ _ -> true
+  [Pattern | More] Marked Position ->
+    (if (element? Position Marked)
+      (and (sr.require (element? (sr.get Pattern "kind") ["var" "wildcard"])
+                       "raw exception tokens support only variable or wildcard match patterns")
+           (sc.token-pattern-list! More Marked (+ Position 1)))
+      (sc.token-pattern-list! More Marked (+ Position 1))))
+
+(define sc.case-env
+  Patterns Marked Env ->
+    (let Binders (sr.patterns-binders Patterns)
+         TokenIds (sc.case-token-binders Patterns Marked 0 Env)
+         Ordinary (sc.without-ids Binders TokenIds)
+      (append Ordinary (append (sc.token-bindings TokenIds) Env))))
+
+(define sc.without-ids
+  [] _ -> []
+  [Id | More] Excluded ->
+    (if (element? Id Excluded) (sc.without-ids More Excluded)
+      [Id | (sc.without-ids More Excluded)]))
+
+(define sc.token-bindings
+  [] -> []
+  [Id | More] -> [[Id [sc-exception-token]] | (sc.token-bindings More)])
+
+(define sc.cases!
+  [] _ _ _ _ _ -> true
+  [Case | More] Arity Env Files Module Marked ->
+    (let F (sr.fields! Case ["patterns" "body" "guard" "span"])
+         Patterns (sr.array (sr.get Case "patterns"))
+         Width (sr.require (= (length Patterns) Arity) "case pattern arity mismatch")
+         Binders (sr.patterns-binders Patterns)
+         Unique (sr.require (sr.unique? Binders) "repeated pattern binder is unsupported")
+         CaseEnv (sc.case-env Patterns Marked Env)
+         Body (sc.comp! (sr.get Case "body") CaseEnv Files Module)
+         Guard (if (= (sr.get-or Case "guard" missing) missing) true
+                   (sc.comp! (sr.get Case "guard") CaseEnv Files Module))
+      (and Body (and Guard (sc.cases! More Arity Env Files Module Marked)))))
+
+(define sc.handler-env
+  [Class Reason Token] _ ->
+    [(sr.binder Class)
+     (sr.binder Reason)
+     [(sr.binder Token) [sc-exception-token]]]
+  [Class Reason] _ -> [(sr.binder Class) (sr.binder Reason)])
+
+(define sc.comp!
+  Node Env Files Module -> (sc.comp-kind! (sr.get Node "kind") Node Env Files Module))
+
+\\ Mutual groups are one declaration unit and every member shares purity.
+(define sc.mutual!
+  Node Files Module ->
+    (let F (sr.fields! Node ["kind" "defs" "purity" "dispatches" "span"])
+         Defs (sr.array (sr.get Node "defs"))
+         Nonempty (sr.require (not (= Defs [])) "mutual requires at least one definition")
+         Purity (sr.get Node "purity")
+         Pure (sr.require (= Purity "pure") "only pure mutual groups are supported")
+         NoDispatch (sr.require (= (sr.get-or Node "dispatches" jfalse) jfalse)
+                                "dispatching mutual groups are unsupported")
+      (sc.mutual-defs! Defs Purity Files Module)))
+
+(define sc.mutual-defs!
+  [] _ _ _ -> true
+  [Def | More] Purity Files Module ->
+    (and (sr.require (= (sr.get Def "kind") "def") "mutual members must be definitions")
+      (and (sr.require (= (sr.get Def "purity") Purity) "mutual definitions must share purity")
+        (and (sr.content! "def" Def Files Module)
+             (sc.mutual-defs! More Purity Files Module)))))
+
+(define sc.short-valid
+  Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "left" "right" "badbool" "span"])
+         Flag (sr.get-or Node "badbool" jfalse)
+         ValidFlag (sr.require (element? Flag [jfalse jtrue]) "badbool must be a JSON boolean")
+      (and (sc.comp! (sr.get Node "left") Env Files Module)
+           (sc.comp! (sr.get Node "right") Env Files Module))))
+
+(define sc.truth
+  [ok [ev-atom "true"]] -> yes
+  [ok [ev-atom "false"]] -> no
+  [ok [ev-var _]] -> unknown
+  [ok [ev-exception _ _]] -> unknown
+  [ok _] -> badbool
+  _ -> other)
+
+(define sc.eval-kind
+  "return" Node Env _ _ _ _ -> (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env))
+  "andalso" Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.after-and (sc.eval (sr.get Node "left") Env Files Module Context (- Fuel 1))
+                    Node Env Files Module Context (- Fuel 1)))
+  "orelse" Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.after-or (sc.eval (sr.get Node "left") Env Files Module Context (- Fuel 1))
+                   Node Env Files Module Context (- Fuel 1)))
+  "try" Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.after-try (sc.eval (sr.get Node "computation") Env Files Module Context (- Fuel 1))
+        Node Env Files Module Context (- Fuel 1)))
+  "match" Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.eval-cases (sr.array (sr.get Node "cases"))
+        (sr.eval-values (sr.array (sr.get Node "expressions")) Env)
+        Env Files Module Context (- Fuel 1)))
+  "in" Node Env _ _ Context _ ->
+    (sc.member (sr.eval-value (sr.get Node "value") Env)
+               (sr.eval-values (sr.array (sr.get Node "elements")) Env) Context)
+  "raise_dynamic" Node Env _ _ _ _ ->
+    (let Class (sr.eval-value (sr.get Node "class") Env)
+         Reason (sr.eval-value (sr.get Node "reason") Env)
+         Exception (sr.eval-value (sr.get Node "exception") Env)
+      (sc.dynamic-error Class Reason))
+  "reraise" Node Env _ _ _ _ ->
+    (sc.reraise (sr.eval-value (sr.get Node "exception") Env)
+                (sr.eval-value (sr.get Node "reason") Env))
+  "stacktrace" Node Env _ _ _ _ ->
+    (sc.stacktrace (sr.eval-value (sr.get Node "exception") Env))
+  Kind Node Env Files Module Context Fuel ->
+    (if (element? Kind ["return" "local_call" "remote_call" "bind" "match" "raise"])
+      (sr.eval-kind Kind Node Env Files Module Context Fuel)
+      [blocked "unsupported control computation"]))
+
+(define sc.dynamic-error
+  [ev-atom "error"] R -> [error "error" R]
+  [ev-atom "throw"] R -> [error "throw" R]
+  [ev-atom "exit"] R -> [error "exit" R]
+  [ev-var _] _ -> [blocked "dynamic exception class is undecided"]
+  _ _ -> [ok [ev-atom "badarg"]])
+
+(define sc.eval-return
+  [Value] -> (if (sc.has-exception-token? Value) [blocked "raw exception token escaped"] [ok Value])
+  _ -> [blocked "multi-value returns are unsupported"])
+
+(define sc.has-exception-token?
+  [ev-exception _ _] -> true
+  _ -> false)
+
+(define sc.values-have-token?
+  [] -> false
+  [V | Vs] -> (or (sc.has-exception-token? V) (sc.values-have-token? Vs)))
+
+(define sc.member
+  _ [] _ -> [ok [ev-atom "false"]]
+  Value [Value | _] _ -> [ok [ev-atom "true"]]
+  Value [Other | More] Context ->
+    (if (= (sr.equal Value Other Context true) no)
+      (sc.member Value More Context)
+      [blocked "membership equality is undecided"]))
+
+(define sc.stacktrace
+  [ev-exception _ _] -> [ok [ev-nil]]
+  _ -> [blocked "stacktrace requires a known exception token"])
+
+(define sc.reraise
+  [ev-exception Class _] Reason -> [error Class Reason]
+  _ _ -> [blocked "reraise requires a known raw exception token"])
+
+(define sc.after-and
+  [ok V] Node Env Files Module Context Fuel ->
+    (if (= (sc.truth [ok V]) yes)
+      (sc.eval (sr.get Node "right") Env Files Module Context Fuel)
+      (if (= (sc.truth [ok V]) no) [ok [ev-atom "false"]]
+        (if (= (sc.truth [ok V]) badbool) (sc.badbool-error "and" V (sr.get-or Node "badbool" jfalse))
+          [blocked "andalso left operand undecided"])))
+  R _ _ _ _ _ _ -> R)
+
+(define sc.after-or
+  [ok V] Node Env Files Module Context Fuel ->
+    (if (= (sc.truth [ok V]) yes) [ok [ev-atom "true"]]
+      (if (= (sc.truth [ok V]) no)
+        (sc.eval (sr.get Node "right") Env Files Module Context Fuel)
+        (if (= (sc.truth [ok V]) badbool) (sc.badbool-error "or" V (sr.get-or Node "badbool" jfalse))
+          [blocked "orelse left operand undecided"])))
+  R _ _ _ _ _ _ -> R)
+
+(define sc.badbool-error
+  _ Value jfalse -> [error "error" [ev-tuple [[ev-atom "badarg"] Value]]]
+  Op Value jtrue -> [error "error" [ev-tuple [[ev-atom "badbool"] [ev-atom Op] Value]]]
+  _ _ _ -> [blocked "invalid badbool flag"])
+
+(define sc.after-try
+  [ok V] Node Env Files Module Context Fuel ->
+    (sc.eval (sr.get Node "body")
+      [[(sr.binder (hd (sr.array (sr.get Node "vars")))) V] | Env]
+      Files Module Context Fuel)
+  [error Class Reason] Node Env Files Module Context Fuel ->
+    (let EV (sr.array (sr.get Node "exception_vars"))
+         C [ev-atom Class]
+         R Reason
+         E [ev-exception Class Reason]
+         Bindings (if (= (length EV) 3)
+           [[(sr.binder (hd EV)) C]
+            [(sr.binder (hd (tl EV))) R]
+            [(sr.binder (hd (tl (tl EV)))) E]]
+           [[(sr.binder (hd EV)) C] [(sr.binder (hd (tl EV))) R]])
+      (sc.eval (sr.get Node "handler")
+        (append Bindings Env)
+        Files Module Context Fuel))
+  R _ _ _ _ _ _ -> R)
+
+(define sc.eval-cases
+  [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
+  [Case | More] Values Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values Context)
+        Case More Values Env Files Module Context (- Fuel 1))))
+
+(define sc.after-case
+  [matched Bindings] Case More Values Env Files Module Context Fuel ->
+    (let CaseEnv (append Bindings Env)
+         Guard (sr.get-or Case "guard" missing)
+      (if (= Guard missing)
+        (sc.eval (sr.get Case "body") CaseEnv Files Module Context Fuel)
+        (sc.after-guard (sc.eval Guard CaseEnv Files Module Context Fuel)
+          Case More Values CaseEnv Env Files Module Context Fuel)))
+  no _ More Values Env Files Module Context Fuel ->
+    (sc.eval-cases More Values Env Files Module Context Fuel)
+  _ _ _ _ _ _ _ _ _ -> [blocked "earlier pattern is undecidable"])
+
+(define sc.after-guard
+  [ok [ev-atom "true"]] Case _ _ CaseEnv _ Files Module Context Fuel ->
+    (sc.eval (sr.get Case "body") CaseEnv Files Module Context Fuel)
+  [ok [ev-var _]] _ _ _ _ _ _ _ _ _ -> [blocked "guard result is undecided"]
+  [ok [ev-exception _ _]] _ _ _ _ _ _ _ _ _ -> [blocked "guard result is undecided"]
+  [ok _] _ More Values _ OuterEnv Files Module Context Fuel ->
+    (sc.eval-cases More Values OuterEnv Files Module Context Fuel)
+  [error _ _] _ More Values _ OuterEnv Files Module Context Fuel ->
+    (sc.eval-cases More Values OuterEnv Files Module Context Fuel)
+  Result _ _ _ _ _ _ _ _ _ -> Result)
+
+(define sc.eval
+  Node Env Files Module Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.eval-kind (sr.get Node "kind") Node Env Files Module Context (- Fuel 1))))

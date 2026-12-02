@@ -1,0 +1,122 @@
+"""Exact decimal INTEGER arithmetic tests against the real Shen/JIT runtime."""
+from __future__ import annotations
+
+from pathlib import Path
+import random
+import subprocess
+import unittest
+
+from test_kernel import HOST, ROOT, SHEN, MODULES
+
+
+def _literal(n: int) -> str:
+    return str(n)
+
+
+@unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
+class NumericPrimitiveTests(unittest.TestCase):
+    def expr(self, expr: str) -> str:
+        loads = [flag for source in MODULES for flag in ("-l", str(SHEN / "shen" / source))]
+        result = subprocess.run(
+            [str(HOST), "eval", "-q", *loads,
+             "-e", f"(do (set *hush* false) (pr {expr}))"],
+            cwd=ROOT, capture_output=True, text=True, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        return result.stdout + result.stderr
+
+    def call(self, name: str, *values: str) -> str:
+        args = " ".join(f'[ev-int "{v}"]' for v in values)
+        return self.expr(f'(sn.builtin "{name}" [{args}] [])')
+
+    def assert_int_result(self, name: str, args: tuple[int, ...], expected: int) -> None:
+        output = self.call(name, *map(_literal, args))
+        self.assertIn(f"[ev-int {expected}]", output, output)
+
+    def assert_bool_result(self, name: str, args: tuple[int, int], expected: bool) -> None:
+        output = self.call(name, *map(_literal, args))
+        atom = "true" if expected else "false"
+        self.assertIn(f"[ev-atom {atom}]", output, output)
+
+    def test_arbitrary_precision_arithmetic_against_python_oracle(self):
+        rng = random.Random(0x1A2B3C)
+        cases = [(0, 1), (1, -1), (-(2**200), 2**199)]
+        for _ in range(10):
+            a = rng.randrange(-(2**200), 2**200)
+            b = rng.randrange(-(2**200), 2**200) or 1
+            cases.append((a, b))
+        for a, b in cases:
+            with self.subTest(op="+", a=a, b=b):
+                self.assert_int_result("+", (a, b), a + b)
+            with self.subTest(op="-", a=a, b=b):
+                self.assert_int_result("-", (a, b), a - b)
+            with self.subTest(op="*", a=a, b=b):
+                self.assert_int_result("*", (a, b), a * b)
+            q = abs(a) // abs(b) * (-1 if (a < 0) != (b < 0) else 1)
+            with self.subTest(op="div", a=a, b=b):
+                self.assert_int_result("div", (a, b), q)
+            with self.subTest(op="rem", a=a, b=b):
+                self.assert_int_result("rem", (a, b), a - q * b)
+            for op, expected in (("<", a < b), ("=<", a <= b),
+                                 (">", a > b), (">=", a >= b)):
+                with self.subTest(op=op, a=a, b=b):
+                    self.assert_bool_result(op, (a, b), expected)
+
+    def test_vectors_from_lean_erlang_runtime(self):
+        # Mirrors addition_numeric_types, multiplication_numeric_types,
+        # remainder_signs_and_zero, and div/2_signs in the Lean runtime tests.
+        self.assert_int_result("+", (2, 3), 5)
+        self.assert_int_result("*", (-7, 2**100), -7 * 2**100)
+        for a, b in ((7, -3), (-7, 3), (-7, -3)):
+            q = abs(a) // abs(b) * (-1 if (a < 0) != (b < 0) else 1)
+            self.assert_int_result("div", (a, b), q)
+        for a, b, expected in ((7, 3, 1), (-7, 3, -1),
+                               (7, -3, 1), (-7, -3, -1)):
+            self.assert_int_result("rem", (a, b), expected)
+
+    def test_unary_and_zero_boundary_cases(self):
+        for value in (0, 1, -1, 2**200, -(2**200)):
+            self.assert_int_result("-", (value,), -value)
+            self.assert_int_result("abs", (value,), abs(value))
+        for a in (-29, -1, 0, 1, 29):
+            self.assert_int_result("+", (a, 0), a)
+        plus = self.expr('(sn.builtin "+" [[ev-var "x"]] [["x" integer]])')
+        self.assertIn('[ok [ev-var x]]', plus, plus)
+        for op in ("div", "rem"):
+            output = self.call(op, "23", "0")
+            self.assertIn('[error error [ev-atom badarith]]', output, output)
+            output = self.call(op, "-23", "-0")
+            self.assertIn('[error error [ev-atom badarith]]', output, output)
+        self.assert_int_result("*", (99, 99), 9801)
+        self.assertIn('[ok [ev-int 0]]', self.expr('(sn.builtin "-" [[ev-int "-0"]] [])'))
+        nested_negative = self.expr('(sn.builtin "-" [[ev-int "-3"]] [])')
+        self.assertIn('[ok [ev-int 3]]', nested_negative, nested_negative)
+
+    def test_integer_comparisons_and_symbolic_add_normalization(self):
+        checks = [("<", 2, 3, True), ("<", 3, 3, False), ("=<", 3, 3, True),
+                  (">", 4, -2, True), (">=", 4, 4, True), (">=", 2, 4, False)]
+        for op, a, b, expected in checks:
+            output = self.call(op, str(a), str(b))
+            atom = "true" if expected else "false"
+            self.assertIn(f'[ev-atom {atom}]', output, output)
+
+        normalized = self.expr('(sn.builtin "+" [[ev-var "x"] [ev-var "y"]] [["x" integer] ["y" integer]])')
+        self.assertIn('[ok [ev-add [ev-var x] [ev-var y]]]', normalized, normalized)
+        blocked = self.expr('(sn.builtin "+" [[ev-var "x"] [ev-int "1"]] [])')
+        self.assertIn('[blocked addition requires a known integer case]', blocked, blocked)
+        for args in ('[[ev-int "1"] [ev-atom "a"]]',
+                     '[[ev-atom "a"] [ev-atom "b"]]'):
+            output = self.expr(f'(sn.builtin "<" {args} [])')
+            self.assertIn('[blocked term comparison requires the complete term order]', output, output)
+
+    def test_concrete_nonintegers_are_badarith_unknowns_block(self):
+        for value in ('[ev-atom "x"]', '[ev-nil]', '[ev-cons [ev-int "1"] [ev-nil]]',
+                      '[ev-tuple []]', '[ev-map []]'):
+            for args in (f'[{value} [ev-int "1"]]', f'[[ev-int "1"] {value}]'):
+                with self.subTest(args=args):
+                    output = self.expr(f'(sn.builtin "+" {args} [])')
+                    self.assertIn('[error error [ev-atom badarith]]', output, output)
+
+
+if __name__ == "__main__":
+    unittest.main()

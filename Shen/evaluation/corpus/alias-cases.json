@@ -1,0 +1,2363 @@
+{
+  "schema": 1,
+  "purpose": "cross-backend checks for Erlang.erlang guard aliases of maps operations",
+  "case_count": 13,
+  "cases": [
+    {
+      "id": "alias_map_get_present",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "map_get",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "map",
+                        "entries": [
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 1,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "b",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 3,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 2,
+                              "span": []
+                            },
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "integer",
+                          "value": 2,
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "var",
+                          "name": "typed_result",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badkey",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "missing",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_map_get_missing",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "map_get",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "missing",
+                        "span": []
+                      },
+                      {
+                        "kind": "map",
+                        "entries": [
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 1,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "b",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 3,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 2,
+                              "span": []
+                            },
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "value": "false",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badkey",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "missing",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_map_get_badmap",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "map_get",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "atom",
+                        "value": "not_a_map",
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "value": "false",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badmap",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "not_a_map",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_map_get_unknown",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": "cases x0 <;> simp [«ensures/1», Lynx.Except.tryWith]",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [
+                  {
+                    "kind": "var",
+                    "name": 0,
+                    "span": []
+                  }
+                ],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "map_get",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "var",
+                        "name": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "value": "false",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "return",
+                    "values": [
+                      {
+                        "kind": "atom",
+                        "value": "true",
+                        "span": []
+                      }
+                    ],
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [
+                  "x0"
+                ],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_is_map_key_present",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "is_map_key",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "map",
+                        "entries": [
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 1,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "b",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 3,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 2,
+                              "span": []
+                            },
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "atom",
+                          "value": "true",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "var",
+                          "name": "typed_result",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badkey",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "missing",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_is_map_key_missing",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "is_map_key",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "missing",
+                        "span": []
+                      },
+                      {
+                        "kind": "map",
+                        "entries": [
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 1,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "b",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 3,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 2,
+                              "span": []
+                            },
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "atom",
+                          "value": "true",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "var",
+                          "name": "typed_result",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badkey",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "missing",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_is_map_key_badmap",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "is_map_key",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "atom",
+                        "value": "not_a_map",
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "atom",
+                          "value": "true",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "var",
+                          "name": "typed_result",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badmap",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "not_a_map",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_is_map_key_unknown",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": "cases x0 <;> simp [«ensures/1», Lynx.Except.tryWith]",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [
+                  {
+                    "kind": "var",
+                    "name": 0,
+                    "span": []
+                  }
+                ],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "is_map_key",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "var",
+                        "name": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "value": "false",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "return",
+                    "values": [
+                      {
+                        "kind": "atom",
+                        "value": "true",
+                        "span": []
+                      }
+                    ],
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [
+                  "x0"
+                ],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "alias_map_get_shadowed_wrong_value",
+      "category": "erlang guard alias parity",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "try",
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "map_get",
+                    "args": [
+                      {
+                        "kind": "atom",
+                        "value": "a",
+                        "span": []
+                      },
+                      {
+                        "kind": "map",
+                        "entries": [
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 1,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "b",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 3,
+                              "span": []
+                            },
+                            "span": []
+                          },
+                          {
+                            "key": {
+                              "kind": "atom",
+                              "value": "a",
+                              "span": []
+                            },
+                            "value": {
+                              "kind": "integer",
+                              "value": 2,
+                              "span": []
+                            },
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "result",
+                      "span": []
+                    }
+                  ],
+                  "body": {
+                    "kind": "bind",
+                    "vars": [
+                      {
+                        "kind": "var",
+                        "name": "typed_result",
+                        "span": []
+                      }
+                    ],
+                    "computation": {
+                      "kind": "remote_call",
+                      "module": "Erlang.erlang",
+                      "name": "=:=",
+                      "args": [
+                        {
+                          "kind": "var",
+                          "name": "result",
+                          "span": []
+                        },
+                        {
+                          "kind": "integer",
+                          "value": 1,
+                          "span": []
+                        }
+                      ],
+                      "purity": "pure",
+                      "span": []
+                    },
+                    "body": {
+                      "kind": "return",
+                      "values": [
+                        {
+                          "kind": "var",
+                          "name": "typed_result",
+                          "span": []
+                        }
+                      ],
+                      "span": []
+                    },
+                    "span": []
+                  },
+                  "exception_vars": [
+                    {
+                      "kind": "var",
+                      "name": "class",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "reason",
+                      "span": []
+                    },
+                    {
+                      "kind": "var",
+                      "name": "exception",
+                      "span": []
+                    }
+                  ],
+                  "handler": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "var",
+                            "name": "class",
+                            "span": []
+                          },
+                          {
+                            "kind": "var",
+                            "name": "reason",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      {
+                        "kind": "tuple",
+                        "elements": [
+                          {
+                            "kind": "atom",
+                            "value": "error",
+                            "span": []
+                          },
+                          {
+                            "kind": "tuple",
+                            "elements": [
+                              {
+                                "kind": "atom",
+                                "value": "badkey",
+                                "span": []
+                              },
+                              {
+                                "kind": "atom",
+                                "value": "missing",
+                                "span": []
+                              }
+                            ],
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guard_false_falls_through",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "match",
+                  "expressions": [
+                    {
+                      "kind": "integer",
+                      "value": 0,
+                      "span": []
+                    }
+                  ],
+                  "span": [],
+                  "cases": [
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "guard": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "false",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "false",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    },
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    }
+                  ]
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guard_true_selects_body",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "match",
+                  "expressions": [
+                    {
+                      "kind": "integer",
+                      "value": 0,
+                      "span": []
+                    }
+                  ],
+                  "span": [],
+                  "cases": [
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "guard": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    },
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    }
+                  ]
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guard_error_falls_through",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": "rfl",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "match",
+                  "expressions": [
+                    {
+                      "kind": "integer",
+                      "value": 0,
+                      "span": []
+                    }
+                  ],
+                  "span": [],
+                  "cases": [
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "guard": {
+                        "kind": "raise",
+                        "class": "error",
+                        "reason": {
+                          "kind": "atom",
+                          "value": "badarg",
+                          "span": []
+                        },
+                        "span": []
+                      },
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "false",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    },
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    }
+                  ]
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "guard_symbolic_does_not_prove_fallback",
+      "category": "optional match guard fallthrough",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": "cases x0 <;> simp [«ensures/1»]",
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang",
+              "Erlang.maps"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [
+                  {
+                    "kind": "var",
+                    "name": 0,
+                    "span": []
+                  }
+                ],
+                "body": {
+                  "kind": "match",
+                  "expressions": [
+                    {
+                      "kind": "var",
+                      "name": 0,
+                      "span": []
+                    }
+                  ],
+                  "span": [],
+                  "cases": [
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "guard": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "var",
+                            "name": 0,
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "false",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    },
+                    {
+                      "patterns": [
+                        {
+                          "kind": "wildcard",
+                          "span": []
+                        }
+                      ],
+                      "body": {
+                        "kind": "return",
+                        "values": [
+                          {
+                            "kind": "atom",
+                            "value": "true",
+                            "span": []
+                          }
+                        ],
+                        "span": []
+                      },
+                      "span": []
+                    }
+                  ]
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [
+                  "x0"
+                ],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

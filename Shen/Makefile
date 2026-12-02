@@ -1,0 +1,31 @@
+PYTHON ?= python3
+export PATH := $(CURDIR)/.tools/elixir/bin:$(CURDIR)/.tools/otp/bin:$(PATH)
+export ERL_FLAGS ?= +S 2:2
+export LYNX_BACKEND := shen
+
+.PHONY: bootstrap check-tools compile verify native test test-native
+
+bootstrap:
+	$(PYTHON) scripts/bootstrap.py
+
+check-tools:
+	$(PYTHON) scripts/bootstrap.py --check
+
+compile:
+	cd .. && MIX_ENV=test mix compile
+
+verify:
+	bin/lynx-shen fixture ../test/fixtures/translations/sum.json --proofs proofs/sum.sexp --out build/fixture-host
+
+native:
+	bin/lynx-shen build-checker
+	bin/lynx-shen fixture ../test/fixtures/translations/sum.json --proofs proofs/sum.sexp --checker build/checker/lynx-shen-checker --out build/fixture-native
+
+test: check-tools compile
+	cd .. && MIX_ENV=test mix test test/lynx/core_to_leanj_test.exs test/lynx/translation_test.exs test/lynx/shen_test.exs --exclude cache --seed 0
+	cd .. && $(PYTHON) -m unittest discover -s Shen/tests -v
+
+test-native: native
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix test test/lynx/shen_test.exs --seed 0
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_kernel.py -v
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_runner.py -v

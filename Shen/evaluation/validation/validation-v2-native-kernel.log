@@ -1,0 +1,22 @@
+test_all_dynamic_inputs_are_retained (test_kernel.KernelBoundaryTests.test_all_dynamic_inputs_are_retained) ... ok
+test_boolean_result_must_be_successful_true (test_kernel.KernelBoundaryTests.test_boolean_result_must_be_successful_true) ... ok
+test_distinct_unicode_atom_names_do_not_collide (test_kernel.KernelBoundaryTests.test_distinct_unicode_atom_names_do_not_collide) ... ok
+test_duplicate_parameters_and_theorems_are_rejected (test_kernel.KernelBoundaryTests.test_duplicate_parameters_and_theorems_are_rejected) ... ok
+test_embedded_certificate_source_is_exactly_one_inert_form (test_kernel.KernelBoundaryTests.test_embedded_certificate_source_is_exactly_one_inert_form) ... ok
+test_empty_theorem_collection_is_not_verified (test_kernel.KernelBoundaryTests.test_empty_theorem_collection_is_not_verified) ... ok
+test_exact_table_coverage_and_key_arity (test_kernel.KernelBoundaryTests.test_exact_table_coverage_and_key_arity) ... ok
+test_fuel_exhaustion_does_not_prove_a_false_or_vacuous_law (test_kernel.KernelBoundaryTests.test_fuel_exhaustion_does_not_prove_a_false_or_vacuous_law) ... ok
+test_helper_identity_is_not_an_arbitrary_imported_name (test_kernel.KernelBoundaryTests.test_helper_identity_is_not_an_arbitrary_imported_name) ... ok
+test_integer_case_requires_both_actual_branches (test_kernel.KernelBoundaryTests.test_integer_case_requires_both_actual_branches) ... ok
+test_missing_precondition_cannot_be_reintroduced_by_certificate (test_kernel.KernelBoundaryTests.test_missing_precondition_cannot_be_reintroduced_by_certificate) ... ok
+test_native_trust_and_changed_statement_forms_are_rejected (test_kernel.KernelBoundaryTests.test_native_trust_and_changed_statement_forms_are_rejected) ... ok
+test_original_upstream_sum_fixture (test_kernel.KernelBoundaryTests.test_original_upstream_sum_fixture) ... ok
+test_prior_law_reuse_checks_statement_and_order (test_kernel.KernelBoundaryTests.test_prior_law_reuse_checks_statement_and_order) ... ok
+test_unknown_rules_and_code_are_inert (test_kernel.KernelBoundaryTests.test_unknown_rules_and_code_are_inert) ... ok
+test_unsupported_operations_are_not_exceptions_for_vacuity (test_kernel.KernelBoundaryTests.test_unsupported_operations_are_not_exceptions_for_vacuity) ... ok
+test_vacuity_needs_a_definite_failed_premise (test_kernel.KernelBoundaryTests.test_vacuity_needs_a_definite_failed_premise) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.424s
+
+OK

@@ -1,0 +1,81 @@
+{
+  "schema": 1,
+  "status": "verified",
+  "backend": "shen",
+  "profile": "lynx-pure-symbolic-v1",
+  "upstream_commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "runtime.shen": "dd706c3273cb1bc3f1174d53cad44f9f8d2ebfbeed6a238c760e632af7e61331",
+    "kernel.shen": "3c14ecc37c5e58e56b5d67c41b8858d46cf985fcc119b65217b2667b1a96d9d5",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+  },
+  "frontend_sha256": {
+    "src/lynx_core_to_leanj.erl": "a9cf2256f4df494218ec402d5bd19525ed048265cd920a61442ab124342166a1",
+    "lib/lynx/translation.ex": "50cf13e141ddf8ee57d26c6520860c98c375305dcb9b445f04449a16cede2b04",
+    "lib/lynx/bytecode.ex": "d608aa3083e187f07c6a37cc9d0c31648fd7c0137a5c3f7be58ba7ce8387863e"
+  },
+  "law_semantics": "for all Erlang terms, requires returns true implies ensures returns true",
+  "trusted": [
+    "upstream Lynx translator",
+    "JSON transport",
+    "ported Shen runtime",
+    "Shen certificate checker",
+    "Shen runtime and native build toolchain"
+  ],
+  "soundness_metatheorem": "not mechanically proved",
+  "proof_source": "/workspace/scratch/36f40cfca931/lynx-shen/Shen/proofs/sum.sexp",
+  "native_checker": {
+    "schema": 1,
+    "backend": "shen",
+    "profile": "lynx-pure-symbolic-v1",
+    "upstream_commit": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
+    "yggdrasil_commit": "32bb2163907592221bf98b0b17e6959ef45183a8",
+    "shen_version": "43.7 (port (\"native\" \"0.11\") implementation (\"shen-jit\" \"0.11\"))",
+    "checker_source_sha256": {
+      "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+      "runtime.shen": "dd706c3273cb1bc3f1174d53cad44f9f8d2ebfbeed6a238c760e632af7e61331",
+      "kernel.shen": "3c14ecc37c5e58e56b5d67c41b8858d46cf985fcc119b65217b2667b1a96d9d5",
+      "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+    },
+    "binary_sha256": "73cc65b32d133a7aceb828baa06f977b9f5b1be5d17351a82885d46e3c50715d",
+    "binary_bytes": 1901816,
+    "kernel_definitions": 168,
+    "kl_sha256": {
+      "checker.kl": "66afbadb4121b166a300a87c9b77d0cf85e0773677048380df0bf3f3b0ccfa16",
+      "kernel.kl": "593961ef6848de640a91d481d11441fbf122ed96796e10bf5ccf51ce0e012359",
+      "lynx_shen_codec.kl": "0cb586111d9fc121c73cd777542b26d11593a069c52746e16e3f001fb0c37a4a",
+      "lynx_shen_driver.kl": "1cbdf96e4dbb72c25e6dfa6fd6ab11029790f5b9cc99f7e440f54482b717dfce",
+      "lynx_shen_kernel.kl": "9729cb949aa35a55fff8ff71c09659d00eab23a6a218caa35536056c437516b6",
+      "lynx_shen_runtime.kl": "224150101fd1893d4a5cdac62fd3defc57d92dc0fbccc46c9f2f12d1eeaac5dd"
+    },
+    "manifest_sha256": "569f438e7c52e21869298079b9398d0472a863797ce15c15323b66c4bab6f1cf",
+    "needs_eval": false,
+    "cannot_reach_eval": true
+  },
+  "verdict": {
+    "status": "verified",
+    "laws": [
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_empty",
+        "arity": 0
+      },
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_singleton",
+        "arity": 1
+      },
+      {
+        "module": "Erlang.sum.laws",
+        "name": "sum_empty_again",
+        "arity": 0
+      }
+    ]
+  },
+  "elapsed_ms": 12,
+  "request_sha256": "860de0293347d7c7c29d48938dfa258d46269bd2e9c16520950be59bcfb3ad61",
+  "transport_sha256": "84bedea57512b32331e42e00ede00f634c58cf75fb08e6c2d69d1bc1794095f8",
+  "certificates_sha256": "36ff9e152ce75f12df5a2742ba02835f37f89249a2dcc672fbdc3bb206213f0f",
+  "declarations": 9
+}

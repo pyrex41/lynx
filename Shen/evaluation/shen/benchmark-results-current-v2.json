@@ -1,0 +1,246 @@
+{
+  "workload": "original upstream sum.json: 6 function definitions, 3 laws",
+  "fixture_sha256": "3f35f913549cb6da55310012505c0568042664b900cbc482053d461e527abbbf",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "control.shen": "b88e3c92eed8914a75931c3e6a9a549da6d15aa87e4da94c83ad5bfd0b812618",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94",
+    "kernel.shen": "3c14ecc37c5e58e56b5d67c41b8858d46cf985fcc119b65217b2667b1a96d9d5",
+    "logic.shen": "ef5425b256c4a9a9f91653246cd5689a1c8690e78362a86714336adc36db529d",
+    "numeric.shen": "09d3382f77e517cbdb800ece33f911ee3b8dd5e594eff5f54629466076628d6e",
+    "runtime.shen": "e13bdda9e100397174c749b6489cea7b2408d60fab5d5c13410f8f6b0ff9667d",
+    "terms.shen": "9e2da093d22cde47f14f615d11bc531838757fa6898ceb27102b8c41948f29b9"
+  },
+  "protocol_adapter_sha256": "7786cfbb3b9915303beed40c034eaa6bae0ee2131a2331e708d17ba696b07db0",
+  "lean_runner_sha256": "d2318c6002466343c640045ed6441a105cb6f18776e35c7998cccc778b7cf88a",
+  "native_checker_sha256": "407ac5f885b7f948bdbbda907a7692d609cfec8e9decab6889e4a087b35e06fe",
+  "comparison_baseline": {
+    "path": "/workspace/scratch/36f40cfca931/lynx-shen/Shen/evaluation/shen/benchmark-results-baseline.json",
+    "sha256": "b8c6fd9737fd0f344669a8e8949e853bbf9a33b865fb3f16b52946785d4236af",
+    "immutable": true
+  },
+  "program_and_predicates_identical": true,
+  "only_proof_payloads_differ": true,
+  "measured_boundary": "JSON verification protocol; includes verifier startup for fresh_process, excludes toolchain build and shared Erlang/Elixir frontend",
+  "cache": "proof result cache unused; OS file caches warmed",
+  "machine": {
+    "platform": "Linux-6.18.64-x86_64-with-glibc2.41",
+    "cpu_count": 9
+  },
+  "rounds": 20,
+  "results": {
+    "shen_jit_0.13_host": {
+      "fresh_process": {
+        "samples": 20,
+        "median_ms": 120.72182000000001,
+        "min_ms": 111.803457,
+        "max_ms": 140.393311,
+        "p95_ms": 140.393311,
+        "samples_ms": [
+          121.687028,
+          127.557737,
+          135.19132,
+          111.835815,
+          111.803457,
+          116.556315,
+          112.78693,
+          128.352965,
+          139.931268,
+          127.042834,
+          113.422777,
+          113.695381,
+          114.224197,
+          134.538282,
+          131.053596,
+          126.564682,
+          119.756612,
+          140.393311,
+          119.745948,
+          111.826785
+        ]
+      },
+      "retained_process": {
+        "samples": 20,
+        "median_ms": 83.335073,
+        "min_ms": 60.21123,
+        "max_ms": 121.166428,
+        "p95_ms": 121.166428,
+        "samples_ms": [
+          87.058711,
+          96.243167,
+          93.800422,
+          64.021292,
+          67.239291,
+          86.141649,
+          60.21123,
+          81.105795,
+          86.04371,
+          82.919832,
+          88.266521,
+          100.779666,
+          121.166428,
+          83.750314,
+          66.565105,
+          73.456557,
+          75.376684,
+          67.370537,
+          67.622256,
+          99.735949
+        ]
+      }
+    },
+    "shen_jit_0.13_yggdrasil": {
+      "fresh_process": {
+        "samples": 20,
+        "median_ms": 63.373244,
+        "min_ms": 57.575327,
+        "max_ms": 83.670014,
+        "p95_ms": 83.670014,
+        "samples_ms": [
+          61.411968,
+          63.658205,
+          59.427468,
+          61.044601,
+          64.708637,
+          68.248738,
+          63.088283,
+          66.206367,
+          83.670014,
+          57.575327,
+          60.999599,
+          58.489774,
+          61.487572,
+          65.966062,
+          62.341564,
+          78.394243,
+          59.253224,
+          70.414648,
+          77.434796,
+          66.976739
+        ]
+      },
+      "retained_process": {
+        "samples": 20,
+        "median_ms": 17.4638195,
+        "min_ms": 15.283271,
+        "max_ms": 27.998839,
+        "p95_ms": 27.998839,
+        "samples_ms": [
+          18.400365,
+          18.63145,
+          15.479491,
+          17.624629,
+          15.627019,
+          22.239381,
+          16.790949,
+          27.998839,
+          27.296238,
+          16.525657,
+          20.68536,
+          22.519543,
+          17.30301,
+          27.110544,
+          16.975831,
+          19.539168,
+          15.283271,
+          15.407023,
+          16.629982,
+          16.729423
+        ]
+      }
+    },
+    "lean_4.36.0": {
+      "fresh_process": {
+        "samples": 20,
+        "median_ms": 1664.4865415,
+        "min_ms": 1552.123746,
+        "max_ms": 1990.611202,
+        "p95_ms": 1990.611202,
+        "samples_ms": [
+          1665.977949,
+          1685.760729,
+          1818.908812,
+          1610.58306,
+          1751.754526,
+          1609.020318,
+          1687.904117,
+          1561.414375,
+          1656.266749,
+          1677.319761,
+          1716.139451,
+          1662.995134,
+          1727.414285,
+          1628.02842,
+          1621.222564,
+          1685.41208,
+          1595.948525,
+          1552.123746,
+          1990.611202,
+          1598.026275
+        ]
+      },
+      "retained_process": {
+        "samples": 20,
+        "median_ms": 1250.921484,
+        "min_ms": 1135.88486,
+        "max_ms": 1444.43146,
+        "p95_ms": 1444.43146,
+        "samples_ms": [
+          1439.813346,
+          1157.761917,
+          1196.831426,
+          1325.715718,
+          1315.270506,
+          1444.43146,
+          1334.109654,
+          1250.196368,
+          1160.223,
+          1424.72738,
+          1425.000328,
+          1307.364485,
+          1401.303511,
+          1199.215476,
+          1229.018181,
+          1251.6466,
+          1180.44095,
+          1162.318937,
+          1135.88486,
+          1226.329315
+        ]
+      }
+    }
+  },
+  "configuration": [
+    {
+      "name": "shen_jit_0.13_host",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+        "/workspace/scratch/36f40cfca931/lynx-shen/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "shen_jit_0.13_yggdrasil",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "/opt/codex/runtimes/codex-primary-runtime/dependencies/python/bin/python3",
+        "/workspace/scratch/36f40cfca931/lynx-shen/Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "lean_4.36.0",
+      "version": "Lean 4.36.0",
+      "command": [
+        "/workspace/scratch/36f40cfca931/lynx-shen/Lean/.lake/build/bin/Lynx-Runner"
+      ]
+    }
+  ],
+  "limitations": [
+    "Small common subset only; does not measure general proof search or induction",
+    "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
+    "Existing Shen adapter re-launches checker per request, even in retained_process mode",
+    "Single virtual machine, not a controlled hardware benchmark"
+  ]
+}

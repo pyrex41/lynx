@@ -1,0 +1,238 @@
+"""Runtime checks over original leanJ definitions and arbitrary dynamic Terms.
+
+These regressions exercise trusted runtime code; they are not a proof of it.
+Big Erlang integers and source variable IDs are transported as exact strings.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+from test_kernel import (HOST, ROOT, SHEN, MODULES, Symbol, atom, definition, fixture,
+                         integer, json_data, local, node, remote, returned,
+                         sexp, var)
+
+
+def nil():
+    return {"kind": "nil", "span": []}
+
+
+def cons(head, tail):
+    return {"kind": "cons", "head": head, "tail": tail, "span": []}
+
+
+def bind(computation, name, body):
+    return {"kind": "bind", "vars": [var(name)], "computation": computation,
+            "body": body, "span": []}
+
+
+def match(expression, cases):
+    return {"kind": "match", "expressions": [expression], "span": [],
+            "cases": [{"patterns": [pattern], "body": body, "span": []}
+                      for pattern, body in cases]}
+
+
+def value(tag, *args):
+    return node("ev-" + tag, *args)
+
+
+def ok(result):
+    return node("ok", result)
+
+
+@unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
+class RuntimeBoundaryTests(unittest.TestCase):
+    def setUp(self):
+        self.temporary = tempfile.TemporaryDirectory(prefix="lynx-shen-runtime-")
+        self.directory = Path(self.temporary.name)
+
+    def tearDown(self):
+        self.temporary.cleanup()
+
+    def probe(self, program, args=(), refinements=(), expected=None, *,
+              module="Erlang.subject", name="ensures", fuel=100, rejected=False):
+        data_path = self.directory / "input.sexp"
+        data_path.write_text(sexp([
+            json_data(program), module, name, list(args), list(refinements),
+            ok(value("atom", "true")) if expected is None else expected, fuel,
+        ]) + "\n")
+        probe_path = self.directory / "probe.shen"
+        probe_path.write_text("""
+(define rt.probe
+  [Request Module Name Args Context Expected Fuel] ->
+    (let Valid (sr.validate Request)
+         Actual (sr.eval-call (sr.files Request) Module Name Args Context Fuel)
+      (if (= Actual Expected) "PASS" (make-string "MISMATCH ~A" Actual))))
+""")
+        expression = (
+            '(do (set *hush* false) '
+            '(pr (trap-error (rt.probe (lj.decode-json '
+            '(hd (read-from-string-unprocessed (read-file-as-string "'
+            + str(data_path)
+            + '"))))) (/. Error (cn "RAISED " (error-to-string Error))))))'
+        )
+        command = [str(HOST), "eval", "-q"]
+        for source in MODULES:
+            command += ["-l", str(SHEN / "shen" / source)]
+        result = subprocess.run(
+            command + ["-l", str(probe_path), "-e", expression], capture_output=True, text=True, cwd=ROOT,
+            timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("RAISED " if rejected else "PASS", result.stdout,
+                      result.stdout + result.stderr)
+
+    def test_original_fixture_executes_original_imported_definitions(self):
+        program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
+        self.probe(program, module="Erlang.sum", name="sum_empty_ensures")
+        self.probe(program, [value("var", "x")], [["x", Symbol("integer")]],
+                   module="Erlang.sum", name="sum_singleton_ensures")
+        changed = copy.deepcopy(program)
+        changed["files"][0]["contents"][1]["body"]["args"][1] = integer(1)
+        self.probe(changed, expected=ok(value("atom", "false")),
+                   module="Erlang.sum", name="sum_empty_ensures")
+
+    def test_unrestricted_singleton_is_not_assumed_integer(self):
+        program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
+        self.probe(program, [value("var", "x")],
+                   expected=node("blocked", "addition requires a known numeric case"),
+                   module="Erlang.sum", name="sum_singleton_ensures")
+
+    def test_noninteger_case_includes_float_and_other_term_constructors(self):
+        program = fixture(1, remote("+", integer(0), var()))
+        self.probe(program, [value("var", "x")], [["x", Symbol("noninteger")]],
+                   node("blocked", "addition requires a known numeric case"))
+        self.probe(program, [value("atom", "hello")],
+                   expected=node("error", "error", value("atom", "badarith")))
+        self.probe(program, [value("nil")],
+                   expected=node("error", "error", value("atom", "badarith")))
+
+    def test_integer_predicate_respects_only_proved_refinements(self):
+        program = fixture(1, remote("is_integer", var()))
+        self.probe(program, [value("var", "x")],
+                   expected=node("blocked", "symbolic predicate is undecided"))
+        self.probe(program, [value("var", "x")], [["x", Symbol("integer")]])
+        self.probe(program, [value("var", "x")], [["x", Symbol("noninteger")]],
+                   ok(value("atom", "false")))
+
+    def test_addition_reassociates_only_established_integers(self):
+        body = bind(remote("+", var(0), var(1)), 3,
+                    remote("+", var(3), var(2)))
+        program = fixture(3, body)
+        args = [value("var", name) for name in ("x", "y", "z")]
+        refinements = [[name, Symbol("integer")] for name in ("x", "y", "z")]
+        self.probe(program, args, refinements,
+                   ok(value("add", args[0], value("add", args[1], args[2]))))
+        self.probe(program, args, refinements[:2],
+                   node("blocked", "addition requires a known numeric case"))
+
+    def test_unknown_earlier_pattern_blocks_catchall(self):
+        body = match(var(), [(nil(), returned(atom("false"))),
+                             (var("rest"), returned(atom("true")))])
+        program = fixture(1, body)
+        self.probe(program, [value("var", "x")],
+                   expected=node("blocked", "earlier pattern is undecidable"))
+        self.probe(program, [value("var", "x")], [["x", Symbol("noninteger")]],
+                   node("blocked", "earlier pattern is undecidable"))
+        self.probe(program, [value("var", "x")], [["x", Symbol("integer")]])
+
+    def test_cons_is_not_restricted_to_proper_lists(self):
+        body = match(var(), [(cons(var("head"), var("tail")), returned(var("tail"))),
+                             (var("other"), returned(atom("false")))])
+        self.probe(fixture(1, body), [value("cons", value("int", "1"), value("atom", "tail"))],
+                   expected=ok(value("atom", "tail")))
+
+    def test_exact_big_integer_literals_and_comparisons(self):
+        a = 2**200 + 123
+        b = a + 1
+        self.probe(fixture(body=remote("==", integer(a), integer(b))),
+                   expected=ok(value("atom", "false")))
+        self.probe(fixture(body=returned(integer(-a))), expected=ok(value("int", str(-a))))
+        self.probe(fixture(body=remote("+", integer(0), integer(a))),
+                   expected=ok(value("int", str(a))))
+
+    def test_source_identifier_precision_and_string_number_separation(self):
+        a, b = 2**100, 2**100 + 1
+        program = fixture(2, returned(var(b)))
+        program["files"][0]["contents"][0]["params"] = [var(a), var(b)]
+        self.probe(program, [value("int", "1"), value("int", "2")],
+                   expected=ok(value("int", "2")))
+        program["files"][0]["contents"][0]["params"] = [var(0), var("0")]
+        program["files"][0]["contents"][0]["body"] = returned(var("0"))
+        self.probe(program, [value("int", "1"), value("int", "2")],
+                   expected=ok(value("int", "2")))
+
+    def test_unicode_atom_names_cannot_collide_in_json_transport(self):
+        # Shen/JIT's n->string emits a raw byte for codepoints below 256.
+        # A decoder must encode UTF-8 explicitly: U+00C4 U+008D and U+010D
+        # are different atom names, despite the former's raw-byte collision.
+        for left, right in (("\u00c4\u008d", "\u010d"),
+                            ("a\x00b", "a"), ("a\x00b", "a\x00c"), ("\x00", "")):
+            with self.subTest(left=left, right=right):
+                self.probe(fixture(body=remote("==", atom(left), atom(right))),
+                           expected=ok(value("atom", "false")))
+
+    def test_source_binder_does_not_capture_symbolic_parameter(self):
+        body = bind(returned(integer(9)), "x", returned(var(0)))
+        self.probe(fixture(1, body), [value("var", "x")],
+                   expected=ok(value("var", "x")))
+        echo = definition("echo", 1, returned(var(0)))
+        body = bind(returned(integer(7)), "x", local("echo", var(0)))
+        self.probe(fixture(1, body, extra_definitions=[echo]), [value("var", "x")],
+                   expected=ok(value("var", "x")))
+
+    def test_errors_propagate_through_original_bind(self):
+        raised = {"kind": "raise", "class": "throw", "reason": atom("sentinel"), "span": []}
+        self.probe(fixture(body=bind(raised, 0, returned(atom("true")))),
+                   expected=node("error", "throw", value("atom", "sentinel")))
+
+    def test_recursion_exhausts_fuel_without_becoming_an_exception(self):
+        loop = definition("loop", 0, local("loop"))
+        self.probe(fixture(body=local("loop"), extra_definitions=[loop]),
+                   expected=node("blocked", "fuel-exhausted"), fuel=30)
+
+    def test_loose_equality_does_not_rule_out_an_equal_float(self):
+        program = fixture(1, remote("==", integer(1), var()))
+        self.probe(program, [value("var", "x")], [["x", Symbol("noninteger")]],
+                   node("blocked", "symbolic predicate is undecided"))
+        program["files"][0]["contents"][0]["body"]["name"] = "=:="
+        self.probe(program, [value("var", "x")], [["x", Symbol("noninteger")]],
+                   ok(value("atom", "false")))
+
+    def test_unsupported_effect_and_purity_are_rejected(self):
+        self.probe(fixture(body=remote("put", atom("key"), integer(1))), rejected=True)
+        program = fixture()
+        program["files"][0]["contents"][0]["purity"] = "sequential"
+        self.probe(program, rejected=True)
+        program = fixture()
+        program["files"][0]["contents"][0]["body"]["values"][0] = {"kind": "float", "value": 1}
+        self.probe(program, rejected=True)
+
+    def test_redefinitions_duplicate_binders_and_unbound_names_are_rejected(self):
+        program = fixture()
+        program["files"][0]["module"] = "Erlang.erlang"
+        self.probe(program, rejected=True)
+        program = fixture(1, match(var(), [(cons(var("x"), var("x")), returned(atom("true")))]))
+        self.probe(program, [value("nil")], rejected=True)
+        self.probe(fixture(body=returned(var("free"))), rejected=True)
+        program = fixture()
+        program["files"][0]["contents"].append(copy.deepcopy(program["files"][0]["contents"][0]))
+        self.probe(program, rejected=True)
+
+    def test_protocol_metadata_is_checked(self):
+        program = fixture()
+        program.update(command="verify", options={}, debug_dir="temporary/debug")
+        self.probe(program)
+        for change in ({"command": "run"}, {"options": {"trust": "native"}}, {"debug_dir": 1}):
+            invalid = copy.deepcopy(program)
+            invalid.update(change)
+            self.probe(invalid, rejected=True)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -67,4 +67,36 @@ public theorem utf8PrefixBitSize (scalar : Int) (tail : ByteArray)
   simp only [«bit_size/1», Term.Bitstring.ofBits, Term.Bitstring.pack_bitSize]
   rw [List.length_append, Term.Bitstring.toBits_length_aligned, width, Nat.mul_comm tail.size 8]
 
+/-- The aligned prefix adds the same byte count for both Erlang size operations. -/
+public theorem utf8PrefixByteSize (scalar : Int) (tail : ByteArray)
+    (valid : 0 ≤ scalar ∧ scalar ≤ 0x10ffff ∧ (scalar < 0xd800 ∨ 0xdfff < scalar)) :
+    ∃ term : Term,
+      (do
+        let encoded ← Term.Bitstring.utf8Segment (.integer scalar)
+        Term.Bitstring.append encoded (.bitstring tail 0 (Term.Bitstring.valid_aligned tail))) =
+          .ok term ∧
+      let bytes := (if scalar.toNat < 128 then 1 else if scalar.toNat < 2048 then 2
+                   else if scalar.toNat < 65536 then 3 else 4) + tail.size
+      «byte_size/1» term = .ok (.integer (bytes : Nat)) ∧
+        «size/1» term = .ok (.integer (bytes : Nat)) := by
+  obtain ⟨headBits, encoded, width⟩ := utf8Width scalar valid
+  let bits := headBits ++ Term.Bitstring.toBits tail 0
+  refine ⟨Term.Bitstring.ofBits bits, ?_, ?_⟩
+  · rw [encoded]
+    change Term.Bitstring.append (Term.Bitstring.ofBits headBits)
+      (.bitstring tail 0 (Term.Bitstring.valid_aligned tail)) = _
+    rw [← Term.Bitstring.ofBits_toBits_aligned tail, Term.Bitstring.append_bits]
+  · have length : bits.length =
+        8 * ((if scalar.toNat < 128 then 1 else if scalar.toNat < 2048 then 2
+              else if scalar.toNat < 65536 then 3 else 4) + tail.size) := by
+      simp only [bits, List.length_append, Term.Bitstring.toBits_length_aligned, width]
+      split <;> (try split) <;> (try split) <;> omega
+    constructor
+    · simp only [«byte_size/1», Term.Bitstring.ofBits, Term.Bitstring.pack_size, length]
+      congr 2 <;> omega
+    · simp only [«size/1», Term.Bitstring.ofBits, Term.Bitstring.pack_bitSize]
+      rw [length]
+
+      congr 2 <;> omega
+
 end Lynx.Shen.BitstringCases

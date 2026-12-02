@@ -9,4 +9,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.wholeBinary
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.utf8Width
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.utf8PrefixBitSize
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.utf8PrefixByteSize
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Term.Bitstring.matchUtf8_construct

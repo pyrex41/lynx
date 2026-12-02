@@ -227,11 +227,8 @@ class KernelBoundaryTests(unittest.TestCase):
                                         node("normalize"), node("normalize"), node("vacuous")))
 
     def test_list_head_supports_an_integer_split_only_in_its_scope(self):
-        cons = {"kind": "cons", "head": var("h"), "tail": var("t"), "span": []}
-        head_is_integer = {"kind": "match", "expressions": [var()], "span": [], "cases": [
-            {"patterns": [cons], "body": remote("is_integer", var("h")), "span": []},
-            {"patterns": [var("other")], "body": returned(atom("false")), "span": []},
-        ]}
+        head_is_integer = {"kind": "bind", "computation": remote("hd", var()),
+                           "vars": [var("h")], "body": remote("is_integer", var("h")), "span": []}
         program = fixture(1, head_is_integer, head_is_integer)
         split_head = node("cases-integer", "head", node("normalize"), node("vacuous"))
         self.verified(program, node("cases-list", "x0", "head", "tail",

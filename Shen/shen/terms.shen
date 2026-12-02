@@ -226,13 +226,15 @@
   "Erlang.erlang" "is_number" [[ev-var _]] _ -> [blocked "symbolic number predicate is undecided"]
   "Erlang.erlang" "is_number" [V] _ -> (st.known-nonnumber-bool V)
   "Erlang.erlang" "hd" [[ev-cons Head _]] _ -> [ok Head]
-  "Erlang.erlang" "hd" [[ev-var _]] _ -> [blocked "symbolic list head is undecided"]
+  "Erlang.erlang" "hd" [[ev-var Name]] Context ->
+    (st.symbolic-list-error Name Context "symbolic list head is undecided")
   "Erlang.erlang" "hd" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "tl" [[ev-cons _ Tail]] _ -> [ok Tail]
-  "Erlang.erlang" "tl" [[ev-var _]] _ -> [blocked "symbolic list tail is undecided"]
+  "Erlang.erlang" "tl" [[ev-var Name]] Context ->
+    (st.symbolic-list-error Name Context "symbolic list tail is undecided")
   "Erlang.erlang" "tl" [_] _ -> [error "error" [ev-atom "badarg"]]
-  "Erlang.erlang" "length" [V] _ -> (st.list-length V)
-  "Erlang.erlang" "++" [Left Right] _ -> (st.list-append Left Right)
+  "Erlang.erlang" "length" [V] Context -> (st.list-length V Context)
+  "Erlang.erlang" "++" [Left Right] Context -> (st.list-append Left Right Context)
   "Erlang.erlang" "--" [Left Right] Context -> (st.list-subtract Left Right Context)
   "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
@@ -281,11 +283,19 @@
   [] -> [ev-nil]
   [[K V] | More] -> [ev-cons [ev-tuple [K V]] (st.pairs-list More)])
 
+(define st.nonlist?
+  Name Context ->
+    (let Refinement (sr.refinement Name Context)
+      (or (= Refinement nonlist) (= Refinement integer))))
+(define st.symbolic-list-error
+  Name Context Reason ->
+    (if (st.nonlist? Name Context) [error "error" [ev-atom "badarg"]]
+        [blocked Reason]))
 (define st.list-length
-  [ev-nil] -> [ok [ev-int "0"]]
-  [ev-cons _ Tail] -> (st.list-length-step (st.list-length Tail))
-  [ev-var _] -> [blocked "symbolic list length is undecided"]
-  _ -> [error "error" [ev-atom "badarg"]])
+  [ev-nil] _ -> [ok [ev-int "0"]]
+  [ev-cons _ Tail] Context -> (st.list-length-step (st.list-length Tail Context))
+  [ev-var Name] Context -> (st.symbolic-list-error Name Context "symbolic list length is undecided")
+  _ _ -> [error "error" [ev-atom "badarg"]])
 (define st.list-length-step
   [ok [ev-int N]] -> [ok [ev-int (st.decimal-increment N)]]
   Other -> Other)
@@ -306,26 +316,22 @@
   0 Text -> Text
   N Text -> (st.count-decimal (- N 1) (st.decimal-increment Text)))
 (define st.list-append
-  [ev-nil] Right -> [ok Right]
-  [ev-cons H T] Right -> (st.list-append-step (st.list-append T Right) H)
-  [ev-var _] _ -> [blocked "symbolic list append is undecided"]
-  _ _ -> [error "error" [ev-atom "badarg"]])
+  [ev-nil] Right _ -> [ok Right]
+  [ev-cons H T] Right Context -> (st.list-append-step (st.list-append T Right Context) H)
+  [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list append is undecided")
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
 (define st.list-append-step
   [ok Tail] Head -> [ok [ev-cons Head Tail]]
   Other _ -> Other)
 (define st.proper-list-status
-  [ev-nil] -> yes
-  [ev-cons _ Tail] -> (st.proper-list-tail (st.proper-list-status Tail))
-  [ev-var _] -> unknown
-  _ -> no)
-(define st.proper-list-tail
-  yes -> yes
-  no -> no
-  _ -> unknown)
+  [ev-nil] _ -> yes
+  [ev-cons _ Tail] Context -> (st.proper-list-status Tail Context)
+  [ev-var Name] Context -> (if (st.nonlist? Name Context) no unknown)
+  _ _ -> no)
 (define st.list-subtract
   Left Right Context ->
-    (st.list-subtract-status (st.proper-list-status Left)
-                             (st.proper-list-status Right) Left Right Context))
+    (st.list-subtract-status (st.proper-list-status Left Context)
+                             (st.proper-list-status Right Context) Left Right Context))
 (define st.list-subtract-status
   yes yes Left Right Context ->
     (st.list-subtract-right Right Left Context)

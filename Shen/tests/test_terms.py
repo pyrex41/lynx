@@ -86,6 +86,18 @@ class TermHelpersTests(unittest.TestCase):
         out = self.eval('(st.builtin "Erlang.erlang" "is_tuple" [[ev-var "x"]] [])')
         self.assertIn('blocked', out)
 
+    def test_list_operations_consume_nonlist_refinements(self):
+        for name, args in (("hd", '[ev-var "x"]'), ("tl", '[ev-var "x"]'),
+                           ("length", '[ev-cons [ev-int "1"] [ev-var "x"]]'),
+                           ("++", '[ev-var "x"] [ev-nil]'),
+                           ("--", '[ev-nil] [ev-var "x"]')):
+            with self.subTest(name=name):
+                call = f'(st.builtin "Erlang.erlang" "{name}" [{args}]'
+                self.assertIn("blocked", self.eval(call + ' [])'))
+                for refinement in ("nonlist", "integer"):
+                    result = self.eval(call + f' [["x" {refinement}]])')
+                    self.assertEqual(result.strip(), "[error error [ev-atom badarg]]")
+
     def test_improper_list_and_tuple_wildcard_patterns(self):
         out = self.eval('[(st.match-kind "cons" '
                         '[jo [["kind" "cons"] ["head" [jo [["kind" "wildcard"] ["span" []]]]] '

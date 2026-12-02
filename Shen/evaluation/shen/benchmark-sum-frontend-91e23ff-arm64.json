@@ -1,0 +1,66 @@
+{
+  "workload": "examples/sum.exs: sum_empty and sum_append",
+  "source_sha256": "c492ec7d55df81c1c5872ea4d4e0e2f87458cc5f159b755f8597b15de3e31205",
+  "certificate_sha256": "74336c3c7af23a67299f07777b8085c9967094e527abb1cb033f85f0616d9d2a",
+  "measured_boundary": "fresh Mix process, Elixir example compilation, Lynx translation and verification",
+  "excluded": "toolchain setup and one initial Mix compile",
+  "cache": "verification cache disabled, one untimed warmup per backend",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.41",
+    "cpu_count": 10
+  },
+  "rounds": 8,
+  "results": {
+    "lean": {
+      "samples": 8,
+      "median_ms": 1753.1097245,
+      "min_ms": 1665.306474,
+      "max_ms": 1828.865104,
+      "p95_ms": 1828.865104,
+      "samples_ms": [
+        1719.794838,
+        1731.339709,
+        1757.122435,
+        1665.306474,
+        1749.097014,
+        1759.679723,
+        1794.90871,
+        1828.865104
+      ]
+    },
+    "shen_host": {
+      "samples": 8,
+      "median_ms": 562.6381934999999,
+      "min_ms": 540.617488,
+      "max_ms": 610.918753,
+      "p95_ms": 610.918753,
+      "samples_ms": [
+        548.169956,
+        562.338057,
+        556.572038,
+        562.93833,
+        540.617488,
+        567.760578,
+        610.918753,
+        564.846263
+      ]
+    },
+    "shen_native": {
+      "samples": 8,
+      "median_ms": 447.17651950000004,
+      "min_ms": 430.874288,
+      "max_ms": 480.687097,
+      "p95_ms": 480.687097,
+      "samples_ms": [
+        430.874288,
+        467.613404,
+        460.944557,
+        437.05399,
+        436.266912,
+        480.687097,
+        451.886619,
+        442.46642
+      ]
+    }
+  }
+}

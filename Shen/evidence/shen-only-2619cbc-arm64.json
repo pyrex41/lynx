@@ -1,0 +1,41 @@
+{
+  "source_revision": "2619cbcbdb8eb1b263af7df2f9dc997bb4082042",
+  "environment": {
+    "distribution": "Debian forky/sid",
+    "architecture": "aarch64",
+    "shen_jit": "0.13",
+    "erlang_otp": "29",
+    "erts": "17.1.1",
+    "elixir": "1.20.4"
+  },
+  "isolation": {
+    "source": "fresh git archive with only Lean/modules.json retained from Lean/",
+    "toolchain_setup": "copied the provisioned Shen tools into the source export and used the container Erlang and Elixir",
+    "lean_on_path": false,
+    "lake_on_path": false,
+    "registry_sha256": "f35c40e54c8e0adb6ca4521078aa701ac83d2b29effb2457ab611b4e13596187"
+  },
+  "commands": [
+    "make -C Shen compile test-native",
+    "make -C Shen verify test"
+  ],
+  "exit_status": 0,
+  "host": {
+    "fixture_laws": 6,
+    "frontend_laws_reported": 1,
+    "frontend_tests_passed": 168,
+    "frontend_skipped": 1,
+    "frontend_excluded": 2,
+    "python_tests_passed": 292,
+    "python_tests_skipped": 5
+  },
+  "native": {
+    "fixture_laws": 6,
+    "frontend_laws_reported": 1,
+    "frontend_tests_passed": 58,
+    "kernel_tests_passed": 71,
+    "protocol_tests_passed": 4,
+    "checker_sha256": "3d0740d821f4ed3c3d0209914e85c397bd59912c2bdceedcd14dcf7115acc3eb",
+    "checker_bytes": 2516648
+  }
+}

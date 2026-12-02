@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import random
+import struct
 import subprocess
 import unittest
 
@@ -166,6 +167,28 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assertIn('[error error [ev-atom badarith]]', invalid_count, invalid_count)
         symbolic = self.expr('(sn.builtin "bsr" [[ev-int "3"] [ev-var "n"]] [])')
         self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
+
+    def test_finite_numeric_order_matches_exact_python_integer_float_comparison(self):
+        rng = random.Random(0xB164)
+        cases = [(0, 1 << 63), (0, 1), (0, (1 << 63) | 1), (2**53 + 1, 1076 << 52),
+                 (2**1024, (2046 << 52) | ((1 << 52) - 1))]
+        cases += [(rng.randrange(-2**80, 2**80), rng.getrandbits(64)) for _ in range(24)]
+        comparisons, expected = [], []
+        for integer, bits in cases:
+            exponent = (bits >> 52) & 2047
+            if exponent == 2047:
+                continue
+            value = struct.unpack(">d", bits.to_bytes(8, "big"))[0]
+            sign = "jtrue" if bits >> 63 else "jfalse"
+            fraction = bits & ((1 << 52) - 1)
+            comparisons.append(
+                f'(sn.compare-number [ev-int "{integer}"] [ev-float {sign} "{exponent}" "{fraction}"])'
+            )
+            expected.append("lt" if integer < value else "gt" if integer > value else "eq")
+        for start in range(0, len(comparisons), 15):
+            stop = start + 15
+            self.assertEqual(self.expr("[" + " ".join(comparisons[start:stop]) + "]").strip(),
+                             "[" + " ".join(expected[start:stop]) + "]")
 
     def test_integer_min_max_and_rounding_preserve_arbitrary_precision(self):
         low, high = -(2**200), 2**200

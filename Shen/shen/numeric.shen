@@ -117,13 +117,9 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value))
     where (element? Op ["floor" "ceil" "round" "trunc"])
-  "min" [[ev-int A] [ev-int B]] _ ->
-    [ok [ev-int (if (= (sn.compare-int A B) gt) B A)]]
-  "max" [[ev-int A] [ev-int B]] _ ->
-    [ok [ev-int (if (= (sn.compare-int A B) lt) B A)]]
-  Op [Value Value] _ -> [ok Value] where (element? Op ["min" "max"])
-  Op _ _ -> [blocked "min or max requires the complete term order"]
-    where (element? Op ["min" "max"])
+  Op [Left Right] _ ->
+    (sn.numeric-order-result Op Left Right (sn.compare-number Left Right))
+    where (element? Op ["min" "max" "<" "=<" ">" ">="])
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
   "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
@@ -132,14 +128,6 @@
   "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
-  "<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "<" (sn.compare-int A B))
-  "=<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "=<" (sn.compare-int A B))
-  ">" [[ev-int A] [ev-int B]] _ -> (sn.compare-result ">" (sn.compare-int A B))
-  ">=" [[ev-int A] [ev-int B]] _ -> (sn.compare-result ">=" (sn.compare-int A B))
-  "<" Args _ -> [blocked "term comparison requires the complete term order"]
-  "=<" Args _ -> [blocked "term comparison requires the complete term order"]
-  ">" Args _ -> [blocked "term comparison requires the complete term order"]
-  ">=" Args _ -> [blocked "term comparison requires the complete term order"]
   _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)
     [blocked "integer operation requires concrete integers"]))
 (define sn.add
@@ -176,6 +164,39 @@
   [] _ Total -> Total
   [Digit | More] A Total -> (let Part (sn.zeroes (sn.str-chars (sn.rev (sn.mul-digit-rev (sn.rev (sn.chars A) []) (sn.digit Digit) 0) [])))
     (sn.multiply-mag-loop More (cn A "0") (sn.add-mag Total Part))))
+(define sn.numeric-order-result
+  "min" _ _ unknown -> [blocked "min or max requires the complete term order"]
+  "max" _ _ unknown -> [blocked "min or max requires the complete term order"]
+  _ _ _ unknown -> [blocked "term comparison requires the complete term order"]
+  "min" Left Right Order -> [ok (if (= Order gt) Right Left)]
+  "max" Left Right Order -> [ok (if (= Order lt) Right Left)]
+  Op _ _ Order -> (sn.compare-result Op Order))
+
+(define sn.compare-number
+  Same Same -> eq
+  [ev-int A] [ev-int B] -> (sn.compare-int A B)
+  [ev-int A] [ev-float Sign Exp Fraction] -> (sn.compare-integer-float A Sign Exp Fraction)
+  [ev-float Sign Exp Fraction] [ev-int A] -> (sn.reverse-order (sn.compare-integer-float A Sign Exp Fraction))
+  [ev-float _ "0" "0"] [ev-float _ "0" "0"] -> eq
+  [ev-float AS AE AF] [ev-float BS BE BF] ->
+    (let ExponentOrder (sn.mag-compare AE BE)
+         Magnitude (if (= ExponentOrder eq) (sn.mag-compare AF BF) ExponentOrder)
+         NegativeA (and (= AS jtrue) (not (and (= AE "0") (= AF "0"))))
+         NegativeB (and (= BS jtrue) (not (and (= BE "0") (= BF "0"))))
+      (sn.signed-order NegativeA NegativeB Magnitude))
+  _ _ -> unknown)
+
+(define sn.reverse-order
+  lt -> gt
+  gt -> lt
+  Order -> Order)
+
+(define sn.signed-order
+  true false _ -> lt
+  false true _ -> gt
+  true true Magnitude -> (sn.reverse-order Magnitude)
+  false false Magnitude -> Magnitude)
+
 (define sn.compare-result
   "<" lt -> [ok [ev-atom "true"]]
   "=<" lt -> [ok [ev-atom "true"]]
@@ -248,19 +269,29 @@
 \\ A finite binary64 is a signed significand times a power of two.
 \\ Compare integer values using decimal string arithmetic without host floats.
 (define sn.equal-integer-float
-  Integer _ "0" "0" -> (if (= Integer "0") yes no)
-  _ _ "0" _ -> no
   Integer Sign Exponent Fraction ->
-    (if (or (= Integer "0") (not (= (= (sn.sign Integer) "-") (= Sign jtrue))))
-      no
-      (let Power (- (sn.small-from-mag Exponent) 1075)
-           Magnitude (sn.mag Integer)
-           Significand (sn.add-mag Fraction "4503599627370496")
-        (if (< Power -52) no
-          (let Equal (if (< Power 0)
-                        (= (sn.left-shift-mag Magnitude (- 0 Power)) Significand)
-                        (= Magnitude (sn.left-shift-mag Significand Power)))
-            (if Equal yes no))))))
+    (if (= (sn.compare-integer-float Integer Sign Exponent Fraction) eq) yes no))
+
+(define sn.compare-integer-float
+  Integer _ "0" "0" -> (sn.compare-int Integer "0")
+  Integer Sign Exponent Fraction ->
+    (let NegativeInteger (= (sn.sign Integer) "-")
+         NegativeFloat (= Sign jtrue)
+      (if (= NegativeInteger NegativeFloat)
+        (sn.signed-order NegativeInteger NegativeFloat
+          (sn.compare-integer-float-mag (sn.mag Integer) Exponent Fraction))
+        (sn.signed-order NegativeInteger NegativeFloat eq))))
+
+(define sn.compare-integer-float-mag
+  "0" _ _ -> lt
+  _ "0" _ -> gt
+  Integer Exponent Fraction ->
+    (let Power (- (sn.small-from-mag Exponent) 1075)
+         Significand (sn.add-mag Fraction "4503599627370496")
+      (if (< Power -52) gt
+        (if (< Power 0)
+          (sn.mag-compare (sn.left-shift-mag Integer (- 0 Power)) Significand)
+          (sn.mag-compare Integer (sn.left-shift-mag Significand Power))))))
 
 \\ OTP keyfind casts small integer keys to binary64 before matching float fields.
 (define sn.round-small-float-key

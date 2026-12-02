@@ -1259,7 +1259,7 @@
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "float_to_binary" [[ev-float Sign Exponent Fraction] Options] Context ->
-    (st.float-binary-format (st.float-option-status Options [scientific 20] Context)
+    (st.float-binary-format (st.float-option-status Options [scientific 20] false Context)
                             Sign Exponent Fraction)
   "Erlang.erlang" "float_to_binary" [Value _] Context ->
     (if (st.undecided-shape? Value Context) [blocked "symbolic float conversion is undecided"]
@@ -1580,17 +1580,18 @@
 \\ OTP 27 parses the whole list before applying the last format. Numeric
 \\ precision is validated by the formatter only when its mode is selected.
 (define st.float-option-status
-  [ev-nil] Format _ -> (st.float-final-format Format)
-  [ev-cons Option More] Format Context ->
+  [ev-nil] Format Compact _ -> (st.float-final-format Format Compact)
+  [ev-cons Option More] Format Compact Context ->
     (let Kind (st.float-option-kind Option Context)
       (if (or (= Kind invalid) (= Kind unknown)) Kind
-        (st.float-option-status More (if (= Kind compact) Format Kind) Context)))
-  Options _ Context ->
+        (if (= Kind compact) (st.float-option-status More Format true Context)
+          (st.float-option-status More Kind Compact Context))))
+  Options _ _ Context ->
     (if (st.undecided-shape? Options Context) unknown invalid))
 (define st.float-final-format
-  [precision Mode Digits] ->
-    (st.float-precision-format Mode (st.float-precision-int Digits))
-  Format -> Format)
+  [precision Mode Digits] Compact ->
+    (st.float-precision-format Mode (st.float-precision-int Digits) Compact)
+  Format _ -> Format)
 (define st.float-precision-int
   Digits -> (st.float-precision-wrap (sn.divide Digits "4294967296" true)))
 (define st.float-precision-wrap
@@ -1600,10 +1601,11 @@
       (if (= (sn.compare-int Digits "-2147483648") lt)
         (sn.add-signed Digits "4294967296") Digits)))
 (define st.float-precision-format
-  fixed Digits ->
+  fixed Digits Compact ->
     (if (or (= (sn.compare-int Digits "0") lt)
-            (= (sn.compare-int Digits "253") gt)) invalid valid)
-  scientific Digits ->
+            (= (sn.compare-int Digits "253") gt)) invalid
+      [fixed (sn.small-from-mag Digits) Compact])
+  scientific Digits _ ->
     (if (= (sn.compare-int Digits "249") gt) invalid
       [scientific (if (= (sn.compare-int Digits "0") lt) 6 (sn.small-from-mag Digits))]))
 (define st.float-precision
@@ -1625,9 +1627,64 @@
   short Sign Exponent Fraction -> (st.float-to-binary-short Sign Exponent Fraction)
   [scientific Precision] Sign Exponent Fraction ->
     (st.float-scientific Sign Exponent Fraction Precision)
-  valid _ _ _ -> [blocked "float_to_binary option is not supported yet"]
+  [fixed Precision Compact] Sign Exponent Fraction ->
+    (st.float-fixed Sign Exponent Fraction Precision Compact)
   invalid _ _ _ -> [error "error" [ev-atom "badarg"]]
   _ _ _ _ -> [blocked "float_to_binary options are symbolic"])
+
+\\ OTP uses binary64 multiplication and half-away rounding on its fast
+\\ path. Larger magnitudes and precision use printf's ties-to-even rounding.
+(define st.float-fixed
+  Sign Exponent Fraction Precision Compact ->
+    (let Fast (and (< Precision 19)
+                    (or (= (sn.compare-int Exponent "1076") lt)
+                        (and (= Exponent "1076") (= Fraction "0"))))
+         Digits (if Fast (st.float-fixed-fast Exponent Fraction Precision)
+                   (st.float-fixed-exact Exponent Fraction Precision))
+         Signed (if (= Sign jtrue) "-" "")
+         Fixed (st.float-fixed-digits Digits Precision)
+      (if (>= (+ (length (sn.chars Signed)) (length (sn.chars Fixed))) 256)
+        [error "error" [ev-atom "badarg"]]
+        (let Text (if (and Compact (or (> Precision 0) (not Fast)))
+                       (st.float-fixed-compact Fixed) Fixed)
+          (st.byte-string (st.string-codes (cn Signed Text)))))))
+(define st.float-fixed-fast
+  Exponent Fraction 0 -> (st.float-integer-result (sn.round-float "round" jfalse Exponent Fraction))
+  Exponent Fraction Precision ->
+    (let Whole (st.float-integer-result (sn.round-float "floor" jfalse Exponent Fraction))
+         Factor (cn "1" (st.short-zeroes Precision))
+         Remainder (hd (tl (sn.float-arithmetic "-" [ev-float jfalse Exponent Fraction] [ev-int Whole])))
+         Product (sn.float-arithmetic "*" Remainder [ev-int Factor])
+         Rounded (st.float-rounded-product Product)
+      (sn.add-mag (sn.multiply-mag Whole Factor) Rounded)))
+(define st.float-rounded-product
+  [ok [ev-float Sign Exponent Fraction]] ->
+    (st.float-integer-result (sn.round-float "round" Sign Exponent Fraction)))
+(define st.float-integer-result
+  [ok [ev-int Digits]] -> Digits)
+(define st.float-fixed-exact
+  "0" "0" _ -> "0"
+  Exponent Fraction Precision ->
+    (let Exact (st.short-exact (sn.float-dyadic jfalse Exponent Fraction))
+         Shift (- 0 Precision)
+         Scaled (st.short-scaled (hd Exact) (hd (tl Exact)) Shift)
+         Lower (hd Scaled)
+      (hd (st.short-nearest Lower (sn.add-mag Lower "1") (hd (tl Scaled))
+                            (hd (tl (tl Scaled))) Shift))))
+(define st.float-fixed-digits
+  Digits 0 -> Digits
+  Digits Precision ->
+    (let Width (length (sn.chars Digits))
+         Padded (if (<= Width Precision) (cn (st.short-zeroes (+ (- Precision Width) 1)) Digits)
+                   Digits)
+         Point (- (length (sn.chars Padded)) Precision)
+      (cn (st.short-take Point Padded) (cn "." (st.short-drop Point Padded)))))
+(define st.float-fixed-compact
+  Text -> (st.float-fixed-trim (reverse (sn.chars Text))))
+(define st.float-fixed-trim
+  ["0" | More] -> (st.float-fixed-trim More)
+  ["." | More] -> (sn.str-chars (reverse ["0" "." | More]))
+  Reversed -> (sn.str-chars (reverse Reversed)))
 
 (define st.float-scientific
   Sign "0" "0" Precision ->

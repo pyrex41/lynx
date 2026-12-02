@@ -229,7 +229,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
         fixed = value("tuple", [value("atom", "decimals"), value("int", "4")])
         self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
                    [float_term_from_python(1.0), value("cons", fixed, value("nil"))],
-                   expected=node("blocked", "float_to_binary option is not supported yet"))
+                   expected=ok(value("bitstring", [str(byte) for byte in b"1.0000"], "0")))
         self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
                    [float_term_from_python(1.0), value("var", "symbolic_options")],
                    expected=node("blocked", "float_to_binary options are symbolic"))
@@ -300,10 +300,8 @@ class RuntimeBoundaryTests(unittest.TestCase):
                           value("nil"))
             invalid = value("cons", value("tuple", [value("atom", kind), value("int", str(invalid_edge))]),
                             value("nil"))
-            expected = (ok(value("bitstring", [str(ord(char)) for char in
-                                               ("1." + "0" * 249 + "e+00")], "0"))
-                        if kind == "scientific"
-                        else node("blocked", "float_to_binary option is not supported yet"))
+            text = "1." + "0" * valid_edge + ("e+00" if kind == "scientific" else "")
+            expected = ok(value("bitstring", [str(ord(char)) for char in text], "0"))
             self.probe(call, [number, valid], expected=expected)
             self.probe(call, [number, invalid], expected=badarg)
 
@@ -316,7 +314,6 @@ class RuntimeBoundaryTests(unittest.TestCase):
 
         short_text = ok(value("bitstring", ["49", "46", "50", "53"], "0"))
         invalid = node("error", "error", value("atom", "badarg"))
-        unsupported = node("blocked", "float_to_binary option is not supported yet")
         for first, last, expected in (
             (precision("decimals", 254), short, short_text),
             (precision("scientific", -1), short, short_text),
@@ -325,7 +322,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
             (short, precision("decimals", 254), invalid),
             (short, precision("scientific", -1),
              ok(value("bitstring", [str(byte) for byte in b"1.250000e+00"], "0"))),
-            (short, precision("decimals", 1 << 32), unsupported),
+            (short, precision("decimals", 1 << 32), ok(value("bitstring", ["49"], "0"))),
         ):
             options = value("cons", first, value("cons", last, value("nil")))
             self.probe(call, [number, options], expected=expected)
@@ -354,6 +351,27 @@ class RuntimeBoundaryTests(unittest.TestCase):
             with self.subTest(number=number, digits=digits):
                 self.probe(call, [float_term_from_python(number), options],
                            expected=ok(value("bitstring", [str(ord(char)) for char in text], "0")))
+
+    def test_float_to_binary_fixed_matches_otp27(self):
+        call = fixture(2, remote("float_to_binary", var(0), var(1)))
+        for number, digits, compact, text in (
+            (1.25, 1, False, "1.3"),
+            (2.675, 2, False, "2.67"),
+            (9.99, 1, False, "10.0"),
+            (-0.0, 3, True, "-0.0"),
+            (1.25, 20, True, "1.25"),
+            (1.0e16, 0, True, "1"),
+            (1.0e16, 0, False, "10000000000000000"),
+            (-1.0, 253, True, None),
+        ):
+            precision = value("tuple", [value("atom", "decimals"), value("int", str(digits))])
+            options = value("cons", precision, value("nil"))
+            if compact:
+                options = value("cons", value("atom", "compact"), options)
+            expected = (ok(value("bitstring", [str(ord(char)) for char in text], "0"))
+                        if text is not None else node("error", "error", value("atom", "badarg")))
+            with self.subTest(number=number, digits=digits, compact=compact):
+                self.probe(call, [float_term_from_python(number), options], expected=expected)
 
     def test_frontend_binary64_float_segments_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())

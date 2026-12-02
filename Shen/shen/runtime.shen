@@ -485,6 +485,7 @@
 (define sr.integer-status
   [ev-int _] _ -> yes
   [ev-add _ _] _ -> yes
+  [ev-var [bitstring-measure _ _]] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
@@ -623,6 +624,7 @@
   [ev-float-neg _] -> float
   [ev-int _] -> integer
   [ev-add _ _] -> integer
+  [ev-var [bitstring-measure _ _]] -> integer
   [ev-atom _] -> atom
   [ev-nil] -> nil
   [ev-cons _ _] -> cons
@@ -670,6 +672,12 @@
                      (sn.known-integer-cut Scalar "2048" Context)
                      (sn.known-integer-cut Scalar "65536" Context)))
     where (element? Name ["bit_size" "byte_size"])
+  \\ The key records the exact measurement of the same refined value.
+  Name [[ev-var Var]] Context ->
+    (if (= (sr.bitstring-status [ev-var Var] Context false) yes)
+      [ok [ev-var [bitstring-measure Name Var]]]
+      (sr.bitstring-arg-error Name [ev-var Var] Context))
+    where (element? Name ["bit_size" "byte_size"])
   "bit_size" [Value] Context -> (sr.bitstring-arg-error "bit_size" Value Context)
   "byte_size" [Value] Context -> (sr.bitstring-arg-error "byte_size" Value Context)
   "+" [Left Right] Context -> (sr.add Left Right Context)
@@ -694,7 +702,7 @@
       (sr.size-plus (sr.builtin Name [Tail] Context) (sn.small-decimal (* Bytes Scale)))))
 
 (define sr.size-plus
-  [ok [ev-int Width]] Offset -> [ok [ev-int (sn.add-mag Width Offset)]]
+  [ok Width] Offset -> [ok (sr.add-normal Width [ev-int Offset])]
   Result _ -> Result)
 
 (define sr.bitstring-status

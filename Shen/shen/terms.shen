@@ -1317,8 +1317,9 @@
   "Erlang.erlang" "size" [[ev-bitstring Bytes LastBits]] _ ->
     (let Complete (if (= LastBits "0") (length Bytes) (- (length Bytes) 1))
       [ok [ev-int (st.count-decimal Complete "0")]])
-  "Erlang.erlang" "size" [[ev-var [utf8-prefix Scalar Tail]]] Context ->
-    (sr.builtin "byte_size" [[ev-var [utf8-prefix Scalar Tail]]] Context)
+  "Erlang.erlang" "size" [[ev-var Name]] Context ->
+    (sr.builtin "byte_size" [[ev-var Name]] Context)
+    where (= (sr.bitstring-status [ev-var Name] Context true) yes)
   "Erlang.erlang" "size" [Value] Context ->
     (if (and (= (sr.shape Value) unknown)
              (not (= (sr.integer-status Value Context) yes)))

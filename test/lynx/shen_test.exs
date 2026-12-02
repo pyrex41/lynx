@@ -1103,6 +1103,16 @@ defmodule Lynx.ShenTest do
       end
 
       def wrong(codepoint), do: :erlang.size(prepend(0x1F600, prepend(codepoint, <<0, 255>>))) === 7
+      def binary_tail(tail), do: is_binary(tail)
+
+      def grows(tail) do
+        binary = prepend(0x1F600, tail)
+        byte_size(binary) === byte_size(tail) + 4 and bit_size(binary) === bit_size(tail) + 32 and
+          :erlang.size(binary) === :erlang.size(tail) + 4
+      end
+
+      def wrong_growth(tail), do: byte_size(prepend(0x1F600, tail)) === byte_size(tail) + 3
+
       defp prepend(codepoint, tail), do: <<codepoint::utf8, tail::binary>>
       """)
 
@@ -1122,6 +1132,18 @@ defmodule Lynx.ShenTest do
     opts = [backend: :shen, cache: false]
     assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+
+    growth = %{
+      name: {:utf8_growth, [Lynx.var(:tail)]},
+      requires: :binary_tail,
+      ensures: :grows,
+      proof: ~S|(cases-bitstring "tail" (normalize) (vacuous) (vacuous))|
+    }
+
+    assert apply(module, :grows, [<<255, 0, 1>>])
+    refute apply(module, :wrong_growth, [<<255, 0, 1>>])
+    assert Enum.all?(Lynx.verify(beam, [growth], opts), &(&1.status == :ok))
+    assert Enum.any?(Lynx.verify(beam, [%{growth | ensures: :wrong_growth}], opts), &(&1.status == :error))
   end
 
   test "translated OTP hex checks both modes for every byte and a longer binary" do

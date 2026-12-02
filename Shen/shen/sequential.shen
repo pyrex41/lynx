@@ -76,6 +76,7 @@
 
 (define ss.result
   [ok Value] State -> [ok Value State]
+  [values Values] State -> [values Values State]
   [error Class Reason] State -> [error Class Reason State]
   Other _ -> Other)
 (define ss.request
@@ -342,7 +343,11 @@
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")
-      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) Value Env)
+      (sc.bind-results (sr.array (sr.get Node "vars")) [Value] Env)
+      Files Module State Fuel)
+  [values Values State] Node Env Files Module Fuel ->
+    (ss.eval (sr.get Node "body")
+      (sc.bind-results (sr.array (sr.get Node "vars")) Values Env)
       Files Module State Fuel)
   Result _ _ _ _ _ -> Result)
 \\ Only the protected computation is caught. Its final dictionary is passed to
@@ -350,7 +355,11 @@
 (define ss.after-try
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")
-      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) Value Env)
+      (sc.bind-results (sr.array (sr.get Node "vars")) [Value] Env)
+      Files Module State Fuel)
+  [values Values State] Node Env Files Module Fuel ->
+    (ss.eval (sr.get Node "body")
+      (sc.bind-results (sr.array (sr.get Node "vars")) Values Env)
       Files Module State Fuel)
   [error Class Reason State] Node Env Files Module Fuel ->
     (let EV (sr.array (sr.get Node "exception_vars"))

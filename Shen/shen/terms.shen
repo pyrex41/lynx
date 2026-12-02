@@ -423,31 +423,22 @@
   _ _ -> (sr.fail "malformed map entries"))
 
 (define st.pattern-kind
-  "float" Node -> (do (st.value-kind! "float" Node []) [])
-  "bitstring" Node -> (do (st.value-kind! "bitstring" Node []) [])
-  "bitstring_pattern" Node ->
+  "float" Node _ -> (do (st.value-kind! "float" Node []) [])
+  "bitstring" Node _ -> (do (st.value-kind! "bitstring" Node []) [])
+  "bitstring_pattern" Node _ ->
     (let Fields (sr.fields! Node ["kind" "segments" "span"])
       (st.bitstring-pattern-binders! (sr.array (sr.get Node "segments"))))
-  "wildcard" Node -> (let Fields (sr.fields! Node ["kind" "span"]) [])
-  "alias" Node ->
+  "wildcard" Node _ -> (let Fields (sr.fields! Node ["kind" "span"]) [])
+  "alias" Node Env ->
     (let Fields (sr.fields! Node ["kind" "var" "pattern" "span"])
-      (append [(sr.binder (sr.get Node "var"))] (st.pattern-binders (sr.get Node "pattern"))))
-  "tuple" Node ->
+      (append [(sr.binder (sr.get Node "var"))] (sr.pattern-binders (sr.get Node "pattern") Env)))
+  "tuple" Node Env ->
     (let Fields (sr.fields! Node ["kind" "elements" "pooled" "span"])
-      (st.patterns-binders (sr.array (sr.get Node "elements"))))
-  "map" Node ->
+      (sr.patterns-binders (sr.array (sr.get Node "elements")) Env))
+  "map" Node Env ->
     (let Fields (sr.fields! Node ["kind" "entries" "pooled" "span"])
-      (st.pattern-pair-binders (sr.array (sr.get Node "entries"))))
-  "cons" Node ->
-    (let Fields (sr.fields! Node ["kind" "head" "tail" "pooled" "span"])
-      (append (st.pattern-binders (sr.get Node "head"))
-              (st.pattern-binders (sr.get Node "tail"))))
-  "var" Node -> (sr.pattern-kind "var" Node)
-  "integer" Node -> (sr.pattern-kind "integer" Node)
-  "atom" Node -> (sr.pattern-kind "atom" Node)
-  "nil" Node -> (sr.pattern-kind "nil" Node)
-  "cons" Node -> (sr.pattern-kind "cons" Node)
-  _ _ -> (sr.fail "unsupported leanJ pattern"))
+      (st.pattern-pair-binders (sr.array (sr.get Node "entries")) Env))
+  _ _ _ -> (sr.fail "unsupported leanJ pattern"))
 
 (define st.bitstring-pattern-binders!
   Segments ->
@@ -577,18 +568,12 @@
               (st.bitstring-pattern-binders More))))
 
 (define st.pattern-pair-binders
-  [] -> []
-  [Entry | More] ->
+  [] _ -> []
+  [Entry | More] Env ->
     (let Fields (sr.fields! Entry ["key" "value" "span"])
-      (do (sr.value! (sr.get Entry "key") [])
-          (append (st.pattern-binders (sr.get Entry "value")) (st.pattern-pair-binders More))))
-  _ -> (sr.fail "malformed map pattern entries"))
-
-(define st.pattern-binders
-  Node -> (st.pattern-kind (sr.get Node "kind") Node))
-(define st.patterns-binders
-  [] -> []
-  [Pattern | More] -> (append (st.pattern-binders Pattern) (st.patterns-binders More)))
+      (do (sr.value! (sr.get Entry "key") Env)
+          (append (sr.pattern-binders (sr.get Entry "value") Env) (st.pattern-pair-binders More Env))))
+  _ _ -> (sr.fail "malformed map pattern entries"))
 
 (define st.shape
   [ev-tuple _] -> tuple
@@ -1097,14 +1082,10 @@
   [Entry | More] Pairs Context ->
     (let Fields (sr.fields! Entry ["key" "value" "span"])
          ValuePat (sr.get Entry "value")
-         Found (st.map-find (st.pattern-key (sr.get Entry "key")) Pairs Context)
+         Key (sr.eval-value (sr.get Entry "key") (st.pattern-size-env Context))
+         Found (st.map-find Key Pairs Context)
       (st.map-match-found Found ValuePat More Pairs Context))
   _ _ _ -> unknown)
-
-\\ Map patterns are only executable when key matching is decidable. The
-\\ general clause above delegates value-pattern handling after exact lookup.
-(define st.pattern-key
-  Pattern -> (st.eval-value-kind (sr.get Pattern "kind") Pattern []))
 
 (define st.map-find
   _ [] _ -> absent

@@ -12,15 +12,14 @@
   "try" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "handler" "exception_vars" "span"])
          Variables (sr.array (sr.get Node "vars"))
-         VarCount (sr.require (= (length Variables) 1) "only single-value try binds are supported")
-         Vars (sr.binding-scope (hd Variables))
+         Vars (sc.result-binders Variables)
          EV (sr.array (sr.get Node "exception_vars"))
          Arity (sr.require (or (= (length EV) 2) (= (length EV) 3))
                            "try requires class/reason and optional raw exception")
          EVBinders (sr.binders EV)
          UniqueAll (sr.require (sr.unique? (append Vars EVBinders))
                                "duplicate or overlapping try binders")
-      (and (sc.comp! (sr.get Node "computation") Env Files Module)
+      (and (sc.comp! (sr.get Node "computation") (sc.with-width (length Variables) Env) Files Module)
            (sc.comp! (sr.get Node "body") (append Vars Env) Files Module)
            (sc.comp! (sr.get Node "handler") (append (sc.handler-env EV Env) Env) Files Module)))
   "andalso" Node Env Files Module -> (sc.short-valid Node Env Files Module)
@@ -29,10 +28,11 @@
     (let Fields (sr.fields! Node ["kind" "label" "body" "continuation" "span"])
          Name (sc.label-name! Node)
       (and (sc.comp! (sr.get Node "continuation") Env Files Module)
-           (sc.comp! (sr.get Node "body") [[sc-label Name] | Env] Files Module)))
+           (sc.comp! (sr.get Node "body") [[sc-label Name (sc.result-width Env)] | Env] Files Module)))
   "jump" Node Env _ _ ->
     (let Fields (sr.fields! Node ["kind" "label" "span"])
-      (sr.require (sc.label-in-scope? (sc.label-name! Node) Env) "jump target is outside its lexical scope"))
+      (sr.require (= (sc.label-width (sc.label-name! Node) Env) (sc.result-width Env))
+        "jump target is outside its lexical scope or has the wrong result width"))
   "in" Node Env _ _ ->
     (let F (sr.fields! Node ["kind" "value" "elements" "span"])
       (and (sc.value! (sr.get Node "value") Env)
@@ -52,15 +52,14 @@
   "return" Node Env _ _ ->
     (let F (sr.fields! Node ["kind" "values" "span"])
          Values (sr.array (sr.get Node "values"))
-         Width (sr.require (= (length Values) 1) "only single-value returns are supported")
+         Width (sr.require (= (length Values) (sc.result-width Env)) "return arity mismatch")
       (sc.values! Values Env))
   "bind" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
          Variables (sr.array (sr.get Node "vars"))
-         Width (sr.require (= (length Variables) 1) "only single-value binds are supported")
-         B (sr.binding-scope (hd Variables))
+         B (sc.result-binders Variables)
          Unique (sr.require (sr.unique? B) "duplicate bind variable")
-      (and (sc.comp! (sr.get Node "computation") Env Files Module)
+      (and (sc.comp! (sr.get Node "computation") (sc.with-width (length Variables) Env) Files Module)
            (sc.comp! (sr.get Node "body") (append B Env) Files Module)))
   "local_call" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "name" "args" "span"])
@@ -564,7 +563,7 @@
 
 (define sc.case-env
   Patterns Marked Env ->
-    (let Binders (sr.patterns-binders Patterns)
+    (let Binders (sr.patterns-binders Patterns Env)
          TokenIds (sc.case-token-binders Patterns Marked 0 Env)
          Ordinary (sc.without-ids Binders TokenIds)
       (append Ordinary (append (sc.token-bindings TokenIds) Env))))
@@ -585,12 +584,12 @@
     (let F (sr.fields! Case ["patterns" "body" "guard" "span"])
          Patterns (sr.array (sr.get Case "patterns"))
          Width (sr.require (= (length Patterns) Arity) "case pattern arity mismatch")
-         Binders (sr.patterns-binders Patterns)
+         Binders (sr.patterns-binders Patterns Env)
          Unique (sr.require (sr.unique? Binders) "repeated pattern binder is unsupported")
          CaseEnv (sc.case-env Patterns Marked Env)
          Body (sc.comp! (sr.get Case "body") CaseEnv Files Module)
          Guard (if (= (sr.get-or Case "guard" missing) missing) true
-                   (sc.comp! (sr.get Case "guard") CaseEnv Files Module))
+                   (sc.comp! (sr.get Case "guard") (sc.with-width 1 CaseEnv) Files Module))
       (and Body (and Guard (sc.cases! More Arity Env Files Module Marked)))))
 
 (define sc.handler-env
@@ -606,10 +605,29 @@
          Valid (sr.require (sr.names? [Name]) "invalid continuation label")
       Name))
 
-(define sc.label-in-scope?
-  Name [[sc-label Name] | _] -> true
-  Name [_ | More] -> (sc.label-in-scope? Name More)
-  _ [] -> false)
+(define sc.label-width
+  Name [[sc-label Name Width] | _] -> Width
+  Name [_ | More] -> (sc.label-width Name More)
+  _ [] -> missing)
+
+(define sc.with-width
+  Width Env -> [[sc-result-width Width] | Env])
+
+(define sc.result-width
+  [[sc-result-width Width] | _] -> Width
+  [_ | More] -> (sc.result-width More)
+  [] -> 1)
+
+(define sc.result-binders
+  [] -> []
+  [Binder | More] -> (append (sr.binding-scope Binder) (sc.result-binders More)))
+
+(define sc.result-width!
+  Kind Env ->
+    (if (element? Kind ["local_call" "remote_call" "fun_call" "bitstring_constructor"
+                        "stacktrace" "in" "andalso" "orelse" "raise_dynamic"])
+      (sr.require (= (sc.result-width Env) 1) "single-value computation arity mismatch")
+      true))
 
 (define sc.label-environment
   Node Env -> [[sc-label (sr.get Node "label") (sr.get Node "continuation") Env] | Env])
@@ -620,7 +638,9 @@
   _ [] -> missing)
 
 (define sc.comp!
-  Node Env Files Module -> (sc.comp-kind! (sr.get Node "kind") Node Env Files Module))
+  Node Env Files Module ->
+    (let Kind (sr.get Node "kind") Width (sc.result-width! Kind Env)
+      (sc.comp-kind! Kind Node Env Files Module)))
 
 \\ Mutual groups are one declaration unit and every member shares purity.
 (define sc.mutual!
@@ -716,7 +736,13 @@
 
 (define sc.eval-return
   [Value] -> (if (sc.has-exception-token? Value) [blocked "raw exception token escaped"] [ok Value])
-  _ -> [blocked "multi-value returns are unsupported"])
+  Values -> (if (sc.values-have-token? Values) [blocked "raw exception token escaped"] [values Values]))
+
+(define sc.bind-results
+  [] [] Env -> Env
+  [Binder | Binders] [Value | Values] Env ->
+    (sc.bind-results Binders Values (sr.bind-value Binder Value Env))
+  _ _ _ -> (sr.fail "binding arity mismatch after validation"))
 
 (define sc.has-exception-token?
   [ev-exception _ _] -> true
@@ -768,7 +794,11 @@
 (define sc.after-try
   [ok V] Node Env Files Module Context Fuel ->
     (sc.eval (sr.get Node "body")
-      (sr.bind-value (hd (sr.array (sr.get Node "vars"))) V Env)
+      (sc.bind-results (sr.array (sr.get Node "vars")) [V] Env)
+      Files Module Context Fuel)
+  [values Values] Node Env Files Module Context Fuel ->
+    (sc.eval (sr.get Node "body")
+      (sc.bind-results (sr.array (sr.get Node "vars")) Values Env)
       Files Module Context Fuel)
   [error Class Reason] Node Env Files Module Context Fuel ->
     (let EV (sr.array (sr.get Node "exception_vars"))
@@ -852,7 +882,8 @@
 (define sc.project-cases
   [] _ _ _ _ -> missing
   [Case | More] Values Module Env Side ->
-    (sc.project-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values [])
+    (sc.project-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+                        (sc.pattern-match-context Env []))
       Case More Values Module Env Side))
 
 (define sc.project-case

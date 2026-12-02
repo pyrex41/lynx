@@ -185,22 +185,22 @@
 \\ Patterns bind new source identifiers. Repeated names are rejected rather
 \\ than accidentally converting an equality constraint into rebinding.
 (define sr.pattern-binders
-  Node -> (sr.pattern-kind (sr.get Node "kind") Node))
+  Node Env -> (sr.pattern-kind (sr.get Node "kind") Node Env))
 
 (define sr.pattern-kind
-  "var" Node -> [(sr.binder Node)]
-  "integer" Node -> (do (sr.value! Node []) [])
-  "atom" Node -> (do (sr.value! Node []) [])
-  "nil" Node -> (do (sr.value! Node []) [])
-  "cons" Node ->
+  "var" Node _ -> [(sr.binder Node)]
+  "integer" Node _ -> (do (sr.value! Node []) [])
+  "atom" Node _ -> (do (sr.value! Node []) [])
+  "nil" Node _ -> (do (sr.value! Node []) [])
+  "cons" Node Env ->
     (let Fields (sr.fields! Node ["kind" "head" "tail" "pooled" "span"])
-      (append (sr.pattern-binders (sr.get Node "head"))
-              (sr.pattern-binders (sr.get Node "tail"))))
-  Kind Node -> (st.pattern-kind Kind Node))
+      (append (sr.pattern-binders (sr.get Node "head") Env)
+              (sr.pattern-binders (sr.get Node "tail") Env)))
+  Kind Node Env -> (st.pattern-kind Kind Node Env))
 
 (define sr.patterns-binders
-  [] -> []
-  [Node | More] -> (append (sr.pattern-binders Node) (sr.patterns-binders More)))
+  [] _ -> []
+  [Node | More] Env -> (append (sr.pattern-binders Node Env) (sr.patterns-binders More Env)))
 
 (define sr.def-key
   Module Definition ->
@@ -303,14 +303,11 @@
                 "missing source function or wrong arity"))
 
 (define sr.comp!
-  Node Env Files Module -> (sr.comp-kind! (sr.get Node "kind") Node Env Files Module))
+  Node Env Files Module ->
+    (let Kind (sr.get Node "kind") Width (sc.result-width! Kind Env)
+      (sr.comp-kind! Kind Node Env Files Module)))
 
 (define sr.comp-kind!
-  "return" Node Env _ _ ->
-    (let Fields (sr.fields! Node ["kind" "values" "span"])
-         Values (sr.array (sr.get Node "values"))
-         Single (sr.require (= (length Values) 1) "only single-value returns are supported")
-      (sr.values! Values Env))
   "local_call" Node Env Files Module ->
     (let Fields (sr.fields! Node ["kind" "name" "args" "span"])
          Args (sr.array (sr.get Node "args"))
@@ -327,13 +324,6 @@
          Function (sr.value! (sr.get Node "function") Env)
          Args (sr.array (sr.get Node "args"))
       (sr.values! Args Env))
-  "bind" Node Env Files Module ->
-    (let Fields (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
-         Variables (sr.array (sr.get Node "vars"))
-         Single (sr.require (= (length Variables) 1) "only single-value binds are supported")
-         Binders (sr.binding-scope (hd Variables))
-         Computation (sr.comp! (sr.get Node "computation") Env Files Module)
-      (sr.comp! (sr.get Node "body") (append Binders Env) Files Module))
   "match" Node Env Files Module ->
     (sc.comp-kind! "match" Node Env Files Module)
   "raise" Node Env _ _ ->
@@ -349,7 +339,7 @@
     (let Fields (sr.fields! Case ["patterns" "body" "span"])
          Patterns (sr.array (sr.get Case "patterns"))
          ArityOK (sr.require (= (length Patterns) Arity) "case pattern arity mismatch")
-         Binders (sr.patterns-binders Patterns)
+         Binders (sr.patterns-binders Patterns Env)
          Unique (sr.require (sr.unique? Binders) "repeated pattern binder is unsupported")
          Body (sr.comp! (sr.get Case "body") (append Binders Env) Files Module)
       (sr.cases! More Arity Env Files Module)))
@@ -783,7 +773,7 @@
 
 (define sr.eval-kind
   "return" Node Env _ _ _ _ ->
-    [ok (sr.eval-value (hd (sr.array (sr.get Node "values"))) Env)]
+    (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env))
   "local_call" Node Env Files Module Context Fuel ->
     (sr.eval-call Files Module (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
@@ -795,7 +785,7 @@
       (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
   "bind" Node Env Files Module Context Fuel ->
     (sr.after-bind (sr.eval (sr.get Node "computation") Env Files Module Context Fuel)
-      (hd (sr.array (sr.get Node "vars"))) (sr.get Node "body")
+      (sr.array (sr.get Node "vars")) (sr.get Node "body")
       Env Files Module Context Fuel)
   "match" Node Env Files Module Context Fuel ->
     (sc.eval-kind "match" Node Env Files Module Context Fuel)
@@ -1108,8 +1098,10 @@
   Result _ _ _ _ _ -> Result)
 
 (define sr.after-bind
-  [ok Value] Binder Body Env Files Module Context Fuel ->
-    (sr.eval Body (sr.bind-value Binder Value Env) Files Module Context Fuel)
+  [ok Value] Binders Body Env Files Module Context Fuel ->
+    (sr.eval Body (sc.bind-results Binders [Value] Env) Files Module Context Fuel)
+  [values Values] Binders Body Env Files Module Context Fuel ->
+    (sr.eval Body (sc.bind-results Binders Values Env) Files Module Context Fuel)
   Result _ _ _ _ _ _ _ -> Result)
 
 \\ Match results are [matched bindings], no, or unknown. An unknown earlier
@@ -1163,7 +1155,8 @@
   [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
   [Case | More] Values Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sr.after-match (sr.match-patterns (sr.array (sr.get Case "patterns")) Values Context)
+      (sr.after-match (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+                         (sc.pattern-match-context Env Context))
         Case More Values Env Files Module Context (- Fuel 1))))
 
 (define sr.after-match

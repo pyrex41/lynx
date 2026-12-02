@@ -1328,6 +1328,43 @@ class KernelBoundaryTests(unittest.TestCase):
         capture = dict(first, elements=[var()])
         self.rejected(fixture(1, body=remote("=:=", capture, capture)))
 
+    def test_multi_value_core_computations_preserve_order_and_reject_wrong_width(self):
+        tuple_value = {"kind": "tuple", "elements": [var("second"), var("first")], "span": []}
+        expected = {"kind": "tuple", "elements": [integer(2), integer(1)], "span": []}
+        values = {"kind": "return", "values": [integer(1), integer(2)], "span": []}
+        body = {"kind": "bind", "vars": [var("first"), var("second")], "computation": values,
+                "body": remote("=:=", tuple_value, expected), "span": []}
+        self.verified(fixture(body=body))
+        self.rejected(fixture(body=values))
+        self.rejected(fixture(body=dict(body, computation=returned(integer(1)))))
+        self.rejected(fixture(body=dict(body, computation=remote("+", integer(1), integer(2)))))
+        empty = dict(body, vars=[], computation=dict(values, values=[]), body=returned(atom("true")))
+        self.verified(fixture(body=empty))
+
+        put = dict(remote("put", atom("key"), integer(1)), purity="sequential")
+        get = dict(remote("get", atom("key")), purity="sequential")
+        sequential_body = dict(body, computation=bind(put, "prior", values),
+                               body=bind(get, "stored", remote("=:=", var("stored"), var("first"))))
+        sequential = fixture(body=sequential_body)
+        sequential["files"][0]["contents"][0]["purity"] = "sequential"
+        sequential["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
+        self.verified(sequential)
+
+        translated = json.loads((ROOT / "test/fixtures/translations/patterns.json").read_text())
+        computed = next(definition for definition in translated["files"][0]["contents"]
+                        if definition.get("name") == "map_computed")
+        table = map_literal([(integer(2), atom("found"))])
+        for key, result in ((integer(1), "found"), (integer(2), "missing"), (atom("badarith"), "missing")):
+            check = bind(local("map_computed", key, table), "value", remote("=:=", var("value"), atom(result)))
+            self.verified(fixture(body=check, extra_definitions=[computed]))
+
+        unbound_key = {"kind": "map", "entries": [{"key": var("x"), "value": var("x"), "span": []}],
+                       "span": []}
+        unbound_match = {"kind": "match", "expressions": [table], "span": [], "cases": [
+            {"patterns": [unbound_key], "body": returned(atom("true")), "span": []},
+        ]}
+        self.rejected(fixture(body=unbound_match))
+
     def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
         program = fixture(2)
         split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)

@@ -26,6 +26,16 @@ class TermHelpersTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return result.stdout
 
+    def test_size_counts_only_complete_bytes_or_tuple_arity(self):
+        for operand, expected in (('[ev-tuple [[ev-nil] [ev-nil]]]', '[ok [ev-int 2]]'),
+                                  ('[ev-bitstring ["255" "128"] "1"]', '[ok [ev-int 1]]'),
+                                  ('[ev-bitstring ["255" "128"] "0"]', '[ok [ev-int 2]]'),
+                                  ('[ev-int "4"]', '[error error [ev-atom badarg]]')):
+            with self.subTest(operand=operand):
+                self.assertEqual(self.eval(f'(st.builtin "Erlang.erlang" "size" [{operand}] [])').strip(),
+                                 expected)
+        self.assertIn("blocked", self.eval('(st.builtin "Erlang.erlang" "size" [[ev-var "x"]] [])'))
+
     def test_tuple_size_element_and_bounds(self):
         out = self.eval('[(st.builtin "Erlang.erlang" "tuple_size" '
                         '[[ev-tuple [[ev-atom "a"] [ev-int "2"]]]] []) '

@@ -361,6 +361,7 @@
   "Erlang.erlang" "is_function" 1 -> true
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
+  "Erlang.erlang" "size" 1 -> true
   "Erlang.erlang" "tuple_to_list" 1 -> true
   "Erlang.erlang" "make_tuple" 2 -> true
   "Erlang.erlang" "element" 2 -> true
@@ -431,6 +432,16 @@
       [blocked "symbolic tuple conversion is undecided"])
   "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
+  "Erlang.erlang" "size" [[ev-tuple Items]] _ ->
+    [ok [ev-int (st.count-decimal (length Items) "0")]]
+  "Erlang.erlang" "size" [[ev-bitstring Bytes LastBits]] _ ->
+    (let Complete (if (= LastBits "0") (length Bytes) (- (length Bytes) 1))
+      [ok [ev-int (st.count-decimal Complete "0")]])
+  "Erlang.erlang" "size" [Value] Context ->
+    (if (and (= (sr.shape Value) unknown)
+             (not (= (sr.integer-status Value Context) yes)))
+      [blocked "symbolic size operand is undecided"]
+      [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
   "Erlang.erlang" "tuple_size" [_] _ -> [error "error" [ev-atom "badarg"]]

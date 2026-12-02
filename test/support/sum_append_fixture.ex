@@ -30,12 +30,13 @@ defmodule Lynx.Support.SumAppendFixture do
       if broken? do
         Enum.map(definitions, fn
           {:def, meta, [{:sum, head_meta, [[{:|, cons_meta, [head, tail]}]]}, [do: body]]} ->
-            broken_body =
-              quote do
-                if unquote(tail) == [], do: unquote(body) + 1, else: unquote(body)
-              end
+            {:+, op_meta, [left, right]} = body
 
-            {:def, meta, [{:sum, head_meta, [[{:|, cons_meta, [head, tail]}]]}, [do: broken_body]]}
+            {:def, meta,
+             [
+               {:sum, head_meta, [[{:|, cons_meta, [head, tail]}]]},
+               [do: {:-, op_meta, [left, right]}]
+             ]}
 
           definition ->
             definition
@@ -44,7 +45,10 @@ defmodule Lynx.Support.SumAppendFixture do
         definitions
       end
 
-    name = String.to_atom("Elixir.LynxSumAppendFixture#{System.unique_integer([:positive, :monotonic])}")
+    name =
+      String.to_atom(
+        "Elixir.LynxSumAppendFixture#{System.unique_integer([:positive, :monotonic])}"
+      )
 
     module_ast =
       quote do

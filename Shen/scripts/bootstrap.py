@@ -78,12 +78,22 @@ main(_) ->
     <<_:256>> = crypto:hash(sha256, <<"erlang-shen">>),
     true = erlang:function_exported(compile, noenv_file, 2),
     true = filelib:is_file(filename:join([code:lib_dir(compiler), "src", "core_parse.hrl"])),
-    io:format("~s~n", [erlang:system_info(otp_release)]).
+    Release = erlang:system_info(otp_release),
+    VersionPath = filename:join([code:root_dir(), "releases", Release, "OTP_VERSION"]),
+    {ok, Version} = file:read_file(VersionPath),
+    io:format("~s ~s~n", [Release, string:trim(Version)]).
 ''')
-        version = run(path, probe, capture=True).strip()
-    if version != LOCK["erlang"]["tested_otp_release"]:
-        raise RuntimeError(f"Expected Erlang/OTP 27; got {version}")
+        identity = run(path, probe, capture=True).strip()
+    release, _, version = identity.partition(" ")
+    default = LOCK["erlang"]["tested_otp_release"]
+    provided = LOCK["provided_beam"]
+    if release != default:
+        if (not os.environ.get("ERLANG_SHEN_ESCRIPT") or not os.environ.get("LYNX_SHEN_ELIXIR")
+                or release != provided["otp_release"] or version != provided["otp_version"]):
+            raise RuntimeError(f"Expected Erlang/OTP {default}, or explicit OTP {provided['otp_version']} "
+                               f"with its Elixir override; got {identity}")
     print(f"Erlang/OTP: {version}")
+    return release
 
 
 def elixir_path():
@@ -97,17 +107,19 @@ def elixir_env():
     return env
 
 
-def check_elixir():
+def check_elixir(otp_release):
     result = subprocess.run([str(elixir_path()), "--version"], env=elixir_env(),
                             capture_output=True, text=True, check=True, timeout=30)
-    if f"Elixir {LOCK['elixir']['version']} " not in result.stdout:
-        raise RuntimeError("Elixir version differs from toolchains.json")
+    pin = (LOCK["provided_beam"]["elixir_version"] if otp_release == LOCK["provided_beam"]["otp_release"]
+           else LOCK["elixir"]["version"])
+    if f"Elixir {pin} " not in result.stdout or not result.stdout.startswith(f"Erlang/OTP {otp_release} "):
+        raise RuntimeError(f"Expected Elixir {pin} running on Erlang/OTP {otp_release}")
     print(result.stdout.strip())
 
 
-def install_elixir():
+def install_elixir(otp_release):
     if elixir_path().is_file() or os.environ.get("LYNX_SHEN_ELIXIR"):
-        check_elixir()
+        check_elixir(otp_release)
         return
     destination = TOOLS / "elixir"
     if destination.exists():
@@ -124,7 +136,7 @@ def install_elixir():
             if executable.is_file():
                 executable.chmod(executable.stat().st_mode | 0o111)
         tree.rename(destination)
-    check_elixir()
+    check_elixir(otp_release)
 
 
 def check_ygg():
@@ -173,12 +185,11 @@ def install_ygg():
 
 def install_otp():
     if escript_path().is_file() or os.environ.get("ERLANG_SHEN_ESCRIPT"):
-        check_otp()
-        return
+        return check_otp()
     system = shutil.which("escript")
     if system:
         try:
-            check_otp(Path(system))
+            otp_release = check_otp(Path(system))
         except (RuntimeError, subprocess.CalledProcessError):
             pass
         else:
@@ -188,7 +199,7 @@ def install_otp():
                 executable = shutil.which(name)
                 if executable:
                     (directory / name).symlink_to(Path(executable).resolve())
-            return
+            return otp_release
     os_release = Path("/etc/os-release")
     distro = os_release.read_text() if os_release.exists() else ""
     debian_arch = {"x86_64": "amd64", "aarch64": "arm64"}.get(platform.machine())
@@ -219,7 +230,7 @@ def install_otp():
                           lambda match: match[1] + "ROOTDIR=" + shlex.quote(str(root)), contents)
         launcher.write_text(contents)
     (TOOLS / "otp").symlink_to(root)
-    check_otp()
+    return check_otp()
 
 
 def main():
@@ -229,19 +240,19 @@ def main():
     try:
         if args.check:
             check_shen()
-            check_otp()
+            otp_release = check_otp()
             check_ygg()
-            check_elixir()
+            check_elixir(otp_release)
         else:
             required = ("git", "cc", "make", "tar", "bash")
             missing = [name for name in required if not shutil.which(name)]
             if missing:
                 raise RuntimeError("Install build tools first: " + ", ".join(missing))
             TOOLS.mkdir(exist_ok=True)
-            install_otp()
+            otp_release = install_otp()
             install_shen()
             install_ygg()
-            install_elixir()
+            install_elixir(otp_release)
         print("Toolchain setup checked.")
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         raise SystemExit(f"bootstrap: {error}") from error

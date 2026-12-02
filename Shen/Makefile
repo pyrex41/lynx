@@ -1,5 +1,7 @@
 PYTHON ?= python3
-export PATH := $(CURDIR)/.tools/elixir/bin:$(CURDIR)/.tools/otp/bin:$(PATH)
+elixir_bin := $(if $(LYNX_SHEN_ELIXIR),$(dir $(LYNX_SHEN_ELIXIR)),$(CURDIR)/.tools/elixir/bin)
+otp_bin := $(if $(ERLANG_SHEN_ESCRIPT),$(dir $(ERLANG_SHEN_ESCRIPT)),$(CURDIR)/.tools/otp/bin)
+export PATH := $(elixir_bin):$(otp_bin):$(PATH)
 export ERL_FLAGS ?= +S 2:2
 export LYNX_BACKEND := shen
 

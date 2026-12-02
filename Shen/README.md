@@ -374,8 +374,17 @@ Useful overrides:
 | `LYNX_SHEN_CHECKER` | Native checker plus adjacent `checker.json` metadata |
 | `LYNX_SHEN_PYTHON` | Python executable used by the Elixir protocol client |
 | `LYNX_SHEN_YGGDRASIL` | Pinned Yggdrasil source checkout for native builds |
-| `LYNX_SHEN_ELIXIR` | Existing pinned Elixir executable for bootstrap checks |
-| `ERLANG_SHEN_ESCRIPT` | Existing OTP 27 escript for bootstrap checks |
+| `LYNX_SHEN_ELIXIR` | Existing Elixir executable used for toolchain checks and Mix targets |
+| `ERLANG_SHEN_ESCRIPT` | Existing OTP escript whose bin directory is used for toolchain checks and Mix targets |
+
+To use the tested OTP 29.1.2 and Elixir 1.20.4 pair, supply both override
+paths to the installed toolchain:
+
+```sh
+ERLANG_SHEN_ESCRIPT=/path/to/otp/bin/escript \
+LYNX_SHEN_ELIXIR=/path/to/elixir/bin/elixir \
+make -C Shen check-tools verify test-native
+```
 
 Bootstrap also accepts the earlier `ERLANG_SHEN_HOST` and
 `ERLANG_SHEN_YGGDRASIL` tool-location overrides. Native builds need the Shen/JIT

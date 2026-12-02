@@ -108,6 +108,56 @@ defmodule Lynx.ShenIntegerInductionTest do
     end
   end
 
+  @tag :tmp_dir
+  test "a checked OTP sequence return supports exact nth and bounds cases", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+
+    # OTP 29 raises error:function_clause when lists:nth/2 is out of bounds.
+    proof = seq_loop_content_proof(seq_list_1_to_4())
+
+    opts = [
+      backend: :shen,
+      cache: false,
+      debug_dir: Path.join(context.tmp_dir, "sequence-content")
+    ]
+
+    for name <- [:sequence_nth_matches, :sequence_out_of_bounds] do
+      law = %{name: {name, []}, ensures: name, proof: proof}
+      reports = Lynx.verify(beam, [law], opts)
+      assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    end
+
+    mismatch = %{
+      name: {:sequence_nth_mismatch, []},
+      ensures: :sequence_nth_mismatch,
+      proof: proof
+    }
+
+    reports =
+      Lynx.verify(
+        beam,
+        [mismatch],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "mismatch"))
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    wrong_contents = %{
+      name: {:sequence_nth_matches, []},
+      ensures: :sequence_nth_matches,
+      proof: seq_loop_content_proof(seq_list_1_to_4_but_wrong())
+    }
+
+    reports =
+      Lynx.verify(
+        beam,
+        [wrong_contents],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "wrong-contents"))
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+
   defp certificate(call, branches) do
     proposition = ~s|(forall-nonnegative-integer "m" #{stop_returns(call, ~s|(ev-var "m")|)})|
 
@@ -152,6 +202,23 @@ defmodule Lynx.ShenIntegerInductionTest do
 
   defp seq_loop_returns(n, x, tail, result) do
     ~s|(returns "Erlang.lists" "seq_loop" (#{n} #{x} (ev-int "1") #{tail}) #{result})|
+  end
+
+  defp seq_loop_content_proof(result) do
+    n = ~s|(ev-int "4")|
+    x = ~s|(ev-int "4")|
+    tail = ~s|(ev-nil)|
+    fact = seq_loop_returns(n, x, tail, result)
+
+    ~s|(returns (with-fact #{fact} (evaluate-known) (evaluate)))|
+  end
+
+  defp seq_list_1_to_4 do
+    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "2") (ev-cons (ev-int "3") (ev-cons (ev-int "4") (ev-nil)))))|
+  end
+
+  defp seq_list_1_to_4_but_wrong do
+    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "2") (ev-cons (ev-int "3") (ev-cons (ev-int "5") (ev-nil)))))|
   end
 
   defp seq_loop_tail_forall(n, x) do
@@ -258,6 +325,31 @@ defmodule Lynx.ShenIntegerInductionTest do
     case :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors]) do
       {:ok, module, beam} -> {module, beam}
       other -> flunk("could not compile OTP sequence probe: #{inspect(other)}")
+    end
+  end
+
+  defp compile_otp_sequence_content_probe(directory) do
+    path = Path.join(directory, "shen_otp_sequence_content_probe.erl")
+
+    File.write!(
+      path,
+      """
+      -module(shen_otp_sequence_content_probe).
+      -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0]).
+      sequence_nth_matches() -> lists:nth(3, lists:seq(1, 4, 1)) =:= 3.
+      sequence_nth_mismatch() -> lists:nth(3, lists:seq(1, 4, 1)) =:= 4.
+      sequence_out_of_bounds() ->
+        try lists:nth(5, lists:seq(1, 4, 1)) of
+          _ -> false
+        catch
+          error:function_clause -> true
+        end.
+      """
+    )
+
+    case :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors]) do
+      {:ok, module, beam} -> {module, beam}
+      other -> flunk("could not compile OTP sequence content probe: #{inspect(other)}")
     end
   end
 end

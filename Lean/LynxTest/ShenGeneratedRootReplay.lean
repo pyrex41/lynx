@@ -52,6 +52,18 @@ example : Lynx.Shen.ReceiveRuleSpec.evalMailbox [later, hello] [later] .original
 example : Lynx.Shen.ReceiveRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.receivePlan [] "received" "hello"
     [.returnValue (.literal hello)] [] [later] = [] := by rfl
 
+/-- Queue-retention and mailbox-omission mutations change FIFO delivery. -/
+example : Lynx.Shen.HandleRuleSpec.evalQueue [hello] [] .original ≠ [] := by
+  simp [Lynx.Shen.HandleRuleSpec.evalQueue]
+example : Lynx.Shen.HandleRuleSpec.evalMailbox hello [later] .input ≠ [later, hello] := by
+  simp [Lynx.Shen.HandleRuleSpec.evalMailbox]
+
+/-- An empty queue waits; a nonempty queue removes exactly its head and
+appends it behind the existing mailbox. -/
+example : Lynx.Shen.HandleRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.handlePlan [] [] [] [later] = [] := by rfl
+example : Lynx.Shen.HandleRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.handlePlan [] [] [hello, later] [later] =
+    [(.handle 0 0 hello, .live [] [] [later] [later, hello])] := by rfl
+
 /-- The same portable witness replays through the generated root interpreter. -/
 private theorem replayed : Lynx.Shen.GeneratedRootReplay.replay 5 initial LynxTest.SelfRoundtripReplay.trace = some final := by rfl
 
@@ -65,10 +77,13 @@ end LynxTest.ShenGeneratedRootReplay
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.SendRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ReceiveRuleSpec
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.HandleRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.RootStepSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedRootReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenGeneratedRootReplay
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReceiveRuleSpec.select_keep_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_handle_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_handle_wait
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_receive_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_receive_wait
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_send_eq

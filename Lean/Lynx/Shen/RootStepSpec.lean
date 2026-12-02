@@ -29,7 +29,8 @@ lookup, selection, return and FIFO state transformations. -/
   | .receive, .live env (.receive name (.equals (.literal (.atom pattern))) :: rest) queue mailbox =>
     Lynx.Shen.ReceiveRuleSpec.execute SingleRootReplayGenerated.receivePlan env name pattern rest queue mailbox
   | .returnValue, .live _ [.returnValue (.literal (.atom _))] _ _ => sourceOwn state
-  | .handle, _ => sourceHandle state
+  | .handle, .live env code queue mailbox =>
+    Lynx.Shen.HandleRuleSpec.execute SingleRootReplayGenerated.handlePlan env code queue mailbox
   | _, _ => []
 
 @[expose] public def run (rules : List Rule) (state : LocalState) : List (Event × LocalState) :=
@@ -63,13 +64,24 @@ public theorem generated_receive_wait (env : Env) (name pattern : String)
   rw [generated_receive_eq]
   simp [sourceOwn, missing]
 
+/-- The generated handle plan preserves FIFO queue and mailbox behavior for
+all scoped root states, including an empty queue. -/
+public theorem generated_handle_eq (env : Env) (code : List Instruction) (queue mailbox : List Value) :
+    Lynx.Shen.HandleRuleSpec.execute SingleRootReplayGenerated.handlePlan env code queue mailbox =
+      sourceHandle (.live env code queue mailbox) := by
+  cases queue <;> rfl
+
+/-- No queued signal means there is no generated delivery step. -/
+public theorem generated_handle_wait (env : Env) (code : List Instruction) (mailbox : List Value) :
+    Lynx.Shen.HandleRuleSpec.execute SingleRootReplayGenerated.handlePlan env code [] mailbox = [] := by rfl
+
 /-- For the declared ordered rule program, the first-order interpreter emits
 exactly the source model's ordered choices on all admitted live states. -/
 public theorem canonical_eq (env : Env) (code : List Instruction) (valid : LiteralCode code)
     (queue mailbox : List Value) :
     run [.self, .send, .receive, .returnValue, .handle] (.live env code queue mailbox) =
       sourceSteps (.live env code queue mailbox) := by
-  cases valid <;> simp [run, applyRule, sourceSteps, generated_receive_eq, sourceOwn, SingleRootReplayGenerated.sendPlan,
+  cases valid <;> simp [run, applyRule, sourceSteps, generated_handle_eq, generated_receive_eq, sourceOwn, SingleRootReplayGenerated.sendPlan,
     Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment, Lynx.Shen.SendRuleSpec.evalQueue]
 
 /-- A stopped root has no source-model transitions. -/

@@ -124,7 +124,7 @@ portable replay differential also passes. Generation freshness checks cover the
 rule program and both generated targets; a mutation test swaps rule order and
 requires both targets to change. `sd.decode`, initial-state construction, JSON
 transport and decision-input adapters remain separate dependencies. The rule
-names and ordering are shared data, but the other Shen rule bodies and send/receive instruction-pattern wrappers
+names and ordering are shared data, but the remaining Shen rule bodies and send/receive/handle instruction-pattern wrappers
 are handwritten and not proved to implement the Lean rule interpreter. A
 source-language semantics or verified code generator is still needed before
 trusting actual Shen execution or enabling theorem acceptance.
@@ -138,7 +138,7 @@ queue expression. The latter two can refer to their input or recursively bind
 the message / append a message. The generator validates the expression sorts
 and emits both a Lean `SendRuleSpec.Plan` and the corresponding Shen send body.
 The outer Shen instruction pattern remains a fixed template. Receive is now
-also generated from a typed plan, as described below; the remaining scheduler
+also generated from typed plans, as described below; the remaining scheduler
 rule bodies remain fixed templates.
 
 The Lean interpreter evaluates the generated plan. `generated_send_eq`
@@ -187,3 +187,30 @@ portable replay audit matches 225 cases. These are finite audits. The Python
 generator and execution of generated Shen are not proved semantics-preserving;
 JSON parsing, pattern recognition, other rule bodies and the Shen runtime remain
 outside the proof. Diagnostic replay still never accepts a theorem.
+
+## Shared typed queued-message handling
+
+The shared `handle_transform` specifies the event receiver and source, the
+queue expression (original or remaining tail), the next mailbox expression
+(input with zero or more appended messages), and the empty-queue wait policy.
+The generator validates the expression sorts and emits both a Lean
+`HandleRuleSpec.Plan` and the corresponding Shen delivery body. The outer Shen
+single-root, queued-signal pattern is still a target template. Only the `wait`
+empty-queue policy is admitted; unsupported policies fail generation.
+
+The Lean interpreter checks the queue explicitly. `generated_handle_eq` proves
+that the generated plan exactly equals `sourceHandle` for every scoped root
+state, and `generated_handle_wait` separately proves an empty queue has no
+delivery transition. The generated root interpreter and its replay/reaches
+proofs now use that plan. Kernel checks cover FIFO dequeue and mailbox append;
+mutation tests alter queue retention, mailbox omission and event IDs, and the
+pinned executable audit confirms all four mutated Shen variants differ from
+independent `cc.steps` on a state with two queued messages and an existing
+mailbox. Invalid queue sorts and empty policies are rejected.
+
+The finite generated-Shen/`cc.steps`/Lean differential still agrees on 29
+states and 24 ordered branches, including a competing receive/handle state;
+225 portable replay cases also agree. This does not prove the Python code
+generator or execution of generated Shen preserves the Lean plan. JSON,
+instruction-pattern matching, other rules and the Shen runtime remain explicit
+trust boundaries, and diagnostic replay does not accept theorems.

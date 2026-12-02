@@ -79,5 +79,19 @@
       "op": "remaining"
     },
     "on_absent": "wait"
+  },
+  "handle_transform": {
+    "receiver": 0,
+    "source": 0,
+    "queue": {
+      "op": "remaining"
+    },
+    "mailbox": {
+      "op": "append_message",
+      "tail": {
+        "op": "mailbox"
+      }
+    },
+    "on_empty": "wait"
   }
 }

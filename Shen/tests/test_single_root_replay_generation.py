@@ -156,3 +156,28 @@ class ReplayGenerationTests(unittest.TestCase):
             broken["receive_transform"][key] = replacement
             with self.assertRaises(ValueError):
                 generator.render(broken)
+
+    def test_handle_ast_mutations_change_both_targets_and_invalid_cases_fail(self):
+        import copy
+        import importlib.util
+        import json
+
+        path = ROOT / "Shen/scripts/generate_single_root_replay_ops.py"
+        spec = importlib.util.spec_from_file_location("replay_ops_generator", path)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        original = json.loads((ROOT / "Shen/spec/single_root_replay_ops.json").read_text())
+        old_shen, old_lean = generator.render(original)
+        mutations = (("queue", {"op": "original"}), ("mailbox", {"op": "mailbox"}),
+                     ("receiver", 1), ("source", 1))
+        for key, replacement in mutations:
+            changed = copy.deepcopy(original)
+            changed["handle_transform"][key] = replacement
+            new_shen, new_lean = generator.render(changed)
+            self.assertNotEqual(old_shen, new_shen)
+            self.assertNotEqual(old_lean, new_lean)
+        for key, replacement in (("on_empty", "succeed"), ("queue", {"op": "mailbox"})):
+            broken = copy.deepcopy(original)
+            broken["handle_transform"][key] = replacement
+            with self.assertRaises(ValueError):
+                generator.render(broken)

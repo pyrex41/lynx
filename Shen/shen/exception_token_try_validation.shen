@@ -1,0 +1,13 @@
+  "try" Node Env Files Module ->
+    (let F (sr.fields! Node ["kind" "vars" "computation" "body" "handler" "exception_vars" "span"])
+         Variables (sr.array (sr.get Node "vars"))
+         Vars (sc.result-binders Variables)
+         EV (sr.array (sr.get Node "exception_vars"))
+         Arity (sr.require (or (= (length EV) 2) (= (length EV) 3))
+                           "try requires class/reason and optional raw exception")
+         EVBinders (sr.binders EV)
+         UniqueAll (sr.require (sr.unique? (append Vars EVBinders))
+                               "duplicate or overlapping try binders")
+      (and (sc.comp! (sr.get Node "computation") (sc.with-width (length Variables) Env) Files Module)
+           (sc.comp! (sr.get Node "body") (append Vars Env) Files Module)
+           (sc.comp! (sr.get Node "handler") (append (sc.handler-env EV Env) Env) Files Module)))

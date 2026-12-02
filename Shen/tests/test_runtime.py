@@ -126,6 +126,24 @@ class RuntimeBoundaryTests(unittest.TestCase):
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
         self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
 
+    def test_binary_part_checks_exact_magnitude_and_signed_length(self):
+        binary = {"kind": "bitstring", "bytes": [1, 2, 3], "last_bits": 0, "span": []}
+        for start, length, expected in (
+            (0, 2, ok(value("bitstring", ["1", "2"], "0"))),
+            (2, -2, ok(value("bitstring", ["1", "2"], "0"))),
+            (3, 0, ok(value("bitstring", [], "0"))),
+            (2**200, 1, node("error", "error", value("atom", "badarg"))),
+            (1, -(2**200), node("error", "error", value("atom", "badarg"))),
+        ):
+            with self.subTest(start=start, length=length):
+                direct = remote("binary_part", binary, integer(start), integer(length))
+                pair = {"kind": "tuple", "elements": [integer(start), integer(length)], "span": []}
+                self.probe(fixture(body=direct), expected=expected)
+                self.probe(fixture(body=remote("binary_part", binary, pair)), expected=expected)
+        partial = {**binary, "last_bits": 1, "bytes": [128]}
+        self.probe(fixture(body=remote("binary_part", partial, integer(0), integer(0))),
+                   expected=node("error", "error", value("atom", "badarg")))
+
     def test_large_integer_segment_uses_exact_twos_complement(self):
         width = 129
         payload = -(2**130 + 1)

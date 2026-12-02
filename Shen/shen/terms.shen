@@ -159,7 +159,7 @@
   Value Width ->
     (let Bits (st.integer-low-bits (sn.mag Value) Width)
       (if (= (sn.sign Value) "-")
-        (sn.rev (st.take-bits (sn.bits-plus-one (sn.bits-not Bits)) Width) [])
+        (sn.rev (st.take-items (sn.bits-plus-one (sn.bits-not Bits)) Width) [])
         (sn.rev Bits []))))
 (define st.integer-low-bits
   _ 0 -> []
@@ -168,9 +168,9 @@
     (let Pair (sn.div-mag Magnitude "2")
       [(sn.digit (pos (hd (tl Pair)) 0)) |
         (st.integer-low-bits (hd Pair) (- Width 1))]))
-(define st.take-bits
+(define st.take-items
   _ 0 -> []
-  [Bit | More] Width -> [Bit | (st.take-bits More (- Width 1))])
+  [Bit | More] Width -> [Bit | (st.take-items More (- Width 1))])
 (define st.bits-byte
   [] -> 0
   [Bit | More] -> (+ (* Bit (st.pow2 (- (length (cons Bit More)) 1)))
@@ -367,6 +367,8 @@
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "size" 1 -> true
+  "Erlang.erlang" "binary_part" 2 -> true
+  "Erlang.erlang" "binary_part" 3 -> true
   "Erlang.erlang" "tuple_to_list" 1 -> true
   "Erlang.erlang" "make_tuple" 2 -> true
   "Erlang.erlang" "element" 2 -> true
@@ -437,6 +439,14 @@
       [blocked "symbolic tuple conversion is undecided"])
   "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
+  "Erlang.erlang" "binary_part" [Bin [ev-tuple [Position Length]]] Context ->
+    (st.binary-part Bin Position Length Context)
+  "Erlang.erlang" "binary_part" [_ Range] Context ->
+    (if (and (= (sr.shape Range) unknown) (not (= (sr.integer-status Range Context) yes)))
+      [blocked "symbolic binary range is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  "Erlang.erlang" "binary_part" [Bin Position Length] Context ->
+    (st.binary-part Bin Position Length Context)
   "Erlang.erlang" "size" [[ev-tuple Items]] _ ->
     [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "size" [[ev-bitstring Bytes LastBits]] _ ->
@@ -511,6 +521,33 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.binary-part
+  [ev-bitstring Bytes "0"] [ev-int Position] [ev-int Length] _ ->
+    (let End (sn.add-signed Position Length)
+      (if (= (sn.sign Length) "-") (st.binary-slice Bytes End Position)
+        (st.binary-slice Bytes Position End)))
+  [ev-bitstring _ "0"] Position Length Context ->
+    (if (or (= (sr.integer-status Position Context) no)
+            (= (sr.integer-status Length Context) no))
+      [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic binary range is undecided"])
+  Bin _ _ Context ->
+    (if (and (= (sr.shape Bin) unknown) (not (= (sr.integer-status Bin Context) yes)))
+      [blocked "symbolic binary operand is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.binary-slice
+  Bytes Start Stop ->
+    (if (or (= (sn.sign Start) "-")
+            (= (sn.compare-int Stop (sn.small-decimal (length Bytes))) gt))
+      [error "error" [ev-atom "badarg"]]
+      (let A (sn.small-from-mag Start)
+           B (sn.small-from-mag Stop)
+        [ok [ev-bitstring (st.take-items (st.skip-bytes Bytes A) (- B A)) "0"]])))
+(define st.skip-bytes
+  Bytes 0 -> Bytes
+  [_ | More] Count -> (st.skip-bytes More (- Count 1)))
 
 (define st.items-list
   [] -> [ev-nil]

@@ -11,7 +11,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "Lean"
 MODULE = Path("Lean/Lynx/Shen/GeneratedShenSource.lean")
-RULES = ("single_root_replay_self.shen", "single_root_replay_return.shen")
+RULES = ("single_root_replay_self.shen", "single_root_replay_return.shen",
+         "single_root_replay_send.shen")
 
 
 def check(path: Path, success: bool) -> None:
@@ -34,14 +35,17 @@ def main() -> None:
             shutil.copyfile(ROOT / "Shen/shen" / name, rules / name)
         check(target, True)
         for name, before, after in ((RULES[0], "[self 0]", "[send 0]"),
-                                    (RULES[1], "[exit 0", "[self 0")):
+                                    (RULES[1], "[exit 0", "[self 0"),
+                                    (RULES[2], "[pid 0]", "[pid 1]"),
+                                    (RULES[2], "[process 0", "[process 1"),
+                                    (RULES[2], "(append Queue", "(append []")):
             path = rules / name
             original = path.read_text()
             assert before in original
             path.write_text(original.replace(before, after, 1))
             check(target, False)
             path.write_text(original)
-    print("kernel checked both loaded rules; both source mutations rejected")
+    print("kernel checked all three loaded rules; all five source mutations rejected")
 
 
 if __name__ == "__main__":

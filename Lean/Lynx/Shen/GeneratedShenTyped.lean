@@ -21,10 +21,16 @@ open Lynx.Shen.BasicRootRuleSpec Lynx.Shen.SingleRootReplayGenerated
 @[expose] public def mailboxEncoding (mailbox : List Value) : List SValue :=
   mailbox.map valueEncoding
 
-/-- Encode only the two event/state forms admitted by the theorem below. -/
+/-- Encode only the event/state forms admitted by the theorem below. -/
 @[expose] public def branchEncoding (code : List Instruction → List SValue) : Event × LocalState → Option SValue
   | (.self pid, .live env rest queue mailbox) =>
     some (.list [.list [.symbol "transition", .list [.symbol "self", .integer (Int.ofNat pid)],
+      .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
+        .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
+        .list (mailboxEncoding mailbox), .symbol "running"]]]]])
+  | (.send source target value, .live env rest queue mailbox) =>
+    some (.list [.list [.symbol "transition", .list [.symbol "send", .integer (Int.ofNat source),
+      .integer (Int.ofNat target), valueEncoding value],
       .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
         .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
         .list (mailboxEncoding mailbox), .symbol "running"]]]]])
@@ -44,6 +50,19 @@ public theorem self_agrees_with_plan (env : Env) (name : String) (rest : List In
       branchEncoding code (executeSelf selfPlan env name rest queue mailbox) := by
   rw [source_self, run_self]
   rfl
+
+public theorem send_agrees_with_plan (env : Env) (name message : String) (rest : List Instruction)
+    (queue mailbox : List Value) (code : List Instruction → List SValue) :
+    runSource sendSource sendRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer 0, .list (envEncoding env),
+        .list (.list [.symbol "send", .string name, .list [.symbol "literal", .list [.symbol "pid", .integer 0]],
+          .list [.symbol "literal", .list [.symbol "atom", .string message]]] :: code rest),
+        .list (queueEncoding queue), .list (mailboxEncoding mailbox), .symbol "running"]]]) =
+      branchEncoding code (Lynx.Shen.SendRuleSpec.execute sendPlan env name message rest queue mailbox) := by
+  rw [source_send, run_send]
+  simp [branchEncoding, sendPlan, Lynx.Shen.SendRuleSpec.execute,
+    Lynx.Shen.SendRuleSpec.evalEnvironment, Lynx.Shen.SendRuleSpec.evalQueue,
+    envEncoding, queueEncoding, valueEncoding]
 
 public theorem return_agrees_with_plan (env : Env) (result : String)
     (queue mailbox : List Value) (code : List Instruction → List SValue) :

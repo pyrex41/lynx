@@ -2,11 +2,11 @@ module
 
 public import Lynx.Shen.SingleRootReplayGenerated
 
-/-! An intentionally small syntax model for the actual generated self and
+/-! An intentionally small syntax model for the actual generated self, send and
 return rules. This is not an implementation of the full Shen language. -/
 namespace Lynx.Shen.GeneratedShenSyntax
 
-/-- Syntax used by the two generated rule bodies. Variables are explicitly
+/-- Syntax used by the generated rule bodies. Variables are explicitly
 identified, unlike tokens such as `process` and numeric literals. -/
 public inductive Syntax where
   | token (text : String)
@@ -14,6 +14,7 @@ public inductive Syntax where
   | variable (name : String)
   | list (items : List Syntax)
   | prefix (items : List Syntax) (tail : Syntax)
+  | append (left right : Syntax)
   deriving Repr
 
 /-- Untrusted host values are intentionally not modeled: these are finite
@@ -77,6 +78,10 @@ rule body. Prefix tails must evaluate to proper lists. -/
     | .number n => some (.integer n)
     | .variable name => lookup name bindings
     | .list expressions => (evaluateList expressions bindings).map SValue.list
+    | .append left right => do
+      let .list xs ← evaluate left bindings | none
+      let .list ys ← evaluate right bindings | none
+      pure (.list (xs ++ ys))
     | .prefix expressions tail => do
       let values ← evaluateList expressions bindings
       let .list rest ← evaluate tail bindings | none
@@ -117,6 +122,24 @@ public structure Rule where
   let body := l [l [t "transition", l [t "self", n 0], config]]
   return ⟨"crg.root-self", pat, body⟩
 
+@[expose] public def sendRule : Rule := Id.run do
+  let t := Syntax.token
+  let n := Syntax.number
+  let v := Syntax.variable
+  let l := Syntax.list
+  let p := Syntax.prefix
+  let atom := l [t "atom", v "Message"]
+  let send := l [t "send", v "Name", l [t "literal", l [t "pid", n 0]],
+    l [t "literal", atom]]
+  let pat := l [t "configuration", n 1, l [l [t "process", n 0, v "Env",
+    p [send] (v "More"), v "Queue", v "Mailbox", t "running"]]]
+  let queue := Syntax.append (v "Queue") (l [l [t "signal", n 0, atom]])
+  let process := l [t "process", n 0, p [l [v "Name", atom]] (v "Env"),
+    v "More", queue, v "Mailbox", t "running"]
+  let config := l [t "configuration", n 1, l [process]]
+  let body := l [l [t "transition", l [t "send", n 0, n 0, atom], config]]
+  return ⟨"crg.root-send", pat, body⟩
+
 @[expose] public def returnRule : Rule := Id.run do
   let t := Syntax.token
   let n := Syntax.number
@@ -131,13 +154,15 @@ public structure Rule where
   let body := l [l [t "transition", l [t "exit", n 0, l [t "atom", v "Result"]], config]]
   return ⟨"crg.root-return", pat, body⟩
 
-/-- Fuel bounds syntax depth; the two shipped rule trees are far below it. -/
+/-- Fuel bounds syntax depth; the shipped rule trees are far below it. -/
 @[expose] public def renderFuel : Nat → Syntax → String
   | 0, _ => ""
   | _ + 1, .token text => text
   | _ + 1, .number n => if n = 0 then "0" else if n = 1 then "1" else "unsupported-number"
   | _ + 1, .variable name => name
   | n + 1, .list items => "[" ++ items.foldr (fun item acc => renderFuel n item ++ " " ++ acc) "" ++ "]"
+  | n + 1, .append left right =>
+    "(append " ++ renderFuel n left ++ " " ++ renderFuel n right ++ ")"
   | n + 1, .prefix items tail =>
     "[" ++ items.foldr (fun item acc => renderFuel n item ++ " " ++ acc) "" ++ " | " ++ renderFuel n tail ++ "]"
 
@@ -177,6 +202,34 @@ public theorem run_self (env rest queue mailbox : List SValue) (name : String) :
           .list (.list [.string name, .list [.symbol "pid", .integer 0]] :: env),
           .list rest, .list queue, .list mailbox, .symbol "running"]]]]]) := by
   simp [run, selfRule, matchPattern, matchList, matchPrefix, bind, lookup, evaluate, evaluateList]
+
+/-- The send pattern checks both the caller PID and the literal target PID,
+then appends one signal to the existing queue. -/
+public theorem run_send (env rest queue mailbox : List SValue) (name message : String) :
+    run sendRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer 0, .list env,
+        .list (.list [.symbol "send", .string name, .list [.symbol "literal", .list [.symbol "pid", .integer 0]],
+          .list [.symbol "literal", .list [.symbol "atom", .string message]]] :: rest),
+        .list queue, .list mailbox, .symbol "running"]]]) =
+      some (.list [.list [.symbol "transition", .list [.symbol "send", .integer 0, .integer 0,
+        .list [.symbol "atom", .string message]],
+        .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
+          .list (.list [.string name, .list [.symbol "atom", .string message]] :: env),
+          .list rest, .list (queue ++ [.list [.symbol "signal", .integer 0, .list [.symbol "atom", .string message]]]),
+          .list mailbox, .symbol "running"]]]]]) := by
+  simp [run, sendRule, matchPattern, matchList, matchPrefix, bind, lookup, evaluate, evaluateList]
+
+/-- A non-root caller or non-root destination cannot match this rule. -/
+public theorem send_rejects_wrong_pid (env rest queue mailbox : List SValue) (name message : String)
+    (caller target : Int) (wrong : caller ≠ 0 ∨ target ≠ 0) :
+    run sendRule (.list [.symbol "configuration", .integer 1,
+      .list [.list [.symbol "process", .integer caller, .list env,
+        .list (.list [.symbol "send", .string name, .list [.symbol "literal", .list [.symbol "pid", .integer target]],
+          .list [.symbol "literal", .list [.symbol "atom", .string message]]] :: rest),
+        .list queue, .list mailbox, .symbol "running"]]]) = some (.list []) := by
+  rcases wrong with bad | bad
+  · simp [run, sendRule, matchPattern, matchList, Ne.symm bad]
+  · simp [run, sendRule, matchPattern, matchList, matchPrefix, bind, Ne.symm bad]
 
 /-- For all proper-list payloads, interpreting the extracted return rule emits
 the literal exit and retains the diagnostic queue and mailbox. -/

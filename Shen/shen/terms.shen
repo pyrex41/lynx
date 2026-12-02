@@ -533,6 +533,7 @@
   "Erlang.maps" "is_key" 2 -> true
   "Erlang.maps" "put" 3 -> true
   "Erlang.maps" "remove" 2 -> true
+  "Erlang.maps" "from_keys" 2 -> true
   "Erlang.maps" "from_list" 1 -> true
   _ _ _ -> false)
 
@@ -668,6 +669,7 @@
   "Erlang.maps" "remove" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
   "Erlang.maps" "remove" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
   "Erlang.maps" "remove" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
+  "Erlang.maps" "from_keys" [Keys Value] Context -> (st.map-from-keys Keys Value Context [])
   "Erlang.maps" "from_list" [List] Context -> (st.map-from-list List Context)
   "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
   "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
@@ -960,6 +962,14 @@
 (define st.list-remove-after
   [removed Tail] Head -> [removed [ev-cons Head Tail]]
   unknown _ -> unknown)
+(define st.map-from-keys
+  [ev-nil] _ _ Pairs -> [ok [ev-map (reverse Pairs)]]
+  [ev-cons Key Tail] Value Context Pairs ->
+    (st.map-from-keys Tail Value Context [[Key Value] | Pairs])
+  [ev-var Name] _ Context _ ->
+    (st.symbolic-list-error Name Context "symbolic map keys list is undecided")
+  _ _ _ _ -> [error "error" [ev-atom "badarg"]])
+
 (define st.map-from-list
   [ev-nil] _ -> [ok [ev-map []]]
   [ev-cons [ev-tuple [K V]] Tail] Context ->

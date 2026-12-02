@@ -102,6 +102,23 @@ class TermHelpersTests(unittest.TestCase):
             '[ok [ev-atom error]] [ok [ev-int 2]] [ok [ev-int 3]]]',
         )
 
+    def test_map_from_keys_distinguishes_exact_keys_and_rejects_improper_lists(self):
+        out = self.eval(
+            '[(let Result (st.builtin "Erlang.maps" "from_keys" '
+            '   [[ev-cons [ev-int "1"] [ev-cons [ev-atom "1"] '
+            '    [ev-cons [ev-int "1"] [ev-nil]]]] [ev-atom "value"]] []) '
+            '   (st.map-size-result (hd (tl (hd (tl Result)))))) '
+            ' (st.builtin "Erlang.maps" "from_keys" '
+            '   [[ev-cons [ev-int "1"] [ev-atom "tail"]] [ev-atom "value"]] []) '
+            ' (st.builtin "Erlang.maps" "from_keys" '
+            '   [[ev-cons [ev-int "1"] [ev-var "tail"]] [ev-atom "value"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-int 2]] [error error [ev-atom badarg]] '
+            '[blocked symbolic map keys list is undecided]]',
+        )
+
     def test_unknown_symbolic_key_comparison_blocks_lookup(self):
         out = self.eval('(st.map-find [ev-var "key"] '
                         '[[[ev-int "1"] [ev-atom "value"]]] [])')

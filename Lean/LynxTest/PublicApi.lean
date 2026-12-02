@@ -17,7 +17,7 @@ public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedDriverWitness
+public import Lynx.Shen.GeneratedPickSource
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1218,6 +1218,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.matchPrefix",
   "Lynx.Shen.GeneratedShenSyntax.modeledCall",
   "Lynx.Shen.GeneratedShenSyntax.nextProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.pickProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.pickSource",
   "Lynx.Shen.GeneratedShenSyntax.portableEventEncoding",
   "Lynx.Shen.GeneratedShenSyntax.portableEventMeaning",
   "Lynx.Shen.GeneratedShenSyntax.procedureSourceMatches",
@@ -1239,6 +1241,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.run",
   "Lynx.Shen.GeneratedShenSyntax.runDispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.runDriverSource",
+  "Lynx.Shen.GeneratedShenSyntax.runPickSource",
   "Lynx.Shen.GeneratedShenSyntax.runReceiveSource",
   "Lynx.Shen.GeneratedShenSyntax.runSource",
   "Lynx.Shen.GeneratedShenSyntax.samePortableEvent",
@@ -1260,6 +1263,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.stepRouteProcedure",
   "Lynx.Shen.GeneratedShenSyntax.transitionFoundProcedure",
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",
+  "Lynx.Shen.GeneratedShenSyntax.withSourcePick",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy.wait",
   "Lynx.Shen.HandleRuleSpec.MailboxExpr",
@@ -1510,6 +1514,9 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SingleRootCoreScheduler.Phase",
   "Lynx.Shen.SingleRootCoreScheduler.sourceReceive",
   "Lynx.Shen.SingleRootJson.decode",
+  "Lynx.Shen.SingleRootPortableReplay.check",
+  "Lynx.Shen.SingleRootPortableReplay.eventAllowed",
+  "Lynx.Shen.SingleRootPortableReplay.valid",
   "Lynx.Shen.SingleRootReaches.goalLeaf",
   "Lynx.Shen.SingleRootReaches.witness",
   "Lynx.Shen.SingleRootReplay.Choice",

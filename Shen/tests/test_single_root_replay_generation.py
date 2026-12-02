@@ -52,6 +52,7 @@ class ReplayGenerationTests(unittest.TestCase):
             for relative in ("Shen/scripts/generate_single_root_replay_ops.py",
                              "Shen/spec/single_root_replay_ops.json",
                              "Shen/shen/single_root_replay_generated.shen",
+                             "Shen/shen/single_root_replay_pick.shen",
                              "Shen/shen/single_root_replay_self.shen",
                              "Shen/shen/single_root_replay_send.shen",
                              "Shen/shen/single_root_replay_handle.shen",
@@ -72,7 +73,7 @@ class ReplayGenerationTests(unittest.TestCase):
             stale = subprocess.run(["python3", str(script), "--check"], cwd=root,
                                    text=True, capture_output=True, timeout=20)
             self.assertNotEqual(stale.returncode, 0)
-            self.assertIn("single_root_replay_generated.shen", stale.stderr)
+            self.assertIn("single_root_replay_pick.shen", stale.stderr)
             self.assertIn("SingleRootReplayGenerated.lean", stale.stderr)
 
     def test_decision_tree_mutation_changes_both_targets(self):

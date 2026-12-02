@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedDriverWitness
+import Lynx.Shen.GeneratedPickSource
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -139,9 +139,22 @@ example (external : String → List Lynx.Shen.GeneratedShenSyntax.SValue →
       some (.list [.symbol "rejected", .symbol "fuel"]) := by
   exact Lynx.Shen.GeneratedShenSyntax.source_fuel_rejected external 0 _ _ _ _ []
 
+/-- The source-linked pick keeps index ordering and rejects unsupported indices. -/
+example : Lynx.Shen.GeneratedShenSyntax.runPickSource 1 [.symbol "first", .symbol "second"] =
+    some (.list [.symbol "found", .symbol "second"]) := by
+  rw [Lynx.Shen.GeneratedShenSyntax.pick_source_exact]
+  rfl
+example : Lynx.Shen.GeneratedShenSyntax.runPickSource 2 [.symbol "first", .symbol "second"] =
+    some (.symbol "missing") := by
+  rw [Lynx.Shen.GeneratedShenSyntax.pick_source_exact]
+  rfl
+
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedPickSource
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.pick_source_exact
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_pick_discharges
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverContracts
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverWitness
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_driver_step

@@ -1038,6 +1038,24 @@ class KernelBoundaryTests(unittest.TestCase):
             self.verified(fixture(arity=1, requires=requires, body=negated), proof)
             self.rejected(fixture(arity=1, requires=requires, body=too_strict), proof)
 
+    def test_symbolic_integer_subtraction_cancels_with_its_original_operand(self):
+        requires = {
+            "kind": "andalso", "left": remote("is_integer", var(0)),
+            "right": remote("is_integer", var(1)), "span": [],
+        }
+        proof = node("cases-integer", "x0",
+                     node("cases-integer", "x1", node("normalize"), node("vacuous")),
+                     node("vacuous"))
+
+        def expects(expected):
+            return bind(remote("-", var(0), var(1)), "difference",
+                        bind(remote("+", var("difference"), var(1)), "sum",
+                             remote("=:=", var("sum"), expected)))
+
+        self.verified(fixture(arity=2, requires=requires, body=expects(var(0))), proof)
+        self.rejected(fixture(arity=2, requires=requires, body=expects(var(1))), proof)
+        self.rejected(fixture(arity=2, body=expects(var(0))), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

@@ -86,6 +86,8 @@
 (define sn.add-normal
   [ev-int "0"] Right -> Right
   Left [ev-int "0"] -> Left
+  [ev-var [integer-negation Value]] Value -> [ev-int "0"]
+  Value [ev-var [integer-negation Value]] -> [ev-int "0"]
   [ev-add A B] Right -> (sn.add-normal A (sn.add-normal B Right))
   [ev-int A] [ev-int B] -> [ev-int (sn.add-signed A B)]
   Left Right -> [ev-add Left Right])
@@ -191,8 +193,8 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "-" [Value Value] Context -> [ok [ev-int "0"]]
     where (= (sr.integer-status Value Context) yes)
-  "-" [Left [ev-int B]] Context -> (sr.add Left [ev-int (sn.negate B)] Context)
-    where (= (sr.integer-status Left Context) yes)
+  "-" [Left Right] Context -> [ok (sn.add-normal Left (sn.negated-integer Right))]
+    where (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "*" [Value [ev-int Unit]] Context -> (sn.multiply-unit Value Unit)
     where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))

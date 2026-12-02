@@ -117,6 +117,13 @@ public theorem subtractInteger (value amount : Int) :
       Erlang.erlang.«+/2» (.integer value) (.integer (-amount)) := by
   simp [Int.sub_eq_add_neg]
 
+/-- Subtraction followed by addition of the same integer recovers the left operand. -/
+public theorem subtractAddCancel (left right : Int) :
+    (do
+      let difference ← «-/2» (.integer left) (.integer right)
+      «+/2» difference (.integer right)) = .ok (.integer left) := by
+  simp
+
 /-- Strong induction with explicit base coverage below the first step.
 Each hypothesis gives a nonnegative index strictly smaller than the current one. -/
 public theorem nonnegativeInductionFrom (predicate : Int → Prop) (firstStep : Int)

@@ -19,6 +19,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.singletonInterval
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.intervalExcludes
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.subtractInteger
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.subtractAddCancel
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.nonnegativeInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.nonnegativeInductionFrom
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.nonnegativeInductionFromTwo

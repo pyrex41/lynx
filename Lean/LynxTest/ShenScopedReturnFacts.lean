@@ -19,6 +19,20 @@ private def symbolicCallWithVariable : StructuralCall :=
 private def symbolicCallWithLiteral : StructuralCall :=
   ⟨"Erlang.sample", "identity", [.cons (.atom "head") (.atom "tail")]⟩
 
+private def capturedLocalFunction : Term :=
+  .function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]
+
+private def functionStructuralValuation : Nat → Term
+  | 1 => capturedLocalFunction
+  | _ => .nil
+
+private def symbolicFunctionCall : StructuralCall :=
+  ⟨"Erlang.sample", "apply", [.symbol 1]⟩
+
+private def literalFunctionCall : StructuralCall :=
+  ⟨"Erlang.sample", "apply",
+    [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]]⟩
+
 example : structuralCallMatcher
     (symbolicCallWithVariable.denote sharedStructuralValuation)
     (symbolicCallWithLiteral.denote sharedStructuralValuation) = true := by
@@ -41,16 +55,50 @@ example : structuralCallMatcher
   decide
 
 example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.tuple #[.integer 3, .cons (.atom "x") .nil]]⟩
+    ⟨"Erlang.sample", "identity", [.tuple #[.integer 3, .cons (.atom "x") .nil]]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]]⟩
+    ⟨"Erlang.sample", "identity", [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]]⟩
+    ⟨"Erlang.sample", "identity", [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "different"]]⟩ = false := by
+  decide
+
+example : structuralCallMatcher
+    (symbolicFunctionCall.denote functionStructuralValuation)
+    (literalFunctionCall.denote functionStructuralValuation) = true := by
+  decide
+
+example : literalFunctionCall.denote functionStructuralValuation =
+    symbolicFunctionCall.denote functionStructuralValuation := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : (⟨"Erlang.sample", "identity", [.nil]⟩ : StructuralCall).denote (fun _ => .nil) =
+    (⟨"Erlang.sample", "identity", [.symbol 0]⟩ : StructuralCall).denote (fun _ => .nil) := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher
     ⟨"Erlang.sample", "identity", [.cons (.atom "head") (.atom "tail")]⟩
     ⟨"Erlang.sample", "identity", [.cons (.atom "other") (.atom "tail")]⟩ = false := by
   decide
 
-/-- Maps are outside this matcher fragment; the bounded matcher refuses them
-instead of treating semantic exact equality as structural identity. -/
 example : structuralCallMatcher
     ⟨"Erlang.sample", "identity", [.map []]⟩
     ⟨"Erlang.sample", "identity", [.map []]⟩ = false := by
   decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 1)]]⟩
+    ⟨"Erlang.sample", "identity", [.map [(.atom "key", .integer 2)]]⟩ = false := by
+  decide
+
 
 private def sampleCall : Call :=
   ⟨"Erlang.sample", "identity", [.integer 7]⟩

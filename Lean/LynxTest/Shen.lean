@@ -44,6 +44,14 @@ example : ([1, 2, 1] : List Nat).Perm [2, 1, 2] → False := by
   have member := Lynx.Shen.MapPermutation.mem_permutations_iff.mpr ordering
   exact (by decide +kernel : [2, 1, 2] ∉ Lynx.Shen.MapPermutation.permutations [1, 2, 1]) member
 
+private def addEntry (total value : Nat) : Except Unit Nat := .ok (total + value)
+
+example : [1, 2].foldlM addEntry 0 = [2, 1].foldlM addEntry 0 := by
+  apply Lynx.Shen.MapPermutation.foldlM_permutation addEntry (List.Perm.swap 2 1 [])
+  intro a _ b _ total
+  change (Except.ok (total + a + b) : Except Unit Nat) = .ok (total + b + a)
+  rw [Nat.add_right_comm]
+
 private def dynamicMapOrder (reject : Bool) :
     List (Nat × List Nat) → Lynx.Shen.MapPermutation.Decision Nat Nat
   | [] => .choose 0 [1, 2]

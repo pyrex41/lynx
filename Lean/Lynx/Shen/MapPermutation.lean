@@ -60,6 +60,33 @@ public theorem all_sound {input : List α} {property : List α → Bool}
     {result : List α} (ordering : input.Perm result) : property result = true :=
   List.all_eq_true.mp checked result (mem_permutations_iff.mpr ordering)
 
+private theorem fold_bind [Monad m] [LawfulMonad m]
+    (step : Result → Entry → m Result) (entries : List Entry) (initial : m Result) :
+    entries.foldl (fun state entry => state >>= fun value => step value entry) initial =
+      initial >>= fun value => entries.foldlM step value := by
+  induction entries generalizing initial with
+  | nil => simp
+  | cons head tail ih =>
+    simp only [List.foldl_cons, ih, List.foldlM_cons, bind_assoc]
+
+/-- A fold is independent of traversal order if adjacent entries commute in
+the monad, including their errors or other effects. -/
+public theorem foldlM_permutation [Monad m] [LawfulMonad m]
+    (step : Result → Entry → m Result) {left right : List Entry}
+    (ordering : left.Perm right)
+    (commute : ∀ a ∈ left, ∀ b ∈ left, ∀ state,
+      (step state a >>= fun next => step next b) = (step state b >>= fun next => step next a))
+    (initial : Result) : left.foldlM step initial = right.foldlM step initial := by
+  let run (state : m Result) (entry : Entry) := state >>= fun value => step value entry
+  have commuteRun : ∀ a ∈ left, ∀ b ∈ left, ∀ state, run (run state a) b = run (run state b) a := by
+    intro a ma b mb state
+    simp only [run, bind_assoc]
+    congr 1
+    funext value
+    exact commute a ma b mb value
+  have equal := ordering.foldl_eq' commuteRun (pure initial)
+  simpa only [run, fold_bind, pure_bind] using equal
+
 /-- An evaluation may finish, block, or reach an enumeration whose order is
 still unassigned. A finished value is true only for a successful true return;
 false records a definitive non-true outcome. -/

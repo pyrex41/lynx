@@ -390,6 +390,56 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(1, utf8["body"]), [symbolic],
                    expected=node("blocked", "UTF segment value is symbolic"))
 
+    def test_frontend_all_sized_binary_segments_preserve_bits_and_alignment(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        binary = value("bitstring", ["18", "52"], "0")
+        bits = value("bitstring", ["171", "160"], "4")
+        for name, input_value, expected in (
+            ("binary_all", binary, ok(binary)),
+            ("bitstring_all", bits, ok(bits)),
+        ):
+            with self.subTest(name=name):
+                self.probe(fixture(1, definitions[name]["body"]), [input_value], expected=expected)
+
+        mixed = definitions["binary_mixed"]["body"]
+        self.probe(fixture(2, mixed), [bits, binary],
+                   expected=ok(value("bitstring", ["53", "116", "36", "104"], "0")))
+        # OTP: byte sized binary segments reject a partial trailing byte.
+        self.probe(fixture(1, definitions["binary_all"]["body"]), [bits],
+                   expected=node("error", "error", value("atom", "badarg")))
+
+    def test_all_sized_binary_segments_require_divisibility_by_their_unit(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        constructor = next(item["body"] for item in translated["files"][0]["contents"]
+                           if item["name"] == "binary_all")
+        constructor["segments"][0]["unit"] = 3
+        program = fixture(1, constructor)
+        three_bits = value("bitstring", ["32"], "3")
+        self.probe(program, [three_bits], expected=ok(three_bits))
+        self.probe(program, [value("bitstring", ["1"], "0")],
+                   expected=node("error", "error", value("atom", "badarg")))
+
+    def test_frontend_binary_and_bitstring_tail_units_match_otp(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        outputs = {"binary_tail": value("atom", "other"),
+                   "bitstring_tail": value("tuple", [value("int", "5"), value("bitstring", ["140", "0"], "5")])}
+        for name in ("binary_tail", "bitstring_tail"):
+            body = definitions[name]["body"]
+            case = body["cases"][0]
+            program = match(var(0), [(case["patterns"][0], case["body"]),
+                                     (body["cases"][1]["patterns"][0], body["cases"][1]["body"])])
+            with self.subTest(name=name):
+                self.probe(fixture(1, program), [value("bitstring", ["177", "128"], "0")],
+                           expected=ok(outputs[name]))
+        # A binary tail requires a byte-aligned remainder; a bitstring tail accepts 5 bits.
+        binary_case = definitions["binary_tail"]["body"]["cases"]
+        binary_program = match(var(0), [(binary_case[0]["patterns"][0], binary_case[0]["body"]),
+                                        (binary_case[1]["patterns"][0], binary_case[1]["body"])])
+        bits = value("bitstring", ["181"], "0")
+        self.probe(fixture(1, binary_program), [bits], expected=ok(value("atom", "other")))
+
     def test_frontend_utf_patterns_decode_scalars_and_preserve_bitstring_tails(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
         definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}

@@ -92,7 +92,8 @@
          Width (if (= Type "integer") (sc.integer-segment! Segment Env)
            (if (element? Type ["utf8" "utf16" "utf32"])
              (sc.utf-segment! Segment Env)
-             (sr.fail "unsupported bitstring construction segment type")))
+             (if (= Type "binary") (sc.binary-segment! Segment Env)
+               (sr.fail "unsupported bitstring construction segment type"))))
       (+ Width (sc.integer-segments! More Env)))
   _ _ -> (sr.fail "bitstring segments must be an array"))
 
@@ -129,6 +130,21 @@
          Value (sc.value! (sr.get Segment "value") Env)
       32))
 
+(define sc.binary-segment!
+  Segment Env ->
+    (let Fields (sr.fields! Segment ["size" "span" "type" "unit" "value"])
+         UnitText (sr.integer (sr.get Segment "unit"))
+         UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
+                                 (not (= (sn.compare-int UnitText "256") gt)))
+                            "binary segment unit must be between 1 and 256")
+         Size (sr.get Segment "size")
+         SizeFields (sr.fields! Size ["kind" "span" "value"])
+         All (sr.require (and (= (sr.get Size "kind") "atom")
+                              (= (sr.get Size "value") "all"))
+                         "only all-sized binary construction segments are supported")
+         Value (sc.value! (sr.get Segment "value") Env)
+      0))
+
 (define sc.eval-bitstring-constructor
   Segments Env ->
     (sc.eval-bitstring-segments Segments Env []))
@@ -144,10 +160,14 @@
            Little (= (sr.get Segment "endian") "little")
            Value (sc.integer-value (sr.eval-value (sr.get Segment "value") Env))
         (sc.add-segment Value Width Little More Env Bits))
+      (if (= (sr.get Segment "type") "binary")
+        (let Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+             Value (sr.eval-value (sr.get Segment "value") Env)
+          (sc.add-binary-segment Value Unit More Env Bits))
       (let Type (sr.get Segment "type")
            Little (= (sr.get Segment "endian") "little")
            Value (sc.utf-value (sr.eval-value (sr.get Segment "value") Env))
-        (sc.add-utf-segment Value Type Little More Env Bits)))
+        (sc.add-utf-segment Value Type Little More Env Bits))))
   _ _ _ -> [blocked "malformed bitstring segments"])
 (define sc.add-segment
   [integer Value] Width Little More Env Bits ->
@@ -171,6 +191,16 @@
   invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   not-integer _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   unknown _ _ _ _ _ -> [blocked "UTF segment value is symbolic"])
+(define sc.add-binary-segment
+  [ev-bitstring Bytes LastBits] Unit More Env Bits ->
+    (let Width (sn.small-from-mag (st.bitstring-size Bytes LastBits))
+      (if (= (st.small-rem Width Unit) 0)
+        (sc.eval-bitstring-segments More Env
+          (append Bits (st.take-count Width (st.bytes-to-bits Bytes))))
+        [error "error" [ev-atom "badarg"]]))
+  Value _ _ _ _ ->
+    (if (= (sr.shape Value) unknown) [blocked "binary segment value is symbolic"]
+      [error "error" [ev-atom "badarg"]]))
 (define sc.integer-value
   [ev-int Value] -> [integer Value]
   [ev-add _ _] -> unknown

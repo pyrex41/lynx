@@ -4,8 +4,9 @@ public import Lynx.Shen.ConcurrentReference
 
 /-! A concrete oracle for a restricted, closed fragment of the experimental
 Shen message machine. This is not yet a proof about Shen or translated Core.
-It supports atom and local PID values, literal/variable expressions, and the
-self, send, infinite selective receive and return instructions. -/
+It supports atoms, integers and local PIDs, literal/variable expressions,
+and the self, spawn, send, bounded integer builtins, infinite selective receive
+and return instructions. -/
 
 namespace Lynx.Shen.ConcurrentMachine
 
@@ -13,6 +14,7 @@ open Lynx.Shen.ConcurrentReference
 
 public inductive Value where
   | atom (name : String)
+  | integer (value : Int)
   | pid (id : Nat)
   deriving Repr, DecidableEq, BEq
 
@@ -28,10 +30,12 @@ public inductive Pattern where
 
 public inductive Instruction where
   | self (name : String)
+  | spawn (name : String) (child : List Instruction)
+  | builtin (name operator : String) (arguments : List Expr)
   | send (name : String) (destination message : Expr)
   | receive (name : String) (pattern : Pattern)
   | returnValue (value : Expr)
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, BEq
 
 public inductive Status where
   | running
@@ -45,15 +49,17 @@ public structure Process where
   queue : List (Nat × Value)
   mailbox : List Value
   status : Status
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, BEq
 
 public structure Config where
   nextPid : Nat
   processes : List Process
-  deriving Repr, DecidableEq, BEq
+  deriving Repr, BEq
 
 public inductive Event where
   | self (pid : Nat)
+  | spawn (pid child : Nat)
+  | builtin (pid : Nat)
   | send (source target : Nat) (value : Value)
   | receive (pid : Nat) (value : Value)
   | handle (pid source : Nat) (value : Value)
@@ -117,12 +123,55 @@ public theorem select_length (predicate : Value → Bool) (mailbox : List Value)
 @[expose] public def update (config : Config) (process : Process) : Config :=
   {config with processes := replace process.pid process config.processes}
 
+/-- Evaluate the probe's argument list, blocking if any variable is unbound. -/
+@[expose] public def values (env : List (String × Value)) : List Expr → Option (List Value)
+  | [] => some []
+  | expression :: rest => do
+      let first ← value env expression
+      let tail ← values env rest
+      pure (first :: tail)
+
+/-- Only the bounded arithmetic and equality fragment in the Shen probe is
+modeled. Unsupported operators or arguments are not Erlang outcomes. -/
+@[expose] public def builtin (operator : String) (arguments : Option (List Value)) : Except String Value :=
+  match arguments with
+  | none => .error "unbound variable"
+  | some [.integer left, .integer right] =>
+    if operator == "add" then
+      if -1000000000 ≤ left && left ≤ 1000000000 && -1000000000 ≤ right && right ≤ 1000000000 then
+        .ok (.integer (left + right))
+      else .error "integer outside probe bound"
+    else if operator == "equal" then .ok (.atom (if left == right then "true" else "false"))
+    else .error "unsupported builtin arguments"
+  | some [left, right] =>
+    if operator == "equal" then .ok (.atom (if left == right then "true" else "false"))
+    else .error "unsupported builtin arguments"
+  | _ => .error "unsupported builtin arguments"
+
+/-- Within the supported operand bound, the addition oracle returns the exact
+mathematical integer sum. -/
+public theorem builtin_add (left right : Int)
+    (leftLower : -1000000000 ≤ left) (leftUpper : left ≤ 1000000000)
+    (rightLower : -1000000000 ≤ right) (rightUpper : right ≤ 1000000000) :
+    builtin "add" (some [.integer left, .integer right]) = .ok (.integer (left + right)) := by
+  simp [builtin, leftLower, leftUpper, rightLower, rightUpper]
+
 @[expose] public def own (config : Config) (p : Process) : List (Branch Config Event String) :=
   match p.status with
   | .done _ => []
   | .running => match p.code with
     | .self name :: rest =>
       [.step (.self p.pid) (update config {p with env := (name, .pid p.pid) :: p.env, code := rest})]
+    | .spawn name child :: rest =>
+      let parent := {p with env := (name, .pid config.nextPid) :: p.env, code := rest}
+      let childProcess : Process := ⟨config.nextPid, p.env, child, [], [], .running⟩
+      [.step (.spawn p.pid config.nextPid)
+        {nextPid := config.nextPid + 1, processes := (replace p.pid parent config.processes) ++ [childProcess]}]
+    | .builtin name operator arguments :: rest =>
+      match builtin operator (values p.env arguments) with
+      | .error reason => [.unsupported reason]
+      | .ok result =>
+        [.step (.builtin p.pid) (update config {p with env := (name, result) :: p.env, code := rest})]
     | .send name dest msg :: rest =>
       match value p.env dest, value p.env msg with
       | none, _ => [.unsupported "unbound variable"]
@@ -154,6 +203,17 @@ public theorem select_length (predicate : Value → Bool) (mailbox : List Value)
     [.step (.handle p.pid source message)
       (update config {p with queue := rest, mailbox := p.mailbox ++ [message]})]
   | _, _ => []
+
+/-- Spawn advances the parent and creates a child with the parent's old lexical
+environment; the new PID binding is visible only in the parent. -/
+public theorem own_spawn (config : Config) (p : Process) (name : String)
+    (child rest : List Instruction) (running : p.status = .running)
+    (code : p.code = .spawn name child :: rest) :
+    own config p = [.step (.spawn p.pid config.nextPid)
+      {nextPid := config.nextPid + 1,
+       processes := (replace p.pid {p with env := (name, .pid config.nextPid) :: p.env, code := rest}
+         config.processes) ++ [⟨config.nextPid, p.env, child, [], [], .running⟩]}] := by
+  simp [own, running, code]
 
 /-- Handling a signal removes exactly the FIFO head and appends its message
 behind the already handled mailbox contents. -/

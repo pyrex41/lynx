@@ -5,6 +5,7 @@ This finite executable audit is not a proof that either implementation refines
 Lynx.Concurrent or that their inputs cover all translated Core programs.
 """
 import json
+import importlib.util
 import os
 from pathlib import Path
 import subprocess
@@ -16,7 +17,7 @@ HOST = os.environ.get("LYNX_SHEN_HOST", str(ROOT / "Shen/.tools/shen-jit/build/s
 LAKE = os.environ.get("LYNX_LAKE", "lake")
 
 TAGS = {"configuration", "process", "signal", "atom", "pid", "literal", "variable",
-        "self", "send", "receive", "return", "equals", "any", "done"}
+        "self", "spawn", "builtin", "send", "receive", "return", "equals", "any", "done", "integer"}
 
 
 def shen(value):
@@ -44,7 +45,8 @@ def lean_string(value):
 
 def lean_value(value):
     tag, arg = value
-    return f"(.{tag} {lean_string(arg) if tag == 'atom' else arg})"
+    rendered = lean_string(arg) if tag == "atom" else (f"({arg} : Int)" if tag == "integer" else str(arg))
+    return f"(.{tag} {rendered})"
 
 
 def lean_expr(value):
@@ -64,6 +66,10 @@ def lean_instruction(value):
     tag = value[0]
     if tag == "self":
         return f"(.self {lean_string(value[1])})"
+    if tag == "spawn":
+        return f"(.spawn {lean_string(value[1])} {lean_list([lean_instruction(item) for item in value[2]])})"
+    if tag == "builtin":
+        return f"(.builtin {lean_string(value[1])} {lean_string(value[2])} {lean_list([lean_expr(arg) for arg in value[3]])})"
     if tag == "send":
         return f"(.send {lean_string(value[1])} {lean_expr(value[2])} {lean_expr(value[3])})"
     if tag == "receive":
@@ -141,8 +147,35 @@ def corpus():
     simultaneous = ["configuration", 1, [["process", 0, [],
         [["receive", "x", ["any"]], ["return", var("x")]],
         [["signal", 0, atom("later")]], [atom("ready")], "running"]]]
+    capture = ["configuration", 1, [process(0, [["child", atom("original")], ["root", pid(0)]], [
+        ["spawn", "child", [["send", "sent", var("root"), var("child")], ["return", var("sent")]]],
+        ["receive", "message", ["any"]], ["return", var("message")]])]]
+    intlit = lambda n: lit(["integer", n])
+    arithmetic = ["configuration", 1, [process(0, [], [
+        ["builtin", "sum", "add", [intlit(-2), intlit(3)]],
+        ["builtin", "same", "equal", [var("sum"), intlit(1)]], ["return", var("same")]])]]
+    too_large = ["configuration", 1, [process(0, [], [
+        ["builtin", "sum", "add", [intlit(1000000001), intlit(0)]], ["return", var("sum")]])]]
+    invalid_args = ["configuration", 1, [process(0, [], [
+        ["builtin", "sum", "add", [lit(atom("x")), intlit(1)]], ["return", var("sum")]])]]
+    unknown_arg = ["configuration", 1, [process(0, [], [
+        ["builtin", "sum", "add", [var("missing"), intlit(1)]], ["return", var("sum")]])]]
+    large_equal = ["configuration", 1, [process(0, [], [
+        ["builtin", "same", "equal", [intlit(1000000001), intlit(1000000001)]], ["return", var("same")]])]]
+    wrong_arity = ["configuration", 1, [process(0, [], [
+        ["builtin", "sum", "add", [intlit(1)]], ["return", var("sum")]])]]
+    unknown_operator = ["configuration", 1, [process(0, [], [
+        ["builtin", "value", "unknown", []], ["return", var("value")]])]]
+    probe_path = ROOT / "Shen/scripts/concurrent_probe.py"
+    spec = importlib.util.spec_from_file_location("concurrent_probe", probe_path)
+    probe = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(probe)
+    workers_request = json.loads((ROOT / "Shen/tests/fixtures/workers_original_request.json").read_text())
+    workers = probe.compile_law(workers_request, "Elixir.WorkersProofsTest", "sum_workers_is_three")
+    workers_initial = ["configuration", 1, [process(0, [], workers)]]
     return [self_send, selective, race, dead, unsupported, nonpid, deadlock,
-            send_dead, uncertain, premature_return, simultaneous]
+            send_dead, uncertain, premature_return, simultaneous, capture, arithmetic, too_large,
+            invalid_args, unknown_arg, large_equal, wrong_arity, unknown_operator, workers_initial]
 
 
 def main():

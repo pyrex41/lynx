@@ -191,9 +191,55 @@
                   "binary segment width must be at most 4096 bits")))
 
 (define sc.eval-bitstring-constructor
-  [Segment] Env Context ->
+  Segments Env Context ->
+    (sc.constructor-utf8-result (sc.symbolic-utf8-constructor Segments Env Context)
+      Segments Env Context))
+(define sc.constructor-utf8-result
+  missing [Segment] Env Context ->
     (sc.constructor-segment-result (sc.symbolic-whole-segment Segment Env Context) [Segment] Env)
-  Segments Env _ -> (sc.eval-bitstring-segments Segments Env []))
+  missing Segments Env _ -> (sc.eval-bitstring-segments Segments Env [])
+  Result _ _ _ -> Result)
+
+\\ Keep unknown bytes symbolic. The prefix identifies the scalar and
+\\ aligned tail, while unsupported consumers still see a symbolic value.
+(define sc.symbolic-utf8-constructor
+  [Prefix] Env Context ->
+    (sc.symbolic-utf8-prefix (sc.symbolic-utf8-scalar Prefix Env Context)
+      [ok [ev-bitstring [] "0"]])
+  [Prefix Tail] Env Context ->
+    (let Scalar (sc.symbolic-utf8-scalar Prefix Env Context)
+      (if (= Scalar missing) missing
+        (sc.symbolic-utf8-prefix Scalar (sc.symbolic-aligned-tail Tail Env Context))))
+  _ _ _ -> missing)
+(define sc.symbolic-utf8-scalar
+  Segment Env Context ->
+    (if (= (sr.get Segment "type") "utf8")
+      (sc.valid-symbolic-scalar (sr.eval-value (sr.get Segment "value") Env) Context)
+      missing))
+(define sc.valid-symbolic-scalar
+  [ev-var Name] Context ->
+    (if (and (= (sr.integer-status [ev-var Name] Context) yes)
+             (and (= (sn.integer-cut Name "0" Context) at-least)
+                  (and (= (sn.integer-cut Name "1114112" Context) below)
+                       (or (= (sn.integer-cut Name "55296" Context) below)
+                           (= (sn.integer-cut Name "57344" Context) at-least)))))
+      [scalar [ev-var Name]]
+      missing)
+  _ _ -> missing)
+(define sc.symbolic-aligned-tail
+  Segment Env Context ->
+    (if (= (sr.get Segment "type") "binary")
+      (let Size (sr.get Segment "size")
+           Unit (sr.integer (sr.get Segment "unit"))
+           Value (sr.eval-value (sr.get Segment "value") Env)
+        (if (and (and (= (sr.get Size "kind") "atom") (= (sr.get Size "value") "all"))
+                 (and (element? Unit ["1" "8"]) (= (sr.bitstring-status Value Context true) yes)))
+          [ok Value]
+          missing))
+      missing))
+(define sc.symbolic-utf8-prefix
+  [scalar Value] [ok Tail] -> [ok [ev-var [utf8-prefix Value Tail]]]
+  _ _ -> missing)
 
 (define sc.constructor-segment-result
   missing Segments Env -> (sc.eval-bitstring-segments Segments Env [])

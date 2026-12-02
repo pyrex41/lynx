@@ -760,7 +760,32 @@
       (if (= (sn.compare-int Size "4096") gt) unknown
         (let Bits (st.take-count (sn.small-from-mag Size) (st.bytes-to-bits Bytes))
           (st.match-bitstring-segments Segments Bits (st.pattern-size-env Context)))))
+  Pattern [ev-var [utf8-prefix Scalar Tail]] Context ->
+    (st.match-symbolic-utf8 (sr.array (sr.get Pattern "segments")) Scalar Tail Context)
   _ Value Context -> (sr.constructor-mismatch bitstring Value Context))
+(define st.match-symbolic-utf8
+  [First] Scalar [ev-bitstring [] "0"] Context ->
+    (st.match-symbolic-utf8-scalar First Scalar Context)
+  [First TailSegment] Scalar Tail Context ->
+    (sr.combine-match (st.match-symbolic-utf8-scalar First Scalar Context)
+      (st.match-symbolic-utf8-tail TailSegment Tail))
+  _ _ _ _ -> unknown)
+(define st.match-symbolic-utf8-scalar
+  Segment Scalar Context ->
+    (if (= (sr.get Segment "type") "utf8")
+      (st.match-pattern (sr.get Segment "value") Scalar Context)
+      unknown))
+(define st.match-symbolic-utf8-tail
+  Segment Tail ->
+    (if (= (sr.get Segment "type") "binary")
+      (let Size (sr.get Segment "size")
+           Unit (sr.integer (sr.get Segment "unit"))
+        (if (and (and (= (sr.get Size "kind") "atom") (= (sr.get Size "value") "all"))
+                 (element? Unit ["1" "8"]))
+          (st.match-bitstring-tail-value (sr.get Segment "value") Tail)
+          unknown))
+      unknown))
+
 (define st.pattern-size-env
   [] -> []
   [[[sc-pattern-env] Env] | _] -> Env

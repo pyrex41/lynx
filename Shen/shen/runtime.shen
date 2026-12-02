@@ -597,6 +597,7 @@
         (st.builtin "Erlang.erlang" Name Args Context))))
 
 (define sr.bitstring-status
+  [ev-var [utf8-prefix _ _]] _ _ -> yes
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
   [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)

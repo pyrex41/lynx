@@ -1,4 +1,5 @@
 import Lynx.Shen.BitstringCases
+import Lynx.Term.Bitstring.Matching
 import LynxTest.ProofAudit
 
 run_cmd do
@@ -6,3 +7,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.split
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.wholeBitstring
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.BitstringCases.wholeBinary
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Term.Bitstring.matchUtf8_construct

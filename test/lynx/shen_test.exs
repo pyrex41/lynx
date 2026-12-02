@@ -1020,6 +1020,15 @@ defmodule Lynx.ShenTest do
 
       def wrong(), do: String.next_codepoint(<<0x1F600::utf8, 255>>) === {<<0x1F600::utf8>>, <<>>}
 
+      def requires_tail(codepoint, tail) do
+        is_integer(codepoint) and codepoint >= 0 and codepoint <= 0x10FFFF and
+          (codepoint < 0xD800 or codepoint > 0xDFFF) and is_binary(tail)
+      end
+
+      def drops_tail(codepoint, tail) do
+        String.next_codepoint(<<codepoint::utf8, tail::binary>>) === {<<codepoint::utf8>>, <<>>}
+      end
+
       defp roundtrip(codepoint, tail) do
         String.next_codepoint(<<codepoint::utf8, tail::binary>>) === {<<codepoint::utf8>>, tail}
       end
@@ -1034,6 +1043,15 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+    refute apply(module, :drops_tail, [0x1F600, <<255, 0, 1>>])
+    invalid = %{
+      name: {:drops_tail, [Lynx.var(:codepoint), Lynx.var(:tail)]},
+      requires: :requires_tail,
+      ensures: :drops_tail,
+      proof: File.read!(Path.expand("../../Shen/proofs/string_next_codepoint.sexp", __DIR__))
+    }
+
+    assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
   end
 
   test "translated finite floats preserve comparisons and literal patterns" do

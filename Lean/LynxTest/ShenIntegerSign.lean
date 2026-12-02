@@ -9,3 +9,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.unitDivisor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.comparisonCut
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.singletonInterval
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.subtractInteger

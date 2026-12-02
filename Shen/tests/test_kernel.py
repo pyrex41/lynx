@@ -1297,6 +1297,28 @@ class KernelBoundaryTests(unittest.TestCase):
             definition["measure"] = invalid
             self.rejected(program)
 
+    def test_adjacent_integer_bounds_normalize_only_a_single_exact_value(self):
+        def andalso(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        check_range = andalso(remote("is_integer", var()), andalso(
+            remote(">=", var(), integer(-42)), remote("<", var(), integer(-41))))
+        square = bind(remote("*", var(), var()), "square", remote("=:=", var("square"), integer(1764)))
+        proof = node("cases-integer", "x0", node("cases-integer-bound", "x0", "-42",
+                     node("vacuous"), node("cases-integer-bound", "x0", "-41",
+                     node("normalize"), node("vacuous"))), node("vacuous"))
+        self.verified(fixture(1, body=square, requires=check_range), proof)
+        check_range["right"]["right"]["args"][1] = integer(-40)
+        self.rejected(fixture(1, body=square, requires=check_range), proof)
+
+    def test_symbolic_integer_subtraction_by_a_literal_normalizes(self):
+        body = bind(remote("-", var(), integer(1)), "previous",
+                    bind(remote("+", var("previous"), integer(1)), "original",
+                         remote("=:=", var("original"), var())))
+        proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+        self.verified(fixture(1, body=body, requires=remote("is_integer", var())), proof)
+        self.rejected(fixture(1, body=body), proof)
+
     def test_pooled_literals_cannot_change_contents_or_capture_variables(self):
         first = {"kind": "tuple", "elements": [integer(1)], "pooled": "table", "span": []}
         second = dict(first, span=[1])

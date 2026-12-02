@@ -1079,13 +1079,15 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
   end
 
-  test "translated OTP hex uses the same pooled lookup table in both modes" do
-    {_module, beam} =
+  test "translated OTP hex checks both modes for every byte and a longer binary" do
+    {module, beam} =
       compile_elixir("""
       def requires(mode), do: mode === :uppercase or mode === :lowercase
+      def requires_byte(byte, mode), do: requires(mode) and is_integer(byte) and byte >= 0 and byte < 256
+      def ensures(mode), do: hex_contract(<<0, 171, 255>>, mode)
+      def every_byte(byte, mode), do: hex_contract(<<byte>>, mode)
 
-      def ensures(mode) do
-        bytes = <<0, 171, 255>>
+      defp hex_contract(bytes, mode) do
         encoded = :binary.encode_hex(bytes, mode)
         :binary.decode_hex(encoded) === bytes and byte_size(encoded) === 2 * byte_size(bytes)
       end
@@ -1093,20 +1095,36 @@ defmodule Lynx.ShenTest do
       def incomplete(mode), do: ensures(mode) and mode === :uppercase
       """)
 
-    proof = ~S"""
-    (cases-atom "mode" "uppercase" (normalize)
-      (cases-atom "mode" "lowercase" (normalize) (vacuous)))
-    """
-
     law = %{
       name: {:hex_mode, [Lynx.var(:mode)]},
       requires: :requires,
       ensures: :ensures,
-      proof: proof
+      proof: hex_mode_cases("(normalize)")
+    }
+
+    byte_cases = integer_range_cases("byte", 0, 256)
+
+    checked_byte = """
+    (cases-integer "byte"
+      (cases-integer-bound "byte" "0" (vacuous)
+        (cases-integer-bound "byte" "256" #{byte_cases} (vacuous)))
+      (vacuous))
+    """
+
+    every_byte = %{
+      name: {:hex_byte, [Lynx.var(:byte), Lynx.var(:mode)]},
+      requires: :requires_byte,
+      ensures: :every_byte,
+      proof: hex_mode_cases(checked_byte)
     }
 
     opts = [backend: :shen, cache: false]
-    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+
+    for byte <- 0..255, mode <- [:uppercase, :lowercase] do
+      assert apply(module, :every_byte, [byte, mode])
+    end
+
+    assert Enum.all?(Lynx.verify(beam, [law, every_byte], opts), &(&1.status == :ok))
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :incomplete}], opts), &(&1.status == :error))
   end
 
@@ -1580,6 +1598,22 @@ defmodule Lynx.ShenTest do
       end
 
     compile_elixir(support <> "\n" <> Macro.to_string(predicates))
+  end
+
+  defp hex_mode_cases(proof) do
+    """
+    (cases-atom "mode" "uppercase" #{proof}
+      (cases-atom "mode" "lowercase" #{proof} (vacuous)))
+    """
+  end
+
+  defp integer_range_cases(_variable, lower, upper) when upper == lower + 1, do: "(normalize)"
+
+  defp integer_range_cases(variable, lower, upper) do
+    cut = div(lower + upper, 2)
+    below = integer_range_cases(variable, lower, cut)
+    at_least = integer_range_cases(variable, cut, upper)
+    ~s|(cases-integer-bound "#{variable}" "#{cut}" #{below} #{at_least})|
   end
 
   defp compile_elixir(body) do

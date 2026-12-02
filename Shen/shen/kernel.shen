@@ -194,7 +194,13 @@
   [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
     [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
   [tuple-fields Names] _ Refinements -> [ev-tuple (sk.arguments Names Refinements)]
+  Status Name Refinements -> (sk.singleton-argument Name (sn.integer-singleton Name Refinements))
+    where (element? Status [integer negative-integer nonnegative-integer])
   _ Name _ -> [ev-var Name])
+
+(define sk.singleton-argument
+  _ [integer-value Value] -> [ev-int Value]
+  Name _ -> [ev-var Name])
 
 (define sk.arguments
   [] _ -> []

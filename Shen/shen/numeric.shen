@@ -115,6 +115,19 @@
     (if (= (sn.compare-int Bound Cut) lt) (sn.integer-cut Name Cut More) at-least)
   Name Cut [_ | More] -> (sn.integer-cut Name Cut More)
   _ _ [] -> unknown)
+
+\\ The only integer in [Lower, Lower + 1) is Lower. The bounds come
+\\ from exhaustive checker branches and cannot be supplied as facts.
+(define sn.integer-singleton
+  Name Context -> (sn.find-singleton-lower Name Context Context))
+
+(define sn.find-singleton-lower
+  Name [[integer-bound Name Lower at-least] | More] Context ->
+    (if (= (sn.integer-cut Name (sn.add-signed Lower "1") Context) below)
+      [integer-value Lower]
+      (sn.find-singleton-lower Name More Context))
+  Name [_ | More] Context -> (sn.find-singleton-lower Name More Context)
+  _ [] _ -> unknown)
 (define sn.comparison-cut
   Op Bound -> (if (element? Op ["=<" ">"]) (sn.add-signed Bound "1") Bound))
 (define sn.reverse-comparison
@@ -145,6 +158,8 @@
   "-" [Value] Context -> [ok [ev-float-neg Value]]
     where (= (sr.float-status Value Context) yes)
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
+  "-" [Left [ev-int B]] Context -> (sr.add Left [ev-int (sn.negate B)] Context)
+    where (= (sr.integer-status Left Context) yes)
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)
   Op [[ev-float Sign Exp Fraction] Right] _ ->

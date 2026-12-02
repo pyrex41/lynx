@@ -64,6 +64,16 @@ public theorem comparisonCut (value cut : Int) :
       (∀ lower, lower ≤ cut → cut ≤ value → lower ≤ value) := by
   refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> omega
 
+/-- Adjacent inclusive lower and exclusive upper bounds determine one integer. -/
+public theorem singletonInterval (value lower : Int) (lo : lower ≤ value)
+    (hi : value < lower + 1) : value = lower := by omega
+
+/-- Subtracting a literal integer is addition by its negation. -/
+public theorem subtractInteger (value amount : Int) :
+    Erlang.erlang.«-/2» (.integer value) (.integer amount) =
+      Erlang.erlang.«+/2» (.integer value) (.integer (-amount)) := by
+  simp [Erlang.erlang.«-/2», Int.sub_eq_add_neg]
+
 /-- A checked integer divided by one is unchanged, and either unit divisor
 has zero remainder. -/
 public theorem unitDivisor (value : Int) :

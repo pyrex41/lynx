@@ -215,6 +215,19 @@ class KernelBoundaryTests(unittest.TestCase):
         invalid = float_literal(False, 0, 2**52)
         self.rejected(fixture(body=remote("is_float", invalid)))
 
+    def test_bounded_integer_guard_checks_exact_range_and_bound_types(self):
+        limit = 2**100 + 1
+        for value, lower, upper, accepted in (
+            (limit, limit, limit, True),
+            (limit + 1, limit, limit, False),
+            (limit, limit + 1, limit, False),
+            (-limit, -limit, 0, True),
+        ):
+            program = fixture(body=remote("is_integer", integer(value), integer(lower), integer(upper)))
+            (self.verified if accepted else self.rejected)(program)
+        invalid = remote("is_integer", atom("not_integer"), atom("invalid_bound"), integer(1))
+        self.verified(fixture(body=returned(atom("false")), requires=invalid), node("vacuous"))
+
     def test_float_case_split_preserves_the_original_argument_domain(self):
         requirement = remote("is_float", var(0))
         program = fixture(1, remote("is_number", var(0)), requirement)

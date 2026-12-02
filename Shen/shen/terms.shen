@@ -1113,6 +1113,7 @@
   "Erlang.erlang" "is_reference" 1 -> true
   "Erlang.erlang" "node" 0 -> true
   "Erlang.erlang" "node" 1 -> true
+  "Erlang.erlang" "is_integer" 3 -> true
   "Erlang.erlang" "is_tuple" 1 -> true
   "Erlang.erlang" "is_atom" 1 -> true
   "Erlang.erlang" "is_list" 1 -> true
@@ -1179,6 +1180,8 @@
   "Erlang.erlang" "node" [V] Context ->
     (if (st.undecided-shape? V Context) [blocked "symbolic node argument is undecided"]
       [error "error" [ev-atom "badarg"]])
+  "Erlang.erlang" "is_integer" [Value Lower Upper] Context ->
+    (st.integer-within Value Lower Upper Context)
   "Erlang.erlang" "is_tuple" [V] _ -> (st.known-shape-bool V tuple)
   "Erlang.erlang" "is_map" [V] _ -> (st.known-shape-bool V map)
   "Erlang.erlang" "is_atom" [[ev-atom _]] _ -> [ok [ev-atom "true"]]
@@ -1399,6 +1402,21 @@
   Value Shape Context ->
     (if (= (sr.shape Value) Shape) yes
       (if (st.undecided-shape? Value Context) unknown no)))
+
+(define st.integer-within
+  [ev-int Value] [ev-int Lower] [ev-int Upper] _ ->
+    [ok [ev-atom (if (and (not (= (sn.compare-int Value Lower) lt))
+                         (not (= (sn.compare-int Value Upper) gt))) "true" "false")]]
+  Value [ev-int Lower] [ev-int Upper] Context ->
+    (if (or (= (sn.compare-int Lower Upper) gt) (= (sr.integer-status Value Context) no))
+      [ok [ev-atom "false"]]
+      [blocked "symbolic bounded integer test is undecided"])
+  Value Lower Upper Context ->
+    (let Bounds (sr.and-status (sr.integer-status Lower Context) (sr.integer-status Upper Context))
+      (if (= Bounds no) [error "error" [ev-atom "badarg"]]
+        (if (and (= Bounds yes) (= (sr.integer-status Value Context) no))
+          [ok [ev-atom "false"]]
+          [blocked "symbolic bounded integer test is undecided"]))))
 
 (define st.is-function1
   [ev-function _ _ _ _ _] _ -> [ok [ev-atom "true"]]

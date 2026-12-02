@@ -900,6 +900,21 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(fixture(arity=1, requires=requires, body=remote("<", left, right)), proof)
         self.rejected(fixture(arity=1, requires=requires, body=remote("not", var())), proof)
 
+    def test_bitstring_refinement_preserves_arithmetic_exceptions(self):
+        requires = remote("is_bitstring", var())
+        proof = node("cases-bitstring", "x0", node("normalize"), node("normalize"), node("vacuous"))
+        for operator in ("+", "-", "*", "/", "div", "band"):
+            with self.subTest(operator=operator):
+                catches_badarith = {
+                    "kind": "try", "vars": [var("result")],
+                    "computation": remote(operator, var(), integer(1)),
+                    "body": returned(atom("false")), "exception_vars": [var("class"), var("reason")],
+                    "handler": remote("=:=", var("reason"), atom("badarith")), "span": [],
+                }
+                self.verified(fixture(arity=1, requires=requires, body=catches_badarith), proof)
+                catches_badarith["handler"] = remote("=:=", var("reason"), atom("badarg"))
+                self.rejected(fixture(arity=1, requires=requires, body=catches_badarith), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

@@ -546,6 +546,8 @@
   Left Right -> (sn.add-normal Left Right))
 
 (define sr.add
+  Left Right Context -> [error "error" [ev-atom "badarith"]]
+    where (or (sr.nonnumeric-in-context? Left Context) (sr.nonnumeric-in-context? Right Context))
   [ev-float Sign Exp Fraction] Right _ ->
     (sn.float-arithmetic "+" [ev-float Sign Exp Fraction] Right)
   Left [ev-float Sign Exp Fraction] _ ->
@@ -554,9 +556,7 @@
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))
       [ok (sr.add-normal Left Right)]
-      (if (or (sr.nonnumeric? Left) (sr.nonnumeric? Right))
-          [error "error" [ev-atom "badarith"]]
-          [blocked "addition requires a known numeric case"])))
+      [blocked "addition requires a known numeric case"]))
 
 (define sr.truth-result
   yes -> [ok [ev-atom "true"]]
@@ -666,6 +666,9 @@
           (if (= (sr.float-status Value Context) yes) float
             (if (= (sr.bitstring-status Value Context false) yes) bitstring unknown)))
         Shape)))
+
+(define sr.nonnumeric-in-context?
+  Value Context -> (not (element? (sr.shape-in-context Value Context) [unknown integer float])))
 
 (define sr.builtin
   "is_integer" [Value] Context -> (sr.truth-result (sr.integer-status Value Context))

@@ -152,6 +152,9 @@
         [ok [ev-atom (if (= (= Status below) (element? Op ["<" "=<"])) "true" "false")]])))
 
 (define sn.numeric
+  Op Args Context -> (sn.bad)
+    where (and (element? Op ["+" "-" "*" "/" "div" "rem" "bnot" "band" "bor" "bxor" "bsl" "bsr"])
+               (sn.badarith-args? Args Context))
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
   "+" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "+" [Value] Context ->
@@ -241,8 +244,7 @@
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
-  _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)
-    [blocked "integer operation requires concrete integers"]))
+  _ _ _ -> [blocked "integer operation requires concrete integers"])
 (define sn.zero-bound
   Op _ negative-integer _ _ -> [ok [ev-atom (if (element? Op ["<" ">"]) "true" "false")]]
   Op _ nonnegative-integer _ _ -> [ok [ev-atom (if (element? Op [">=" "=<"]) "true" "false")]]
@@ -259,8 +261,9 @@
         (sn.bad)
         [blocked "addition requires a known integer case"])))
 (define sn.badarith-args?
-  [] -> false
-  [Value | More] -> (or (sr.nonnumeric? Value) (sn.badarith-args? More)))
+  [] _ -> false
+  [Value | More] Context ->
+    (or (sr.nonnumeric-in-context? Value Context) (sn.badarith-args? More Context)))
 (define sn.rounding-unknown
   Value ->
     (if (sr.nonnumeric? Value) [error "error" [ev-atom "badarg"]]

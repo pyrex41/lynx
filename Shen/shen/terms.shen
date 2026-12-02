@@ -1,6 +1,16 @@
 \\ Tuple and map support for the conservative Lynx term runtime.
 
 (define st.value-kind!
+  "function" Node Env ->
+    (let Fields (sr.fields! Node ["kind" "external" "module" "name" "arity" "captures" "span"])
+         External (sr.require (element? (sr.get Node "external") [jtrue jfalse])
+                              "function external flag must be boolean")
+         Module (sr.require (string? (sr.get Node "module")) "function module must be a string")
+         Name (sr.require (string? (sr.get Node "name")) "function name must be a string")
+         Arity (sr.integer (sr.get Node "arity"))
+         ArityOK (sr.require (sr.digits? Arity)
+                             "function arity must be a nonnegative integer")
+      (sr.values! (sr.array (sr.get Node "captures")) Env))
   "tuple" Node Env ->
     (let Fields (sr.fields! Node ["kind" "elements" "span"])
          Items (sr.array (sr.get Node "elements"))
@@ -25,6 +35,10 @@
   _ _ -> (sr.fail "malformed map entries"))
 
 (define st.eval-value-kind
+  "function" Node Env ->
+    [ev-function (sr.get Node "external") (sr.get Node "module") (sr.get Node "name")
+                 (sr.integer (sr.get Node "arity"))
+                 (sr.eval-values (sr.array (sr.get Node "captures")) Env)]
   "tuple" Node Env -> [ev-tuple (sr.eval-values (sr.array (sr.get Node "elements")) Env)]
   "map" Node Env -> [ev-map (st.eval-pairs (sr.array (sr.get Node "entries")) Env)]
   "var" Node Env -> (sr.eval-value-kind "var" Node Env)
@@ -176,6 +190,8 @@
       (st.match-map-pattern More Pairs Context)))
 
 (define st.builtin?
+  "Erlang.erlang" "is_function" 1 -> true
+  "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "element" 2 -> true
   "Erlang.erlang" "setelement" 3 -> true
@@ -202,6 +218,9 @@
   _ _ _ -> false)
 
 (define st.builtin
+  "Erlang.erlang" "is_function" [Value] Context -> (st.is-function1 Value Context)
+  "Erlang.erlang" "is_function" [Value Arity] Context ->
+    (st.is-function2 Value Arity Context)
   \\ OTP lowers maps:get/2 and maps:is_key/2 to these guard BIFs. Their
   \\ definitions in Guards.lean have the same exact-key/error semantics.
   "Erlang.erlang" "map_get" Args Context -> (st.builtin "Erlang.maps" "get" Args Context)
@@ -278,6 +297,28 @@
   "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
   "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
   _ _ _ _ -> (sr.fail "unsupported module passed to term builtin"))
+
+(define st.is-function1
+  [ev-function _ _ _ _ _] _ -> [ok [ev-atom "true"]]
+  Value Context ->
+    (if (or (not (= (sr.shape Value) unknown))
+            (= (sr.integer-status Value Context) yes))
+      [ok [ev-atom "false"]]
+      [blocked "symbolic function predicate is undecided"]))
+
+(define st.is-function2
+  _ [ev-var _] _ -> [blocked "symbolic function arity is undecided"]
+  _ [ev-add _ _] _ -> [blocked "symbolic function arity is undecided"]
+  Value [ev-int Arity] Context ->
+    (let Exact (sr.canonical-int Arity)
+      (if (sr.digits? Exact) (st.is-function2-valid Value Exact Context)
+        [error "error" [ev-atom "badarg"]]))
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.is-function2-valid
+  [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
+  [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
+  Value _ Context -> (st.is-function1 Value Context))
 
 (define st.pairs-list
   [] -> [ev-nil]

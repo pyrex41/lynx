@@ -364,6 +364,7 @@
   [ev-cons _ _] _ -> no
   [ev-tuple _] _ -> no
   [ev-map _] _ -> no
+  [ev-function _ _ _ _ _] _ -> no
   _ _ -> unknown)
 
 (define sr.refinement-status
@@ -377,6 +378,7 @@
   [ev-cons _ _] -> true
   [ev-tuple _] -> true
   [ev-map _] -> true
+  [ev-function _ _ _ _ _] -> true
   _ -> false)
 
 \\ Associativity and additive zero apply only AFTER both operands have
@@ -426,6 +428,7 @@
   [ev-cons _ _] -> cons
   [ev-tuple _] -> tuple
   [ev-map _] -> map
+  [ev-function _ _ _ _ _] -> function
   _ -> unknown)
 
 (define sr.definitely-distinct?

@@ -178,6 +178,12 @@ class KernelBoundaryTests(unittest.TestCase):
             for row in table
         ])
 
+    def test_arbitrary_term_is_not_assumed_to_be_nonfunction(self):
+        body = {"kind": "bind", "vars": [var(1)],
+                "computation": remote("is_function", var(0)),
+                "body": remote("==", var(1), atom("false")), "span": []}
+        self.rejected(fixture(arity=1, body=body))
+
     def test_return_judgment_uses_only_the_original_conditional_law(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         law = program["files"][1]["contents"][0]

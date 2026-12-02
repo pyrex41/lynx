@@ -278,6 +278,55 @@ class RuntimeBoundaryTests(unittest.TestCase):
             invalid.update(change)
             self.probe(invalid, rejected=True)
 
+    def test_function_value_metadata_and_is_function_predicates(self):
+        callback = {"kind": "function", "external": False, "module": "higher_order",
+                    "name": "callback", "arity": 1, "captures": [], "span": []}
+        function_value = bind(returned(callback), 0, remote("is_function", var(0)))
+        self.probe(fixture(body=function_value))
+        function_arity = bind(returned(callback), 0, remote("is_function", var(0), integer(1)))
+        self.probe(fixture(body=function_arity))
+        wrong_arity = bind(returned(callback), 0, remote("is_function", var(0), integer(2)))
+        self.probe(fixture(body=wrong_arity),
+                   expected=ok(value("atom", "false")))
+        nonfunction = bind(returned(atom("hello")), 0, remote("is_function", var(0)))
+        self.probe(fixture(body=nonfunction),
+                   expected=ok(value("atom", "false")))
+
+        symbolic = fixture(1, remote("is_function", var()))
+        self.probe(symbolic, [value("var", "term")],
+                   expected=node("blocked", "symbolic function predicate is undecided"))
+        self.probe(symbolic, [value("var", "term")], [["term", Symbol("integer")]],
+                   expected=ok(value("atom", "false")))
+        symbolic_callback = fixture(1, remote("is_function", var(), integer(1)))
+        self.probe(symbolic_callback, [value("var", "term")],
+                   expected=node("blocked", "symbolic function predicate is undecided"))
+        self.probe(fixture(body=remote("is_function", atom("hello"), atom("one"))),
+                   expected=node("error", "error", value("atom", "badarg")))
+        self.probe(fixture(body=remote("is_function", atom("hello"), integer(-1))),
+                   expected=node("error", "error", value("atom", "badarg")))
+
+        symbolic_arity = fixture(1, bind(remote("+", var(), integer(1)), 1,
+                                         remote("is_function", atom("hello"), var(1))))
+        self.probe(symbolic_arity, [value("var", "n")], [["n", Symbol("integer")]],
+                   expected=node("blocked", "symbolic function arity is undecided"))
+
+        huge_arity = 10**200 + 17
+        huge_callback = copy.deepcopy(callback)
+        huge_callback["arity"] = huge_arity
+        exact_huge = bind(returned(huge_callback), 0,
+                          remote("is_function", var(0), integer(huge_arity)))
+        self.probe(fixture(body=exact_huge))
+        off_by_one = bind(returned(huge_callback), 0,
+                          remote("is_function", var(0), integer(huge_arity + 1)))
+        self.probe(fixture(body=off_by_one), expected=ok(value("atom", "false")))
+
+        for field, malformed in (("external", "false"), ("arity", -1),
+                                 ("captures", {"kind": "nil", "span": []})):
+            invalid = copy.deepcopy(callback)
+            invalid[field] = malformed
+            self.probe(fixture(body=bind(returned(invalid), 0,
+                                         remote("is_function", var(0)))), rejected=True)
+
 
 if __name__ == "__main__":
     unittest.main()

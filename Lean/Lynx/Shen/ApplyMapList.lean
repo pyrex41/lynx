@@ -8,8 +8,15 @@ public import Lynx.Shen.Reference
 The Shen checker accepts `apply-map-list` only for this shape: a pure map
 function that dispatches through the sole program function table, a
 `proper_list(Input) andalso lists:member(Callback, Functions)` requirement,
-and an ensure helper that checks `is_list(map(Input, Callback))`. The semantic
-fields below are the equations validated by the source-body matcher. -/
+and an ensure helper that checks `is_list(map(Input, Callback))`. This module
+formalizes the finite-case transport and list-induction argument abstractly;
+it does not parse JSON or prove that the Shen source matcher validates the
+Lean definitions in the translated fixture. The concrete source/evaluator
+bridge is the generated `Erlang.higher_order.laws.map_returns_list/2` proof,
+which unfolds `map/2`, dispatches through `Erlang.program.fun_table`, and
+checks the actual `is_list/1` result. The missing formal connection is a
+checked Lean witness that the Shen matcher’s accepted JSON/table shape maps to
+those generated Lean definitions. -/
 
 namespace Lynx.Shen.ApplyMapList
 
@@ -158,10 +165,10 @@ public def OriginalExpectation (callback input : Term) : Prop :=
 sole pure, non-dispatching `Erlang.program.fun_table` selected by apply. -/
 private theorem fixture_source_shape_valid : fixtureSource.valid := fixtureSource_valid
 
-/-- Constructive soundness of the original quantified map law. Its premise is
-the translated `proper_list(Input) andalso lists:member(Callback, Functions)`;
-its conclusion exhibits the successful `map(Input, Callback)` result and the
-fact checked by the original `is_list/1` expectation. -/
+/-- Constructive finite-case/list-induction transport for the fixture's
+quantified map law. `MapResult` abstracts the successful return equations
+validated by the accepted body shape; this theorem does not itself connect
+those equations to the generated `«map/2»` evaluator (see the module note). -/
 public theorem originalLaw_sound (callback input : Term)
     (requires : OriginalRequires callback input) :
     OriginalExpectation callback input := by

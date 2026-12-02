@@ -145,9 +145,9 @@ example (callback : Term)
   · exact Or.inr rfl
 
 example (callback input : Term)
-    (requires : Lynx.Shen.ApplyMapList.OriginalRequires callback input) :
+    (precondition : Lynx.Shen.ApplyMapList.OriginalRequires callback input) :
     Lynx.Shen.ApplyMapList.OriginalExpectation callback input :=
-  Lynx.Shen.ApplyMapList.originalLaw_sound callback input requires
+  Lynx.Shen.ApplyMapList.originalLaw_sound callback input precondition
 
 end LynxTest.Shen
 
@@ -164,4 +164,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.listInductionSound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.lookupReturnFact_sound #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerExpression.normalize_sound #[``propext, ``Quot.sound]
-  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ApplyMapList.originalLaw_sound #[``propext, ``Quot.sound]
+  -- Exact membership reaches Term.compareExact_eq_closed_function, whose
+  -- existing comparison proof uses Classical.choice for the recursive Term.
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ApplyMapList.originalLaw_sound
+    #[``propext, ``Classical.choice, ``Quot.sound]

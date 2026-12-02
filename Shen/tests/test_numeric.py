@@ -39,6 +39,25 @@ class NumericPrimitiveTests(unittest.TestCase):
         atom = "true" if expected else "false"
         self.assertIn(f"[ev-atom {atom}]", output, output)
 
+    def test_integer_sign_comparisons_and_symbolic_zero_divisors(self):
+        variable = '[ev-var "n"]'
+        zero = '[ev-int "0"]'
+        for sign in ("negative-integer", "nonnegative-integer"):
+            negative = sign == "negative-integer"
+            context = f'[["n" {sign}]]'
+            comparisons = (
+                ("<", variable, zero, negative), (">", zero, variable, negative),
+                (">=", variable, zero, not negative), ("=<", zero, variable, not negative),
+            )
+            for op, left, right, expected in comparisons:
+                with self.subTest(op=op, sign=sign):
+                    atom = "true" if expected else "false"
+                    self.assertEqual(self.expr(f'(sn.builtin "{op}" [{left} {right}] {context})').strip(),
+                                     f"[ok [ev-atom {atom}]]")
+        for op in ("div", "rem"):
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{variable} {zero}] [])').strip(),
+                             "[error error [ev-atom badarith]]")
+
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)
         cases = [(0, 1), (1, -1), (-(2**200), 2**199)]

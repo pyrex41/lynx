@@ -849,53 +849,52 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(missing, &(&1.status == :error)), inspect(missing, pretty: true)
   end
 
-  test "both integer sign cases propagate div and rem zero through compiled Elixir Integer" do
-    {_module, beam} =
-      compile_elixir("""
-      def requires(a), do: is_integer(a)
-      def ensures(a), do: mod_zero(a) and floor_zero(a) and ceil_zero(a)
-      def false_for_negative(a), do: a >= 0
+  @tag skip: not function_exported?(Integer, :ceil_div, 2)
+  test "the original Elixir Integer zero-divisor law verifies in both sign cases" do
+    example = Path.expand("../../examples/elixir/integer.exs", __DIR__)
+    {:__block__, _, expressions} = Code.string_to_quoted!(File.read!(example), file: example)
 
-      defp mod_zero(a) do
-        try do
-          Integer.mod(a, 0)
-          false
-        catch
-          :error, :badarith -> true
-        end
+    {:defmodule, _, [_name, [do: {:__block__, _, body}]]} =
+      Enum.find(expressions, &match?({:defmodule, _, _}, &1))
+
+    names = [:zero_divisor_raises, :mod_zero_raises, :floor_zero_raises, :ceil_zero_raises]
+
+    definitions =
+      for {kind, _, [{name, _, _} | _]} = definition <- body,
+          kind in [:def, :defp] and name in names,
+          do: definition
+
+    {_, {dividend, opts}} =
+      Macro.prewalk(body, nil, fn
+        {:law, _, [{:zero_divisor_raises_badarith, _, [dividend]}, opts]} = node, _acc ->
+          {node, {dividend, opts}}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    helpers =
+      quote do
+        unquote_splicing(definitions)
+        def requires(unquote(dividend)), do: unquote(Keyword.fetch!(opts, :requires))
+        def ensures(unquote(dividend)), do: unquote(Keyword.fetch!(opts, :expects))
+        def false_for_negative(value), do: value >= 0
       end
 
-      defp floor_zero(a) do
-        try do
-          Integer.floor_div(a, 0)
-          false
-        catch
-          :error, :badarith -> true
-        end
-      end
-
-      defp ceil_zero(a) do
-        try do
-          Integer.ceil_div(a, 0)
-          false
-        catch
-          :error, :badarith -> true
-        end
-      end
-      """)
+    {_module, beam} = compile_elixir(Macro.to_string(helpers))
 
     law = %{
-      name: {:zero_divisor_raises_badarith, [Lynx.var(:a)]},
+      name: {:zero_divisor_raises_badarith, [Lynx.var(:dividend)]},
       requires: :requires,
       ensures: :ensures,
-      proof: ~S|(cases-integer "a" (cases-integer-sign "a" (normalize) (normalize)) (vacuous))|
+      proof: ~S|(cases-integer "dividend" (cases-integer-sign "dividend" (normalize) (normalize)) (vacuous))|
     }
 
     assert Enum.all?(Lynx.verify(beam, [law], backend: :shen, cache: false), &(&1.status == :ok))
 
     for invalid <- [
           %{law | ensures: :false_for_negative},
-          %{law | proof: ~S|(cases-integer-sign "a" (normalize) (normalize))|}
+          %{law | proof: ~S|(cases-integer-sign "dividend" (normalize) (normalize))|}
         ] do
       assert Enum.any?(
                Lynx.verify(beam, [invalid], backend: :shen, cache: false),

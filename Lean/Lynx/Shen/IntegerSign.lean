@@ -156,6 +156,18 @@ public theorem productSameSignCut (left right cut : Int)
     omega
   · exact Int.le_trans bound (Int.mul_nonneg leftSign rightSign)
 
+/-- Opposite factor signs give a strict upper cut on the integer product. -/
+public theorem productOppositeSignCut (negative other cut : Int) (leftSign : negative < 0)
+    (rightBound : (0 ≤ cut ∧ 1 ≤ other) ∨ (1 ≤ cut ∧ 0 ≤ other)) :
+    ∃ product : Int, «*/2» (.integer negative) (.integer other) = .ok (.integer product) ∧
+      «*/2» (.integer other) (.integer negative) = .ok (.integer product) ∧ product < cut := by
+  refine ⟨negative * other, by simp, by simp [Int.mul_comm], ?_⟩
+  rcases rightBound with ⟨bound, rightSign⟩ | ⟨bound, rightSign⟩
+  · have : negative * other < 0 := Int.mul_neg_of_neg_of_pos leftSign (by omega)
+    omega
+  · have : negative * other ≤ 0 := Int.mul_nonpos_of_nonpos_of_nonneg (by omega) rightSign
+    omega
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

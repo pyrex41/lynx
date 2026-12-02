@@ -1148,6 +1148,29 @@ class KernelBoundaryTests(unittest.TestCase):
             self.verified(fixture(arity=2, requires=requires, body=body), proof)
             self.rejected(fixture(arity=2, requires=typed, body=body), proof)
 
+    def test_symbolic_integer_product_of_opposite_signs(self):
+        typed = {"kind": "andalso", "left": remote("is_integer", var(0)),
+                 "right": remote("is_integer", var(1)), "span": []}
+        for other_bound, comparison in ((0, "=<"), (1, "<")):
+            signed = {"kind": "andalso", "left": remote("<", var(0), integer(0)),
+                      "right": remote(">=", var(1), integer(other_bound)), "span": []}
+            requires = {"kind": "andalso", "left": typed, "right": signed, "span": []}
+            proof = node("cases-integer", "x0",
+                         node("cases-integer", "x1",
+                              node("cases-integer-bound", "x0", "0",
+                                   node("cases-integer-bound", "x1", str(other_bound),
+                                        node("vacuous"), node("normalize")),
+                                   node("vacuous")), node("vacuous")), node("vacuous"))
+            for a, b in ((0, 1), (1, 0)):
+                def body(operator):
+                    return bind(remote("*", var(a), var(b)), "product",
+                                remote(operator, var("product"), integer(0)))
+
+                self.verified(fixture(arity=2, requires=requires, body=body(comparison)), proof)
+                self.rejected(fixture(arity=2, requires=requires, body=body(">")), proof)
+                if other_bound == 0:
+                    self.rejected(fixture(arity=2, requires=requires, body=body("<")), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

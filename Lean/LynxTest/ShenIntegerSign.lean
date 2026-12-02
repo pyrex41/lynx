@@ -16,6 +16,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.squareCut
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.squarePositiveCut
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.productSameSignCut
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.productOppositeSignCut
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.compareZero
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit

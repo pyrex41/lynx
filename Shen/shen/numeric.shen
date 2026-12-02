@@ -131,6 +131,8 @@
       at-least)
   [integer-product Left Right] Cut Context ->
     (cond
+      ((or (sn.product-below-cut? Left Right Cut Context)
+           (sn.product-below-cut? Right Left Cut Context)) below)
       ((= (sn.compare-int Cut "1") gt) unknown)
       ((and (= (sn.integer-expression-cut Left "0" Context) below)
             (= (sn.integer-expression-cut Right "0" Context) below)) at-least)
@@ -139,6 +141,14 @@
       (true unknown))
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
+
+\\ A negative factor times a nonnegative factor is at most zero.
+\\ At cut zero the second factor must be strictly positive.
+(define sn.product-below-cut?
+  Negative Other Cut Context ->
+    (and (not (= (sn.compare-int Cut "0") lt))
+         (= (sn.integer-expression-cut Negative "0" Context) below)
+         (= (sn.integer-expression-cut Other (if (= Cut "0") "1" "0") Context) at-least)))
 
 \\ A literal offset shifts the comparison cut without relying on a
 \\ numerical approximation or assuming an unknown operand is an integer.

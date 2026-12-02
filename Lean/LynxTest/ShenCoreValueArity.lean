@@ -44,6 +44,34 @@ theorem new_binding_shadows_outer_binding :
       some [("x", second), ("x", first)] := by
   rfl
 
+private def coreSlots : List CoreBinder := [some "x", none, some "z"]
+
+theorem source_return_tags_match_shen_clauses :
+    evalReturn [] = .many [] ∧
+    evalReturn [first] = .one first ∧
+    evalReturn [first, second] = .many [first, second] := by
+  exact ⟨rfl, rfl, rfl⟩
+
+/-- The wildcard consumes the middle value for arity, but creates no binding;
+the Shen recursive binder loop conses later bindings ahead of earlier ones. -/
+theorem source_bind_handles_positional_wildcard :
+    bindCoreChecked coreSlots [first, second, third] [("outer", second)] =
+      some [("z", third), ("x", first), ("outer", second)] := by
+  rfl
+
+theorem source_bind_counts_wildcards_in_arity :
+    bindCoreChecked coreSlots [first, third] [] = none := by
+  rfl
+
+theorem source_bind_rejects_duplicate_names :
+    bindCoreChecked [some "x", some "x"] [first, second] [] = none := by
+  rfl
+
+theorem source_after_bind_preserves_result_vector :
+    afterReturnBind coreSlots [first, second, third] [] =
+      bindCoreChecked coreSlots [first, second, third] [] :=
+  afterReturnBind_agrees coreSlots [first, second, third] []
+
 private def key : Term := .atom "arity_runner_state"
 private def names : List String := ["x", "y"]
 private def values : List Term := [first, second]

@@ -57,3 +57,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.remote_exit_fatal_task
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.remote_normal_exit_task
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.root_spawn_monitor
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.monitored_child_down_fifo

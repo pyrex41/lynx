@@ -644,4 +644,14 @@ public theorem root_spawn_monitor (queue mailbox : List ConcurrentMachine.Value)
       (spawned.process []).refCounter = 1 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- Termination schedules a separate DOWN phase. An earlier message from the
+same monitored child remains ahead of the DOWN signal in the parent's queue. -/
+public theorem monitored_child_down_fifo (message reason : Lynx.Term) :
+    let (child, spawned) := (state [] []).spawnWith [] { monitor := true }
+    let ended := (spawned.send child [] (.message message)).terminate child reason
+    (ended.process []).queue = [⟨child, .message message⟩] ∧
+      (ended.phase child).map (fun notified => (notified.process []).queue) =
+        some [⟨child, .message message⟩, ⟨child, .down [1] reason⟩] := by
+  exact ⟨rfl, rfl⟩
+
 end Lynx.Shen.ConcurrentRefinement

@@ -228,6 +228,9 @@
       (sc.valid-symbolic-scalar (sr.eval-value (sr.get Segment "value") Env) Context)
       missing))
 (define sc.valid-symbolic-scalar
+  [ev-int Text] _ ->
+    (let Value [ev-int Text]
+      (if (= (sc.utf-value Value) invalid) missing [concrete-scalar Value]))
   [ev-var Name] Context ->
     (if (and (= (sr.integer-status [ev-var Name] Context) yes)
              (and (= (sn.integer-cut Name "0" Context) at-least)
@@ -250,6 +253,7 @@
       missing))
 (define sc.symbolic-utf8-prefix
   [scalar Value] [ok Tail] -> [ok [ev-var [utf8-prefix Value Tail]]]
+  [concrete-scalar Value] [ok [ev-var Name]] -> [ok [ev-var [utf8-prefix Value [ev-var Name]]]]
   _ _ -> missing)
 
 (define sc.constructor-segment-result

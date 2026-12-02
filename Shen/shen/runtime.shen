@@ -661,6 +661,9 @@
     [ok [ev-int (st.bitstring-size Bytes LastBits)]]
   "byte_size" [[ev-bitstring Bytes _]] _ ->
     [ok [ev-int (sn.small-decimal (length Bytes))]]
+  Name [[ev-var [utf8-prefix [ev-int Scalar] Tail]]] Context ->
+    (sr.utf8-prefixed-size Name Tail Context (length (st.utf8-bytes (sn.small-from-mag Scalar))))
+    where (element? Name ["bit_size" "byte_size"])
   Name [[ev-var [utf8-prefix [ev-var Scalar] Tail]]] Context ->
     (sr.utf8-prefixed-size Name Tail Context
       (sr.utf8-width (sn.known-integer-cut Scalar "128" Context)

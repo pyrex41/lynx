@@ -49,6 +49,29 @@ public theorem index_source_inverts (external : String → List SValue → Optio
     · exact ⟨0, decoded.symm⟩
     · exact ⟨1, decoded.symm⟩
 
+/-- The source index decoder either rejects or returns a supported index. -/
+public theorem index_source_classifies (external : String → List SValue → Option SValue)
+    (fuel : Nat) (node output : SValue)
+    (decoded : runStepSource external (fuel + 10) "cr.index" [node] = some output) :
+    output = .symbol "invalid" ∨ ∃ index : Fin 2,
+      output = .list [.symbol "found", .integer (Int.ofNat index.val)] := by
+  rw [step_source_run] at decoded
+  have route : callStep external (fuel + 10) "cr.index" [node] =
+      (chooseStepClause indexProcedure.clauses [node]).bind (fun (body, bindings) => evalStep external (fuel + 9) body bindings) := by rfl
+  rw [route] at decoded
+  cases selected : chooseStepClause indexProcedure.clauses [node] with
+  | none => simp [selected] at decoded
+  | some pair =>
+    rcases pair with ⟨body, bindings⟩
+    rw [selected] at decoded
+    obtain ⟨clause, member, rfl⟩ := selected_body_member indexProcedure.clauses [node] body bindings selected
+    simp only [Option.bind_some] at decoded
+    simp [indexProcedure] at member
+    rcases member with rfl | rfl | rfl <;> simp [evalStep, stepToken] at decoded
+    · exact Or.inr ⟨0, decoded.symm⟩
+    · exact Or.inr ⟨1, decoded.symm⟩
+    · exact Or.inl decoded.symm
+
 /-- The guarded source event clauses can only return the appropriate portable event. -/
 private theorem event_send_body (external : String → List SValue → Option SValue)
     (fuel : Nat) (bindings : Bindings) (output : SValue)

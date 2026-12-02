@@ -478,7 +478,42 @@
   [] _ -> []
   [Node | More] Env -> [(sr.eval-value Node Env) | (sr.eval-values More Env)])
 
+\\ Facts are supplied only by trusted checker rules after they have established
+\\ each exact successful return. They travel lexically with refinements, never
+\\ from certificate data. A fact may replace only a source-defined call, and
+\\ only on syntactically identical resolved module, name and arguments.
+(define sr.return-fact
+  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]
+  Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)
+  _ _ _ [] -> missing)
+
+(define sr.scoped-fact
+  Module Name Args [[scoped-return-facts Facts] | _] ->
+    (sr.return-fact Module Name Args Facts)
+  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)
+  _ _ _ [] -> missing)
+
+(define sr.eval-call-with-facts
+  Files Module Name Args Context Fuel Facts ->
+    (sr.eval-call-original Files Module Name Args
+      [[scoped-return-facts Facts] | Context] Fuel))
+
 (define sr.eval-call
+  Files Module Name Args Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)
+        Files Module Name Args Context Fuel)))
+
+(define sr.eval-call-fact
+  [found Value] Files Module Name Args Context Fuel ->
+    (if (and (not (sr.runtime-builtin? Module Name (length Args)))
+             (sr.has-def? Files Module Name (length Args)))
+      [ok Value]
+      (sr.eval-call-original Files Module Name Args Context Fuel))
+  _ Files Module Name Args Context Fuel ->
+    (sr.eval-call-original Files Module Name Args Context Fuel))
+
+(define sr.eval-call-original
   Files Module Name Args Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (if (= Module "Erlang.erlang") (sr.builtin Name Args Context)

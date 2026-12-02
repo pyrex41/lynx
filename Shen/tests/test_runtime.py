@@ -87,6 +87,48 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.assertIn("RAISED " if rejected else "PASS", result.stdout,
                       result.stdout + result.stderr)
 
+    def test_scoped_return_fact_unfolds_nested_helper(self):
+        # A previously established helper(x) = x discharges a nested call.
+        program = fixture(1, bind(local("helper", var(0)), "v",
+                                  remote("=:=", var("v"), var(0))),
+                          extra_definitions=[definition("helper", 1, match(var(0), [(nil(), returned(nil()))]))])
+        x = value("var", "x")
+        fact = node("returns", "Erlang.subject", "helper", [x], x)
+        data_path = self.directory / "input.sexp"
+        data_path.write_text(sexp([json_data(program), fact]) + "\n")
+        probe_path = self.directory / "fact_probe.shen"
+        probe_path.write_text("""
+(define rt.fact-probe
+  [Request Fact] ->
+    (let Valid (sr.validate Request)
+         Files (sr.files Request)
+         Args [[ev-var "x"]]
+         Context []
+         Actual (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100 [Fact])
+         Baseline (sr.eval-call Files "Erlang.subject" "ensures" Args Context 100)
+         WrongModule (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100
+           [[returns "Erlang.other" "helper" Args [ev-var "x"]]])
+         WrongName (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100
+           [[returns "Erlang.subject" "other" Args [ev-var "x"]]])
+         WrongArgs (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100
+           [[returns "Erlang.subject" "helper" [[ev-var "y"]] [ev-var "x"]]])
+      (if (and (= Actual [ok [ev-atom "true"]])
+               (and (= Baseline [blocked "earlier pattern is undecidable"])
+                 (and (= Baseline WrongModule)
+                   (and (= Baseline WrongName) (= Baseline WrongArgs)))))
+          "PASS" (make-string "MISMATCH ~A" Actual))))
+""")
+        expression = ('(do (set *hush* false) (pr (rt.fact-probe (lj.decode-json '
+                      '(hd (read-from-string-unprocessed (read-file-as-string "'
+                      + str(data_path) + '")))))))')
+        command = [str(HOST), "eval", "-q"]
+        for source in MODULES:
+            command += ["-l", str(SHEN / "shen" / source)]
+        result = subprocess.run(command + ["-l", str(probe_path), "-e", expression],
+                                capture_output=True, text=True, cwd=ROOT, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS", result.stdout, result.stdout + result.stderr)
+
     def test_original_fixture_executes_original_imported_definitions(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
         self.probe(program, module="Erlang.sum", name="sum_empty_ensures")

@@ -483,8 +483,8 @@
 
 \\ Facts are supplied only by trusted checker rules after they have established
 \\ each exact successful return. They travel lexically with refinements, never
-\\ from certificate data. A fact may replace only a source-defined call, and
-\\ only on syntactically identical resolved module, name and arguments.
+\\ from certificate data. A fact may replace a source-defined call or a
+\\ nested append, and only on identical resolved module, name and arguments.
 (define sr.return-fact
   Module Name Args [[returns Module Name Args Value] | _] -> [found Value]
   Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)

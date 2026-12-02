@@ -361,7 +361,7 @@ def main(argv=None):
     commands = parser.add_subparsers(dest="command")
     fixture = commands.add_parser("fixture", help="Check original Lynx JSON with Shen certificates")
     fixture.add_argument("input")
-    fixture.add_argument("--proofs", required=True)
+    fixture.add_argument("--proofs", help="Certificate table override for proof.source fields")
     fixture.add_argument("--checker")
     fixture.add_argument("--out", default=str(ROOT / "build/fixture"))
     fixture.add_argument("--timeout", type=int, default=120)

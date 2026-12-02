@@ -70,7 +70,11 @@ callback contracts and the Shen reader/JIT remain proof obligations, so the
 induction does not justify executable admission. A further composition installs
 the source-linked decision, pick, decrement and atom-goal models automatically;
 its typed witness only assumes step decoding and agreement of the external
-root-dispatch callback with the checked dispatcher.
+root-dispatch callback with the checked dispatcher. For canonical ordered
+step objects, `ClosedObjectWitness` also installs the checked field, step and
+dispatcher models and proves a forward witness result without callback
+assumptions. This is not yet the reverse direction from driver output to typed
+replay; it does not authorize executable admission.
 
 The actual step, event, index and step-values source definitions are checked
 byte-for-byte against modeled clauses, including quoted literals. The bounded

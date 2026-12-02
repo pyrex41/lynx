@@ -6,7 +6,8 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedObjectWitness
+import Lynx.Shen.GeneratedClosedWitness
+import LynxTest.ShenClosedWitness
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -111,6 +112,12 @@ theorem source_fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.in
   exact Lynx.Shen.GeneratedShenSyntax.sourceReplay_reaches "hello" "hello" "hello" 5
     LynxTest.SelfRoundtripReplay.trace _ _ _ hello source_replayed
 
+/-- The source-linked closed witness transports to the real translated fixture. -/
+theorem closed_source_fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠ none) :
+    Lynx.reachable (Erlang.lynx_self_roundtrip.«run/0» dispatch) (.ok (.atom "hello")) := by
+  rw [LynxTest.ShenSingleRootCore.generated_result dispatch inner]
+  exact LynxTest.ShenClosedWitness.closed_fixture_reaches
+
 /-- A running instruction and a queued signal remain two ordered choices. -/
 private theorem source_dispatch_competing :
     ∃ values, Lynx.Shen.GeneratedShenSyntax.runDispatchSource
@@ -159,6 +166,11 @@ example : Lynx.Shen.GeneratedShenSyntax.runAtomGoalSource "ok" "wrong" = some (.
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedClosedWitness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_dispatch_contract
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.ClosedObjectWitness.driver
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.ClosedObjectWitness.reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenGeneratedRootReplay.closed_source_fixture_reaches
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldSyntax
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldSource
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedFieldEval

@@ -18,7 +18,7 @@ public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedObjectWitness
+public import Lynx.Shen.GeneratedClosedWitness
 public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1134,6 +1134,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.Clause.body",
   "Lynx.Shen.GeneratedShenSyntax.Clause.mk",
   "Lynx.Shen.GeneratedShenSyntax.Clause.patterns",
+  "Lynx.Shen.GeneratedShenSyntax.ClosedObjectWitness",
   "Lynx.Shen.GeneratedShenSyntax.DecodedWitness",
   "Lynx.Shen.GeneratedShenSyntax.DriverWitness",
   "Lynx.Shen.GeneratedShenSyntax.ObjectWitness",
@@ -1193,6 +1194,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.decodeDriverBool",
   "Lynx.Shen.GeneratedShenSyntax.decrementProcedure",
   "Lynx.Shen.GeneratedShenSyntax.decrementSource",
+  "Lynx.Shen.GeneratedShenSyntax.dispatchFuel",
   "Lynx.Shen.GeneratedShenSyntax.dispatchProcedure",
   "Lynx.Shen.GeneratedShenSyntax.dispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.driverEquals",
@@ -1341,6 +1343,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.validFieldKeys",
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",
   "Lynx.Shen.GeneratedShenSyntax.withSourceDecision",
+  "Lynx.Shen.GeneratedShenSyntax.withSourceDispatch",
   "Lynx.Shen.GeneratedShenSyntax.withSourceFields",
   "Lynx.Shen.GeneratedShenSyntax.withSourcePick",
   "Lynx.Shen.GeneratedShenSyntax.withSourcePrimitives",

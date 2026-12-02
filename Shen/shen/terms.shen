@@ -367,6 +367,7 @@
   "Erlang.erlang" "is_function" 2 -> true
   "Erlang.erlang" "tuple_size" 1 -> true
   "Erlang.erlang" "size" 1 -> true
+  "Erlang.erlang" "integer_to_binary" 1 -> true
   "Erlang.erlang" "binary_part" 2 -> true
   "Erlang.erlang" "binary_part" 3 -> true
   "Erlang.erlang" "tuple_to_list" 1 -> true
@@ -439,6 +440,11 @@
       [blocked "symbolic tuple conversion is undecided"])
   "Erlang.erlang" "tuple_to_list" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "make_tuple" [Size Value] Context -> (st.make-tuple Size Value Context)
+  "Erlang.erlang" "integer_to_binary" [[ev-int Digits]] _ ->
+    [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) (st.string-codes Digits)) "0"]]
+  "Erlang.erlang" "integer_to_binary" [Value] Context ->
+    (if (= (sr.integer-status Value Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic integer conversion is undecided"])
   "Erlang.erlang" "binary_part" [Bin [ev-tuple [Position Length]]] Context ->
     (st.binary-part Bin Position Length Context)
   "Erlang.erlang" "binary_part" [_ Range] Context ->

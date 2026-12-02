@@ -126,6 +126,18 @@ class RuntimeBoundaryTests(unittest.TestCase):
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
         self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
 
+    def test_integer_to_binary_preserves_exact_decimal_for_large_values(self):
+        for number in (0, 10, -73, -(2**200 + 13)):
+            with self.subTest(number=number):
+                bytes_ = [str(code) for code in str(number).encode("ascii")]
+                self.probe(fixture(body=remote("integer_to_binary", integer(number))),
+                           expected=ok(value("bitstring", bytes_, "0")))
+        program = fixture(1, remote("integer_to_binary", var()))
+        self.probe(program, [value("var", "x")], [["x", Symbol("integer")]],
+                   expected=node("blocked", "symbolic integer conversion is undecided"))
+        self.probe(program, [value("atom", "x")],
+                   expected=node("error", "error", value("atom", "badarg")))
+
     def test_binary_part_checks_exact_magnitude_and_signed_length(self):
         binary = {"kind": "bitstring", "bytes": [1, 2, 3], "last_bits": 0, "span": []}
         for start, length, expected in (

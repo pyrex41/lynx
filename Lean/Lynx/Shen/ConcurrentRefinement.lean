@@ -622,4 +622,16 @@ public theorem remote_exit_fatal_task (state : State) (source target : Lynx.PID)
         popped target exitReason (.error (.exit exitReason))] := by
   simp [Task.handle, queued, State.handle, State.exitSignal, nontrapping, fatal]
 
+/-- An ordinary non-self `normal` exit at the head of the queue is consumed
+without modifying the mailbox, current computation, or wait state. -/
+public theorem remote_normal_exit_task (state : State) (source target : Lynx.PID)
+    (task : Lynx.Concurrent.Task Lynx.Term) (rest : List Entry)
+    (queued : (state.process target).queue = ⟨source, .exit (.atom "normal") false false⟩ :: rest)
+    (nontrapping : ((state.set target { state.process target with queue := rest }).process target).trapExit = false) :
+    task.handle state target =
+      [{ event := .handle target ⟨source, .exit (.atom "normal") false false⟩,
+         state := state.set target { state.process target with queue := rest },
+         tasks := [(target, task)] }] := by
+  simp [Task.handle, queued, State.handle, State.exitSignal, nontrapping, isNormal]
+
 end Lynx.Shen.ConcurrentRefinement

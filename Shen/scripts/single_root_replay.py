@@ -12,6 +12,40 @@ import runner
 ROOT = Path(__file__).resolve().parents[2]
 
 
+REPLAY_SOURCES = (
+    "codec.shen",
+    "concurrent.shen",
+    "single_root_probe.shen",
+    "single_root_replay_generated.shen",
+    "single_root_replay_self.shen",
+    "single_root_replay_send.shen",
+    "single_root_replay_handle.shen",
+    "single_root_replay_select.shen",
+    "single_root_replay_keep.shen",
+    "single_root_replay_received.shen",
+    "single_root_replay_receive.shen",
+    "single_root_replay_return.shen",
+    "single_root_replay_steps.shen",
+    "single_root_replay.shen",
+    "replay_driver_0.shen",
+    "replay_driver_1.shen",
+    "replay_driver_2.shen",
+    "replay_driver_3.shen",
+    "replay_driver_4.shen",
+    "replay_driver_5.shen",
+    "replay_driver_6.shen",
+    "replay_driver_7.shen",
+    "replay_driver_8.shen",
+    "replay_driver_9.shen",
+)
+
+
+def replay_load_args():
+    """Keep the replay tool and its executable audit on the same source order."""
+    return [argument for name in REPLAY_SOURCES
+            for argument in ("-l", str(ROOT / "Shen/shen" / name))]
+
+
 def run(request_path, certificate_path, host, fuel):
     if not 0 <= fuel <= 64:
         raise ValueError("fuel must be between 0 and 64")
@@ -22,31 +56,7 @@ def run(request_path, certificate_path, host, fuel):
     expression = ("(do (set *hush* false) (pr (cr.check "
                   f'(sd.decode (lj.decode-json {data(request)}) "Erlang.lynx_self_roundtrip" "run") '
                   f'(lj.decode-json {data(certificate)}) {fuel})))')
-    command = [host, "eval", "-q", "-l", str(ROOT / "Shen/shen/codec.shen"),
-               "-l", str(ROOT / "Shen/shen/concurrent.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_probe.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_send.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_handle.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_select.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_keep.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_received.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_receive.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_steps.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_0.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_1.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_2.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_3.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_4.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_5.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_6.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_7.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_8.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_9.shen"),
-               "-e", expression]
+    command = [host, "eval", "-q", *replay_load_args(), "-e", expression]
     completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
     output = completed.stdout.strip().splitlines()[-1].strip()
     if output == "[witness]":

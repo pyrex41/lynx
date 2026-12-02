@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Finite cross-executable check of the source-shaped portable replay model."""
 import copy
-import importlib.util
 import itertools
 import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -14,9 +14,9 @@ HOST = os.environ.get("LYNX_SHEN_HOST", str(ROOT / "Shen/.tools/shen-jit/build/s
 LAKE = os.environ.get("LYNX_LAKE", "lake")
 REQUEST = ROOT / "Shen/tests/fixtures/self_roundtrip.json"
 CERT = ROOT / "Shen/tests/fixtures/self_roundtrip_replay.json"
-spec = importlib.util.spec_from_file_location("lynx_runner", ROOT / "Shen/scripts/runner.py")
-runner = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(runner)
+sys.path.insert(0, str(ROOT / "Shen/scripts"))
+import runner
+from single_root_replay import replay_load_args
 
 
 def corpus():
@@ -55,30 +55,7 @@ def shen_batch(request, certificates, fuel):
                   f'(hd (tl (lj.decode-json {data}))) '
                   f'(sd.decode (lj.decode-json {encoded(request)}) "Erlang.lynx_self_roundtrip" "run") '
                   f'{fuel}))))')
-    command = [HOST, "eval", "-q", "-l", str(ROOT / "Shen/shen/codec.shen"),
-               "-l", str(ROOT / "Shen/shen/concurrent.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_probe.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_send.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_handle.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_select.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_keep.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_received.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_receive.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay_steps.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_0.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_1.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_2.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_3.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_4.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_5.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_6.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_7.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_8.shen"),
-               "-l", str(ROOT / "Shen/shen/replay_driver_9.shen"),
+    command = [HOST, "eval", "-q", *replay_load_args(),
                "-l", str(ROOT / "Shen/tests/portable_replay_audit.shen"),
                "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]
     output = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60, check=True).stdout.strip().splitlines()[-1]

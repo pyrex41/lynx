@@ -86,6 +86,46 @@ defmodule Lynx.ShenTest do
            )
   end
 
+  @tag :tmp_dir
+  test "Erlang map next verifies shared inputs and blocks conflicting list semantics", context do
+    {module, beam} =
+      compile_erlang!(
+        """
+        -module(shen_live_map_next).
+        -export([shared/0, list_error/0]).
+
+        shared() ->
+            maps:next(none) =:= none andalso
+            maps:next({key, value, arbitrary_tail}) =:= {key, value, arbitrary_tail}.
+
+        list_error() ->
+            try maps:next([]) of
+                _ -> false
+            catch
+                error:badarg -> true
+            end.
+        """,
+        context.tmp_dir
+      )
+
+    assert {:module, ^module} = :code.load_binary(module, ~c"shen_live_map_next.erl", beam)
+    assert apply(module, :shared, [])
+    assert apply(module, :list_error, [])
+
+    law = %{name: {:shared, []}, ensures: :shared, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(reports, &Enum.any?(&1.theorems, fn entry -> entry.name == "shared/0" end))
+
+    list_law = %{law | name: {:list_error, []}, ensures: :list_error}
+    reports = Lynx.verify(beam, [list_law], backend: :shen, cache: false)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(report.diagnostics, &String.contains?(&1.message, ".laws.list_error/0"))
+           end),
+           inspect(reports, pretty: true)
+  end
+
   test "map-order verification shares the source requirement's order with its expectation" do
     {module, beam} =
       compile_elixir("""

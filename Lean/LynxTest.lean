@@ -29,3 +29,4 @@ import LynxTest.Counterexample
 import LynxTest.Purity
 import LynxTest.Shen
 import LynxTest.ShenConcurrent
+import LynxTest.ShenConcurrentMachine

@@ -1,7 +1,7 @@
-# Generated self, send, handle and return source audit
+# Generated single-root source audit
 
 `GeneratedShenSyntax` models the restricted pattern matching and proper-list
-construction and append used by the four actual generated rule files. `GeneratedShenSource`
+construction and append used by the four original generated rule files. `GeneratedShenSource`
 kernel-checks that the token streams in those files match the modeled trees.
 `GeneratedShenTyped` proves their modeled results agree with the generated typed
 self, send, handle and return plans for every environment, queue, mailbox and code payload in
@@ -9,7 +9,7 @@ the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
-from the repository root. The audit invokes Lean directly on the source module,
+from the repository root. The audit invokes Lean directly on both source modules,
 then kernel-checks a batch of theorems that each mutated rule fails the
 source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
@@ -22,6 +22,12 @@ appends to the existing queue; mismatching either PID is proved to reject.
 The handle model removes the head signal, appends its message to the mailbox,
 and emits no transition for an empty queue. The receiver and signal-source
 PIDs are both constrained to zero.
+
+The receive rule and its select, keep and transition helpers are checked as
+four separate loaded files. A bounded first-order clause interpreter proves
+that the recursive scan selects the first matching atom, keeps skipped messages
+in order, binds the result and agrees with the typed transition (or waits).
+The equality model is scoped to the generated atom-pattern comparison.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

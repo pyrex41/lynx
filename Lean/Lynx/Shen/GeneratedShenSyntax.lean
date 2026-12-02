@@ -15,6 +15,9 @@ public inductive Syntax where
   | list (items : List Syntax)
   | prefix (items : List Syntax) (tail : Syntax)
   | append (left right : Syntax)
+  | wildcard
+  | call (name : String) (args : List Syntax)
+  | ifEqual (left right yes no : Syntax)
   deriving Repr
 
 /-- Untrusted host values are intentionally not modeled: these are finite
@@ -47,6 +50,7 @@ mutual
     | .token text, .symbol actual => if text = actual then some bindings else none
     | .number expected, .integer actual => if Int.ofNat expected = actual then some bindings else none
     | .variable name, value => bind name value bindings
+    | .wildcard, _ => some bindings
     | .list patterns, .list values => matchList patterns values bindings
     | .prefix patterns (.variable name), .list values => matchPrefix patterns values name bindings
     | _, _ => none
@@ -78,6 +82,7 @@ rule body. Prefix tails must evaluate to proper lists. -/
     | .number n => some (.integer n)
     | .variable name => lookup name bindings
     | .list expressions => (evaluateList expressions bindings).map SValue.list
+    | .wildcard | .call .. | .ifEqual .. => none
     | .append left right => do
       let .list xs ← evaluate left bindings | none
       let .list ys ← evaluate right bindings | none
@@ -176,6 +181,12 @@ public structure Rule where
   | _ + 1, .number n => if n = 0 then "0" else if n = 1 then "1" else "unsupported-number"
   | _ + 1, .variable name => name
   | n + 1, .list items => "[" ++ items.foldr (fun item acc => renderFuel n item ++ " " ++ acc) "" ++ "]"
+  | _ + 1, .wildcard => "_"
+  | n + 1, .call name args =>
+    "(" ++ name ++ " " ++ args.foldr (fun arg acc => renderFuel n arg ++ " " ++ acc) "" ++ ")"
+  | n + 1, .ifEqual left right yes no =>
+    "(if (= " ++ renderFuel n left ++ " " ++ renderFuel n right ++ ") " ++
+      renderFuel n yes ++ " " ++ renderFuel n no ++ ")"
   | n + 1, .append left right =>
     "(append " ++ renderFuel n left ++ " " ++ renderFuel n right ++ ")"
   | n + 1, .prefix items tail =>

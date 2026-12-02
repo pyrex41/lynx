@@ -55,6 +55,10 @@ class ReplayGenerationTests(unittest.TestCase):
                              "Shen/shen/single_root_replay_self.shen",
                              "Shen/shen/single_root_replay_send.shen",
                              "Shen/shen/single_root_replay_handle.shen",
+                             "Shen/shen/single_root_replay_select.shen",
+                             "Shen/shen/single_root_replay_keep.shen",
+                             "Shen/shen/single_root_replay_received.shen",
+                             "Shen/shen/single_root_replay_receive.shen",
                              "Shen/shen/single_root_replay_return.shen",
                              "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"):
                 shutil.copyfile(ROOT / relative, root / relative)

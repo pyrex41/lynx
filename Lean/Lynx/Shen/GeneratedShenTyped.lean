@@ -34,6 +34,12 @@ open Lynx.Shen.BasicRootRuleSpec Lynx.Shen.SingleRootReplayGenerated
       .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
         .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
         .list (mailboxEncoding mailbox), .symbol "running"]]]]])
+  | (.receive receiver value, .live env rest queue mailbox) =>
+    some (.list [.list [.symbol "transition", .list [.symbol "receive", .integer (Int.ofNat receiver),
+      valueEncoding value],
+      .list [.symbol "configuration", .integer 1, .list [.list [.symbol "process", .integer 0,
+        .list (envEncoding env), .list (code rest), .list (queueEncoding queue),
+        .list (mailboxEncoding mailbox), .symbol "running"]]]]])
   | (.handle receiver source value, .live env rest queue mailbox) =>
     some (.list [.list [.symbol "transition", .list [.symbol "handle", .integer (Int.ofNat receiver),
       .integer (Int.ofNat source), valueEncoding value],

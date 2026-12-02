@@ -29,6 +29,10 @@ def run(request_path, certificate_path, host, fuel):
                "-l", str(ROOT / "Shen/shen/single_root_replay_self.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_send.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_handle.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_select.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_keep.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_received.shen"),
+               "-l", str(ROOT / "Shen/shen/single_root_replay_receive.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay.shen"), "-e", expression]
     completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)

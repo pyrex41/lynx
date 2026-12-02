@@ -15,22 +15,6 @@
 
 
 
-(define crg.select
-  [] _ -> none
-  [Message | More] Pattern ->
-    (if (= Message Pattern) [selected Message More] (crg.keep (crg.select More Pattern) Message)))
-(define crg.keep
-  none _ -> none
-  [selected Message More] Skipped -> [selected Message [Skipped | More]])
-(define crg.received
-  [selected Message Remaining] Env Name More Queue Mailbox ->
-    [[transition [receive 0 Message] [configuration 1
-      [[process 0 [[Name Message] | Env] More Queue Remaining running]]]]]
-  _ _ _ _ _ _ -> [])
-(define crg.root-receive
-  [configuration 1 [[process 0 Env [[receive Name [equals [literal [atom Pattern]]]] | More] Queue Mailbox running]]] ->
-    (crg.received (crg.select Mailbox [atom Pattern]) Env Name More Queue Mailbox)
-  _ -> [])
 
 
 

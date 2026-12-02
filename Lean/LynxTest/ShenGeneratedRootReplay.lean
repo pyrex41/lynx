@@ -3,6 +3,7 @@ import LynxTest.ShenSingleRootCore
 import LynxTest.Fixtures.SelfRoundtripReplay
 import Lynx.Shen.GeneratedRootReplay
 import Lynx.Shen.GeneratedShenTyped
+import Lynx.Shen.GeneratedReceiveTyped
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -91,6 +92,12 @@ theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveSyntax
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveSource
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveProof
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveTyped
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.select_correct
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.receive_agrees_with_plan
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedShenSyntax
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedShenSource
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedShenTyped

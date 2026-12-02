@@ -11,11 +11,16 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "Lean"
 MODULE = ROOT / "Lean/Lynx/Shen/GeneratedShenSource.lean"
+RECEIVE_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedReceiveSource.lean"
 RULES = {
     "self": "single_root_replay_self.shen",
     "return": "single_root_replay_return.shen",
     "send": "single_root_replay_send.shen",
     "handle": "single_root_replay_handle.shen",
+    "select": "single_root_replay_select.shen",
+    "keep": "single_root_replay_keep.shen",
+    "received": "single_root_replay_received.shen",
+    "receive": "single_root_replay_receive.shen",
 }
 MUTATIONS = (
     ("self", "[self 0]", "[send 0]"),
@@ -26,6 +31,11 @@ MUTATIONS = (
     ("handle", "[signal 0", "[signal 1"),
     ("handle", "(append Mailbox", "(append []"),
     ("handle", "_ -> []", "_ -> [bad]"),
+    ("select", "(= Message Pattern)", "(= Message More)"),
+    ("keep", "[Skipped | More]", "More"),
+    ("received", "[[Name Message] | Env]", "Env"),
+    ("received", "_ _ _ _ _ _ -> []", "_ _ _ _ _ _ -> [bad]"),
+    ("receive", "[atom Pattern]", "[pid 0]"),
 )
 
 
@@ -36,9 +46,10 @@ def check(path: Path) -> None:
 def main() -> None:
     # Check the *actual* source inputs, independently of cached Lake outputs.
     check(MODULE)
+    check(RECEIVE_MODULE)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        lines = ["module", "import Lynx.Shen.GeneratedShenSyntax",
+        lines = ["module", "import Lynx.Shen.GeneratedReceiveSource",
                  "open Lynx.Shen.GeneratedShenSyntax", "set_option maxRecDepth 100000",
                  "set_option maxHeartbeats 0"]
         for index, (name, before, after) in enumerate(MUTATIONS):
@@ -49,7 +60,10 @@ def main() -> None:
             mutated.write_text(original.replace(before, after, 1))
             # Prove each changed source is rejected, rather than treating an
             # arbitrary Lean failure as evidence of a failed source check.
-            lines += [f"example : sourceMatches (include_str {json.dumps(str(mutated))}) {name}Rule = false := by",
+            comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive"}
+                          else "sourceMatches")
+            definition = name + ("Procedure" if comparison == "procedureSourceMatches" else "Rule")
+            lines += [f"example : {comparison} (include_str {json.dumps(str(mutated))}) {definition} = false := by",
                       "  decide +kernel"]
         batch = root / "Mutations.lean"
         batch.write_text("\n".join(lines) + "\n")

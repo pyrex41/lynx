@@ -38,6 +38,119 @@ soundness is a separate premise because `Term` intentionally has no generic
 `DecidableEq` instance. -/
 public abbrev CallMatcher := Call → Call → Bool
 
+/-- The return evaluator's primitive resolved-value fragment. The constructor
+set is intentionally limited to integers, atoms, nil, and conses. -/
+public inductive StructuralValue where
+  | symbol : Nat → StructuralValue
+  | integer : Int → StructuralValue
+  | atom : String → StructuralValue
+  | nil : StructuralValue
+  | cons : StructuralValue → StructuralValue → StructuralValue
+
+/-- A call before its symbolic values have been resolved. -/
+public structure StructuralCall where
+  moduleName : String
+  functionName : String
+  arguments : List StructuralValue
+
+/-- A deterministic shared valuation resolves each symbol to one runtime term. -/
+@[expose] public def StructuralValue.denote (valuation : Nat → Term) : StructuralValue → Term
+  | .symbol id => valuation id
+  | .integer value => .integer value
+  | .atom name => .atom name
+  | .nil => .nil
+  | .cons head tail => .cons (head.denote valuation) (tail.denote valuation)
+
+@[expose] public def StructuralCall.denote (valuation : Nat → Term)
+    (call : StructuralCall) : Call :=
+  ⟨call.moduleName, call.functionName, call.arguments.map (StructuralValue.denote valuation)⟩
+
+/-- Structural equality for the primitive runtime terms used in a fact key.
+Unsupported term constructors never match. -/
+@[expose] public def structuralTermMatches : Term → Term → Bool
+  | .integer left, .integer right => decide (left = right)
+  | .atom left, .atom right => decide (left = right)
+  | .nil, .nil => true
+  | .cons leftHead leftTail, .cons rightHead rightTail =>
+      structuralTermMatches leftHead rightHead && structuralTermMatches leftTail rightTail
+  | _, _ => false
+
+@[expose] public def structuralArgumentsMatch : List Term → List Term → Bool
+  | [], [] => true
+  | left :: lefts, right :: rights =>
+      structuralTermMatches left right && structuralArgumentsMatch lefts rights
+  | _, _ => false
+
+/-- A concrete `CallMatcher` that implements structural equality on the
+resolved primitive fragment used above. -/
+@[expose] public def structuralCallMatcher : CallMatcher := fun query candidate =>
+  decide (query.moduleName = candidate.moduleName) &&
+    decide (query.functionName = candidate.functionName) &&
+    structuralArgumentsMatch query.arguments candidate.arguments
+
+public theorem structuralTermMatches_sound (left right : Term)
+    (matched : structuralTermMatches left right = true) : left = right := by
+  have all : ∀ term, ∀ other, structuralTermMatches term other = true → term = other := by
+    intro term
+    induction term using Term.induct with
+    | integer value => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | float value => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | atom name => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | reference id => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | function external module name arity captures _ =>
+        intro other h; cases other <;> simp_all [structuralTermMatches]
+    | pid id => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | tuple values _ => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | map entries _ => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | nil => intro other h; cases other <;> simp_all [structuralTermMatches]
+    | cons head tail headIH tailIH =>
+        intro other h
+        cases other <;> simp_all [structuralTermMatches]
+        case cons otherHead otherTail =>
+            rcases h with ⟨headMatch, tailMatch⟩
+            have headEq := headIH otherHead headMatch
+            have tailEq := tailIH otherTail tailMatch
+            cases headEq
+            cases tailEq
+            simp
+    | bitstring bytes bits valid => intro other h; cases other <;> simp_all [structuralTermMatches]
+  exact all left right matched
+
+public theorem structuralArgumentsMatch_sound (left right : List Term)
+    (matched : structuralArgumentsMatch left right = true) : left = right := by
+  induction left generalizing right with
+  | nil => cases right <;> simp [structuralArgumentsMatch] at matched ⊢
+  | cons head tail ih =>
+      cases right with
+      | nil => simp [structuralArgumentsMatch] at matched
+      | cons rightHead rightTail =>
+          simp only [structuralArgumentsMatch, Bool.and_eq_true] at matched
+          rcases matched with ⟨headMatch, tailMatch⟩
+          have headEq := structuralTermMatches_sound head rightHead headMatch
+          have tailEq := ih rightTail tailMatch
+          cases headEq
+          cases tailEq
+          rfl
+
+/-- Every successful structural matcher result identifies the full resolved
+call key. -/
+public theorem structuralCallMatcher_sound (query candidate : Call)
+    (matched : structuralCallMatcher query candidate = true) : candidate = query := by
+  simp only [structuralCallMatcher, Bool.and_eq_true] at matched
+  rcases matched with ⟨⟨moduleEq, nameEq⟩, argsEq⟩
+  have argumentsEq := structuralArgumentsMatch_sound query.arguments candidate.arguments argsEq
+  cases query
+  cases candidate
+  simp_all
+
+/-- Successful matching of two symbolic keys implies equality after both are
+resolved with the same deterministic valuation. -/
+public theorem structuralCallMatcher_denote_eq (valuation : Nat → Term)
+    (query candidate : StructuralCall)
+    (matched : structuralCallMatcher (query.denote valuation) (candidate.denote valuation) = true) :
+    candidate.denote valuation = query.denote valuation :=
+  structuralCallMatcher_sound _ _ matched
+
 /-- Runtime fact lookup uses the resolved module, function, and complete
 argument list through `CallMatcher`; it returns the first matching result. The
 list order is semantically significant. -/

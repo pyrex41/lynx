@@ -9,6 +9,49 @@ open Lynx
 open Lynx.Shen
 open Lynx.Shen.ScopedReturnFacts
 
+private def sharedStructuralValuation : Nat → Term
+  | 0 => .atom "tail"
+  | _ => .integer 0
+
+private def symbolicCallWithVariable : StructuralCall :=
+  ⟨"Erlang.sample", "identity", [.cons (.atom "head") (.symbol 0)]⟩
+
+private def symbolicCallWithLiteral : StructuralCall :=
+  ⟨"Erlang.sample", "identity", [.cons (.atom "head") (.atom "tail")]⟩
+
+example : structuralCallMatcher
+    (symbolicCallWithVariable.denote sharedStructuralValuation)
+    (symbolicCallWithLiteral.denote sharedStructuralValuation) = true := by
+  decide
+
+example : symbolicCallWithLiteral.denote sharedStructuralValuation =
+    symbolicCallWithVariable.denote sharedStructuralValuation := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher
+    (symbolicCallWithVariable.denote sharedStructuralValuation)
+    ((⟨"Erlang.other", "identity", [.cons (.atom "head") (.atom "tail")]⟩ : StructuralCall)
+      |>.denote sharedStructuralValuation) = false := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.integer 3, .nil]⟩
+    ⟨"Erlang.sample", "identity", [.integer 3, .nil]⟩ = true := by
+  decide
+
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.cons (.atom "head") (.atom "tail")]⟩
+    ⟨"Erlang.sample", "identity", [.cons (.atom "other") (.atom "tail")]⟩ = false := by
+  decide
+
+/-- Maps are outside this matcher fragment; the bounded matcher refuses them
+instead of treating semantic exact equality as structural identity. -/
+example : structuralCallMatcher
+    ⟨"Erlang.sample", "identity", [.map []]⟩
+    ⟨"Erlang.sample", "identity", [.map []]⟩ = false := by
+  decide
+
 private def sampleCall : Call :=
   ⟨"Erlang.sample", "identity", [.integer 7]⟩
 

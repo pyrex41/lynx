@@ -68,11 +68,15 @@ public inductive ReturnGoal (Atom : Type) where
   | returns (claim : Atom)
   | implies (premise conclusion : ReturnGoal Atom)
   | both (left right : ReturnGoal Atom)
+  | allIntegers (body : Int → ReturnGoal Atom)
+  | someInteger (body : Int → ReturnGoal Atom)
 
 @[expose] public def ReturnGoal.Holds (returns : Atom → Prop) : ReturnGoal Atom → Prop
   | .returns claim => returns claim
   | .implies premise conclusion => premise.Holds returns → conclusion.Holds returns
   | .both left right => left.Holds returns ∧ right.Holds returns
+  | .allIntegers body => ∀ value, (body value).Holds returns
+  | .someInteger body => ∃ value, (body value).Holds returns
 
 /-- Derivation rules for the scoped return judgment. The evaluator may
 establish only an approved atomic return claim. -/
@@ -87,6 +91,15 @@ public inductive ReturnProof {Atom : Type} (evaluates : Atom → Prop) :
       ReturnProof evaluates context (.both left right)
   | bothLeft : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context left
   | bothRight : ReturnProof evaluates context (.both left right) → ReturnProof evaluates context right
+  | allIntegersIntro : (∀ value, ReturnProof evaluates context (body value)) →
+      ReturnProof evaluates context (.allIntegers body)
+  | allIntegersElim : ReturnProof evaluates context (.allIntegers body) →
+      ReturnProof evaluates context (body value)
+  | someIntegerIntro : ReturnProof evaluates context (body value) →
+      ReturnProof evaluates context (.someInteger body)
+  | someIntegerElim : ReturnProof evaluates context (.someInteger body) →
+      (∀ value, ReturnProof evaluates (body value :: context) goal) →
+      ReturnProof evaluates context goal
   | evaluate : evaluates claim → ReturnProof evaluates context (.returns claim)
 
 /-- Every checked derivation preserves truth under sound atomic evaluation
@@ -109,6 +122,16 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
   | bothIntro _ _ ihLeft ihRight => exact ⟨ihLeft assumptions, ihRight assumptions⟩
   | bothLeft _ ih => exact (ih assumptions).1
   | bothRight _ ih => exact (ih assumptions).2
+  | allIntegersIntro _ ih => exact fun value => ih value assumptions
+  | allIntegersElim _ ih => exact ih assumptions _
+  | someIntegerIntro _ ih => exact ⟨_, ih assumptions⟩
+  | someIntegerElim _ _ ihWitness ihBody =>
+      obtain ⟨value, witness⟩ := ihWitness assumptions
+      apply ihBody value
+      intro premise member
+      rcases List.mem_cons.mp member with rfl | member
+      · exact witness
+      · exact assumptions _ member
   | evaluate evaluated => exact evaluationSound _ evaluated
 
 /-- A certificate may assume the tail goal in the cons branch. All other

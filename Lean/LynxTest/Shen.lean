@@ -21,6 +21,12 @@ example (left right : Lynx.Shen.ReturnGoal Term) :
   .intro (.bothIntro (.bothRight (.hypothesis (List.mem_cons_self ..)))
     (.bothLeft (.hypothesis (List.mem_cons_self ..))))
 
+example (body : Int → Lynx.Shen.ReturnGoal Term) :
+    Lynx.Shen.ReturnProof (fun _ => False) []
+      (.implies (.allIntegers body) (.someInteger body)) :=
+  .intro (.someIntegerIntro (value := 0)
+    (.allIntegersElim (.hypothesis (List.mem_cons_self ..))))
+
 end LynxTest.Shen
 
 run_cmd do

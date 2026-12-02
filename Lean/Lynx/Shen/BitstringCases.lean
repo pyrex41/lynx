@@ -29,6 +29,16 @@ public theorem disjointGuards (value : Term)
       List.replicate 10 (.ok Term.false) := by
   cases value <;> first | rfl | simp [«is_bitstring/1», Term.true, Term.false] at isBitstring
 
+/-- Ordering a binary or partial bitstring against an integer depends only
+on the Erlang term categories. -/
+public theorem bitstringAfterInteger (bytes : ByteArray) (last : Fin 8)
+    (valid : Term.Bitstring.Valid bytes last) (integer : Int) :
+    «>/2» (.bitstring bytes last valid) (.integer integer) = .ok Term.true ∧
+      «>=/2» (.bitstring bytes last valid) (.integer integer) = .ok Term.true ∧
+      «</2» (.bitstring bytes last valid) (.integer integer) = .ok Term.false ∧
+      «=</2» (.bitstring bytes last valid) (.integer integer) = .ok Term.false := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 /-- A unit-one whole segment copies any bitstring. -/
 public theorem wholeBitstring (bytes : ByteArray) (last : Fin 8)
     (valid : Term.Bitstring.Valid bytes last) :

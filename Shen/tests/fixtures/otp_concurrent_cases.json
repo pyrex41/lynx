@@ -1,0 +1,23 @@
+{
+  "otp_version": "27.3.4.1",
+  "cases": [
+    {
+      "name": "same_sender_fifo",
+      "model_outcomes": ["fifo"],
+      "shen": "[[self \"root\"] [spawn \"child\" [[send \"first\" [variable \"root\"] [literal [atom \"a\"]]] [send \"second\" [variable \"root\"] [literal [atom \"b\"]]] [return [literal [atom \"done\"]]]]] [receive \"one\" [equals [literal [atom \"a\"]]]] [receive \"two\" [equals [literal [atom \"b\"]]]] [return [literal [atom \"fifo\"]]]]",
+      "otp": "begin P=self(), spawn(fun()->P!a,P!b end), receive a->receive b->fifo end end end"
+    },
+    {
+      "name": "selective_receive_preserves_earlier_message",
+      "model_outcomes": ["selective"],
+      "shen": "[[self \"root\"] [send \"first\" [variable \"root\"] [literal [atom \"a\"]]] [send \"second\" [variable \"root\"] [literal [atom \"b\"]]] [receive \"selected\" [equals [literal [atom \"b\"]]]] [receive \"remaining\" [equals [literal [atom \"a\"]]]] [return [literal [atom \"selective\"]]]]",
+      "otp": "begin self()!a,self()!b, receive b->receive a->selective end end end"
+    },
+    {
+      "name": "competing_senders_choose_either_message",
+      "model_outcomes": ["a", "b"],
+      "shen": "[[self \"root\"] [spawn \"a_sender\" [[send \"sent\" [variable \"root\"] [literal [atom \"a\"]]] [return [literal [atom \"done\"]]]]] [spawn \"b_sender\" [[send \"sent\" [variable \"root\"] [literal [atom \"b\"]]] [return [literal [atom \"done\"]]]]] [receive \"first\" [any]] [return [variable \"first\"]]]",
+      "otp": "begin P=self(), spawn(fun()->P!a end), spawn(fun()->P!b end), receive X when X=:=a; X=:=b->X end end"
+    }
+  ]
+}

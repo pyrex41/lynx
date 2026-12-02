@@ -2,6 +2,7 @@
 
 These explore inert machine programs and do not assert Core translation parity.
 """
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -11,6 +12,8 @@ import unittest
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
 SOURCE = ROOT / "Shen/shen/concurrent.shen"
+OTP_CASES = ROOT / "Shen/tests/fixtures/otp_concurrent_cases.json"
+OTP = Path(os.environ.get("LYNX_OTP", ROOT / "Shen/.tools/otp-packages/usr/bin/erl"))
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -116,3 +119,46 @@ class ConcurrentExplorerTests(unittest.TestCase):
                                     capture_output=True, text=True, cwd=ROOT, timeout=30)
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(result.stdout.strip().splitlines()[-1], 'true')
+
+
+@unittest.skipUnless(HOST.is_file() and OTP.is_file(),
+                     "set LYNX_SHEN_HOST and LYNX_OTP to the pinned executables")
+class OTPConcurrentCasePackTests(unittest.TestCase):
+    def test_replayable_otp_process_cases_are_in_the_cc_model(self):
+        pack = json.loads(OTP_CASES.read_text())
+        otp_root = OTP.parent.parent / "lib/erlang"
+        version_file = otp_root / "releases/27/OTP_VERSION"
+        self.assertTrue(version_file.is_file(), f"missing OTP version marker: {version_file}")
+        self.assertEqual(version_file.read_text().strip(), pack["otp_version"])
+
+        helper = """
+(define cc.otp-all-results?
+  [] _ Seen -> Seen
+  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | More] Allowed _ ->
+    (and (element? Value Allowed) (cc.otp-all-results? More Allowed true))
+  _ _ _ -> false)
+"""
+        with tempfile.TemporaryDirectory(prefix="lynx-otp-concurrent-") as directory:
+            extra = Path(directory) / "otp_cases.shen"
+            extra.write_text(helper)
+            for case in pack["cases"]:
+                with self.subTest(case=case["name"]):
+                    allowed = "[" + " ".join(
+                        f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
+                    expression = ("(cc.otp-all-results? (cc.explore (cc.start " +
+                                  case["shen"] + ") 50) " + allowed + " false)")
+                    shen = subprocess.run(
+                        [str(HOST), "eval", "-q", "-l", str(SOURCE), "-l", str(extra),
+                         "-e", "(do (set *hush* false) (pr " + expression + "))"],
+                        capture_output=True, text=True, cwd=ROOT, timeout=30)
+                    self.assertEqual(shen.returncode, 0, shen.stdout + shen.stderr)
+                    self.assertEqual(shen.stdout.strip().splitlines()[-1], "true",
+                                     shen.stdout + shen.stderr)
+
+                    otp = subprocess.run(
+                        [str(OTP), "+S", "1:1", "+A", "0", "-noshell", "-eval",
+                         "io:format(\"~p~n\", [" + case["otp"] + "]), halt()."],
+                        capture_output=True, text=True, cwd=ROOT, timeout=30)
+                    self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+                    observed = otp.stdout.strip().splitlines()[-1]
+                    self.assertIn(observed, case["model_outcomes"])

@@ -141,6 +141,21 @@ public theorem squarePositiveCut (value : Int) (nonzero : value < 0 ∨ 1 ≤ va
     · exact Int.mul_pos (by omega) (by omega)
   omega
 
+/-- Two strictly same-sign Erlang integers have product at least one.
+Two nonnegative integers have nonnegative product. -/
+public theorem productSameSignCut (left right cut : Int)
+    (lower : (cut ≤ 1 ∧ ((left < 0 ∧ right < 0) ∨ (1 ≤ left ∧ 1 ≤ right))) ∨
+             (cut ≤ 0 ∧ 0 ≤ left ∧ 0 ≤ right)) :
+    ∃ product : Int, «*/2» (.integer left) (.integer right) = .ok (.integer product) ∧ cut ≤ product := by
+  refine ⟨left * right, by simp, ?_⟩
+  rcases lower with ⟨bound, ⟨leftSign, rightSign⟩ | ⟨leftSign, rightSign⟩⟩ |
+    ⟨bound, leftSign, rightSign⟩
+  · have := Int.mul_pos_of_neg_of_neg leftSign rightSign
+    omega
+  · have : 0 < left * right := Int.mul_pos (by omega) (by omega)
+    omega
+  · exact Int.le_trans bound (Int.mul_nonneg leftSign rightSign)
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

@@ -1125,6 +1125,29 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(fixture(arity=1, requires=remote("is_integer", var()),
                                   body=square), proof)
 
+    def test_two_symbolic_integer_factors_with_same_strict_sign_have_positive_product(self):
+        def conjunction(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        typed = conjunction(remote("is_integer", var(0)), remote("is_integer", var(1)))
+        body = bind(remote("*", var(0), var(1)), "product",
+                    remote(">", var("product"), integer(0)))
+        for operator, bound, negative in (("<", 0, True), (">=", 1, False)):
+            requires = conjunction(
+                typed, conjunction(remote(operator, var(0), integer(bound)),
+                                   remote(operator, var(1), integer(bound))))
+            def split(name, valid):
+                other = node("vacuous")
+                below, at_least = (valid, other) if negative else (other, valid)
+                return node("cases-integer-bound", name, str(bound), below, at_least)
+
+            proof = node("cases-integer", "x0",
+                         node("cases-integer", "x1", split("x0", split("x1", node("normalize"))),
+                              node("vacuous")),
+                         node("vacuous"))
+            self.verified(fixture(arity=2, requires=requires, body=body), proof)
+            self.rejected(fixture(arity=2, requires=typed, body=body), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

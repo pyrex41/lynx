@@ -129,6 +129,14 @@
         at-least
         unknown)
       at-least)
+  [integer-product Left Right] Cut Context ->
+    (cond
+      ((= (sn.compare-int Cut "1") gt) unknown)
+      ((and (= (sn.integer-expression-cut Left "0" Context) below)
+            (= (sn.integer-expression-cut Right "0" Context) below)) at-least)
+      ((and (= (sn.integer-expression-cut Left (if (= Cut "1") "1" "0") Context) at-least)
+            (= (sn.integer-expression-cut Right (if (= Cut "1") "1" "0") Context) at-least)) at-least)
+      (true unknown))
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
 

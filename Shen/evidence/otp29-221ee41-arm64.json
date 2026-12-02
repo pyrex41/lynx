@@ -1,0 +1,33 @@
+{
+  "source_revision": "221ee419fadfcc24b4eee75b31eefaeecc31c79a",
+  "environment": {
+    "container": "hexpm/elixir-arm64@sha256:c0ffe410d2db2f611e3b30a349a11b82018fbe54439bbf5a2c33e70658982473",
+    "architecture": "aarch64",
+    "erlang_otp": "29.1.2",
+    "erts": "17.1.1",
+    "elixir": "1.20.4",
+    "lean": "4.36.0",
+    "shen_jit": "0.13"
+  },
+  "translation": {
+    "command": "LYNX_BACKEND=shen MIX_ENV=test mix test test/lynx/integration/translations_test.exs",
+    "lean_and_lake_on_path": true,
+    "passed": 14,
+    "failures": 0
+  },
+  "shen_live": {
+    "command": "LYNX_BACKEND=shen MIX_ENV=test mix test test/lynx/shen_test.exs test/lynx/sum_append_frontend_test.exs --seed 0",
+    "lean_and_lake_on_path": false,
+    "host_passed": 35,
+    "native_passed": 35,
+    "failures": 0,
+    "shen_jit_sha256": "6a1d56e68933b6b0cb971f13ae25666ffe21804e34e68ecd2ee86db7a429066b",
+    "native_checker_sha256": "84d5f0a565ad9f5eebf814dd75f152cfff654c35419650150caf9c06f0860a88",
+    "toolchain_setup": "Used the pinned Shen/JIT and Yggdrasil checker built in the Debian 13 ARM64 environment."
+  },
+  "process_audit": {
+    "source_revision": "866bd83a399c696238c26e8d46f39d1dfb588205",
+    "command": "PYTHONPATH=Shen/tests python3 -m unittest -v test_concurrent.OTPConcurrentCasePackTests",
+    "status": "passed"
+  }
+}

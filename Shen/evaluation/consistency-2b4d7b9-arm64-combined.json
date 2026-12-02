@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "claim": "Finite differential agreement on the supplied law corpus; not formal semantic equivalence or a checker soundness proof",
+  "case_count": 358,
+  "expected_true": 206,
+  "expected_false": 152,
+  "corpus_sha256": "f5f5a80554c92fece3a4b06e8f8b9b69b39438f51b79f1b3737417b9124aa631",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "runtime.shen": "84decd56810dadfd97d3e2ab94a817f7ff18327b4605a0588223d17b6648e8ea",
+    "numeric.shen": "0835e6e01e2e90cf1c377a5fc544fcd82034fe691d36b3487eb9f2fc85d39fab",
+    "terms.shen": "98a101f47b68448d64e2a76c7869a971e6a90b38967440c1069c070401bf68ae",
+    "logic.shen": "dc9fc2638e87c256f215d50b4bd562e7cd892dbb0d8e78f547d4b720fb0979d4",
+    "control.shen": "a793e9507b6d653358ae4aaf86896daec2b382f85b20a112d9f3a577d9586856",
+    "sequential.shen": "52c7764e060b7b95e55694ce77a047ddceb8d1e37981e7fe335d2bb26409cfbf",
+    "return_judgment.shen": "71728fe40ed9b1b6fa932bfef74a6ef1e4c276375f9cb7425b100f705d44733c",
+    "kernel.shen": "6a7bb9750d1dbb7c46ee4b3596d434f8b0b29d09797ae262cdda82a8a4e1239b",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+  },
+  "summary": {
+    "lean": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_host": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_native": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    }
+  },
+  "cross_backend_mismatch_ids": [],
+  "lean_negative_cases_with_setup_or_declaration_errors": [],
+  "shen_rejections_outside_theorem_check": {
+    "shen_host": [],
+    "shen_native": []
+  },
+  "all_expected": true,
+  "report_sha256": {
+    "lean": "6198a8de301c8b6b0ae5b200fb5575a976b0c9914a0884d79d5c1107717593f0",
+    "shen_host": "3294ae048626b160087a4c18078ffdca2122b5163661aec9d095337c9f8d418d",
+    "shen_native": "cf25cb833ddfb6b51bd4daf833d1fcbc3c8023251674507ffd4718a50cb606c7"
+  },
+  "closed_baseline_arithmetic_gaps": [
+    "addition_missing_folding_0",
+    "addition_missing_folding_1",
+    "addition_missing_folding_2",
+    "addition_missing_folding_3"
+  ],
+  "shen_revision": "2b4d7b9",
+  "lean_result_revision": "07c5c81",
+  "architecture": "aarch64"
+}

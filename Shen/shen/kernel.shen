@@ -482,7 +482,7 @@
 
 (define sk.sequential-dispatch-context
   Files [Module _] -> (if (= (sr.get-or (sk.file Files Module) "dispatcher_purity" "") "sequential")
-    [[sequential-dispatch] [apply-dispatch]] [[apply-dispatch]]))
+    [[sequential-dispatch] [apply-dispatch]] [[apply-dispatch] [nested-pure-dispatch]]))
 
 (define sk.pure-rule
   Files [law [_ _ 0] [] Requirement Expectation] _ [] [] [all-map-orders] ->

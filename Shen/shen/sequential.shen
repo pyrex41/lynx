@@ -165,12 +165,19 @@
   Files [ev-function External Module Name Arity Captures] Args State Fuel Context ->
     (let Entry (st.find-fun-entry Module Name Arity Files)
       (if (and (not (= Entry missing))
-               (and (= (sr.get Entry "purity") "sequential")
+               (and (ss.effectful-descriptor? Entry Context)
                     (= Arity (st.count-decimal (length Args) "0"))))
         (ss.effectful-entry Files Entry Captures Args State Fuel)
         (ss.result (sr.dynamic-call Files [ev-function External Module Name Arity Captures]
           Args Context Fuel) State)))
   Files Function Args State Fuel Context -> (ss.result (sr.dynamic-call Files Function Args Context Fuel) State))
+\\ The frontend raises a dispatching definition's level to the table's
+\\ dispatcher purity, including definitions with no direct state operations.
+(define ss.effectful-descriptor?
+  Descriptor Context ->
+    (or (= (sr.get Descriptor "purity") "sequential")
+        (and (= (sr.get-or Descriptor "dispatches" jfalse) jtrue)
+             (element? [sequential-dispatch] Context))))
 \\ Every sequential table entry enters ss.eval, which spends fuel even for a
 \\ direct call. Therefore a successful closed run uses at most the initial
 \\ fuel in nested dispatcher levels. The callback shares the caller's state.
@@ -181,12 +188,15 @@
          Name (sr.get Body "name")
          Params (sr.array (sr.get Entry "captures"))
          Target (sr.lookup-def Files Module Name (length (sr.array (sr.get Body "args"))))
+         Context (ss.context State)
+         Dispatches (sr.get-or Target "dispatches" jfalse)
          Imported (sr.require (st.imported? Files "Erlang.program" Module) "callback target is not imported")
-      (if (and (element? [sequential-dispatch] (ss.context State))
+      (if (and (element? [sequential-dispatch] Context)
                (and (= (length Params) (length Captures))
-                    (and (= (sr.get Target "purity") "sequential")
-                         (= (sr.get-or Target "dispatches" jfalse)
-                            (sr.get-or Body "dispatches" jfalse)))))
+                    (and (ss.effectful-descriptor? Target Context)
+                         (and (= (sr.get Target "purity") (sr.get Body "purity"))
+                              (and (= Dispatches (sr.get-or Body "dispatches" jfalse))
+                                   (= Dispatches (sr.get-or Entry "dispatches" jfalse)))))))
         (let Env (append (sr.environment Params Captures)
                          (sr.environment (sr.array (sr.get Entry "args")) Args))
           (ss.eval Body Env Files Module State Fuel))

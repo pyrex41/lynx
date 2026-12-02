@@ -445,8 +445,9 @@ defmodule Lynx.ShenTest do
         :erlang.put(:counter, 7)
         value = :erlang.get(:counter)
         callback = fn current -> current + 1 end
+        outer = fn current -> invoke(callback, current) end
         invoke(callback, value) === 8 and apply_once(callback, value) === 8 and
-          :erlang.get(:counter) === 7
+          invoke(outer, value) === 8 and :erlang.get(:counter) === 7
       end
 
       defp invoke(callback, value), do: callback.(value)
@@ -491,8 +492,9 @@ defmodule Lynx.ShenTest do
           :erlang.put(:outer, value)
           invoke(inner, value + 1)
         end
+        relay = fn value -> invoke(outer, value) end
 
-        invoke(outer, 2) === 1 and :erlang.get(:outer) === 2 and
+        invoke(relay, 2) === 1 and :erlang.get(:outer) === 2 and
           :erlang.get(:counter) === 3
       end
 

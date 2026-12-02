@@ -622,6 +622,52 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "effectful map filters retain dictionary writes on success and error" do
+    {module, beam} =
+      compile_elixir("""
+      def ensures() do
+        :erlang.put(:count, 0)
+        filtered = :maps.filter(&keep/2, %{left: 2, right: 3})
+        :erlang.get(:count) === 2 and filtered === %{right: 3}
+      end
+
+      def caught() do
+        try do
+          :maps.filter(fn _, _ ->
+            :erlang.put(:filter_error, :recorded)
+            invalid_filter_result()
+          end, %{only: 1})
+          false
+        catch
+          :error, {:case_clause, :invalid} -> :erlang.get(:filter_error) === :recorded
+        end
+      end
+
+      def wrong(), do: not caught()
+      defp invalid_filter_result(), do: :invalid
+
+      defp keep(_, value) do
+        :erlang.put(:count, :erlang.get(:count) + 1)
+        value === 3
+      end
+      """)
+
+    opts = [backend: :shen, cache: false]
+
+    for {expectation, certificate} <- [
+          {:ensures, "(all-dictionary-orders)"},
+          {:caught, "(apply-normalize)"}
+        ] do
+      assert Task.await(Task.async(fn -> apply(module, expectation, []) end)) == true
+      law = %{name: {expectation, []}, ensures: expectation, proof: certificate}
+      reports = Lynx.verify(beam, [law], opts)
+      assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    end
+
+    wrong = %{name: {:wrong, []}, ensures: :wrong, proof: "(apply-normalize)"}
+    assert Enum.any?(Lynx.verify(beam, [wrong], opts), &(&1.status == :error))
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

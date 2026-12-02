@@ -139,35 +139,58 @@
         (ss.result (sr.builtin Name Args Context) State)))
   Files "Erlang.maps" "fold" [Function Init [ev-map Pairs]] State Fuel ->
     (if (= (sr.function-arity Function) "3")
-      (ss.map-fold Files Function Init Pairs (st.visible Pairs) State Fuel)
+      (ss.map-fold Files Function Init (ss.ordered-map-pairs Pairs (st.visible Pairs) State) State Fuel)
       (ss.result (sr.map-fold Files Function Init [ev-map Pairs] (ss.context State) Fuel) State))
   Files "Erlang.maps" "fold" [Function Init Input] State Fuel ->
     (ss.result (sr.map-fold Files Function Init Input (ss.context State) Fuel) State)
+  Files "Erlang.maps" "filter" [Predicate [ev-map Pairs]] State Fuel ->
+    (if (= (sr.function-arity Predicate) "2")
+      (ss.map-filter Files Predicate (ss.ordered-map-pairs Pairs (st.visible Pairs) State) [] State Fuel)
+      (ss.result (sr.map-filter Files Predicate [ev-map Pairs] (ss.context State) Fuel) State))
+  Files "Erlang.maps" "filter" [Predicate Input] State Fuel ->
+    (ss.result (sr.map-filter Files Predicate Input (ss.context State) Fuel) State)
   _ Module Name Args State _ -> (ss.result (st.builtin Module Name Args (ss.context State)) State))
-(define ss.map-fold
-  _ _ Init _ [visible []] State _ -> [ok Init State]
-  Files Function Init _ [visible [Pair]] State Fuel ->
-    (ss.map-fold-pairs Files Function [Pair] Init State Fuel)
-  _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
-  Files Function Init Pairs [visible Visible] State Fuel ->
+(define ss.ordered-map-pairs
+  _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
+  _ [visible []] _ -> [ordered []]
+  _ [visible [Pair]] _ -> [ordered [Pair]]
+  Pairs [visible Visible] State ->
     (let Context (ss.context State)
          Selection (st.map-order-assignment Pairs Context)
       (if (= Selection missing)
         (if (st.map-order-search? Context) [need-map-order Pairs Visible]
-          [blocked "map fold order is unspecified"])
-        (ss.map-fold-pairs Files Function Selection Init State Fuel))))
-(define ss.map-fold-pairs
-  _ _ [] Acc State _ -> [ok Acc State]
-  _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
-  Files Function [[Key Value] | More] Acc State Fuel ->
+          [blocked "map callback order is unspecified"])
+        [ordered Selection])))
+(define ss.map-callback
+  _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
+  Files Function Args State Fuel ->
     (if (= (sr.function-external Function) jfalse)
-      (ss.map-fold-after (ss.dispatch Files Function [Key Value Acc] State (- Fuel 1))
-        Files Function More (- Fuel 1))
+      (ss.dispatch Files Function Args State (- Fuel 1))
       [blocked "external maps callbacks are unsupported"]))
+(define ss.map-fold
+  _ _ Acc [ordered []] State _ -> [ok Acc State]
+  Files Function Acc [ordered [[Key Value] | More]] State Fuel ->
+    (ss.map-fold-after (ss.map-callback Files Function [Key Value Acc] State Fuel)
+      Files Function More (- Fuel 1))
+  _ _ _ Failure _ _ -> Failure)
 (define ss.map-fold-after
   [ok Acc State] Files Function More Fuel ->
-    (ss.map-fold-pairs Files Function More Acc State Fuel)
+    (ss.map-fold Files Function Acc [ordered More] State Fuel)
   Result _ _ _ _ -> Result)
+(define ss.map-filter
+  _ _ [ordered []] Kept State _ -> [ok [ev-map (reverse Kept)] State]
+  Files Predicate [ordered [[Key Value] | More]] Kept State Fuel ->
+    (ss.map-filter-after (ss.map-callback Files Predicate [Key Value] State Fuel)
+      Files Predicate [Key Value] More Kept (- Fuel 1))
+  _ _ Failure _ _ _ -> Failure)
+(define ss.map-filter-after
+  [ok [ev-atom "true"] State] Files Predicate Pair More Kept Fuel ->
+    (ss.map-filter Files Predicate [ordered More] [Pair | Kept] State Fuel)
+  [ok [ev-atom "false"] State] Files Predicate _ More Kept Fuel ->
+    (ss.map-filter Files Predicate [ordered More] Kept State Fuel)
+  [ok Other State] _ _ _ _ _ _ ->
+    [error "error" [ev-tuple [[ev-atom "case_clause"] Other]] State]
+  Failure _ _ _ _ _ _ -> Failure)
 
 (define ss.context
   [sequential _ _ _ _ Context] -> Context)

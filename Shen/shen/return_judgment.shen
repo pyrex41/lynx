@@ -15,32 +15,41 @@
     (and (sj.proposition? Antecedent) (sj.proposition? Consequent))
   _ -> false)
 
+\\ Facts are collected only after their proofs check in the current context.
+\\ The accumulator is internal to the judgment, never certificate input.
 (define sj.derive
-  Files Allowed Context [implies Antecedent Consequent] [intro Proof] ->
-    (sj.derive Files Allowed [Antecedent | Context] Consequent Proof)
-  _ _ Context Goal [hypothesis] -> (element? Goal Context)
-  Files Allowed Context Goal [apply Antecedent Function Argument] ->
+  Files Allowed Context Goal Proof ->
+    (sj.derive-scoped Files Allowed Context [] Goal Proof))
+
+(define sj.derive-scoped
+  Files Allowed Context Facts [implies Antecedent Consequent] [intro Proof] ->
+    (sj.derive-scoped Files Allowed [Antecedent | Context] Facts Consequent Proof)
+  _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
+  Files Allowed Context Facts Goal [apply Antecedent Function Argument] ->
     (and (sj.proposition? Antecedent)
-      (and (sj.derive Files Allowed Context [implies Antecedent Goal] Function)
-           (sj.derive Files Allowed Context Antecedent Argument)))
-  Files Allowed Context Goal
+      (and (sj.derive-scoped Files Allowed Context Facts [implies Antecedent Goal] Function)
+           (sj.derive-scoped Files Allowed Context Facts Antecedent Argument)))
+  Files Allowed Context Facts Goal
     [andalso-part Side [returns Module Name Args [ev-atom "true"]] Proof] ->
-    (and (sj.derive Files Allowed Context [returns Module Name Args [ev-atom "true"]] Proof)
+    (and (sj.derive-scoped Files Allowed Context Facts
+            [returns Module Name Args [ev-atom "true"]] Proof)
       (= Goal (sr.andalso-operand Files Module Name Args Side)))
-  \\ The fact is derived in the current lexical context before it can assist
-  \\ evaluation. The certificate may describe a proposition, not assume it.
-  Files Allowed Context [returns Module Name Args Value]
-    [evaluate-with [returns FactModule FactName FactArgs FactValue] Proof] ->
-    (let Fact [returns FactModule FactName FactArgs FactValue]
-      (and (element? [returns Module Name Args Value] Allowed)
-        (and (sj.proposition? Fact)
-          (and (sj.derive Files Allowed Context Fact Proof)
-            (= (sr.eval-call-with-facts Files Module Name Args [] 1000 [Fact])
-               [ok Value])))))
-  Files Allowed _ [returns Module Name Args Value] [evaluate] ->
+  Files Allowed Context Facts Goal [with-fact Fact Proof Body] ->
+    (and (sj.return? Fact)
+      (and (sj.derive-scoped Files Allowed Context Facts Fact Proof)
+           (sj.derive-scoped Files Allowed Context [Fact | Facts] Goal Body)))
+  Files Allowed Context Facts Goal [evaluate-with Fact Proof] ->
+    (sj.derive-scoped Files Allowed Context Facts Goal
+      [with-fact Fact Proof [evaluate]])
+  Files Allowed _ Facts [returns Module Name Args Value] [evaluate] ->
     (and (element? [returns Module Name Args Value] Allowed)
-      (= (sr.eval-call Files Module Name Args [] 1000) [ok Value]))
-  _ _ _ _ _ -> false)
+      (= (sr.eval-call-with-facts Files Module Name Args [] 1000 Facts) [ok Value]))
+  _ _ _ _ _ _ -> false)
+
+(define sj.return?
+  [returns Module Name Args _] ->
+    (and (string? Module) (and (string? Name) (sj.list? Args)))
+  _ -> false)
 
 \\ The empty context is essential: callers cannot inject an unproved fact.
 (define sj.check

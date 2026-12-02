@@ -38,3 +38,16 @@ class ReturnJudgmentTests(unittest.TestCase):
         symbolic = '"Erlang.erlang" "is_integer" [[ev-var "x"]]'
         self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [evaluate])', 'false')
         self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [axiom])', 'false')
+
+    def test_facts_are_proved_before_use_and_remain_lexically_scoped(self):
+        a = '[returns "M" "a" [] [ev-atom "true"]]'
+        b = '[returns "M" "b" [] [ev-atom "true"]]'
+        goal = f'[implies {a} [implies {b} {a}]]'
+        proof = (f'[intro [intro [with-fact {a} [hypothesis] '
+                 f'[with-fact {b} [hypothesis] [hypothesis]]]]]')
+        self.check(f'(sj.check [] [] {goal} {proof})', 'true')
+        self.check(f'(sj.check [] [] {a} [with-fact {a} [hypothesis] [hypothesis]])', 'false')
+        self.check(f'(sj.check [] [] [implies {a} {b}] '
+                   f'[intro [with-fact {b} [hypothesis] [hypothesis]]])', 'false')
+        self.check(f'(sj.check [] [] [implies {a} {a}] '
+                   f'[intro [with-fact [implies {a} {a}] [intro [hypothesis]] [hypothesis]]])', 'false')

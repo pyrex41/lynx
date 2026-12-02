@@ -152,6 +152,79 @@ def apply_fixture():
     return program
 
 
+def higher_order_apply_proof():
+    module = "Erlang.higher_order"
+    requirement = "map_returns_list_requires"
+    ensure = "map_returns_list_ensures"
+    mapper = "map"
+    callback = "callback"
+    head = node("ev-var", "head")
+    tail = node("ev-var", "tail")
+    cb = node("ev-var", callback)
+    true = node("ev-atom", "true")
+    nil = node("ev-nil")
+
+    def function(name):
+        return node("ev-function", Symbol("jfalse"), "higher_order", name, "1", [])
+
+    identity = function("-map_returns_list_requires/2-fun-1-")
+    wrapped = function("-map_returns_list_requires/2-fun-0-")
+
+    def returns(name, args, result, source=module):
+        return node("returns", source, name, args, result)
+
+    def ensure_prop(list_value, callback_value, result=true):
+        return returns(ensure, [list_value, callback_value], result)
+
+    def map_prop(list_value, callback_value, result):
+        return returns(mapper, [list_value, callback_value], result)
+
+    nil_args = [nil, cb]
+    nil_proof = node("intro", node("exists-intro", nil,
+        node("and-intro", node("evaluate"), node("evaluate"))))
+
+    input_cons = node("ev-cons", head, tail)
+    cons_req = returns(requirement, [input_cons, cb], true)
+    proper_cons = returns("proper_list", [input_cons], true)
+    proper_tail = returns("proper_list", [tail], true)
+    member_list = node("ev-cons", identity, node("ev-cons", wrapped, nil))
+    member_fact = returns("member", [cb, member_list], true, "Erlang.lists")
+
+    def callback_case(function_value, mapped_head):
+        tail_req = returns(requirement, [tail, function_value], true)
+        tail_mapped = node("ev-var", "__shen_mapped")
+        tail_out = node("ev-var", "tail_output")
+        tail_body = node("exists", "__shen_mapped", node("and",
+            map_prop(tail, function_value, tail_mapped),
+            ensure_prop(tail, function_value)))
+        tail_application = node("apply", tail_req, node("hypothesis"), node("evaluate"))
+
+        current_mapped = node("ev-cons", mapped_head, tail_out)
+        current_map = map_prop(input_cons, function_value, current_mapped)
+        current_ensure = ensure_prop(input_cons, function_value)
+        tail_map_fact = map_prop(tail, function_value, tail_out)
+        tail_ensure_fact = ensure_prop(tail, function_value)
+        current_proof = node("with-fact", tail_map_fact,
+            node("and-left", tail_ensure_fact, node("hypothesis")),
+            node("exists-intro", current_mapped,
+                node("and-intro", node("evaluate"),
+                    node("with-fact", current_map, node("evaluate"), node("evaluate")))))
+        tail_elimination = node("exists-elim", tail_body, "tail_output",
+                                tail_application, current_proof)
+        return node("with-fact", proper_tail, node("list-predicate-tail"), tail_elimination)
+
+    identity_output = callback_case(identity, head)
+    wrapped_output = callback_case(wrapped, node("ev-tuple", [head]))
+    cons_body = node("intro", node("with-fact", proper_cons,
+        node("andalso-part", "left", cons_req, node("hypothesis")),
+        node("with-fact", member_fact,
+            node("andalso-part", "right", cons_req, node("hypothesis")),
+            node("member-cases", callback, [identity_output, wrapped_output]))))
+    other = node("vacuous")
+    induction = node("induct-list", "head", "tail", nil_proof, cons_body, other)
+    return node("apply-map-list", induction)
+
+
 def key_table(program, certificate=None):
     return [[file["module"], declaration["name"], len(declaration["params"]),
              node("normalize") if certificate is None else certificate]
@@ -512,6 +585,62 @@ class KernelBoundaryTests(unittest.TestCase):
         precondition["files"][1]["contents"][0]["requires"] = {
             "name": "requires", "purity": "pure"}
         self.rejected(precondition, node("apply-normalize"))
+
+    def test_parameterized_higher_order_law_uses_finite_member_cases_and_list_induction(self):
+        program = json.loads((ROOT / "test/fixtures/translations/higher_order.json").read_text())
+        self.verified(program, higher_order_apply_proof())
+
+        omitted_callback_case = copy.deepcopy(higher_order_apply_proof())
+        cons = omitted_callback_case[1][4]
+        member_cases = cons[1][3][3]
+        member_cases[2] = member_cases[2][:1]
+        self.rejected(program, omitted_callback_case)
+
+        wrong_projection_source = copy.deepcopy(higher_order_apply_proof())
+        cons = wrong_projection_source[1][4]
+        cons[1][2][2][2] = "map_returns_list_ensures"
+        self.rejected(program, wrong_projection_source)
+
+        wrong_member_callback = copy.deepcopy(higher_order_apply_proof())
+        cons = wrong_member_callback[1][4]
+        member_fact = cons[1][3][1]
+        member_fact[3][0] = node("ev-var", "not_callback")
+        self.rejected(program, wrong_member_callback)
+
+        captured_candidate = copy.deepcopy(program)
+        captured_name = "-map_returns_list_requires/2-fun-1-"
+
+        def add_capture(value):
+            if isinstance(value, dict):
+                if value.get("kind") == "function" and value.get("name") == captured_name:
+                    value["captures"] = [integer(1)]
+                for child in value.values():
+                    add_capture(child)
+            elif isinstance(value, list):
+                for child in value:
+                    add_capture(child)
+
+        add_capture(captured_candidate)
+        program_table = next(file for file in captured_candidate["files"]
+                             if file["module"] == "Erlang.program")
+        table_entry = next(entry for item in program_table["contents"]
+                           if item.get("kind") == "fun_table"
+                           for entry in item["entries"]
+                           if entry["name"] == captured_name)
+        table_entry["captures"] = [var("captured")]
+        self.rejected(captured_candidate, higher_order_apply_proof())
+
+        for certificate in (node("apply-map-list", node("normalize")),
+                            node("apply-normalize")):
+            self.rejected(program, certificate)
+
+        mislabeled = copy.deepcopy(program)
+        source = next(file for file in mislabeled["files"]
+                      if file["module"] == "Erlang.higher_order")
+        mapper = next(item for item in source["contents"]
+                      if item.get("kind") == "def" and item.get("name") == "map")
+        mapper["purity"] = "sequential"
+        self.rejected(mislabeled, higher_order_apply_proof())
 
     def test_original_upstream_sum_fixture(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())

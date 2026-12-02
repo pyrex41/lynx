@@ -214,6 +214,93 @@
   Files [Module Name] ->
     (sr.eval-call Files Module Name [] [[apply-dispatch] ] 1000))
 
+\\ The accepted parameterized apply schema is a structural-list map theorem:
+\\ requires is `proper_list(Input) andalso lists:member(Callback, Functions)`;
+\\ ensures binds `map(Input, Callback)` and checks `is_list` of that result.
+\\ The return judgment proves a stronger existential witness by induction.
+(define sk.apply-map-name
+  Files [Module EnsureName] [ListParam Callback] ->
+    (let Definition (sr.lookup-def Files Module EnsureName 2)
+         SourceParams (sr.binders (sr.array (sr.get Definition "params")))
+      (if (= (length SourceParams) 2)
+        (sk.apply-map-result (sk.apply-map-body Files Module SourceParams
+                               (sr.get Definition "body")))
+        missing))
+  _ _ _ -> missing)
+(define sk.apply-map-result
+  [found Name] -> (if (string? Name) Name missing)
+  _ -> missing)
+(define sk.apply-map-body
+  Files Module SourceParams Node ->
+    (if (= (sr.get Node "kind") "bind")
+      (sk.apply-map-bind Files Module SourceParams Node)
+      missing))
+(define sk.apply-map-bind
+  Files Module SourceParams Node ->
+    (let Vars (sr.array (sr.get Node "vars"))
+         Computation (sr.get Node "computation")
+         CallArgs (sr.array (sr.get Computation "args"))
+      (if (and (= (length Vars) 1) (= (sr.get Computation "kind") "local_call"))
+        (if (and (= (length CallArgs) 2)
+                 (and (= (sr.binder (hd CallArgs)) (hd SourceParams))
+                      (= (sr.binder (hd (tl CallArgs))) (hd (tl SourceParams)))))
+          (sk.apply-map-check Files Module (sr.get Computation "name")
+            (sr.binder (hd Vars)) (sr.get Node "body"))
+          missing)
+        missing)))
+(define sk.apply-map-check
+  Files Module MapName ResultBinder Check ->
+    (let Args (sr.array (sr.get Check "args"))
+         MapDef (sr.lookup-def Files Module MapName 2)
+      (if (and (= (sr.get Check "kind") "remote_call")
+               (and (= (sr.get Check "module") "Erlang.erlang")
+                 (and (= (sr.get Check "name") "is_list")
+                   (and (= (length Args) 1)
+                     (= (sr.binder (hd Args)) ResultBinder)))))
+        (if (and (= (sr.get MapDef "purity") "pure")
+                 (= (sr.get-or MapDef "dispatches" jfalse) jtrue))
+          [found MapName] missing)
+        missing)))
+
+(define sk.apply-map-candidates
+  Files [RequirementModule RequirementName] Params ->
+    (let Args (sk.arguments Params [])
+         Left (sr.andalso-operand Files RequirementModule RequirementName Args "left")
+         Right (sr.andalso-operand Files RequirementModule RequirementName Args "right")
+      (sk.apply-map-candidates-shaped Files [RequirementModule RequirementName] Params Args Left Right)))
+(define sk.apply-map-candidates-shaped
+  Files [RequirementModule _] [ListParam Callback] [[ev-var ListParam] [ev-var Callback]]
+    [returns RequirementModule ProperName [[ev-var ListParam]] [ev-atom "true"]]
+    [returns "Erlang.lists" "member"
+      [[ev-var Callback] FunctionList] [ev-atom "true"]] ->
+    (if (sj.simple-list-predicate? Files RequirementModule ProperName)
+      (let Candidates (sj.member-candidate-list Files FunctionList [])
+        (if (and (not (= Candidates missing))
+                 (and (not (= Candidates [])) (<= (length Candidates) 16)))
+          Candidates missing))
+      missing)
+  _ _ _ _ _ _ -> missing)
+
+(define sk.apply-map-shape?
+  Files [law _ Params Requirement Expectation] ->
+    (let MapName (sk.apply-map-name Files Expectation Params)
+         Candidates (if (= Requirement none) missing
+                       (sk.apply-map-candidates Files Requirement Params))
+      (and (not (= MapName missing))
+        (and (not (= Candidates missing))
+          (and (= (length Params) 2)
+            (not (= (hd Params) (hd (tl Params)))))))))
+
+(define sk.apply-map-goal
+  [law [_ _ _] Params [RequirementModule RequirementName] [EnsureModule EnsureName]] MapName ->
+    (let Input "__shen_apply_input"
+         Callback (hd (tl Params))
+         Args [[ev-var Input] [ev-var Callback]]
+         Req [returns RequirementModule RequirementName Args [ev-atom "true"]]
+         MapReturn [returns EnsureModule MapName Args [ev-var "__shen_mapped"]]
+         Ens [returns EnsureModule EnsureName Args [ev-atom "true"]]
+      [forall Input [implies Req [exists "__shen_mapped" [and MapReturn Ens]]]]))
+
 (define sk.law-dispatches?
   Files [law _ Params Requirement Expectation] ->
     (or (= (sk.helper-dispatches Files Expectation Params) jtrue)
@@ -342,6 +429,23 @@
       (let Depth (sk.apply-depth Files)
         (and (= Depth 0)
           (sk.returned-true? (sk.eval-apply-helper Files Expectation)))))
+  Files [law Key Params Requirement Expectation] [] [apply-map-list Proof] ->
+    (let EnsureModule (hd Expectation)
+         EnsureName (hd (tl Expectation))
+         Callback (hd (tl Params))
+         Law [law Key Params Requirement Expectation]
+         MapName (sk.apply-map-name Files Expectation Params)
+         Shape (sk.apply-map-shape? Files Law)
+      (and Shape
+        (and (= (sk.helper-dispatches Files Expectation Params) jtrue)
+          (and (= (sk.helper-dispatches Files Requirement Params) jfalse)
+            (and (= (sk.apply-depth Files) 0)
+              (and (sk.apply-helper? Files EnsureModule)
+                (and (not (element? "__shen_apply_input" Params))
+                  (and (not (element? "__shen_mapped" Params))
+                    (sj.check-context Files [validated-calls]
+                      (sk.bound-parameters [Callback]) [[apply-dispatch]]
+                      (sk.apply-map-goal Law MapName) Proof)))))))))
   _ _ _ _ -> false)
 
 (define sk.sequential-rule

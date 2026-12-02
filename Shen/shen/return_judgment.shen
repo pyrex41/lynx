@@ -29,6 +29,10 @@
   Files Allowed Context Goal Proof ->
     (sj.derive-scoped Files Allowed [] Context [] Goal Proof))
 
+(define sj.eval-context
+  Refinements Context ->
+    (if (sr.apply-dispatch? Context) [[apply-dispatch] | Refinements] Refinements))
+
 (define sj.derive-scoped
   Files Allowed Refinements Context Facts Goal [with-aux [forall Name Body] Proof Next] ->
     (and (sj.valid-proposition? Files [forall Name Body] [])
@@ -137,6 +141,12 @@
     (and (sj.return? Fact)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)
            (sj.derive-scoped Files Allowed Refinements Context [Fact | Facts] Goal Body)))
+  Files Allowed Refinements Context Facts Goal [member-cases Callback Proofs] ->
+    (sj.member-cases Files Allowed Refinements Context Facts Goal Callback Proofs)
+  Files _ _ Context Facts [returns Module Name [[ev-var Tail]] [ev-atom "true"]]
+    [list-predicate-tail] ->
+    (and (sj.simple-list-predicate? Files Module Name)
+         (sj.has-list-cons-true? Module Name Tail (append Context Facts)))
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
@@ -145,14 +155,16 @@
       (and (sj.valid-value-in-scope? Value Refinements)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)] Proof)))
-  Files _ Refinements _ Facts [returns Module Name Args Value] [evaluate-known] ->
+  Files _ Refinements Context Facts [returns Module Name Args Value] [evaluate-known] ->
     (and (sj.known-call? Files Module Name Args)
       (and (sj.valid-values-in-scope? Args Refinements)
         (and (sj.valid-value-in-scope? Value Refinements)
-          (= (sr.eval-call-with-facts Files Module Name Args Refinements 1000 Facts) [ok Value]))))
-  Files Allowed Refinements _ Facts [returns Module Name Args Value] [evaluate] ->
+          (= (sr.eval-call-with-facts Files Module Name Args
+                (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))))
+  Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate] ->
     (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
-      (= (sr.eval-call-with-facts Files Module Name Args Refinements 1000 Facts) [ok Value]))
+      (= (sr.eval-call-with-facts Files Module Name Args
+            (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))
   _ _ _ _ _ _ _ -> false)
 
 \\ Auxiliary propositions are closed and refer only to known, validated calls.
@@ -167,6 +179,12 @@
   [ev-atom Name] _ -> (string? Name)
   [ev-nil] _ -> true
   [ev-cons Head Tail] Scope -> (and (sj.valid-value? Head Scope) (sj.valid-value? Tail Scope))
+  [ev-tuple Values] Scope -> (sj.valid-values? Values Scope)
+  [ev-function External Module Name Arity Captures] Scope ->
+    (and (element? External [jtrue jfalse])
+      (and (string? Module) (and (string? Name)
+        (and (sr.digits? Arity) (= Arity (sr.strip-zeroes Arity))
+             (sj.valid-values? Captures Scope)))))
   _ _ -> false)
 
 (define sj.valid-value-in-scope?
@@ -175,6 +193,7 @@
       (and (sj.valid-value-in-scope? Left Refinements) (sj.valid-value-in-scope? Right Refinements)))
   [ev-cons Head Tail] Refinements ->
     (and (sj.valid-value-in-scope? Head Refinements) (sj.valid-value-in-scope? Tail Refinements))
+  [ev-tuple Values] Refinements -> (sj.valid-values-in-scope? Values Refinements)
   Value Refinements -> (sj.valid-value? Value (sj.refinement-names Refinements)))
 
 \\ Arithmetic normalization applies only to established integer expressions.
@@ -335,6 +354,116 @@
   [returns Module Name Args _] ->
     (and (string? Module) (and (string? Name) (sj.list? Args)))
   _ -> false)
+
+\\ A proven exact member premise over a finite list of function terms covers
+\\ every matching callback. The target set must belong to the validated table.
+(define sj.member-list
+  Callback [[returns "Erlang.lists" "member"
+              [[ev-var Callback] List] [ev-atom "true"]] | _] -> List
+  Callback [_ | More] -> (sj.member-list Callback More)
+  _ [] -> missing)
+(define sj.member-candidate?
+  Files [ev-function External Module Name Arity []] _ ->
+    (and (element? External [jtrue jfalse])
+      (and (string? Module)
+        (and (string? Name)
+          (and (sr.digits? Arity)
+            (and (= Arity (sr.strip-zeroes Arity))
+            (let Entry (st.find-fun-entry Module Name Arity Files)
+              (and (not (= Entry missing))
+                   (= (sr.array (sr.get Entry "captures")) []))))))))
+  _ _ _ -> false)
+(define sj.member-candidates
+  Files Callback Facts Scope ->
+    (let List (sj.member-list Callback Facts)
+      (if (= List missing) missing (sj.member-candidate-list Files List Scope))))
+(define sj.member-candidate-list
+  _ [ev-nil] _ -> []
+  Files [ev-cons Candidate Rest] Scope ->
+    (if (sj.member-candidate? Files Candidate Scope)
+      (let More (sj.member-candidate-list Files Rest Scope)
+        (if (= More missing) missing [Candidate | More]))
+      missing)
+  _ _ _ -> missing)
+(define sj.member-case-branches
+  _ _ _ _ _ _ _ [] [] -> true
+  Files Allowed Refinements Context Facts Goal Callback
+    [Candidate | MoreCandidates] [Proof | MoreProofs] ->
+    (and (sj.derive-scoped Files Allowed Refinements
+            (sj.substitute Callback Candidate Context)
+            (sj.substitute Callback Candidate Facts)
+            (sj.substitute Callback Candidate Goal) Proof)
+         (sj.member-case-branches Files Allowed Refinements Context Facts Goal Callback
+           MoreCandidates MoreProofs))
+  _ _ _ _ _ _ _ _ _ -> false)
+(define sj.member-cases
+  Files Allowed Refinements Context Facts Goal Callback Proofs ->
+    \\ The context contains checked with-fact premises; evaluator-derived
+    \\ facts are also included after their derivations are checked.
+    (let Candidates (sj.member-candidates Files Callback (append Context Facts) Refinements)
+      (and (not (= Candidates missing))
+        (and (<= (length Candidates) 16)
+          (and (= (length Candidates) (length Proofs))
+            (sj.member-case-branches Files Allowed Refinements Context Facts Goal Callback
+              Candidates Proofs))))))
+
+(define sj.var-node?
+  Node Name -> (and (= (sr.get Node "kind") "var") (= (sr.binder Node) Name)))
+(define sj.return-atom?
+  Node Name ->
+    (and (= (sr.get Node "kind") "return")
+      (let Values (sr.array (sr.get Node "values"))
+        (and (= (length Values) 1)
+             (and (= (sr.get (hd Values) "kind") "atom")
+                  (= (sr.get (hd Values) "value") Name))))))
+(define sj.simple-list-predicate?
+  Files Module Name ->
+    (let Definition (sr.lookup-def Files Module Name 1)
+         Body (sr.get Definition "body")
+         Expressions (sr.array (sr.get Body "expressions"))
+         Cases (sr.array (sr.get Body "cases"))
+      (and (= (sr.get Body "kind") "match")
+        (and (= (length Expressions) 1)
+          (and (sj.var-node? (hd Expressions) (sr.binder (hd (sr.array (sr.get Definition "params")))))
+            (and (= (length Cases) 3)
+              (and (sj.list-predicate-nil-case? (hd Cases))
+                (and (sj.list-predicate-cons-case? (hd (tl Cases)) Name)
+                     (sj.list-predicate-other-case? (hd (tl (tl Cases))))))))))))
+(define sj.list-predicate-nil-case?
+  Case ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+         Body (sr.get Case "body")
+      (and (= (sr.get-or Case "guard" missing) missing)
+        (and (= (length Patterns) 1)
+        (and (= (sr.get (hd Patterns) "kind") "nil")
+             (sj.return-atom? Body "true"))))))
+(define sj.list-predicate-cons-case?
+  Case Name ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+         Pattern (hd Patterns)
+         Head (sr.get Pattern "head")
+         Tail (sr.get Pattern "tail")
+         Body (sr.get Case "body")
+         Args (sr.array (sr.get Body "args"))
+      (and (= (sr.get-or Case "guard" missing) missing)
+        (and (= (length Patterns) 1)
+        (and (= (sr.get Pattern "kind") "cons")
+          (and (= (sr.get Head "kind") "var")
+            (and (= (sr.get Tail "kind") "var")
+              (and (= (sr.get Body "kind") "local_call")
+                (and (= (sr.get Body "name") Name)
+                  (and (= (length Args) 1) (sj.var-node? (hd Args) (sr.binder Tail))))))))))))
+(define sj.list-predicate-other-case?
+  Case ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+      (and (= (sr.get-or Case "guard" missing) missing)
+       (and (= (length Patterns) 1)
+        (and (= (sr.get (hd Patterns) "kind") "var")
+             (sj.return-atom? (sr.get Case "body") "false"))))))
+(define sj.has-list-cons-true?
+  Module Name Tail [[returns Module Name [[ev-cons _ [ev-var Tail]]] [ev-atom "true"]] | _] -> true
+  Module Name Tail [_ | More] -> (sj.has-list-cons-true? Module Name Tail More)
+  _ _ _ [] -> false)
 
 \\ The empty context is essential: callers cannot inject an unproved fact.
 (define sj.check

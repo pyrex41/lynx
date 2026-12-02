@@ -1227,6 +1227,16 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    module="Erlang.higher_order", name="map",
                    expected=node("blocked", "symbolic function application is undecided"))
 
+    def test_full_higher_order_fixture_evaluates_its_premise_and_law(self):
+        program = json.loads((ROOT / "test/fixtures/translations/higher_order.json").read_text())
+        callback = value("function", Symbol("jfalse"), "higher_order",
+                         "-map_returns_list_requires/2-fun-0-", "1", [])
+        items = value("cons", value("int", "7"), value("nil"))
+        self.probe(program, [items, callback], module="Erlang.higher_order",
+                   name="map_returns_list_requires", expected=ok(value("atom", "true")))
+        self.probe(program, [items, callback], module="Erlang.higher_order",
+                   name="map_returns_list_ensures", expected=ok(value("atom", "true")))
+
     def test_function_identity_comparison_uses_identity_and_captures(self):
         first = {"kind": "function", "external": False, "module": "higher_order",
                  "name": "callback", "arity": 1, "captures": [], "span": []}

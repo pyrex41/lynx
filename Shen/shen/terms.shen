@@ -215,7 +215,8 @@
 
 (define sr.apply-dispatch?
   [[apply-dispatch] | _] -> true
-  _ -> false)
+  [_ | More] -> (sr.apply-dispatch? More)
+  [] -> false)
 
 (define st.fun-entries!
   [] _ -> []

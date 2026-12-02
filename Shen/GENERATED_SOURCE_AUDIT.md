@@ -35,6 +35,13 @@ step list for every live state in the literal-code fragment, including states
 with both an instruction and a queued signal enabled. This is a model of the
 source language, not an executable Shen or reader refinement proof.
 
+A typed `sourceReplay` model consults that source-gated dispatcher at every
+choice; a checked positional relation identifies the selected encoded branch
+with the typed transition, and replay equivalence transports a successful
+witness to the existing Lynx reachability theorem. Its event comparison uses
+typed choices; it does not interpret the externally loaded `cr.replay` driver
+or prove its event parser correct.
+
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this
 semantics; the other generated rules and Core decoding remain separate proof

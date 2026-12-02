@@ -16,7 +16,7 @@ public import Lynx.Modules.Erlang.gen_server
 public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
-public import Lynx.Shen.GeneratedComposed
+public import Lynx.Shen.GeneratedSourceReplay
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1211,6 +1211,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.sendRule",
   "Lynx.Shen.GeneratedShenSyntax.sendSource",
   "Lynx.Shen.GeneratedShenSyntax.sourceMatches",
+  "Lynx.Shen.GeneratedShenSyntax.sourceReplay",
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy.wait",

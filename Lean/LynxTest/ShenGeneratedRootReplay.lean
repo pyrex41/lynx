@@ -5,6 +5,7 @@ import Lynx.Shen.GeneratedRootReplay
 import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
+import Lynx.Shen.GeneratedSourceReplay
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -90,6 +91,25 @@ theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠
   rw [LynxTest.ShenSingleRootCore.generated_result dispatch inner]
   exact Lynx.Shen.GeneratedRootReplay.replay_reaches "hello" "hello" "hello" 5 LynxTest.SelfRoundtripReplay.trace _ _ _ hello replayed
 
+private theorem initial_literal : LiteralState initial :=
+  .self _ _ (.send _ _ _ (.receive _ _ _ (.returnValue _)))
+
+private theorem source_replayed : Lynx.Shen.GeneratedShenSyntax.sourceReplay 5 initial
+    LynxTest.SelfRoundtripReplay.trace = some final := by
+  rw [Lynx.Shen.GeneratedShenSyntax.sourceReplay_eq 5 initial initial_literal]
+  exact replayed
+
+/-- A mismatched claimed event cannot be replayed. -/
+example : Lynx.Shen.GeneratedShenSyntax.sourceReplay 1 initial [⟨0, .exit 0 hello⟩] = none := by
+  rw [Lynx.Shen.GeneratedShenSyntax.sourceReplay_eq 1 initial initial_literal]
+  rfl
+
+theorem source_fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠ none) :
+    Lynx.reachable (Erlang.lynx_self_roundtrip.«run/0» dispatch) (.ok (.atom "hello")) := by
+  rw [LynxTest.ShenSingleRootCore.generated_result dispatch inner]
+  exact Lynx.Shen.GeneratedShenSyntax.sourceReplay_reaches "hello" "hello" "hello" 5
+    LynxTest.SelfRoundtripReplay.trace _ _ _ hello source_replayed
+
 /-- A running instruction and a queued signal remain two ordered choices. -/
 private theorem source_dispatch_competing :
     ∃ values, Lynx.Shen.GeneratedShenSyntax.runDispatchSource
@@ -113,6 +133,10 @@ private theorem source_dispatch_competing :
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedSourceReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.sourceReplay_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.sourceReplay_reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenGeneratedRootReplay.source_fixture_reaches
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDispatch
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedComposed
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.dispatch_correct

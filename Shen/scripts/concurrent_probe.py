@@ -87,6 +87,8 @@ def variable(node):
     if not isinstance(node, dict) or node.get("kind") != "var":
         raise Unsupported("expected a variable")
     name = node.get("name")
+    if isinstance(name, dict) and type(name.get("generated")) is int:
+        return ("generated", name["generated"])
     if type(name) not in (int, str):
         raise Unsupported("unsupported source variable identifier")
     return (type(name).__name__, name)
@@ -195,7 +197,7 @@ class Compiler:
                         raise Unsupported("source call purity differs from its definition")
                 return self.call_source(target, name, args, continuation, depth - 1)
             expected_purity = {"self": "sequential", "spawn": "concurrent", "spawn_monitor": "concurrent",
-                               "send": "concurrent", "exit": "concurrent",
+                               "send": "concurrent", "exit": "concurrent", "element": "pure",
                                "+": "pure", "==": "pure", "=:=": "pure"}.get(name)
             if expected_purity is None or node.get("purity") != expected_purity:
                 raise Unsupported("unsupported or inconsistent Erlang call purity")
@@ -223,7 +225,9 @@ class Compiler:
             if name == "send" and len(args) == 2:
                 return [form("send", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
             if name == "exit" and len(args) == 2:
-                return [form("exit", self.term(args[0]), self.term(args[1]))]
+                return [form("exit-send", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
+            if name == "element" and len(args) == 2:
+                return [form("builtin", out, "element", [self.term(args[0]), self.term(args[1])])] + continuation(form("variable", out))
             if name in ("+", "==", "=:=") and len(args) == 2:
                 operation = "add" if name == "+" else "equal"
                 return [form("builtin", out, operation, [self.term(arg) for arg in args])] + continuation(form("variable", out))

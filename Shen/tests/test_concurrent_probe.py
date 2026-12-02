@@ -15,6 +15,8 @@ SCRIPT = ROOT / "Shen/scripts/concurrent_probe.py"
 FIXTURE = ROOT / "Shen/tests/fixtures/workers_original_request.json"
 MONITOR_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_spawn_request.json"
 MONITOR_KILL_FIXTURE = ROOT / "Shen/tests/fixtures/monitored_kill_request.json"
+EXIT_SEND_RACE_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_race_request.json"
+EXIT_SEND_INTERLEAVING_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_interleaving_request.json"
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -145,3 +147,74 @@ class ConcurrentProbeTests(unittest.TestCase):
             cwd=ROOT, text=True, capture_output=True, timeout=30)
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
         self.assertEqual(otp.stdout.strip().splitlines()[-1], "{'DOWN',killed}")
+
+    def test_closed_exit_send_core_preserves_cross_process_message_order(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(EXIT_SEND_RACE_FIXTURE), "--module",
+             "Erlang.exit_send_race_probe", "--function", "run", "--host", str(HOST), "--fuel", "40"],
+            cwd=ROOT, text=True, capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertFalse(shen["accepted"])
+        self.assertGreater(shen["terminal_runs"], 0)
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(
+            shen["root_values_shen"],
+            "[[tuple [[atom ready] [atom go_ack] [atom hold_ack] "
+            "[tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom killed]]]]]]")
+        self.assertEqual(
+            shen["root_receive_witnesses_shen"],
+            "[[[atom ready] [atom go_ack] [atom hold_ack] [tuple [[atom DOWN] [atom killed]]]]]")
+        self.assertEqual(
+            shen["root_outcomes_shen"],
+            "[[tuple [[atom ready] [atom go_ack] [atom hold_ack] "
+            "[tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom killed]]]]]]")
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "1:1", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/exit_send_race_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'io:format("~p~n",[Module:canonical()]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=30)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        self.assertEqual(otp.stdout.strip().splitlines()[-1], "{ready,go_ack,hold_ack,{'DOWN',killed}}")
+
+    def test_relayed_exit_send_race_matches_both_otp_terminal_reasons(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(EXIT_SEND_INTERLEAVING_FIXTURE), "--module",
+             "Erlang.exit_send_interleaving_probe", "--function", "run", "--host", str(HOST), "--fuel", "50"],
+            cwd=ROOT, text=True, capture_output=True, timeout=60)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertFalse(shen["accepted"])
+        self.assertGreater(shen["terminal_runs"], 0)
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(
+            shen["root_values_shen"],
+            "[[tuple [[atom ack] [tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom killed]]]]] "
+            "[tuple [[atom ack] [tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom normal]]]]]]")
+        self.assertEqual(
+            shen["root_receive_witnesses_shen"],
+            "[[[atom ready] [atom ack] [tuple [[atom DOWN] [atom killed]]]] "
+            "[[atom ready] [atom ack] [tuple [[atom DOWN] [atom normal]]]]]")
+        self.assertEqual(
+            shen["root_outcomes_shen"],
+            "[[tuple [[atom ack] [tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom killed]]]]] "
+            "[tuple [[atom ack] [tuple [[atom DOWN] [reference 1] [atom process] [pid 1] [atom normal]]]]]]")
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/exit_send_interleaving_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Outcomes=lists:usort([Module:canonical() || _<-lists:seq(1,10000)]), '
+             'io:format("~p~n",[Outcomes]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=45)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        self.assertIn(otp.stdout.strip().splitlines()[-1], {
+            "[{'DOWN',killed}]", "[{'DOWN',normal}]", "[{'DOWN',killed},{'DOWN',normal}]"})

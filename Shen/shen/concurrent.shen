@@ -286,9 +286,18 @@
     (if (and (and (>= A -1000000000) (<= A 1000000000))
              (and (>= B -1000000000) (<= B 1000000000)))
       [found [integer (+ A B)]] [unknown "integer outside probe bound"])
+  "element" [found [[integer Index] [tuple Values]]] ->
+    (cc.element-index Index Values)
+  "element" [found _] -> [unknown "element operands are outside the probe fragment"]
   "equal" [found [A B]] -> [found [atom (if (= A B) "true" "false")]]
   _ [unknown Reason] -> [unknown Reason]
   _ _ -> [unknown "unsupported builtin arguments"])
+(define cc.element-index
+  1 [Value | _] -> [found Value]
+  Index [_ | More] ->
+    (if (> Index 1) (cc.element-index (- Index 1) More)
+      [unknown "tuple index is outside the probe fragment"])
+  _ [] -> [unknown "tuple index is outside the probe fragment"])
 (define cc.builtin-result
   [found Value] Name Id Env More Queue Mailbox Next Processes ->
     [[transition [builtin Id] [configuration Next

@@ -82,6 +82,85 @@ The depth and map size bounds reject any branch they would have to skip. -/
         (permutations visible).all fun order =>
           check evaluate maxEntries depth ((key, order) :: assignments)
 
+private theorem sumRuns_member {cost : α → Option Nat} {choices : List α}
+    {total : Nat} (counted : (choices.mapM cost).map List.sum = some total)
+    {choice : α} (member : choice ∈ choices) :
+    ∃ runs ≤ total, cost choice = some runs := by
+  induction choices generalizing total with
+  | nil => simp at member
+  | cons head tail ih =>
+    cases hh : cost head with
+    | none => simp [List.mapM_cons, hh] at counted
+    | some headRuns =>
+      cases ht : tail.mapM cost with
+      | none => simp [List.mapM_cons, hh, ht] at counted
+      | some tailRuns =>
+        simp [List.mapM_cons, hh, ht] at counted
+        rcases List.mem_cons.mp member with rfl | inTail
+        · exact ⟨headRuns, counted ▸ Nat.le_add_right .., hh⟩
+        · obtain ⟨runs, bound, ran⟩ := ih (total := tailRuns.sum) (by simp [ht]) inTail
+          exact ⟨runs, Nat.le_trans bound (counted ▸ Nat.le_add_left ..), ran⟩
+
+/-- Count one evaluation at each reachable search node, rejecting blocked
+and unsuccessful leaves. The caller can cap the total evaluation count. -/
+@[expose] public def checkRuns (evaluate : List (Key × List Entry) → Decision Key Entry)
+    (maxEntries : Nat) : Nat → List (Key × List Entry) → Option Nat
+  | 0, _ => none
+  | depth + 1, assignments =>
+    match evaluate assignments with
+    | .finished true => some 1
+    | .finished false | .blocked => none
+    | .choose key visible =>
+      if visible.length ≤ maxEntries then
+        ((permutations visible).mapM fun order =>
+          checkRuns evaluate maxEntries depth ((key, order) :: assignments)).map
+          fun runs => runs.sum + 1
+      else none
+
+/-- Each permitted child of a measured choice costs strictly less than the
+parent, which also counts the evaluation that discovered the choice. -/
+public theorem checkRuns_choice
+    {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments key visible order runs}
+    (counted : checkRuns evaluate maxEntries (depth + 1) assignments = some runs)
+    (request : evaluate assignments = .choose key visible)
+    (ordering : visible.Perm order) :
+    ∃ child < runs, checkRuns evaluate maxEntries depth ((key, order) :: assignments) = some child := by
+  by_cases size : visible.length ≤ maxEntries
+  · simp only [checkRuns, request, size, ite_true] at counted
+    cases obtained : (permutations visible).mapM (fun order =>
+        checkRuns evaluate maxEntries depth ((key, order) :: assignments)) with
+    | none => simp [obtained] at counted
+    | some costs =>
+      have total : costs.sum + 1 = runs := by simpa [obtained] using counted
+      obtain ⟨child, bound, ran⟩ := sumRuns_member (by rw [obtained]; rfl)
+        (mem_permutations_iff.mpr ordering)
+      exact ⟨child, total ▸ Nat.lt_succ_of_le bound, ran⟩
+  · simp [checkRuns, request, size] at counted
+
+/-- A measured search includes every child of each reachable choice node.
+Counting attempts cannot turn a failed universal search into success. -/
+public theorem checkRuns_sound
+    {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments runs}
+    (counted : checkRuns evaluate maxEntries depth assignments = some runs) :
+    check evaluate maxEntries depth assignments = true := by
+  induction depth generalizing assignments runs with
+  | zero => simp [checkRuns] at counted
+  | succ depth ih =>
+    cases decision : evaluate assignments with
+    | finished success =>
+      cases success <;> simp [checkRuns, check, decision] at counted ⊢
+    | blocked => simp [checkRuns, decision] at counted
+    | choose key visible =>
+      by_cases size : visible.length ≤ maxEntries
+      · simp only [check, decision, Bool.and_eq_true, decide_eq_true_eq]
+        refine ⟨size, List.all_eq_true.mpr fun order member => ?_⟩
+        obtain ⟨child, _, checked⟩ :=
+          checkRuns_choice counted decision (mem_permutations_iff.mp member)
+        exact ih checked
+      · simp [checkRuns, decision, size] at counted
+
 /-- A single permitted assignment consumes one unit of search depth. -/
 public theorem check_choice {evaluate : List (Key × List Entry) → Decision Key Entry}
     {maxEntries depth assignments key visible order}

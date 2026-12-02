@@ -888,6 +888,10 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(arity=1, requires=requires, body=expects), proof)
         self.rejected(fixture(arity=1, requires=requires, body=is_number), proof)
         self.rejected(fixture(arity=1, body=expects), proof)
+        for operator in ("/=", "=/="):
+            unequal = remote(operator, var(), integer(0))
+            self.verified(fixture(arity=1, requires=requires, body=unequal), proof)
+        self.rejected(fixture(arity=1, requires=requires, body=remote("not", var())), proof)
 
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))

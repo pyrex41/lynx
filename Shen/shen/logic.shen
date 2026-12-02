@@ -15,8 +15,7 @@
   [ev-atom "true"] _ -> yes
   [ev-atom "false"] _ -> no
   Value Context ->
-    (if (or (not (= (sr.shape Value) unknown))
-            (= (sr.integer-status Value Context) yes)) invalid unknown))
+    (if (= (sr.shape-in-context Value Context) unknown) unknown invalid))
 
 (define sb.badarg
   -> [error "error" [ev-atom "badarg"]])

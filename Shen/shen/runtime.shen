@@ -639,8 +639,8 @@
 
 (define sr.definitely-distinct?
   Left Right Context Exact ->
-    (let L (sr.shape Left)
-         R (sr.shape Right)
+    (let L (sr.shape-in-context Left Context)
+         R (sr.shape-in-context Right Context)
       (or (and (not (= L unknown))
                (and (not (= R unknown))
                     (and (not (= L R)) (or Exact (not (sr.mixed-number-shapes? L R))))))

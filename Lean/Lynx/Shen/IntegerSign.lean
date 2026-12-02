@@ -131,6 +131,16 @@ public theorem squareCut (value cut : Int) (nonpositive : cut ≤ 0) :
   · exact Int.mul_nonneg sign sign
   · exact Int.mul_nonneg_of_nonpos_of_nonpos (by omega) (by omega)
 
+/-- A nonzero Erlang integer has an integer square at least one. -/
+public theorem squarePositiveCut (value : Int) (nonzero : value < 0 ∨ 1 ≤ value) :
+    ∃ square : Int, «*/2» (.integer value) (.integer value) = .ok (.integer square) ∧ 1 ≤ square := by
+  refine ⟨value * value, by simp, ?_⟩
+  have positive : 0 < value * value := by
+    rcases nonzero with negative | positive
+    · exact Int.mul_pos_of_neg_of_neg negative negative
+    · exact Int.mul_pos (by omega) (by omega)
+  omega
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

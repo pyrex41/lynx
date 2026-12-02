@@ -121,8 +121,14 @@
 (define sn.known-integer-cut
   [integer-negation Value] Cut Context ->
     (sn.reverse-integer-cut (sn.integer-expression-cut Value (sn.add-signed "1" (sn.negate Cut)) Context))
-  [integer-product Value Value] Cut _ ->
-    (if (= (sn.compare-int Cut "0") gt) unknown at-least)
+  [integer-product Value Value] Cut Context ->
+    (if (= (sn.compare-int Cut "0") gt)
+      (if (and (= Cut "1")
+               (or (= (sn.integer-expression-cut Value "0" Context) below)
+                   (= (sn.integer-expression-cut Value "1" Context) at-least)))
+        at-least
+        unknown)
+      at-least)
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
 

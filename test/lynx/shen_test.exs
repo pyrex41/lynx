@@ -438,6 +438,28 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "closed pure callbacks preserve the surrounding sequential dictionary" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        :erlang.put(:counter, 7)
+        value = :erlang.get(:counter)
+        callback = fn current -> current + 1 end
+        invoke(callback, value) === 8 and apply_once(callback, value) === 8 and
+          :erlang.get(:counter) === 7
+      end
+
+      defp invoke(callback, value), do: callback.(value)
+      defp apply_once(callback, value), do: :erlang.apply(callback, [value])
+      """)
+
+    law = %{name: {:sequential_callback, []}, ensures: :ensures, proof: "(apply-normalize)"}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert Enum.any?(Lynx.verify(beam, [%{law | proof: "(normalize)"}], opts), &(&1.status == :error))
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

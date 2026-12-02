@@ -76,9 +76,6 @@
          Dispatches (sr.get-or Helper "dispatches" jfalse)
          DispatchesOK (sk.require (element? Dispatches [jtrue jfalse])
                                   "law helper dispatches marker must be boolean")
-         ApplyPurityOK (if (= Dispatches jtrue)
-                   (sk.require (= Purity "pure") "dispatching law helpers must be pure")
-                   true)
          Module (sk.resolve Files File Name Arity)
          Definition (sr.lookup-def Files Module Name Arity)
          DefinitionPurity (sk.require (= (sr.get Definition "purity") Purity)
@@ -456,6 +453,10 @@
   _ _ _ _ -> false)
 
 (define sk.sequential-rule
+  Files [law _ [] none Expectation] [] [apply-normalize] ->
+    (and (= (sk.helper-dispatches Files Expectation []) jtrue)
+      (and (= (sk.apply-depth Files) 0)
+        (sk.returned-true? (ss.helper-orders Files Expectation deterministic [[apply-dispatch]]))))
   Files [law _ [] Requirement Expectation] [] [all-dictionary-orders] ->
     (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[dictionary-orders]]))
   Files [law _ [] _ Expectation] [] [normalize] ->

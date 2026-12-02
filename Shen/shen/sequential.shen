@@ -126,13 +126,16 @@
   Files Module Name Args State Fuel ->
     (if (ss.primitive? Module Name (length Args)) (ss.request Name Args State)
       (if (sr.runtime-builtin? Module Name (length Args))
-        (ss.result (ss.pure-call Module Name Args State) State)
+        (ss.result (ss.pure-call Files Module Name Args State Fuel) State)
         (let Def (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Def "params")) Args)
           (ss.eval (sr.get Def "body") Env Files Module State (- Fuel 1))))))
 (define ss.pure-call
-  "Erlang.erlang" Name Args [sequential _ _ _ _ Context] -> (sr.builtin Name Args Context)
-  Module Name Args [sequential _ _ _ _ Context] -> (st.builtin Module Name Args Context))
+  Files "Erlang.erlang" Name Args [sequential _ _ _ _ Context] Fuel ->
+    (if (sr.named-dispatch? Name (length Args))
+      (sr.named-dispatch Files Name Args Context Fuel)
+      (sr.builtin Name Args Context))
+  _ Module Name Args [sequential _ _ _ _ Context] _ -> (st.builtin Module Name Args Context))
 (define ss.eval
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Node Env Files Module State Fuel ->
@@ -148,6 +151,8 @@
   "remote_call" Node Env Files _ State Fuel ->
     (ss.call Files (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) State Fuel)
+  "fun_call" Node Env Files Module State Fuel ->
+    (ss.result (ss.pure-fun-call Node Env Files Module State Fuel) State)
   "match" Node Env Files Module State Fuel ->
     (ss.cases (sr.array (sr.get Node "cases"))
       (sr.eval-values (sr.array (sr.get Node "expressions")) Env)
@@ -178,6 +183,10 @@
     (ss.after-bind (ss.eval (sr.get Node "computation") Env Files Module State Fuel)
       Node Env Files Module Fuel)
   _ _ _ _ _ _ _ -> [blocked "unsupported sequential control computation"])
+(define ss.pure-fun-call
+  Node Env Files Module [sequential _ _ _ _ Context] Fuel ->
+    (if (sr.apply-dispatch? Context) (sr.eval Node Env Files Module Context Fuel)
+      [blocked "sequential function calls require a checked pure dispatcher"]))
 (define ss.after-bind
   [ok Value State] Node Env Files Module Fuel ->
     (ss.eval (sr.get Node "body")

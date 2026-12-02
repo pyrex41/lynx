@@ -225,6 +225,53 @@ class NumericPrimitiveTests(unittest.TestCase):
             with self.subTest(integer=integer):
                 self.assertEqual(self.call("float", str(integer)).strip(), expected)
 
+    def test_binary64_arithmetic_rounds_exact_results(self):
+        import math
+        import operator
+
+        def term(value):
+            if isinstance(value, int):
+                return f'[ev-int "{value}"]'
+            bits = int.from_bytes(struct.pack(">d", value), "big")
+            sign = "jtrue" if bits >> 63 else "jfalse"
+            return f'[ev-float {sign} "{(bits >> 52) & 2047}" "{bits & ((1 << 52) - 1)}"]'
+
+        tiny = float.fromhex("0x0.0000000000001p-1022")
+        largest = float.fromhex("0x1.fffffffffffffp+1023")
+        cases = (
+            ("+", operator.add, 1.0, 2.0**-53),
+            ("+", operator.add, 1.0, 3 * 2.0**-53),
+            ("+", operator.add, largest, tiny),
+            ("+", operator.add, largest, largest),
+            ("+", operator.add, -0.0, -0.0),
+            ("+", operator.add, 2**53 + 1, -float(2**53)),
+            ("-", operator.sub, -0.0, 0.0),
+            ("-", operator.sub, 2.0**-1022, tiny),
+            ("-", operator.sub, tiny, tiny),
+            ("*", operator.mul, -0.0, 3),
+            ("*", operator.mul, tiny, -0.5),
+            ("*", operator.mul, tiny, 1.5),
+            ("*", operator.mul, largest, 2.0),
+            ("/", operator.truediv, 1, 3),
+            ("/", operator.truediv, 1.0, -0.0),
+            ("/", operator.truediv, 0.0, 0.0),
+            ("/", operator.truediv, 0.0, -3.0),
+            ("/", operator.truediv, largest, 0.5),
+            ("/", operator.truediv, tiny, 2.0),
+            ("/", operator.truediv, tiny * 3, 2.0),
+            ("/", operator.truediv, 2.0**-1022 - tiny, 1.0 - 2.0**-52),
+        )
+        for op, evaluate, left, right in cases:
+            try:
+                result = evaluate(float(left), float(right))
+            except ZeroDivisionError:
+                result = math.inf
+            encoded = term(result).replace('"', "") if math.isfinite(result) else None
+            expected = f"[ok {encoded}]" if encoded else "[error error [ev-atom badarith]]"
+            with self.subTest(op=op, left=left, right=right):
+                actual = self.expr(f'(sr.builtin "{op}" [{term(left)} {term(right)}] [])')
+                self.assertEqual(actual.strip(), expected)
+
     def test_float_sign_operations_preserve_the_binary64_zero_encoding(self):
         expression = ('[(sn.builtin "+" [[ev-float jtrue "0" "0"]] []) '
                       '(sn.builtin "-" [[ev-float jtrue "0" "0"]] []) '

@@ -250,6 +250,7 @@ defmodule Lynx.ShenTest do
       def ordered(x, y), do: {x > y, y <= x, min(x, y), max(y, x)}
       def rounded(x), do: {floor(x), ceil(x), trunc(x), round(x), abs(x)}
       def as_float(x), do: :erlang.float(x)
+      def arithmetic(x, y), do: {x + y, x - y, x * y, x / y}
       def keyfind(key, field), do: :lists.keyfind(key, 1, [{field}])
 
       def ensures() do
@@ -262,7 +263,8 @@ defmodule Lynx.ShenTest do
           ordered(integer, limit) === {true, true, limit, integer} and
           ordered(1.0, 1) === {false, true, 1.0, 1} and
           rounded(-2.5) === {-3, -2, -2, -3, 2.5} and
-          as_float(integer) === limit and as_float(integer + 2) === 9_007_199_254_740_996.0
+          as_float(integer) === limit and as_float(integer + 2) === 9_007_199_254_740_996.0 and
+          arithmetic(1.5, 2) === {3.5, -0.5, 3.0, 0.75}
       end
       """)
 

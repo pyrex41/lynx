@@ -91,7 +91,7 @@
   Left Right -> [ev-add Left Right])
 (define sn.builtin?
   "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true
-  "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
+  "*" 2 -> true "/" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
   "min" 2 -> true "max" 2 -> true
   "float" 1 -> true
   "floor" 1 -> true "ceil" 1 -> true "round" 1 -> true "trunc" 1 -> true
@@ -115,6 +115,13 @@
     [ok [ev-float (if (= Sign jtrue) jfalse jtrue) Exp Fraction]]
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
+  "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)
+  Op [[ev-float Sign Exp Fraction] Right] _ ->
+    (sn.float-arithmetic Op [ev-float Sign Exp Fraction] Right)
+    where (element? Op ["-" "*"])
+  Op [Left [ev-float Sign Exp Fraction]] _ ->
+    (sn.float-arithmetic Op Left [ev-float Sign Exp Fraction])
+    where (element? Op ["-" "*"])
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
   "abs" [[ev-float _ Exp Fraction]] _ -> [ok [ev-float jfalse Exp Fraction]]
   "abs" [Value] _ -> (sn.rounding-unknown Value)
@@ -300,6 +307,7 @@
 
 \\ Round the retained 53 bits to nearest, breaking ties toward an even low bit.
 (define sn.round-significand
+  [Guard] 1 Sticky -> (if (and (= Guard 1) Sticky) "1" "0")
   [Guard | Retained] 1 Sticky ->
     (let Significand (sn.bits-value Retained)
       (if (and (= Guard 1) (or Sticky (= (hd Retained) 1)))
@@ -314,6 +322,111 @@
   Sign Width Significand ->
     [ok [ev-float Sign (sn.small-decimal (+ Width 1022))
                   (sn.sub-mag Significand "4503599627370496")]])
+
+(define sn.float-arithmetic
+  Op Left Right -> (sn.float-operands Op (sn.float-operand Left) (sn.float-operand Right)))
+
+(define sn.float-operand
+  [ev-int Integer] -> (sn.float-converted (sn.integer-to-float Integer))
+  [ev-float Sign Exp Fraction] -> (sn.float-dyadic Sign Exp Fraction)
+  Value -> (if (sr.nonnumeric? Value) invalid unknown))
+
+(define sn.float-converted
+  [ok [ev-float Sign Exp Fraction]] -> (sn.float-dyadic Sign Exp Fraction)
+  _ -> invalid)
+
+(define sn.float-dyadic
+  Sign "0" Fraction -> [dyadic Sign Fraction -1074]
+  Sign Exponent Fraction ->
+    [dyadic Sign (sn.add-mag Fraction "4503599627370496")
+                 (- (sn.small-from-mag Exponent) 1075)])
+
+(define sn.float-operands
+  _ invalid _ -> (sn.bad)
+  _ _ invalid -> (sn.bad)
+  "+" [dyadic LS LM LP] [dyadic RS RM RP] -> (sn.add-dyadics LS LM LP RS RM RP)
+  "-" [dyadic LS LM LP] [dyadic RS RM RP] ->
+    (sn.add-dyadics LS LM LP (if (= RS jtrue) jfalse jtrue) RM RP)
+  "*" [dyadic LS LM LP] [dyadic RS RM RP] ->
+    (sn.pack-dyadic (if (= LS RS) jfalse jtrue) (sn.multiply-mag LM RM) (+ LP RP))
+  "/" [dyadic LS LM LP] [dyadic RS RM RP] ->
+    (sn.divide-dyadics (if (= LS RS) jfalse jtrue) LM RM (- LP RP))
+  _ _ _ -> [blocked "float arithmetic requires concrete numbers"])
+
+(define sn.add-dyadics
+  LS "0" _ RS "0" _ -> (sn.pack-dyadic (if (= LS RS) LS jfalse) "0" 0)
+  _ "0" _ RS RM RP -> (sn.pack-dyadic RS RM RP)
+  LS LM LP _ "0" _ -> (sn.pack-dyadic LS LM LP)
+  LS LM LP RS RM RP ->
+    (let Power (if (< LP RP) LP RP)
+         Left (sn.signed-mag LS (sn.left-shift-mag LM (- LP Power)))
+         Right (sn.signed-mag RS (sn.left-shift-mag RM (- RP Power)))
+         Sum (sn.add-signed Left Right)
+      (sn.pack-dyadic (if (= (sn.sign Sum) "-") jtrue jfalse) (sn.mag Sum) Power)))
+
+(define sn.signed-mag
+  jtrue Magnitude -> (sn.negate Magnitude)
+  _ Magnitude -> Magnitude)
+
+(define sn.pack-dyadic
+  Sign "0" _ -> [ok [ev-float Sign "0" "0"]]
+  Sign Magnitude Power ->
+    (let Bits (sn.bits-mag Magnitude)
+         Width (length Bits)
+         Exponent (+ Power (- Width 1))
+      (if (< Exponent -1022)
+        (sn.pack-subnormal Sign Bits Width (+ Power 1074))
+        (if (> Exponent 1023)
+          (sn.bad)
+          (sn.float-pack-result
+            (sn.integer-to-float-encode Sign (+ Exponent 1) (sn.integer-significand Bits Width)))))))
+
+(define sn.float-pack-result
+  [ok Value] -> [ok Value]
+  _ -> (sn.bad))
+
+(define sn.pack-subnormal
+  Sign Bits Width Shift ->
+    (let Fraction (if (>= Shift 0) (sn.left-shift-mag (sn.bits-value Bits) Shift)
+                     (if (> (- 0 Shift) Width) "0"
+                       (sn.round-significand Bits (- 0 Shift) false)))
+      (sn.subnormal-result Sign Fraction)))
+
+(define sn.subnormal-result
+  Sign "4503599627370496" -> [ok [ev-float Sign "1" "0"]]
+  Sign Fraction -> [ok [ev-float Sign "0" Fraction]])
+
+(define sn.divide-dyadics
+  _ _ "0" _ -> (sn.bad)
+  Sign "0" _ _ -> (sn.subnormal-result Sign "0")
+  Sign Numerator Denominator Power ->
+    (let Delta (- (length (sn.bits-mag Numerator)) (length (sn.bits-mag Denominator)))
+         Order (if (< Delta 0)
+                  (sn.mag-compare (sn.left-shift-mag Numerator (- 0 Delta)) Denominator)
+                  (sn.mag-compare Numerator (sn.left-shift-mag Denominator Delta)))
+         Exponent (+ Power (if (= Order lt) (- Delta 1) Delta))
+      (sn.pack-quotient Sign Numerator Denominator Power Exponent)))
+
+(define sn.pack-quotient
+  Sign Numerator Denominator Power Exponent ->
+    (if (> Exponent 1023) (sn.bad)
+      (if (< Exponent -1075) (sn.subnormal-result Sign "0")
+        (if (< Exponent -1022)
+          (sn.subnormal-result Sign (sn.round-quotient Numerator Denominator (+ Power 1074)))
+          (sn.float-pack-result
+            (sn.integer-to-float-encode Sign (+ Exponent 1)
+              (sn.round-quotient Numerator Denominator (+ (- Power Exponent) 52))))))))
+
+(define sn.round-quotient
+  Numerator Denominator Shift ->
+    (let Dividend (if (< Shift 0) Numerator (sn.left-shift-mag Numerator Shift))
+         Divisor (if (< Shift 0) (sn.left-shift-mag Denominator (- 0 Shift)) Denominator)
+         QR (sn.div-mag Dividend Divisor)
+         Q (hd QR)
+         Half (sn.mag-compare (sn.double-mag (hd (tl QR))) Divisor)
+      (if (or (= Half gt) (and (= Half eq) (= (hd (tl (sn.div-mag Q "2"))) "1")))
+        (sn.add-mag Q "1")
+        Q)))
 
 (define sn.round-float
   Op Sign Exponent Fraction ->
@@ -375,13 +488,7 @@
 (define sn.round-small-float-mag
   Magnitude Ceiling Unit ->
     (if (= (sn.mag-compare Magnitude Ceiling) lt)
-      (let QR (sn.div-mag Magnitude Unit)
-           Q (hd QR)
-           TwiceR (sn.double-mag (hd (tl QR)))
-           Half (sn.mag-compare TwiceR Unit)
-           Odd (= (hd (tl (sn.div-mag Q "2"))) "1")
-           N (if (or (= Half gt) (and (= Half eq) Odd)) (sn.add-mag Q "1") Q)
-        (sn.multiply-mag N Unit))
+      (sn.multiply-mag (sn.round-quotient Magnitude Unit 0) Unit)
       (sn.round-small-float-mag Magnitude (sn.double-mag Ceiling) (sn.double-mag Unit))))
 
 (define sn.left-shift

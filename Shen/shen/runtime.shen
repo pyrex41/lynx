@@ -451,6 +451,10 @@
   Left Right -> (sn.add-normal Left Right))
 
 (define sr.add
+  [ev-float Sign Exp Fraction] Right _ ->
+    (sn.float-arithmetic "+" [ev-float Sign Exp Fraction] Right)
+  Left [ev-float Sign Exp Fraction] _ ->
+    (sn.float-arithmetic "+" Left [ev-float Sign Exp Fraction])
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))

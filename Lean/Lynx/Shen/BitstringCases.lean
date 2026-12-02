@@ -49,4 +49,22 @@ public theorem utf8Width (scalar : Int)
   · simp [ascii, twoBytes, threeBytes, Term.Bitstring.integerBits_length]
   · simp [ascii, twoBytes, threeBytes, Term.Bitstring.integerBits_length]
 
+/-- Prefix size adds to the size of an arbitrary aligned tail. -/
+public theorem utf8PrefixBitSize (scalar : Int) (tail : ByteArray)
+    (valid : 0 ≤ scalar ∧ scalar ≤ 0x10ffff ∧ (scalar < 0xd800 ∨ 0xdfff < scalar)) :
+    ((do
+      let headBits ← Term.Bitstring.utf8Segment (.integer scalar)
+      Term.Bitstring.append headBits (.bitstring tail 0 (Term.Bitstring.valid_aligned tail))) >>=
+        «bit_size/1») = .ok (.integer ((if scalar.toNat < 128 then 8
+          else if scalar.toNat < 2048 then 16 else if scalar.toNat < 65536 then 24 else 32) +
+          8 * tail.size : Nat)) := by
+  obtain ⟨headBits, encoded, width⟩ := utf8Width scalar valid
+  rw [encoded]
+  change (Term.Bitstring.append (Term.Bitstring.ofBits headBits)
+    (.bitstring tail 0 (Term.Bitstring.valid_aligned tail)) >>= «bit_size/1») = _
+  rw [← Term.Bitstring.ofBits_toBits_aligned tail, Term.Bitstring.append_bits]
+  change «bit_size/1» (Term.Bitstring.ofBits (headBits ++ Term.Bitstring.toBits tail 0)) = _
+  simp only [«bit_size/1», Term.Bitstring.ofBits, Term.Bitstring.pack_bitSize]
+  rw [List.length_append, Term.Bitstring.toBits_length_aligned, width, Nat.mul_comm tail.size 8]
+
 end Lynx.Shen.BitstringCases

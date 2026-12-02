@@ -59,16 +59,19 @@ def replay_load_args():
             for argument in ("-l", str(ROOT / "Shen/shen" / name))]
 
 
+def transport_data(value):
+    """Embed the runner's tagged JSON as literal Shen list data."""
+    return runner.json_data(value).replace("(", "[").replace(")", "]")
+
+
 def run(request_path, certificate_path, host, fuel):
     if not 0 <= fuel <= 64:
         raise ValueError("fuel must be between 0 and 64")
     request = runner.read_json(request_path.read_text())
     certificate = runner.read_json(certificate_path.read_text())
-    def data(value):
-        return runner.json_data(value).replace("(", "[").replace(")", "]")
     expression = ("(do (set *hush* false) (pr (cr.check "
-                  f'(sd.decode (lj.decode-json {data(request)}) "Erlang.lynx_self_roundtrip" "run") '
-                  f'(lj.decode-json {data(certificate)}) {fuel})))')
+                  f'(sd.decode (lj.decode-json {transport_data(request)}) "Erlang.lynx_self_roundtrip" "run") '
+                  f'(lj.decode-json {transport_data(certificate)}) {fuel})))')
     command = [host, "eval", "-q", *replay_load_args(), "-e", expression]
     completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
     output = completed.stdout.strip().splitlines()[-1].strip()

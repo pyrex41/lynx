@@ -83,4 +83,18 @@ public theorem apply_named_sequential {table : Term.FunTable} {moduleName functi
   simpa only [Erlang.erlang.«apply/3», Term.properList?_list, resolved, dispatch_result] using
     call_sequential entry true #[] arguments.toArray (by simpa using size) depth env choices
 
+/-- A precondition with a stable closed result supports the same
+eventual-depth implication as the original law. A non-true result cannot
+satisfy the premise at any sufficiently large depth. -/
+public theorem conditional_of_stable_requirement (requires expects : Nat → Outcome Term)
+    (result : Outcome Term) (bound : Nat)
+    (stable : ∀ depth, bound ≤ depth → requires depth = result)
+    (checked : result = .ok Term.true →
+      ∃ needed, ∀ depth, needed ≤ depth → expects depth = .ok Term.true)
+    (premise : ∃ needed, ∀ depth, needed ≤ depth → requires depth = .ok Term.true) :
+    ∃ needed, ∀ depth, needed ≤ depth → expects depth = .ok Term.true := by
+  obtain ⟨needed, returnsTrue⟩ := premise
+  exact checked ((stable (max bound needed) (Nat.le_max_left ..)).symm.trans
+    (returnsTrue (max bound needed) (Nat.le_max_right ..)))
+
 end Lynx.Shen.SequentialApply

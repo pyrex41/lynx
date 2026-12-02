@@ -79,6 +79,46 @@ The depth and map size bounds reject any branch they would have to skip. -/
         (permutations visible).all fun order =>
           check evaluate maxEntries depth ((key, order) :: assignments)
 
+/-- A single permitted assignment consumes one unit of search depth. -/
+public theorem check_choice {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments key visible order}
+    (checked : check evaluate maxEntries (depth + 1) assignments = true)
+    (request : evaluate assignments = .choose key visible)
+    (ordering : visible.Perm order) :
+    check evaluate maxEntries depth ((key, order) :: assignments) = true := by
+  simp only [check, request, Bool.and_eq_true] at checked
+  exact all_sound checked.2 ordering
+
+/-- A choice trace records successive requests and assignments. -/
+public inductive Trace
+    (evaluate : List (Key × List Entry) → Decision Key Entry) :
+    List (Key × List Entry) → Nat → List (Key × List Entry) → Prop
+  | empty (assignments) : Trace evaluate assignments 0 assignments
+  | choose {assignments key visible order steps last}
+      (request : evaluate assignments = .choose key visible)
+      (ordering : visible.Perm order)
+      (rest : Trace evaluate ((key, order) :: assignments) steps last) :
+      Trace evaluate assignments (steps + 1) last
+
+/-- Every permitted trace leaves a positive depth and a successful residual
+check. In particular, a successful check excludes infinite choice sequences. -/
+public theorem check_trace {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments steps last}
+    (checked : check evaluate maxEntries depth assignments = true)
+    (trace : Trace evaluate assignments steps last) :
+    steps < depth ∧ check evaluate maxEntries (depth - steps) last = true := by
+  induction trace generalizing depth with
+  | empty =>
+    cases depth with
+    | zero => simp [check] at checked
+    | succ depth => exact ⟨Nat.zero_lt_succ _, checked⟩
+  | choose request ordering rest ih =>
+    cases depth with
+    | zero => simp [check] at checked
+    | succ depth =>
+      obtain ⟨bound, remaining⟩ := ih (check_choice checked request ordering)
+      exact ⟨Nat.succ_lt_succ bound, by simpa only [Nat.succ_sub_succ_eq_sub] using remaining⟩
+
 /-- A complete sequence of choices may use any permutation at each request.
 The next request can depend on all choices made so far. -/
 public inductive Resolution
@@ -106,8 +146,23 @@ public theorem check_sound {evaluate : List (Key × List Entry) → Decision Key
   | choose request ordering rest ih =>
     cases depth with
     | zero => simp [check] at checked
-    | succ depth =>
-      simp only [check, request, Bool.and_eq_true] at checked
-      exact ih (all_sound checked.2 ordering)
+    | succ depth => exact ih (check_choice checked request ordering)
+
+/-- A successful check also supplies a terminating resolution, so its
+universal guarantee is never vacuous due to an empty search. -/
+public theorem check_resolves {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments}
+    (checked : check evaluate maxEntries depth assignments = true) :
+    Resolution evaluate assignments true := by
+  induction depth generalizing assignments with
+  | zero => simp [check] at checked
+  | succ depth ih =>
+    cases decision : evaluate assignments with
+    | finished success =>
+      have equal : success = true := by simpa [check, decision] using checked
+      subst success
+      exact .finished decision
+    | choose key visible =>
+      exact .choose decision (.refl visible) (ih (check_choice checked decision (.refl visible)))
 
 end Lynx.Shen.MapPermutation

@@ -979,6 +979,43 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn("PASS", result.stdout, result.stdout + result.stderr)
 
+    def test_eval_call_with_facts_bypasses_outer_call_but_reaches_inner_call(self):
+        helper = definition("helper", 0, returned(atom("actual")))
+        program = fixture(body=local("helper"), extra_definitions=[helper])
+        data_path = self.directory / "injected_facts.sexp"
+        data_path.write_text(sexp([json_data(program)]) + "\n")
+        probe_path = self.directory / "injected_facts_probe.shen"
+        probe_path.write_text("""
+(define rt.injected-facts-probe
+  [Request] ->
+    (let Valid (sr.validate Request)
+         Files (sr.files Request)
+         Args []
+         Context []
+         Facts [[returns "Erlang.subject" "ensures" Args [ev-atom "outer-fact"]]
+                [returns "Erlang.subject" "helper" Args [ev-atom "inner-fact"]]]
+         Actual (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100 Facts)
+         Baseline (sr.eval-call Files "Erlang.subject" "ensures" Args Context 100)
+      (if (and (= Actual [ok [ev-atom "inner-fact"]])
+               (= Baseline [ok [ev-atom "actual"]]))
+          "PASS" (make-string "MISMATCH ~A / ~A" Actual Baseline))))
+""")
+        expression = (
+            '(do (set *hush* false) (pr (trap-error (rt.injected-facts-probe '
+            '(lj.decode-json (hd (read-from-string-unprocessed (read-file-as-string "'
+            + str(data_path)
+            + '"))))) (/. Error (cn "RAISED " (error-to-string Error))))))'
+        )
+        command = [str(HOST), "eval", "-q"]
+        for source in MODULES:
+            command += ["-l", str(SHEN / "shen" / source)]
+        result = subprocess.run(
+            command + ["-l", str(probe_path), "-e", expression],
+            capture_output=True, text=True, cwd=ROOT, timeout=20,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS", result.stdout, result.stdout + result.stderr)
+
     def test_original_fixture_executes_original_imported_definitions(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
         self.probe(program, module="Erlang.sum", name="sum_empty_ensures")

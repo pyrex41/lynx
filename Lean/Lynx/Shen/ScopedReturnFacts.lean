@@ -20,6 +20,13 @@ public structure Call where
   functionName : String
   arguments : List Term
 
+/-- A source definition key matching `sr.def-key`: module, function name and
+arity. -/
+public structure SourceDefinition where
+  moduleName : String
+  functionName : String
+  arity : Nat
+
 public abbrev Claim := Call × Term
 
 public abbrev ReturnJudgment (evaluates : Claim → Prop) :=
@@ -274,6 +281,13 @@ public inductive SourceScopedFactResult where
   | answer : Option Term → SourceScopedFactResult
   | unsupportedPayload : SourceScopedFactResult
 
+public inductive SourceCallEvaluation where
+  | evaluated : Evaluation Term → SourceCallEvaluation
+  | unsupportedScopePayload : SourceCallEvaluation
+
+public abbrev SourceOriginalEvaluator :=
+  Call → List SourceContextEntry → Nat → SourceCallEvaluation
+
 /-- Project structurally valid return entries into the existing call/value
 claim representation; malformed source entries contribute no claim. -/
 @[expose] public def SourceFactEntry.claims : List SourceFactEntry → List Claim
@@ -350,10 +364,10 @@ public theorem sourceScopedFact_eq_lookupScopedCallFact (query : Call)
           simpa [sourceScopedFact, SourceContextEntry.claimScopes,
             SourceContextEntry.supported] using ih (by simpa [SourceContextEntry.supported] using supported)
 
-/-- Exact source excerpt from the two lookup definitions in
-`Shen/shen/runtime.shen`. The host-side source test extracts these definitions
-from that file and compares this compact excerpt, while the theorem below
-kernel-checks its identity with the source shape modeled above. -/
+/-- Exact source excerpt for return-fact lookup, scoped lookup, facts injection,
+the outer fuel guard, and call-fact authentication in `Shen/shen/runtime.shen`.
+The host-side source test extracts these definitions from that file and checks
+this excerpt; the theorem below kernel-checks its line-list identity. -/
 @[expose] public def runtimeScopedLookupSourceLines : List String := [
   "(define sr.return-fact",
   "  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]",
@@ -364,12 +378,33 @@ kernel-checks its identity with the source shape modeled above. -/
   "  Module Name Args [[scoped-return-facts Facts] | _] ->",
   "    (sr.return-fact Module Name Args Facts)",
   "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
-  "  _ _ _ [] -> missing)"
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.eval-call-with-facts",
+  "  Files Module Name Args Context Fuel Facts ->",
+  "    (sr.eval-call-original Files Module Name Args",
+  "      [[scoped-return-facts Facts] | Context] Fuel))",
+  "",
+  "(define sr.eval-call",
+  "  Files Module Name Args Context Fuel ->",
+  "    (if (<= Fuel 0) [blocked \"fuel-exhausted\"]",
+  "      (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)",
+  "        Files Module Name Args Context Fuel)))",
+  "",
+  "(define sr.eval-call-fact",
+  "  [found Value] _ \"Erlang.erlang\" \"++\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] Files Module Name Args Context Fuel ->",
+  "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
+  "             (sr.has-def? Files Module Name (length Args)))",
+  "      [ok Value]",
+  "      (sr.eval-call-original Files Module Name Args Context Fuel))",
+  "  _ Files Module Name Args Context Fuel ->",
+  "    (sr.eval-call-original Files Module Name Args Context Fuel))"
 ]
 
 /-- Independent expected excerpt used to make the source identity explicit in
 the kernel. Its bytes are also compared with the current production source by
-`LynxTest.ShenScopedReturnFacts.source_excerpt_is_current`. -/
+`test/lynx/shen_source_test.exs`. -/
 @[expose] public def expectedRuntimeScopedLookupSourceLines : List String := [
   "(define sr.return-fact",
   "  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]",
@@ -380,7 +415,28 @@ the kernel. Its bytes are also compared with the current production source by
   "  Module Name Args [[scoped-return-facts Facts] | _] ->",
   "    (sr.return-fact Module Name Args Facts)",
   "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
-  "  _ _ _ [] -> missing)"
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.eval-call-with-facts",
+  "  Files Module Name Args Context Fuel Facts ->",
+  "    (sr.eval-call-original Files Module Name Args",
+  "      [[scoped-return-facts Facts] | Context] Fuel))",
+  "",
+  "(define sr.eval-call",
+  "  Files Module Name Args Context Fuel ->",
+  "    (if (<= Fuel 0) [blocked \"fuel-exhausted\"]",
+  "      (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)",
+  "        Files Module Name Args Context Fuel)))",
+  "",
+  "(define sr.eval-call-fact",
+  "  [found Value] _ \"Erlang.erlang\" \"++\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] Files Module Name Args Context Fuel ->",
+  "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
+  "             (sr.has-def? Files Module Name (length Args)))",
+  "      [ok Value]",
+  "      (sr.eval-call-original Files Module Name Args Context Fuel))",
+  "  _ Files Module Name Args Context Fuel ->",
+  "    (sr.eval-call-original Files Module Name Args Context Fuel))"
 ]
 
 @[expose] public def runtimeScopedLookupSource : String :=
@@ -403,7 +459,28 @@ public theorem runtimeScopedLookupSource_identity :
   "  Module Name Args [[scoped-return-values Facts] | _] ->",
   "    (sr.return-fact Module Name Args Facts)",
   "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
-  "  _ _ _ [] -> missing)"
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.eval-call-with-facts",
+  "  Files Module Name Args Context Fuel Facts ->",
+  "    (sr.eval-call-original Files Module Name Args",
+  "      [[scoped-return-facts Facts] | Context] Fuel))",
+  "",
+  "(define sr.eval-call",
+  "  Files Module Name Args Context Fuel ->",
+  "    (if (<= Fuel 0) [blocked \"fuel-exhausted\"]",
+  "      (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)",
+  "        Files Module Name Args Context Fuel)))",
+  "",
+  "(define sr.eval-call-fact",
+  "  [found Value] _ \"Erlang.erlang\" \"++\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] Files Module Name Args Context Fuel ->",
+  "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
+  "             (sr.has-def? Files Module Name (length Args)))",
+  "      [ok Value]",
+  "      (sr.eval-call-original Files Module Name Args Context Fuel))",
+  "  _ Files Module Name Args Context Fuel ->",
+  "    (sr.eval-call-original Files Module Name Args Context Fuel))"
 ]
 
 public theorem runtimeScopedLookupSource_rejects_mutation :
@@ -419,6 +496,91 @@ special case in the runtime. -/
     match key.moduleName, key.functionName, key.arguments with
     | "Erlang.erlang", "++", [_, _] => true
     | _, _, _ => false
+
+/-- The exact authentication test in `sr.eval-call-fact`: a found fact is
+accepted for the binary append special case, or for a non-builtin call with an
+actual source definition at the requested arity. -/
+@[expose] public def sourceFactOverrideAllowed (key : Call)
+    (isRuntimeBuiltin hasSourceDefinition : Bool) : Bool :=
+  factOverrideAllowed key (!isRuntimeBuiltin && hasSourceDefinition)
+
+public theorem sourceFactOverrideAllowed_eq_factOverrideAllowed (key : Call)
+    (isRuntimeBuiltin hasSourceDefinition : Bool) :
+    sourceFactOverrideAllowed key isRuntimeBuiltin hasSourceDefinition =
+    factOverrideAllowed key (!isRuntimeBuiltin && hasSourceDefinition) := by
+  rfl
+
+/-- Match the actual source-definition key used by `sr.has-def?`; argument
+values do not participate, only module, function name and arity. -/
+@[expose] public def sourceHasDefinition (key : Call)
+    (definitions : List SourceDefinition) : Bool :=
+  definitions.any fun definition =>
+    decide (definition.moduleName = key.moduleName) &&
+      decide (definition.functionName = key.functionName) &&
+      decide (definition.arity = key.arguments.length)
+
+/-- Apply a found runtime fact only after the exact source guard. Missing or
+unauthorized facts follow the original evaluator path. -/
+@[expose] public def sourceEvalCallFact (evaluate : Call → Evaluation Term)
+    (key : Call) (result : Option Term)
+    (isRuntimeBuiltin hasSourceDefinition : Bool) : Evaluation Term :=
+  match result with
+  | some value =>
+      if sourceFactOverrideAllowed key isRuntimeBuiltin hasSourceDefinition then
+        .returned value
+      else evaluate key
+  | none => evaluate key
+
+@[expose] public def sourceEvalCallFactFromDefinitions (evaluate : Call → Evaluation Term)
+    (key : Call) (result : Option Term) (isRuntimeBuiltin : Bool)
+    (definitions : List SourceDefinition) : Evaluation Term :=
+  sourceEvalCallFact evaluate key result isRuntimeBuiltin
+    (sourceHasDefinition key definitions)
+
+/-- The original evaluator has its own fuel guard and receives the lexical
+fact context. This is the path used by `sr.eval-call-fact` on fallback and by
+`sr.eval-call-with-facts` for the outer call. -/
+@[expose] public def sourceEvalCallOriginal (evaluate : SourceOriginalEvaluator)
+    (key : Call) (context : List SourceContextEntry) (fuel : Nat) : SourceCallEvaluation :=
+  if fuel == 0 then .evaluated (.blocked "fuel-exhausted") else evaluate key context fuel
+
+@[expose] public def sourceEvalCallFactInContext (evaluate : SourceOriginalEvaluator)
+    (key : Call) (result : Option Term)
+    (isRuntimeBuiltin : Bool) (definitions : List SourceDefinition)
+    (context : List SourceContextEntry) (fuel : Nat) : SourceCallEvaluation :=
+  match result with
+  | some value =>
+      if sourceFactOverrideAllowed key isRuntimeBuiltin (sourceHasDefinition key definitions) then
+        .evaluated (.returned value)
+      else sourceEvalCallOriginal evaluate key context fuel
+  | none => sourceEvalCallOriginal evaluate key context fuel
+
+/-- Restricted source-level call flow. Fuel exhaustion precedes scope lookup;
+ill-typed matching scope payloads remain explicitly unsupported. -/
+@[expose] public def sourceEvalCall (evaluate : SourceOriginalEvaluator)
+    (key : Call) (isRuntimeBuiltin : Bool) (definitions : List SourceDefinition)
+    (context : List SourceContextEntry) (fuel : Nat) : SourceCallEvaluation :=
+  if fuel == 0 then .evaluated (.blocked "fuel-exhausted")
+  else
+    match sourceScopedFact key context with
+    | .unsupportedPayload => .unsupportedScopePayload
+    | .answer result =>
+        sourceEvalCallFactInContext evaluate key result isRuntimeBuiltin
+          definitions context fuel
+
+/-- `sr.eval-call-with-facts` prepends the supplied fact list as the first
+scoped context node before entering the ordinary fuel-checked call path. -/
+@[expose] public def sourceEvalCallWithFacts (evaluate : SourceOriginalEvaluator)
+    (key : Call) (context : List SourceContextEntry) (fuel : Nat)
+    (facts : List SourceFactEntry) : SourceCallEvaluation :=
+  sourceEvalCallOriginal evaluate key (.scopedReturnFacts facts :: context) fuel
+
+public theorem sourceEvalCall_zero_fuel (evaluate : SourceOriginalEvaluator)
+    (key : Call) (isRuntimeBuiltin : Bool) (definitions : List SourceDefinition)
+    (context : List SourceContextEntry) :
+    sourceEvalCall evaluate key isRuntimeBuiltin definitions context 0 =
+      .evaluated (.blocked "fuel-exhausted") := by
+  rfl
 
 @[expose] public def applicableScopedFact (matchResult : CallMatcher) (key : Call)
     (isSourceDefinition : Bool)

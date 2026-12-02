@@ -15,21 +15,42 @@ defmodule Lynx.Shen.SourceTest do
       (sr.return-fact Module Name Args Facts)
     Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)
     _ _ _ [] -> missing)
+
+  (define sr.eval-call-with-facts
+    Files Module Name Args Context Fuel Facts ->
+      (sr.eval-call-original Files Module Name Args
+        [[scoped-return-facts Facts] | Context] Fuel))
+
+  (define sr.eval-call
+    Files Module Name Args Context Fuel ->
+      (if (<= Fuel 0) [blocked "fuel-exhausted"]
+        (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)
+          Files Module Name Args Context Fuel)))
+
+  (define sr.eval-call-fact
+    [found Value] _ "Erlang.erlang" "++" [_ _] _ _ -> [ok Value]
+    [found Value] Files Module Name Args Context Fuel ->
+      (if (and (not (sr.runtime-builtin? Module Name (length Args)))
+               (sr.has-def? Files Module Name (length Args)))
+        [ok Value]
+        (sr.eval-call-original Files Module Name Args Context Fuel))
+    _ Files Module Name Args Context Fuel ->
+      (sr.eval-call-original Files Module Name Args Context Fuel))
   """
   |> String.trim_trailing()
 
   @tag skip: not File.regular?(@lean_source)
-  test "the checked restricted return lookup excerpt matches runtime.shen" do
+  test "the checked return lookup and call authentication excerpt matches runtime.shen" do
     source = File.read!(@runtime)
     checked_source = @lean_source |> File.read!() |> extract_lean_source_constant()
 
-    assert extract_lookup_definitions(source) == @expected_lookup_source
-    assert extract_lookup_definitions(source) == checked_source
+    assert extract_fact_call_definitions(source) == @expected_lookup_source
+    assert extract_fact_call_definitions(source) == checked_source
   end
 
   test "a source mutation fails the exact excerpt check" do
     source = File.read!(@runtime)
-    assert extract_lookup_definitions(source) == @expected_lookup_source
+    assert extract_fact_call_definitions(source) == @expected_lookup_source
 
     mutated =
       String.replace(
@@ -39,12 +60,12 @@ defmodule Lynx.Shen.SourceTest do
         global: false
       )
 
-    assert extract_lookup_definitions(mutated) != @expected_lookup_source
+    assert extract_fact_call_definitions(mutated) != @expected_lookup_source
   end
 
-  defp extract_lookup_definitions(source) do
+  defp extract_fact_call_definitions(source) do
     start = "(define sr.return-fact\n"
-    finish = "(define sr.eval-call-with-facts\n"
+    finish = "(define sr.eval-call-original\n"
 
     with {:ok, start_at} <- find_once(source, start),
          {:ok, finish_at} <- find_once(source, finish),
@@ -72,6 +93,7 @@ defmodule Lynx.Shen.SourceTest do
 
     Regex.scan(~r/^  "(.*)"[,]?$/m, block, capture: :all_but_first)
     |> Enum.map(&hd/1)
+    |> Enum.map(&String.replace(&1, "\\\"", "\""))
     |> Enum.join("\n")
   end
 end

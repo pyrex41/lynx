@@ -407,6 +407,91 @@ example : factOverrideAllowed
     ⟨"Erlang.erlang", "++", [.nil, .nil]⟩ false = true := by
   decide
 
+/-- Source facts are accepted only for a non-builtin call with a real source
+definition, except for the exact two-argument Erlang `++` special case. -/
+example : sourceFactOverrideAllowed sampleCall false true = true := by
+  decide
+
+example : sourceFactOverrideAllowed sampleCall true true = false := by
+  decide
+
+example : sourceFactOverrideAllowed
+    ⟨"Erlang.erlang", "++", [.nil, .nil]⟩ true false = true := by
+  decide
+
+example : sourceFactOverrideAllowed
+    ⟨"Erlang.erlang", "++", [.nil]⟩ true true = false := by
+  decide
+
+private def sampleSourceDefinition : SourceDefinition :=
+  ⟨"Erlang.sample", "identity", 1⟩
+
+example : sourceHasDefinition sampleCall [sampleSourceDefinition] = true := by
+  decide
+
+/-- Source definition lookup keys use module/name/arity, not argument values. -/
+example : sourceHasDefinition otherCall [sampleSourceDefinition] = true := by
+  decide
+
+example : sourceHasDefinition wrongModuleCall [sampleSourceDefinition] = false := by
+  decide
+
+example : sourceHasDefinition
+    ⟨"Erlang.sample", "identity", [.integer 1, .integer 2]⟩
+    [sampleSourceDefinition] = false := by
+  decide
+
+example : sourceEvalCallFact (fun _ => .returned (.integer 0)) sampleCall
+    (some (.integer 7)) true true = .returned (.integer 0) := by
+  rfl
+
+example : sourceEvalCallFact (fun _ => .returned (.integer 0)) sampleCall
+    (some (.integer 7)) false true = .returned (.integer 7) := by
+  rfl
+
+example : sourceEvalCallFact (fun _ => .returned (.integer 0))
+    ⟨"Erlang.erlang", "++", [.nil, .nil]⟩ (some (.integer 7)) true false =
+      .returned (.integer 7) := by
+  rfl
+
+example : sourceEvalCallFactFromDefinitions
+    (fun _ => .returned (.integer 0)) sampleCall (some (.integer 7)) false
+    [sampleSourceDefinition] = .returned (.integer 7) := by
+  rfl
+
+example : sourceEvalCallFactFromDefinitions
+    (fun _ => .returned (.integer 0)) sampleCall (some (.integer 7)) true
+    [sampleSourceDefinition] = .returned (.integer 0) := by
+  rfl
+
+/-- The outer `sr.eval-call` fuel guard happens before fact lookup or
+`sr.eval-call-fact`; a valid fact cannot bypass exhausted fuel. -/
+example : sourceEvalCall (fun _ _ _ => .evaluated (.returned (.integer 0))) sampleCall false
+    [sampleSourceDefinition]
+    [.scopedReturnFacts [.returns sampleCall (.integer 7)]] 0 =
+      .evaluated (.blocked "fuel-exhausted") := by
+  rfl
+
+example : sourceEvalCall (fun _ _ _ => .evaluated (.returned (.integer 0))) sampleCall false
+    [sampleSourceDefinition]
+    [.scopedReturnFacts [.returns sampleCall (.integer 7)]] 1 =
+      .evaluated (.returned (.integer 7)) := by
+  rfl
+
+private def nestedOriginalEvaluator : SourceOriginalEvaluator :=
+  fun call context fuel =>
+    if structuralCallMatcher call otherCall then
+      sourceEvalCall (fun _ _ _ => .evaluated (.returned (.integer 0)))
+        sampleCall false [sampleSourceDefinition] context fuel
+    else .evaluated (.returned (.integer 0))
+
+/-- `sr.eval-call-with-facts` evaluates the outer source body without applying
+the injected outer fact. The inner call sees both facts and selects its own. -/
+example : sourceEvalCallWithFacts nestedOriginalEvaluator otherCall [] 1
+    [.returns otherCall (.integer 99), .returns sampleCall (.integer 7)] =
+      .evaluated (.returned (.integer 7)) := by
+  rfl
+
 example : sampleModel sampleCall (.integer 7) := by
   exact sampleEvaluatorSound sampleClaim sampleEvaluation
 

@@ -797,4 +797,35 @@ public theorem eliminate_scoped_witness_sound {evaluate : Claim → Prop}
     goal.Holds returns := by
   exact (eliminate_scoped_witness witness branch).sound evaluationSound assumptions
 
+/-- Typed leaves of a return claim. An ordinary Erlang value needs no
+normalization, while an integer expression carries its integer denotation. -/
+public inductive ReturnValue where
+  | term (value : Term)
+  | integer (expression : IntegerExpression)
+  | cons (head tail : ReturnValue)
+
+@[expose] public def ReturnValue.denote (integers : String → Int) : ReturnValue → Term
+  | .term value => value
+  | .integer expression => .integer (expression.denote integers)
+  | .cons head tail => .cons (head.denote integers) (tail.denote integers)
+
+@[expose] public def ReturnValue.normalize : ReturnValue → ReturnValue
+  | .term value => .term value
+  | .integer expression => .integer expression.normalize
+  | .cons head tail => .cons head.normalize tail.normalize
+
+public theorem ReturnValue.normalize_sound (integers : String → Int) (value : ReturnValue) :
+    value.normalize.denote integers = value.denote integers := by
+  induction value <;> simp [normalize, denote, IntegerExpression.normalize_sound, *]
+
+/-- Normalizing a fully instantiated return claim preserves the resolved call
+and every exact argument and result term. -/
+public theorem normalize_return_claim (integers : String → Int) (moduleName functionName : String)
+    (arguments : List ReturnValue) (result : ReturnValue) :
+    ((⟨moduleName, functionName, arguments.map fun value => value.normalize.denote integers⟩,
+      result.normalize.denote integers) : Claim) =
+    (⟨moduleName, functionName, arguments.map fun value => value.denote integers⟩,
+      result.denote integers) := by
+  simp only [ReturnValue.normalize_sound]
+
 end Lynx.Shen.ScopedReturnFacts

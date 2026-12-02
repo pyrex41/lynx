@@ -32,4 +32,21 @@ public theorem wholeBinary (bytes : ByteArray) :
       (.atom "all") 8 = .ok (.bitstring bytes 0 (Term.Bitstring.valid_aligned bytes)) :=
   Term.Bitstring.binarySegment_aligned bytes
 
+/-- A valid scalar occupies the width selected by the three UTF-8 cuts. -/
+public theorem utf8Width (scalar : Int)
+    (valid : 0 ≤ scalar ∧ scalar ≤ 0x10ffff ∧ (scalar < 0xd800 ∨ 0xdfff < scalar)) :
+    ∃ bits : List Bool,
+      Term.Bitstring.utf8Segment (.integer scalar) = .ok (Term.Bitstring.ofBits bits) ∧
+      bits.length = (if scalar.toNat < 128 then 8 else if scalar.toNat < 2048 then 16
+                     else if scalar.toNat < 65536 then 24 else 32) := by
+  simp only [Term.Bitstring.utf8Segment, valid]
+  refine ⟨_, rfl, ?_⟩
+  by_cases ascii : scalar.toNat < 128
+  · simp [ascii, Term.Bitstring.integerBits_length]
+  by_cases twoBytes : scalar.toNat < 2048
+  · simp [ascii, twoBytes, Term.Bitstring.integerBits_length]
+  by_cases threeBytes : scalar.toNat < 65536
+  · simp [ascii, twoBytes, threeBytes, Term.Bitstring.integerBits_length]
+  · simp [ascii, twoBytes, threeBytes, Term.Bitstring.integerBits_length]
+
 end Lynx.Shen.BitstringCases

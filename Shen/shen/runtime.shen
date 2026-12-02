@@ -661,6 +661,12 @@
     [ok [ev-int (st.bitstring-size Bytes LastBits)]]
   "byte_size" [[ev-bitstring Bytes _]] _ ->
     [ok [ev-int (sn.small-decimal (length Bytes))]]
+  Name [[ev-var [utf8-prefix [ev-var Scalar] Tail]]] Context ->
+    (sr.utf8-prefixed-size Name Tail Context
+      (sr.utf8-width (sn.known-integer-cut Scalar "128" Context)
+                     (sn.known-integer-cut Scalar "2048" Context)
+                     (sn.known-integer-cut Scalar "65536" Context)))
+    where (element? Name ["bit_size" "byte_size"])
   "bit_size" [Value] Context -> (sr.bitstring-arg-error "bit_size" Value Context)
   "byte_size" [Value] Context -> (sr.bitstring-arg-error "byte_size" Value Context)
   "+" [Left Right] Context -> (sr.add Left Right Context)
@@ -670,6 +676,23 @@
     (if (sn.builtin? Name (length Args)) (sn.builtin Name Args Context)
       (if (sb.builtin? Name (length Args)) (sb.builtin Name Args Context)
         (st.builtin "Erlang.erlang" Name Args Context))))
+
+(define sr.utf8-width
+  below _ _ -> 1
+  at-least below _ -> 2
+  _ at-least below -> 3
+  _ _ at-least -> 4
+  _ _ _ -> unknown)
+
+(define sr.utf8-prefixed-size
+  _ _ _ unknown -> [blocked "UTF-8 prefix width is undecided"]
+  Name Tail Context Bytes ->
+    (let Scale (if (= Name "bit_size") 8 1)
+      (sr.size-plus (sr.builtin Name [Tail] Context) (sn.small-decimal (* Bytes Scale)))))
+
+(define sr.size-plus
+  [ok [ev-int Width]] Offset -> [ok [ev-int (sn.add-mag Width Offset)]]
+  Result _ -> Result)
 
 (define sr.bitstring-status
   [ev-var [utf8-prefix _ _]] _ _ -> yes

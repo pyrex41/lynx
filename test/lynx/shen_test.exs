@@ -1079,6 +1079,37 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
   end
 
+  test "symbolic UTF-8 prefix adds its known bit and byte widths" do
+    {module, beam} =
+      compile_elixir("""
+      def requires(codepoint), do: is_integer(codepoint) and codepoint >= 128 and codepoint < 2048
+      def ensures(codepoint) do
+        binary = prepend(codepoint, <<0, 255>>)
+        byte_size(binary) === 4 and bit_size(binary) === 32
+      end
+
+      def wrong(codepoint), do: byte_size(prepend(codepoint, <<0, 255>>)) === 3
+      defp prepend(codepoint, tail), do: <<codepoint::utf8, tail::binary>>
+      """)
+
+    law = %{
+      name: {:utf8_width, [Lynx.var(:codepoint)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~S"""
+      (cases-integer "codepoint"
+        (cases-integer-bound "codepoint" "128" (vacuous)
+          (cases-integer-bound "codepoint" "2048" (normalize) (vacuous)))
+        (vacuous))
+      """
+    }
+
+    for codepoint <- [128, 1024, 2047], do: assert(apply(module, :ensures, [codepoint]))
+    opts = [backend: :shen, cache: false]
+    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+  end
+
   test "translated OTP hex checks both modes for every byte and a longer binary" do
     {module, beam} =
       compile_elixir("""

@@ -18,7 +18,7 @@ public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedDecodedSound
+public import Lynx.Shen.GeneratedDecoderInvert
 public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer

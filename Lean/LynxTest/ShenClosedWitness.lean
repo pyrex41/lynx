@@ -1,7 +1,7 @@
 module
 
 public meta import LynxTest.ProofAudit
-public import Lynx.Shen.GeneratedDecodedSound
+public import Lynx.Shen.GeneratedDecoderInvert
 public import LynxTest.Fixtures.SelfRoundtripReplay
 
 namespace LynxTest.ShenClosedWitness
@@ -159,4 +159,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decoded_driver_reaches
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reordered_node_decodes
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.decoded_fixture_reaches
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.index_source_inverts
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

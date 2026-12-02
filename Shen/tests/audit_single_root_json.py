@@ -106,8 +106,37 @@ def numeric_lexeme_boundary():
         raise AssertionError(f"unexpected numeric lexeme behavior: Shen {actual}, Lean {expected}")
 
 
+def lean_local(state):
+    """Re-encode only the single root states covered by the source theorem."""
+    tag, next_pid, processes = state
+    if tag != "configuration" or next_pid != 1 or len(processes) != 1:
+        raise AssertionError("source-model audit left its one-root scope")
+    _, pid, env, code, queue, mailbox, status = processes[0]
+    if pid != 0 or any(signal[0] != "signal" or signal[1] != 0 for signal in queue):
+        raise AssertionError("source-model audit found an unsupported signal")
+    bindings = oracle_audit.lean_list([f"({oracle_audit.lean_string(name)}, {oracle_audit.lean_value(value)})" for name, value in env])
+    queued = oracle_audit.lean_list([oracle_audit.lean_value(signal[2]) for signal in queue])
+    messages = oracle_audit.lean_list([oracle_audit.lean_value(value) for value in mailbox])
+    if status == "running":
+        instructions = oracle_audit.lean_list([oracle_audit.lean_instruction(item) for item in code])
+        return f"(.live {bindings} {instructions} {queued} {messages})"
+    if status[0] == "done" and code == []:
+        return f"(.stopped {bindings} {queued} {messages} {oracle_audit.lean_value(status[1])})"
+    raise AssertionError("source-model audit found an unsupported status")
+
+
 def compare_steps(programs):
     frontier = [["configuration", 1, [["process", 0, [], code, [], [], "running"]]] for code in programs]
+    # Cover simultaneous receive/handle and skipped selective mailbox entries,
+    # beyond the linear closed fixture's naturally reachable schedules.
+    receiving = [["receive", "selected", ["equals", ["literal", ["atom", "hello"]]]],
+                 ["return", ["variable", "selected"]]]
+    frontier.extend([
+        ["configuration", 1, [["process", 0, [], receiving,
+          [["signal", 0, ["atom", "later"]]], [["atom", "hello"]], "running"]]],
+        ["configuration", 1, [["process", 0, [], receiving, [],
+          [["atom", "skipped"], ["atom", "hello"]], "running"]]],
+    ])
     states, seen, records, tags = [], set(), [], set()
     while frontier:
         fresh = []
@@ -142,11 +171,21 @@ def compare_steps(programs):
     if records != reference:
         index = next(i for i, (a, b) in enumerate(zip(records, reference)) if a != b)
         raise AssertionError(f"step mismatch at {index}: {states[index]}\nShen {records[index]}\nLean {reference[index]}")
+    source_model = "import LynxTest.ShenSingleRootSourceEncoding\nopen Lynx.Shen.ConcurrentMachine Lynx.Shen.SingleRootSimulation LynxTest.ShenSingleRootSourceEncoding\ndef main : IO Unit := emit "
+    with tempfile.TemporaryDirectory(prefix="lynx-json-source-model-") as directory:
+        file = Path(directory) / "Audit.lean"
+        file.write_text(source_model + oracle_audit.lean_list([lean_local(c) for c in states]) + "\n")
+        result = subprocess.run([LAKE, "env", "lean", "--run", str(file)], cwd=LEAN,
+                                text=True, capture_output=True, timeout=90, check=True)
+    modeled = json.loads(result.stdout.strip().splitlines()[-1])
+    if records != modeled:
+        index = next(i for i, (a, b) in enumerate(zip(records, modeled)) if a != b)
+        raise AssertionError(f"source-model mismatch at {index}: {states[index]}\nShen {records[index]}\nLean {modeled[index]}")
     return len(states), sum(len(record[0]) for record in records)
 
 
 def main():
-    subprocess.run([LAKE, "build", "Lynx.Shen.SingleRootJson", "LynxTest.ShenConcurrentOracleEncoding"], cwd=LEAN, check=True)
+    subprocess.run([LAKE, "build", "Lynx.Shen.SingleRootJson", "LynxTest.ShenConcurrentOracleEncoding", "LynxTest.ShenSingleRootSourceEncoding"], cwd=LEAN, check=True)
     cases = corpus()
     requests = [request for _, request in cases]
     programs = []
@@ -161,7 +200,7 @@ def main():
             programs = [a[1] for a in actual if isinstance(a, list) and a[0] == "ok"]
     numeric_lexeme_boundary()
     states, branches = compare_steps(programs)
-    print(f"Matched {len(cases)} decoded requests at five fuel levels; {states} reachable states and {branches} ordered branches match.")
+    print(f"Matched {len(cases)} decoded requests at five fuel levels; {states} reachable states and {branches} ordered branches match both Lean models.")
     print("Known conservative difference: Lean accepts 0e0 as a Nat; Shen rejects its float-lexeme transport.")
     print("Finite executable audit only; no executable or JSON-byte refinement and no certificate acceptance.")
 

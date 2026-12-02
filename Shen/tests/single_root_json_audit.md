@@ -50,3 +50,31 @@ self-target expressions therefore need not match this decoder's normalized
 `$self`, `$send`, `$receive` names and literal root PID, even on the same
 fixture. Agreement of their final sample outcome does not establish equivalence
 of their decoders or of the broader probe's supported language.
+
+## Source-shaped Lean model
+
+`Lynx.Shen.SingleRootSourceModel` is a constrained, manually transcribed model
+of the root clauses in `concurrent.shen`: `cc.lookup`, `cc.value`, `cc.select`,
+`cc.own`, `cc.send-values`, `cc.receive-ready`, `cc.receive-selected`,
+`cc.return-value`, `cc.handle` and `cc.process-steps`. The source reviewed for
+this model has SHA-256
+`ac77aae245d9836edb30cdf97926000216e4bdb46078b7cfbed7f2ccdd5892cb`.
+
+For a safe single-root state with literal atom receives, Lean proves that the
+model's ordered choices match the reference oracle and that its finite runs and
+logical fragment runs are equivalent, and source-shaped deadlock agrees with
+the absence of a Lynx step. The existing simulation therefore gives
+an actual Lynx run for each model run, and the bounded oracle verdict applies
+to its terminal runs. The source-shaped model's lookup and selective scan are
+separate recursive definitions, and atom matching uses structural equality.
+Their correspondence with the reference functions is kernel checked.
+
+The audit also compares actual Shen's choices with the source-shaped Lean
+model, independently of the reference comparison. It includes a state with a
+pending signal and a matching mailbox message, where receive and handle are
+both enabled, and a state with a skipped selective mailbox entry. The current
+pinned run compares 29 root states and 24 ordered branches against both Lean
+models. These comparisons sample executions: there is still no mechanically
+checked semantics of Shen or proof that the transcribed model corresponds to
+all actual `cc.*` executions. The source SHA is provenance, not a theorem or a
+replacement for executable refinement. Certificate acceptance remains disabled.

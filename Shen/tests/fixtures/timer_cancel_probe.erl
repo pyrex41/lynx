@@ -1,5 +1,5 @@
 -module(timer_cancel_probe).
--export([run/0, fire_first/0, cross_process/0, target_exit/0]).
+-export([run/0, fire_first/0, cross_process/0, target_exit/0, creator_exit/0]).
 
 run() ->
     Reference = erlang:send_after(0, self(), fired),
@@ -31,3 +31,11 @@ target_exit() ->
     erlang:send(Pid, finish),
     _ = receive Down -> Down end,
     erlang:cancel_timer(Reference).
+
+creator_exit() ->
+    Parent = self(),
+    _ = spawn_monitor(fun() ->
+        erlang:send_after(0, Parent, fired)
+    end),
+    _ = receive {'DOWN', _, process, _, normal} -> ok end,
+    receive Message -> Message end.

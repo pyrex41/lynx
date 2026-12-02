@@ -69,8 +69,18 @@
 (define cc.pattern-ready
   [any] _ -> yes
   [reference] _ -> yes
+  [tuple-pattern Patterns] Env -> (cc.patterns-ready Patterns Env)
   [equals Expression] Env -> (cc.pattern-value (cc.value Expression Env))
   _ _ -> [unknown "unsupported receive pattern"])
+(define cc.patterns-ready
+  [] _ -> yes
+  [Pattern | More] Env ->
+    (cc.pattern-ready-next (cc.pattern-ready Pattern Env) More Env)
+  _ _ -> [unknown "malformed tuple receive pattern"])
+(define cc.pattern-ready-next
+  yes More Env -> (cc.patterns-ready More Env)
+  [unknown Reason] _ _ -> [unknown Reason]
+  _ _ _ -> no)
 (define cc.pattern-value
   [found _] -> yes
   [unknown Reason] -> [unknown Reason])
@@ -83,8 +93,19 @@
   [any] _ _ -> yes
   [reference] [reference _] _ -> yes
   [reference] _ _ -> no
+  [tuple-pattern Patterns] [tuple Values] Env -> (cc.match-tuple Patterns Values Env)
+  [tuple-pattern _] _ _ -> no
   [equals Expression] Message Env -> (cc.match-value (cc.value Expression Env) Message)
   _ _ _ -> [unknown "unsupported receive pattern"])
+(define cc.match-tuple
+  [] [] _ -> yes
+  [Pattern | MorePatterns] [Value | MoreValues] Env ->
+    (cc.match-tuple-next (cc.match Pattern Value Env) MorePatterns MoreValues Env)
+  _ _ _ -> no)
+(define cc.match-tuple-next
+  yes MorePatterns MoreValues Env -> (cc.match-tuple MorePatterns MoreValues Env)
+  [unknown Reason] _ _ _ -> [unknown Reason]
+  _ _ _ _ -> no)
 (define cc.match-value
   [found Value] Message -> (if (= Value Message) yes no)
   [unknown Reason] _ -> [unknown Reason])

@@ -32,6 +32,11 @@ Observed outcomes from 10,000 calls per function on each pinned runtime:
 - OTP 29.1.2: `run/0` produced `{0,timeout}`; `fire_first/0` produced
   `{false,fired}`; `cross_process/0` sampled both `0` and `false`; and
   `target_exit/0` produced `false`.
+- Both OTP 27.3.4.1 and OTP 29.1.2 produced `fired` in 10,000 calls to
+  `creator_exit/0`. The fixture waits for the creator's monitor `DOWN` before
+  receiving the timer message. This agrees with the Lean transition: process
+  termination prunes timers addressed to that process, while a timer created
+  by that process and addressed to a live process remains eligible to fire.
 - The Shen diagnostic reaches `{0,timeout}`, `{false,timeout}`, and
   `{false,fired}` for `run/0`, with no deadlocks, cutoffs, or blocked paths.
   It reaches only `{false,fired}` for `fire_first/0`, and both `0` and
@@ -44,3 +49,16 @@ Observed outcomes from 10,000 calls per function on each pinned runtime:
 while a clock-originated timer message is still pending. It was not observed
 in either 10,000-run OTP sample. It is a conservative model possibility, not
 an OTP witness established by this fixture.
+
+Nonzero delays remain outside this diagnostic's machine fragment. OTP's
+`send_after` computes a monotonic deadline; the timer service can expire it
+asynchronously, and cancellation reports the remaining time derived from the
+monotonic clock. The Lean model deliberately abstracts elapsed time: its
+`State.elapsed` assigns an elapsed value to each process/cancellation count,
+and timer firing can interleave independently. A faithful bounded extension
+must enumerate remaining-time outcomes from a coherent elapsed assignment
+while preserving independent asynchronous firing. Treating a delay as a
+number of scheduler steps would not match either model. The zero-delay
+creator-exit case is included as a concrete check of the distinct invariant
+that creator termination alone does not prune a timer for another live
+destination.

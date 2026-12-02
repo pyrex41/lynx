@@ -291,6 +291,10 @@ class ConcurrentProbeTests(unittest.TestCase):
                 "[[atom false]]",
                 "[[[tuple [[atom DOWN] [atom normal]]]]]",
             ),
+            "creator_exit": (
+                "[[atom fired]]",
+                "[[[tuple [[atom DOWN] [atom normal]]] [atom fired]]]",
+            ),
         }
         for function, (outcomes, receives) in expected.items():
             with self.subTest(function=function):
@@ -316,15 +320,17 @@ class ConcurrentProbeTests(unittest.TestCase):
              'Fire=lists:usort([Module:fire_first()||_<-lists:seq(1,10000)]), '
              'Cross=lists:usort([Module:cross_process()||_<-lists:seq(1,10000)]), '
              'TargetExit=lists:usort([Module:target_exit()||_<-lists:seq(1,10000)]), '
-             'io:format("OTP=~s~nrace=~w~nfire=~w~ncross=~w~ntarget_exit=~w~n",'
-             '[erlang:system_info(otp_release),Race,Fire,Cross,TargetExit]); '
+             'CreatorExit=lists:usort([Module:creator_exit()||_<-lists:seq(1,10000)]), '
+             'io:format("OTP=~s~nrace=~w~nfire=~w~ncross=~w~ntarget_exit=~w~ncreator_exit=~w~n",'
+             '[erlang:system_info(otp_release),Race,Fire,Cross,TargetExit,CreatorExit]); '
              'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
-            cwd=ROOT, text=True, capture_output=True, timeout=60)
+            cwd=ROOT, text=True, capture_output=True, timeout=100)
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
         lines = otp.stdout.strip().splitlines()
-        self.assertEqual(len(lines), 5, otp.stdout)
+        self.assertEqual(len(lines), 6, otp.stdout)
         self.assertTrue(lines[0].startswith("OTP="), otp.stdout)
         self.assertEqual(lines[1], "race=[{0,timeout}]")
         self.assertEqual(lines[2], "fire=[{false,fired}]")
         self.assertIn(lines[3], {"cross=[0]", "cross=[false]", "cross=[0,false]", "cross=[false,0]"})
         self.assertEqual(lines[4], "target_exit=[false]")
+        self.assertEqual(lines[5], "creator_exit=[fired]")

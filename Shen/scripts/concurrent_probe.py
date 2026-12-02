@@ -163,6 +163,22 @@ class Compiler:
             raise Unsupported("a function value escapes the supported spawn")
         return value
 
+    def receive_selector(self, pattern, env):
+        kind = pattern.get("kind")
+        if kind in ("atom", "integer"):
+            return form("equals", self.value(pattern, {}))
+        if kind == "var":
+            key = variable(pattern)
+            if key in env:
+                return form("equals", env[key])
+            return form("any")
+        if kind == "tuple":
+            elements = pattern.get("elements")
+            if not isinstance(elements, list):
+                raise Unsupported("malformed tuple receive pattern")
+            return form("tuple-pattern", [self.receive_selector(item, env) for item in elements])
+        raise Unsupported("tuple receive pattern is outside the probe fragment")
+
     def call_source(self, module, name, arguments, continuation, depth):
         if depth <= 0:
             raise Unsupported("source inlining depth exhausted")
@@ -296,6 +312,10 @@ class Compiler:
                 if binders != []:
                     raise Unsupported("literal receive must not bind variables")
                 selector = form("equals", self.value(pattern, {}))
+            elif pattern.get("kind") == "tuple":
+                if binders != []:
+                    raise Unsupported("tuple receive binders are outside the probe fragment")
+                selector = self.receive_selector(pattern, env)
             else:
                 raise Unsupported("receive pattern is unsupported")
             if timeout.get("kind") == "atom" and timeout.get("value") == "infinity":

@@ -9,7 +9,8 @@
 \\ Compared with Lean/Lynx/Concurrent.lean State.send, State.handle and
 \\ Task.transitions, and OTP-27.3.4.1 erts/emulator/beam/bif.c (erl_send),
 \\ erl_message.c (queue_messages), and erl_proc_sig_queue.c (signal handling).
-\\ Instructions are self, spawn, send, receive, and return; receive uses a
+\\ Instructions include self-directed exit: OTP's exit/2 suicide case only,
+\\ when target is self and the process does not trap exits. Receive uses a
 \\ closed exact-value pattern or any, and has only an infinite timeout.
 
 (define cc.start
@@ -95,14 +96,19 @@
 (define cc.process-steps
   [process Id Env Code Queue Mailbox running] Next Processes ->
     (append (cc.own Id Env Code Queue Mailbox Next Processes)
-            (cc.handle Id Env Code Queue Mailbox Next Processes))
+            (cc.handle Id Env Code Queue Mailbox running Next Processes))
+  [process Id Env Code Queue Mailbox [await-exit]] Next Processes ->
+    (cc.handle Id Env Code Queue Mailbox [await-exit] Next Processes)
   _ _ _ -> [])
 (define cc.handle
-  _ _ _ [] _ _ _ -> []
-  Id Env Code [[signal Source Message] | More] Mailbox Next Processes ->
+  _ _ _ [] _ _ _ _ -> []
+  Id Env _ [[exit-signal Id Reason] | More] Mailbox [await-exit] Next Processes ->
+    [[transition [exit-signal Id Reason] [configuration Next (cc.replace Id
+      [process Id Env [] More Mailbox [exited Reason]] Processes)]]]
+  Id Env Code [[signal Source Message] | More] Mailbox Status Next Processes ->
     [[transition [handle Id Source Message]
       [configuration Next (cc.replace Id
-        [process Id Env Code More (append Mailbox [Message]) running] Processes)]]])
+        [process Id Env Code More (append Mailbox [Message]) Status] Processes)]]])
 
 (define cc.own
   Id Env [[self Name] | More] Queue Mailbox Next Processes ->
@@ -119,6 +125,9 @@
   Id Env [[send Name Destination Message] | More] Queue Mailbox Next Processes ->
     (cc.send-values (cc.value Destination Env) (cc.value Message Env)
       Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[exit Target Reason] | _] Queue Mailbox Next Processes ->
+    (cc.exit-values (cc.value Target Env) (cc.value Reason Env)
+      Id Env Queue Mailbox Next Processes)
   Id Env [[receive Name Pattern] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
       (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
@@ -141,6 +150,20 @@
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
   _ _ _ _ _ _ _ _ _ _ -> [[unsupported "send destination is not a PID"]])
+(define cc.exit-values
+  [found [pid Id]] [found Reason] Id Env Queue Mailbox Next Processes ->
+    [[transition [exit-self Id Reason]
+      [configuration Next (cc.replace Id
+        [process Id Env [] (append Queue [[exit-signal Id (cc.exit-reason Reason)]])
+          Mailbox [await-exit]] Processes)]]]
+  [found [pid _]] [found _] _ _ _ _ _ _ ->
+    [[unsupported "only self-directed exit is modeled"]]
+  [unknown Reason] _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ -> [[unsupported "exit target is not a PID"]])
+(define cc.exit-reason
+  [atom "kill"] -> [atom "killed"]
+  Reason -> Reason)
 (define cc.receive-ready
   yes Mailbox Pattern Name Id Env More Queue Next Processes ->
     (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
@@ -184,6 +207,7 @@
 (define cc.finished?
   [] -> true
   [[process _ _ _ _ _ [done _]] | More] -> (cc.finished? More)
+  [[process _ _ _ _ _ [exited _]] | More] -> (cc.finished? More)
   _ -> false)
 \\ A cutoff is not a terminal or deadlock outcome. Every transition is
 \\ explored, without sleep sets, forced steps, or partial-order reduction.

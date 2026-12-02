@@ -147,16 +147,30 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
     (and (element? Value Allowed) (cc.otp-subset? More Allowed)))
 (define cc.otp-results-match?
   Actual Allowed -> (and (cc.otp-subset? Actual Allowed) (cc.otp-subset? Allowed Actual)))
+(define cc.otp-exits
+  [] -> []
+  [[terminal Processes _] | More] ->
+    [(cc.otp-find-exit Processes) | (cc.otp-exits More)]
+  _ -> (simple-error "nonterminal exit exploration result"))
+(define cc.otp-find-exit
+  [[process _ _ _ _ _ [exited Reason]] | _] -> Reason
+  [_ | More] -> (cc.otp-find-exit More)
+  [] -> missing)
 """
         with tempfile.TemporaryDirectory(prefix="lynx-otp-concurrent-") as directory:
             extra = Path(directory) / "otp_cases.shen"
             extra.write_text(helper)
             for case in pack["cases"]:
                 with self.subTest(case=case["name"]):
-                    allowed = "[" + " ".join(
-                        f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
-                    expression = ("(cc.otp-results-match? (cc.otp-results (cc.explore (cc.start " +
-                                  case["shen"] + ") 50)) " + allowed + ")")
+                    if case.get("kind") == "self_exit":
+                        allowed = f'[[atom "{case["model_exit"]}"]]'
+                        expression = ("(cc.otp-results-match? (cc.otp-exits (cc.explore "
+                                      "(cc.start " + case["shen"] + ") 50)) " + allowed + ")")
+                    else:
+                        allowed = "[" + " ".join(
+                            f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
+                        expression = ("(cc.otp-results-match? (cc.otp-results (cc.explore "
+                                      "(cc.start " + case["shen"] + ") 50)) " + allowed + ")")
                     shen = subprocess.run(
                         [str(HOST), "eval", "-q", "-l", str(SOURCE), "-l", str(extra),
                          "-e", "(do (set *hush* false) (pr " + expression + "))"],
@@ -171,4 +185,7 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
                         capture_output=True, text=True, cwd=ROOT, timeout=30)
                     self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
                     observed = otp.stdout.strip().splitlines()[-1]
-                    self.assertIn(observed, case["model_outcomes"])
+                    if case.get("kind") == "self_exit":
+                        self.assertEqual(observed, case["otp_outcome"])
+                    else:
+                        self.assertIn(observed, case["model_outcomes"])

@@ -3,14 +3,23 @@
 The replayable cases in `otp_concurrent_cases.json` were checked against
 Erlang/OTP 27.3.4.1 (ERTS 15.2.7), from the pinned toolchain. The pack covers
 per-sender FIFO delivery, selective receive preserving an earlier unmatched
-message, and the two permitted first-message outcomes from competing senders.
+message, the two permitted first-message outcomes from competing senders, and
+self-directed `erlang:exit/2` with ordinary, `normal`, and `kill` reasons. The self-exit
+subset follows OTP's `erts/emulator/beam/bif.c` `send_exit_signal_bif`: a
+self-targeting `exit/2` terminates the caller before return when it is not
+trapping exits, and the `kill` reason is observed as `killed`. The exploratory
+instruction handles earlier queued message signals before its self-exit
+signal. Other targets and trap-exit behavior remain outside this bounded model.
+The audited source is
+[`erts/emulator/beam/bif.c` at OTP-27.3.4.1](https://github.com/erlang/otp/blob/OTP-27.3.4.1/erts/emulator/beam/bif.c#L1410-L1439).
 
 Each case contains both a normal Erlang expression and the corresponding
 closed `cc` instruction program. `test_concurrent.py` runs the OTP expression
 and checks that its result belongs to the expected outcome set. Exhaustive
-`cc.explore` scheduling must produce exactly that set of terminal root results. The competing-sender case accepts either atom because
-OTP may schedule either sender first. The case pack is a finite executable
-differential check, not a proof of Core-to-model refinement.
+`cc.explore` scheduling must produce exactly that set of terminal results.
+For self-exit, the modeled root corresponds to the monitored OTP child and
+the result is its exit reason. OTP may schedule either competing sender first.
+These finite checks leave the Core-to-model refinement to the proof audit.
 
 Run from the repository root with the pinned executables:
 

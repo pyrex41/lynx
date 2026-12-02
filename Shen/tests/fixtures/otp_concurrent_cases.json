@@ -18,6 +18,30 @@
       "model_outcomes": ["a", "b"],
       "shen": "[[self \"root\"] [spawn \"a_sender\" [[send \"sent\" [variable \"root\"] [literal [atom \"a\"]]] [return [literal [atom \"done\"]]]]] [spawn \"b_sender\" [[send \"sent\" [variable \"root\"] [literal [atom \"b\"]]] [return [literal [atom \"done\"]]]]] [receive \"first\" [any]] [return [variable \"first\"]]]",
       "otp": "begin P=self(), spawn(fun()->P!a end), spawn(fun()->P!b end), receive X when X=:=a; X=:=b->X end end"
+    },
+    {
+      "name": "self_exit2_terminates_before_following_instruction",
+      "kind": "self_exit",
+      "model_exit": "alma",
+      "otp_outcome": "alma",
+      "shen": "[[spawn \"child\" [[self \"me\"] [exit [variable \"me\"] [literal [atom \"alma\"]]] [return [literal [atom \"survived\"]]]]] [return [literal [atom \"parent_done\"]]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->exit(self(),alma),Parent!survived end), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
+    },
+    {
+      "name": "self_exit2_kill_reason_becomes_killed",
+      "kind": "self_exit",
+      "model_exit": "killed",
+      "otp_outcome": "killed",
+      "shen": "[[spawn \"child\" [[self \"me\"] [exit [variable \"me\"] [literal [atom \"kill\"]]] [return [literal [atom \"survived\"]]]]] [return [literal [atom \"parent_done\"]]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->exit(self(),kill),Parent!survived end), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
+    },
+    {
+      "name": "self_exit2_normal_reason_is_synchronous_without_trap_exit",
+      "kind": "self_exit",
+      "model_exit": "normal",
+      "otp_outcome": "normal",
+      "shen": "[[spawn \"child\" [[self \"me\"] [exit [variable \"me\"] [literal [atom \"normal\"]]] [return [literal [atom \"survived\"]]]]] [return [literal [atom \"parent_done\"]]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->exit(self(),normal),Parent!survived end), receive {'DOWN',Ref,process,Pid,normal}->receive survived->survived after 0->normal end end end"
     }
   ]
 }

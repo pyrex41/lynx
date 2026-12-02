@@ -38,17 +38,23 @@ soundness is a separate premise because `Term` intentionally has no generic
 `DecidableEq` instance. -/
 public abbrev CallMatcher := Call → Call → Bool
 
-/-- Symbolic top-level values for a resolved call key. Tuples and local
-functions carry concrete nested terms, including all function captures; symbols
-in those nested terms are not expanded by this bounded syntax. -/
-public inductive StructuralValue where
-  | symbol : Nat → StructuralValue
-  | integer : Int → StructuralValue
-  | atom : String → StructuralValue
-  | nil : StructuralValue
-  | cons : StructuralValue → StructuralValue → StructuralValue
-  | tuple : Array Term → StructuralValue
-  | function : Bool → String → String → Nat → Array Term → StructuralValue
+mutual
+  /-- Symbolic values and finite vectors of values for resolved call keys.
+  Tuple elements and function captures use this same syntax, so a shared
+  valuation applies at every nesting depth. -/
+  public inductive StructuralValue where
+    | symbol : Nat → StructuralValue
+    | integer : Int → StructuralValue
+    | atom : String → StructuralValue
+    | nil : StructuralValue
+    | cons : StructuralValue → StructuralValue → StructuralValue
+    | tuple : StructuralValues → StructuralValue
+    | function : Bool → String → String → Nat → StructuralValues → StructuralValue
+
+  public inductive StructuralValues where
+    | nil : StructuralValues
+    | cons : StructuralValue → StructuralValues → StructuralValues
+end
 
 /-- A call before its symbolic values have been resolved. -/
 public structure StructuralCall where
@@ -56,16 +62,22 @@ public structure StructuralCall where
   functionName : String
   arguments : List StructuralValue
 
-/-- A deterministic shared valuation resolves each symbol to one runtime term. -/
-@[expose] public def StructuralValue.denote (valuation : Nat → Term) : StructuralValue → Term
-  | .symbol id => valuation id
-  | .integer value => .integer value
-  | .atom name => .atom name
-  | .nil => .nil
-  | .cons head tail => .cons (head.denote valuation) (tail.denote valuation)
-  | .tuple values => .tuple values
-  | .function external module name arity captures =>
-      .function external module name arity captures
+mutual
+  /-- A deterministic shared valuation resolves each symbol to one runtime term. -/
+  @[expose] public def StructuralValue.denote (valuation : Nat → Term) : StructuralValue → Term
+    | .symbol id => valuation id
+    | .integer value => .integer value
+    | .atom name => .atom name
+    | .nil => .nil
+    | .cons head tail => .cons (head.denote valuation) (tail.denote valuation)
+    | .tuple values => .tuple (values.toArray valuation)
+    | .function external module name arity captures =>
+        .function external module name arity (captures.toArray valuation)
+
+  @[expose] public def StructuralValues.toArray (valuation : Nat → Term) : StructuralValues → Array Term
+    | .nil => #[]
+    | .cons head tail => #[head.denote valuation] ++ tail.toArray valuation
+end
 
 @[expose] public def StructuralCall.denote (valuation : Nat → Term)
     (call : StructuralCall) : Call :=

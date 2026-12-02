@@ -9,6 +9,10 @@ open Lynx
 open Lynx.Shen
 open Lynx.Shen.ScopedReturnFacts
 
+private def structuralValues : List StructuralValue → StructuralValues
+  | [] => .nil
+  | value :: rest => .cons value (structuralValues rest)
+
 private def sharedStructuralValuation : Nat → Term
   | 0 => .atom "tail"
   | _ => .integer 0
@@ -24,6 +28,7 @@ private def capturedLocalFunction : Term :=
 
 private def functionStructuralValuation : Nat → Term
   | 1 => capturedLocalFunction
+  | 2 | 3 => .atom "capture"
   | _ => .nil
 
 private def symbolicFunctionCall : StructuralCall :=
@@ -31,7 +36,26 @@ private def symbolicFunctionCall : StructuralCall :=
 
 private def literalFunctionCall : StructuralCall :=
   ⟨"Erlang.sample", "apply",
-    [.function false "Erlang.sample" "-callback/1-fun-0-" 1 #[.atom "capture"]]⟩
+    [.function false "Erlang.sample" "-callback/1-fun-0-" 1
+      (structuralValues [.atom "capture"])]⟩
+
+private def symbolicNestedFunctionCall : StructuralCall :=
+  ⟨"Erlang.sample", "apply",
+    [.function false "Erlang.sample" "-callback/1-fun-0-" 1
+      (structuralValues [.symbol 2])]⟩
+
+private def symbolicTupleCall : StructuralCall :=
+  ⟨"Erlang.sample", "identity", [.tuple (structuralValues [.symbol 0, .integer 4])]⟩
+
+private def literalTupleCall : StructuralCall :=
+  ⟨"Erlang.sample", "identity", [.tuple (structuralValues [.atom "tail", .integer 4])]⟩
+
+private def repeatedSymbolTupleCall : StructuralCall :=
+  ⟨"Erlang.sample", "identity", [.tuple (structuralValues [.symbol 2, .symbol 3])]⟩
+
+private def repeatedLiteralTupleCall : StructuralCall :=
+  ⟨"Erlang.sample", "identity",
+    [.tuple (structuralValues [.atom "capture", .atom "capture"])]⟩
 
 example : structuralCallMatcher
     (symbolicCallWithVariable.denote sharedStructuralValuation)
@@ -77,6 +101,41 @@ example : structuralCallMatcher
 example : literalFunctionCall.denote functionStructuralValuation =
     symbolicFunctionCall.denote functionStructuralValuation := by
   apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher (symbolicNestedFunctionCall.denote functionStructuralValuation)
+    (literalFunctionCall.denote functionStructuralValuation) = true := by
+  decide
+
+example : literalFunctionCall.denote functionStructuralValuation =
+    symbolicNestedFunctionCall.denote functionStructuralValuation := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher (symbolicTupleCall.denote sharedStructuralValuation)
+    (literalTupleCall.denote sharedStructuralValuation) = true := by
+  decide
+
+example : literalTupleCall.denote sharedStructuralValuation =
+    symbolicTupleCall.denote sharedStructuralValuation := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher (repeatedSymbolTupleCall.denote functionStructuralValuation)
+    (repeatedLiteralTupleCall.denote functionStructuralValuation) = true := by
+  decide
+
+example : repeatedLiteralTupleCall.denote functionStructuralValuation =
+    repeatedSymbolTupleCall.denote functionStructuralValuation := by
+  apply structuralCallMatcher_denote_eq
+  decide
+
+example : structuralCallMatcher
+    (symbolicNestedFunctionCall.denote functionStructuralValuation)
+    ((⟨"Erlang.sample", "apply",
+      [.function false "Erlang.sample" "-callback/1-fun-0-" 1
+        (structuralValues [.atom "different"])]⟩ : StructuralCall)
+      |>.denote functionStructuralValuation) = false := by
   decide
 
 example : (⟨"Erlang.sample", "identity", [.nil]⟩ : StructuralCall).denote (fun _ => .nil) =

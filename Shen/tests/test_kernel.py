@@ -964,6 +964,21 @@ class KernelBoundaryTests(unittest.TestCase):
                 }
                 self.verified(fixture(arity=1, requires=is_bitstring, body=body), bits_proof)
 
+    def test_integer_identities_require_integer_evidence(self):
+        requires = remote("is_integer", var())
+        proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+        for operator, left, right, expected in (
+            ("-", var(), var(), integer(0)),
+            ("*", var(), integer(0), integer(0)),
+            ("*", integer(0), var(), integer(0)),
+            ("*", var(), integer(1), var()),
+            ("*", integer(1), var(), var()),
+        ):
+            with self.subTest(operator=operator, left=left, right=right):
+                body = bind(remote(operator, left, right), "r", remote("=:=", var("r"), expected))
+                self.verified(fixture(arity=1, requires=requires, body=body), proof)
+                self.rejected(fixture(arity=1, body=body), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

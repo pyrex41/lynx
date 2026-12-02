@@ -170,9 +170,15 @@
   "-" [Value] Context -> [ok [ev-float-neg Value]]
     where (= (sr.float-status Value Context) yes)
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
+  "-" [Value Value] Context -> [ok [ev-int "0"]]
+    where (= (sr.integer-status Value Context) yes)
   "-" [Left [ev-int B]] Context -> (sr.add Left [ev-int (sn.negate B)] Context)
     where (= (sr.integer-status Left Context) yes)
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
+  "*" [Value [ev-int Unit]] Context -> (sn.multiply-unit Value Unit)
+    where (and (element? Unit ["0" "1"]) (= (sr.integer-status Value Context) yes))
+  "*" [[ev-int Unit] Value] Context -> (sn.multiply-unit Value Unit)
+    where (and (element? Unit ["0" "1"]) (= (sr.integer-status Value Context) yes))
   "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)
   Op [[ev-float Sign Exp Fraction] Right] _ ->
     (sn.float-arithmetic Op [ev-float Sign Exp Fraction] Right)
@@ -278,6 +284,9 @@
   Value Context ->
     (if (sr.nonnumeric-in-context? Value Context) [error "error" [ev-atom "badarg"]]
       [blocked "rounding requires a known numeric case"]))
+(define sn.multiply-unit
+  _ "0" -> [ok [ev-int "0"]]
+  Value "1" -> [ok Value])
 (define sn.multiply
   A B -> (let A (sn.canonical A) B (sn.canonical B)
     (let M (sn.multiply-mag (sn.mag A) (sn.mag B))

@@ -57,6 +57,7 @@ import LynxTest.ShenGeneratedRootReplay
 import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenFloatBounds
+import LynxTest.ShenBitstringCases
 import LynxTest.ShenScopedReturnFacts
 import LynxTest.ShenDictionaryOrders
 import LynxTest.ShenSequentialApply

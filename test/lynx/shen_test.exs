@@ -892,6 +892,40 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "bitstring case analysis distinguishes alignment over arbitrary input" do
+    {module, beam} =
+      compile_elixir("""
+      def ensures(value), do: not is_binary(value) or is_bitstring(value)
+      def requires(value), do: is_bitstring(value) and not is_binary(value)
+      def unaligned(value), do: is_bitstring(value) and not is_binary(value)
+      def false_alignment(value), do: not is_bitstring(value) or is_binary(value)
+      """)
+
+    assert apply(module, :ensures, [<<0::1>>])
+    assert apply(module, :unaligned, [<<0::1>>])
+    refute apply(module, :false_alignment, [<<0::1>>])
+
+    law = %{
+      name: {:binary_is_a_bitstring, [Lynx.var(:value)]},
+      ensures: :ensures,
+      proof: ~S|(cases-bitstring "value" (normalize) (normalize) (normalize))|
+    }
+    unaligned = %{
+      name: {:unaligned, [Lynx.var(:value)]},
+      requires: :requires,
+      ensures: :unaligned,
+      proof: ~S|(cases-bitstring "value" (vacuous) (normalize) (vacuous))|
+    }
+
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law, unaligned], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | ensures: :false_alignment}, Map.delete(unaligned, :requires)] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "live String codepoint matching preserves the original binary tail" do
     {module, beam} =
       compile_elixir("""

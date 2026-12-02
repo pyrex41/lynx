@@ -534,6 +534,15 @@
                (sk.rule Files [law Key Params Requirement Expectation] Checked
                  [[integer-parity Variable "1"] | Refinements] Context OddProof)))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-bitstring Variable AlignedProof UnalignedProof OtherProof] ->
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                    [[Variable binary] | Refinements] Context AlignedProof)
+        (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                      [[Variable unaligned-bitstring] | Refinements] Context UnalignedProof)
+             (sk.rule Files [law Key Params Requirement Expectation] Checked
+                      [[Variable nonbitstring] | Refinements] Context OtherProof))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context

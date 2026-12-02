@@ -453,6 +453,8 @@
   nonnegative-integer -> yes
   noninteger -> no
   float -> no
+  binary -> no
+  unaligned-bitstring -> no
   _ -> unknown)
 
 (define sr.float-status
@@ -467,6 +469,8 @@
   integer -> no
   negative-integer -> no
   nonnegative-integer -> no
+  binary -> no
+  unaligned-bitstring -> no
   _ -> unknown)
 
 (define sr.nonnumeric?
@@ -595,8 +599,16 @@
 (define sr.bitstring-status
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
+  [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)
   Value _ _ ->
     (if (= (sr.shape Value) unknown) unknown no))
+(define sr.refined-bitstring-status
+  binary _ -> yes
+  unaligned-bitstring true -> no
+  unaligned-bitstring false -> yes
+  nonbitstring _ -> no
+  Refinement _ -> (if (or (= (sr.refinement-status Refinement) yes)
+                          (= (sr.refined-float-status Refinement) yes)) no unknown))
 (define sr.bitstring-arg-error
   Name Value _ ->
     (if (= (sr.shape Value) unknown)

@@ -69,6 +69,20 @@ class SequentialControlTests(unittest.TestCase):
             no_state["cases"][1]["body"]["body"]["args"][1] = atom("undefined")
             self.rejected(law(no_state))
 
+    def test_unmatched_case_preserves_guard_effects_in_handler(self):
+        guard = bind(seq("put", atom("k"), integer(9)), "old", returned(atom("false")))
+        protected = {"kind": "match", "expressions": [atom("input")], "span": [], "cases": [
+            {"patterns": [var("p")], "guard": guard,
+             "body": returned(atom("false")), "span": []},
+        ]}
+        reason = {"kind": "tuple", "elements": [atom("case_clause"), atom("input")], "span": []}
+        actual = {"kind": "tuple", "elements": [var("class"), var("reason"), var("v")], "span": []}
+        expected = {"kind": "tuple", "elements": [atom("error"), reason, integer(9)], "span": []}
+        handler = bind(seq("get", atom("k")), "v", remote("=:=", actual, expected))
+        self.verified(law(attempt(protected, handler)))
+        expected["elements"][2] = integer(8)
+        self.rejected(law(attempt(protected, handler)))
+
     def test_true_guard_retains_pattern_bindings_and_effects(self):
         guard = bind(seq("put", atom("k"), integer(9)), "old", returned(atom("true")))
         actual = {"kind": "tuple", "elements": [var("p"), var("v")], "span": []}

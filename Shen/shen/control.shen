@@ -839,13 +839,23 @@
         Files Module Context Fuel))
   R _ _ _ _ _ _ -> R)
 
+(define sc.unmatched-value
+  [Value] -> Value
+  Values -> [ev-tuple Values])
+
+(define sc.unmatched-case
+  Values ->
+    (if (sc.values-have-token? Values)
+      [blocked "raw exception token in unmatched case"]
+      [error "error" [ev-tuple [[ev-atom "case_clause"] (sc.unmatched-value Values)]]]))
+
 (define sc.eval-cases
-  [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
+  _ _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
+  [] Values _ _ _ _ _ -> (sc.unmatched-case Values)
   [Case | More] Values Env Files Module Context Fuel ->
-    (if (<= Fuel 0) [blocked "fuel-exhausted"]
-      (sc.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
-                             (sc.pattern-match-context Env Context))
-        Case More Values Env Files Module Context (- Fuel 1))))
+    (sc.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+                           (sc.pattern-match-context Env Context))
+      Case More Values Env Files Module Context (- Fuel 1)))
 
 (define sc.pattern-match-context
   Env Context -> [[[sc-pattern-env] Env] | Context])

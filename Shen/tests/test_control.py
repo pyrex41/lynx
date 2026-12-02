@@ -71,6 +71,18 @@ class ControlTests(unittest.TestCase):
                               {"patterns": [var(2)], "body": returned(no), "span": []}]}
             self.assertIn("ev-atom no", self.evaluate(body))
 
+    def test_unmatched_case_uses_lean_fallback_reason(self):
+        for values, patterns, expected in (
+            ([atom("input")], [atom("other")], "ev-atom input"),
+            ([atom("input"), integer(3)], [atom("other"), var(1)],
+             "ev-tuple [[ev-atom input] [ev-int 3]]"),
+        ):
+            body = {"kind": "match", "expressions": values, "span": [], "cases": [
+                {"patterns": patterns, "body": returned(atom("true")), "span": []},
+            ]}
+            self.assertEqual(self.evaluate(body),
+                             f"[error error [ev-tuple [[ev-atom case_clause] [{expected}]]]]")
+
     def test_unknown_guard_blocks_instead_of_falling_through(self):
         body = {"kind": "match", "expressions": [var(0)], "span": [],
                 "cases": [{"patterns": [var(1)],

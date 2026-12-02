@@ -384,7 +384,7 @@
 \\ remain blocked and cannot select a later clause.
 (define ss.cases
   _ _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
-  [] _ _ _ _ _ _ -> [blocked "no translated case applies"]
+  [] Values _ _ _ State _ -> (ss.result (sc.unmatched-case Values) State)
   [Case | More] Values Env Files Module State Fuel ->
     (ss.after-case (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
                                      (sc.pattern-match-context Env []))

@@ -932,11 +932,25 @@ class KernelBoundaryTests(unittest.TestCase):
         body = {**catches_badarith, "computation": remote("+", var(), integer(1))}
         self.rejected(fixture(arity=1, requires=requires, body=body), proof)
 
-    def test_refinements_preserve_numeric_conversions_and_unary_plus(self):
+    def test_refinements_preserve_numeric_conversions_and_identities(self):
         is_float = remote("is_float", var())
-        returns_identity = bind(remote("+", var()), "result", remote("=:=", var("result"), var()))
         float_proof = node("cases-float", "x0", node("normalize"), node("vacuous"))
-        self.verified(fixture(arity=1, requires=is_float, body=returns_identity), float_proof)
+
+        def returns_identity(operator):
+            return bind(remote(operator, var()), "result", remote("=:=", var("result"), var()))
+
+        for operator in ("+", "float"):
+            self.verified(fixture(arity=1, requires=is_float, body=returns_identity(operator)), float_proof)
+
+        is_nonnegative_integer = {
+            "kind": "andalso", "left": remote("is_integer", var()),
+            "right": remote(">=", var(), integer(0)), "span": [],
+        }
+        abs_proof = node("cases-integer", "x0",
+                         node("cases-integer-bound", "x0", "0", node("vacuous"), node("normalize")),
+                         node("vacuous"))
+        self.verified(fixture(arity=1, requires=is_nonnegative_integer, body=returns_identity("abs")), abs_proof)
+        self.rejected(fixture(arity=1, requires=remote("is_integer", var()), body=returns_identity("abs")), abs_proof)
 
         is_bitstring = remote("is_bitstring", var())
         bits_proof = node("cases-bitstring", "x0", node("normalize"), node("normalize"), node("vacuous"))

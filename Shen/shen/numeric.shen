@@ -182,9 +182,14 @@
     where (element? Op ["-" "*"])
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
   "abs" [[ev-float _ Exp Fraction]] _ -> [ok [ev-float jfalse Exp Fraction]]
+  "abs" [[ev-var Name]] Context -> [ok [ev-var Name]]
+    where (and (= (sr.integer-status [ev-var Name] Context) yes)
+               (= (sn.known-integer-cut Name "0" Context) at-least))
   "abs" [Value] Context -> (sn.rounding-unknown Value Context)
   "float" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "float" [[ev-int Integer]] _ -> (sn.integer-to-float Integer)
+  "float" [Value] Context -> [ok Value]
+    where (= (sr.float-status Value Context) yes)
   "float" [Value] Context ->
     (if (sr.nonnumeric-in-context? Value Context) [error "error" [ev-atom "badarg"]]
       [blocked "float conversion requires a concrete number"])

@@ -75,6 +75,25 @@ public theorem intervalExcludes (value candidate : Int)
 public theorem unaryPlusFloat (value : Lynx.Term.FiniteFloat) :
     «+/1» (.float value) = .ok (.float value) := rfl
 
+/-- Conversion to float preserves the input when it is already a float. -/
+public theorem floatOfFloat (value : Lynx.Term.FiniteFloat) :
+    «float/1» (.float value) = .ok (.float value) := rfl
+
+/-- Absolute value preserves a nonnegative integer. -/
+public theorem absNonnegative (value : Int) (nonnegative : 0 ≤ value) :
+    «abs/1» (.integer value) = .ok (.integer value) := by
+  simp [«abs/1», Int.natAbs_of_nonneg nonnegative]
+
+/-- Integer cancellation and products by zero and one preserve exact integer
+results in either operand order. -/
+public theorem integerUnitIdentities (value : Int) :
+    «-/2» (.integer value) (.integer value) = .ok (.integer 0) ∧
+      «*/2» (.integer value) (.integer 0) = .ok (.integer 0) ∧
+      «*/2» (.integer 0) (.integer value) = .ok (.integer 0) ∧
+      «*/2» (.integer value) (.integer 1) = .ok (.integer value) ∧
+      «*/2» (.integer 1) (.integer value) = .ok (.integer value) := by
+  simp
+
 /-- Subtracting a literal integer is addition by its negation. -/
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =

@@ -5,6 +5,9 @@ run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.IntegerSign
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.split
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.unaryPlusFloat
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.floatOfFloat
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.absNonnegative
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.integerUnitIdentities
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.compareZero
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit

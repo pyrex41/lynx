@@ -1054,6 +1054,9 @@ defmodule Lynx.ShenTest do
         String.next_codepoint(<<codepoint::utf8, tail::binary>>) === {<<codepoint::utf8>>, <<>>}
       end
 
+      def binary_tail(tail), do: is_binary(tail)
+      def concrete_prefix(tail), do: roundtrip(0x1F600, tail)
+
       defp roundtrip(codepoint, tail) do
         String.next_codepoint(<<codepoint::utf8, tail::binary>>) === {<<codepoint::utf8>>, tail}
       end
@@ -1077,6 +1080,17 @@ defmodule Lynx.ShenTest do
     }
 
     assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+
+    mixed = %{
+      name: {:concrete_prefix, [Lynx.var(:tail)]},
+      requires: :binary_tail,
+      ensures: :concrete_prefix,
+      proof: ~S|(cases-bitstring "tail" (normalize) (vacuous) (vacuous))|
+    }
+
+    assert apply(module, :concrete_prefix, [<<255, 0, 1>>])
+    reports = Lynx.verify(beam, [mixed], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
   test "symbolic UTF-8 prefix adds its known bit and byte widths" do

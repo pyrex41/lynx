@@ -161,6 +161,52 @@ defmodule Lynx.ShenTest do
            inspect(reports, pretty: true)
   end
 
+  @tag :tmp_dir
+  test "closed Erlang map filters check result and exceptions for every order", context do
+    {module, beam} =
+      compile_erlang!(
+        ~S"""
+        -module(shen_live_map_filter).
+        -export([keeps_even/0, fixed_error/0]).
+
+        input() -> #{a => 1, b => 2, c => 3}.
+
+        keeps_even() ->
+            maps:filter(fun(_Key, Value) -> Value rem 2 =:= 0 end, input()) =:= #{b => 2}.
+
+        fixed_error() ->
+            try maps:filter(fun(Key, _Value) -> throw(Key) end, input()) of
+                _ -> false
+            catch
+                throw:Key -> Key =:= a
+            end.
+        """,
+        context.tmp_dir
+      )
+
+    assert {:module, ^module} = :code.load_binary(module, ~c"shen_live_map_filter.erl", beam)
+    assert apply(module, :keeps_even, [])
+
+    law = %{name: {:keeps_even, []}, ensures: :keeps_even, proof: "(all-map-orders)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(report.theorems, &(&1.name == "keeps_even/0"))
+           end)
+
+    wrong = %{law | name: {:fixed_filter_error, []}, ensures: :fixed_error}
+    reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false)
+
+    assert Enum.any?(reports, fn report ->
+             Enum.any?(
+               report.diagnostics,
+               &String.contains?(&1.message, ".laws.fixed_filter_error/0")
+             )
+           end),
+           inspect(reports, pretty: true)
+  end
+
   test "a sequential Core case keeps state and uses its guard" do
     {_module, beam} =
       compile_elixir("""

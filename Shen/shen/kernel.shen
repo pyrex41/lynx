@@ -205,7 +205,27 @@
       (or (= Status bound)
           (and (= Status unknown) (element? Variable Params)))))
 
+\\ Build both propositions from the original resolved law and its current
+\\ constructor refinements. Certificate data cannot choose the theorem,
+\\ arguments, evaluator context, or the calls permitted to be evaluated.
+(define sk.return-proposition
+  [Module Name] Args -> [returns Module Name Args [ev-atom "true"]])
+
+(define sk.return-goal
+  none Expectation -> Expectation
+  Requirement Expectation -> [implies Requirement Expectation])
+
+(define sk.return-allowed
+  none Expectation -> [Expectation]
+  Requirement Expectation -> [Requirement Expectation])
+
 (define sk.rule
+  Files [law _ Params Requirement Expectation] _ Refinements [returns Proof] ->
+    (let Args (sk.arguments Params Refinements)
+         Conclusion (sk.return-proposition Expectation Args)
+         Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+      (sj.check Files (sk.return-allowed Premise Conclusion)
+        (sk.return-goal Premise Conclusion) Proof))
   Files [law _ Params _ Expectation] _ Refinements [normalize] ->
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))
   _ [law _ _ none _] _ _ [vacuous] -> false

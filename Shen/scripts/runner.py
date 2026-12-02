@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 LOCK = json.loads((ROOT / "toolchains.json").read_text())
 MODULES = ["codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
-           "logic.shen", "control.shen", "kernel.shen", "driver.shen"]
+           "logic.shen", "control.shen", "return_judgment.shen", "kernel.shen", "driver.shen"]
 FRONTEND = ["src/lynx_core_to_leanj.erl", "lib/lynx/translation.ex", "lib/lynx/bytecode.ex"]
 
 

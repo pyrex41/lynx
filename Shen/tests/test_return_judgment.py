@@ -1,0 +1,40 @@
+"""Executable checks of the isolated, lexically scoped return judgment."""
+import os
+from pathlib import Path
+import subprocess
+import unittest
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
+SOURCES = ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment")
+
+
+@unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
+class ReturnJudgmentTests(unittest.TestCase):
+    def check(self, expression, expected):
+        command = [str(HOST), "eval", "-q"]
+        for name in SOURCES:
+            command += ["-l", str(ROOT / "Shen/shen" / (name + ".shen"))]
+        command += ["-e", "(do (set *hush* false) (pr " + expression + "))"]
+        result = subprocess.run(command, text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
+
+    def test_implication_scopes_hypotheses_and_composes(self):
+        a = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
+        b = '[returns "Erlang.erlang" "is_integer" [[ev-var "y"]] [ev-atom "true"]]'
+        self.check(f'(sj.check [] [] [implies {a} {a}] [intro [hypothesis]])', 'true')
+        # (A -> B) -> A -> B; both assumptions must be in scope.
+        self.check(f'(sj.check [] [] [implies [implies {a} {b}] [implies {a} {b}]] '
+                   f'[intro [intro [apply {a} [hypothesis] [hypothesis]]]])', 'true')
+        self.check(f'(sj.check [] [] {a} [hypothesis])', 'false')
+        self.check(f'(sj.check [] [] [implies {a} {b}] [intro [hypothesis]])', 'false')
+        self.check(f'(sj.check [] [] {b} [apply {a} [hypothesis] [hypothesis]])', 'false')
+
+    def test_return_must_be_evaluated_and_exact(self):
+        call = '"Erlang.erlang" "is_integer" [[ev-int 2]]'
+        self.check(f'(sj.check [] [[returns {call} [ev-atom "true"]]] [returns {call} [ev-atom "true"]] [evaluate])', 'true')
+        self.check(f'(sj.check [] [[returns {call} [ev-atom "false"]]] [returns {call} [ev-atom "false"]] [evaluate])', 'false')
+        symbolic = '"Erlang.erlang" "is_integer" [[ev-var "x"]]'
+        self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [evaluate])', 'false')
+        self.check(f'(sj.check [] [[returns {symbolic} [ev-atom "true"]]] [returns {symbolic} [ev-atom "true"]] [axiom])', 'false')

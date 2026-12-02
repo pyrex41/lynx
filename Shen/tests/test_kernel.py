@@ -21,7 +21,7 @@ HOST = Path(os.environ.get("LYNX_SHEN_HOST", os.environ.get(
     "ERLANG_SHEN_HOST", str(SHEN / ".tools/shen-jit/build/shen-jit"))))
 NATIVE = os.environ.get("LYNX_SHEN_CHECKER")
 MODULES = ("codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
-           "logic.shen", "control.shen", "kernel.shen", "driver.shen")
+           "logic.shen", "control.shen", "return_judgment.shen", "kernel.shen", "driver.shen")
 
 
 class Symbol(str):
@@ -177,6 +177,24 @@ class KernelBoundaryTests(unittest.TestCase):
             {"module": "Erlang.sum.laws", "name": row[1], "arity": row[2]}
             for row in table
         ])
+
+    def test_return_judgment_uses_only_the_original_conditional_law(self):
+        program = fixture(arity=1, requires=remote("is_integer", var()))
+        law = program["files"][1]["contents"][0]
+        law["ensures"]["name"] = "requires"
+        # Symbolic is_integer is blocked, but P implies P without evaluating P.
+        self.rejected(program)
+        self.verified(program, node("returns", node("intro", node("hypothesis"))))
+        # A changed conclusion, or omitting the original precondition, must fail.
+        law["ensures"]["name"] = "ensures"
+        self.rejected(program, node("returns", node("intro", node("hypothesis"))))
+        del law["requires"]
+        self.rejected(program, node("returns", node("hypothesis")))
+        # An arbitrary return proposition in an elimination cannot be evaluated.
+        fake = node("returns", "Erlang.erlang", "is_integer",
+                    [node("ev-int", 1)], node("ev-atom", "true"))
+        self.rejected(program, node("returns", node("apply", fake,
+                     node("intro", node("hypothesis")), node("evaluate"))))
 
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())

@@ -1084,11 +1084,11 @@ defmodule Lynx.ShenTest do
       compile_elixir("""
       def requires(codepoint), do: is_integer(codepoint) and codepoint >= 128 and codepoint < 2048
       def ensures(codepoint) do
-        binary = prepend(codepoint, <<0, 255>>)
-        byte_size(binary) === 4 and bit_size(binary) === 32 and :erlang.size(binary) === 4
+        binary = prepend(codepoint, prepend(codepoint, <<0, 255>>))
+        byte_size(binary) === 6 and bit_size(binary) === 48 and :erlang.size(binary) === 6
       end
 
-      def wrong(codepoint), do: byte_size(prepend(codepoint, <<0, 255>>)) === 3
+      def wrong(codepoint), do: :erlang.size(prepend(codepoint, prepend(codepoint, <<0, 255>>))) === 5
       defp prepend(codepoint, tail), do: <<codepoint::utf8, tail::binary>>
       """)
 

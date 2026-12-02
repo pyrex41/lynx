@@ -37,6 +37,20 @@ theorem member_later_match (element firstElement tail : Term) :
   · rfl
   · simp
 
+theorem keymember_later_match (firstElement tail : Term) :
+    «keymember/3» (.atom "key") (.integer 1)
+      (.cons firstElement (.cons (.tuple #[.atom "key"]) tail)) = .ok Term.true := by
+  have found : ∃ fields,
+      «keyfind/3» (.atom "key") (.integer 1)
+        (.cons firstElement (.cons (.tuple #[.atom "key"]) tail)) = .ok (.tuple fields) := by
+    cases firstElement <;> simp [«keyfind/3»]
+    case tuple elements =>
+      split
+      · split <;> exact ⟨_, rfl⟩
+      · exact ⟨_, rfl⟩
+  obtain ⟨fields, found⟩ := found
+  simp [«keymember/3», found]
+
 private def floatOne : Term.FiniteFloat :=
   ⟨false, 1023, 0⟩
 

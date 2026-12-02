@@ -1390,6 +1390,21 @@ class KernelBoundaryTests(unittest.TestCase):
         attempt["args"] = [atom("a"), cons(atom("b"), improper)]
         self.verified(fixture(body=catches_badarg))
 
+    def test_keymember_can_confirm_presence_while_keyfind_needs_the_first_match(self):
+        def pair(key, value):
+            return {"kind": "tuple", "elements": [key, atom(value)], "span": []}
+
+        def cons(head, tail):
+            return {"kind": "cons", "head": head, "tail": tail, "span": []}
+
+        later = pair(var(0), "later")
+        entries = cons(pair(var(1), "earlier"), cons(later, atom("improper")))
+        member = remote("keymember", var(0), integer(1), entries, module="Erlang.lists")
+        self.verified(fixture(2, body=member))
+        find = remote("keyfind", var(0), integer(1), entries, module="Erlang.lists")
+        expects_later = bind(find, "found", remote("=:=", var("found"), later))
+        self.rejected(fixture(2, body=expects_later))
+
     def test_translated_binary_generator_rejects_zero_width_before_matching(self):
         translated = json.loads((ROOT / "test/fixtures/translations/named_locals.json").read_text())
         definitions = [definition for definition in translated["files"][0]["contents"]

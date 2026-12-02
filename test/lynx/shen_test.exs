@@ -484,6 +484,18 @@ defmodule Lynx.ShenTest do
       def fresh_dictionary(), do: :erlang.get(:counter) === :undefined
       def false_expectation(), do: false
 
+      def nested_callbacks() do
+        :erlang.put(:counter, 1)
+        inner = fn value -> :erlang.put(:counter, value) end
+        outer = fn value ->
+          :erlang.put(:outer, value)
+          invoke(inner, value + 1)
+        end
+
+        invoke(outer, 2) === 1 and :erlang.get(:outer) === 2 and
+          :erlang.get(:counter) === 3
+      end
+
       def order_independent_keys() do
         keys = call_once(&write_and_read_keys/0)
         length(keys) === 2 and :lists.member(:counter, keys) and :lists.member(:other, keys)
@@ -521,7 +533,7 @@ defmodule Lynx.ShenTest do
 
     conditional = %{law | ensures: :fresh_dictionary} |> Map.put(:requires, :requires_writer)
     vacuous = %{conditional | requires: :requires_false, ensures: :false_expectation}
-    for checked <- [conditional, vacuous] do
+    for checked <- [%{law | ensures: :nested_callbacks}, conditional, vacuous] do
       reports = Lynx.verify(beam, [checked], opts)
       assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     end

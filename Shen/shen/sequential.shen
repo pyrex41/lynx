@@ -171,34 +171,26 @@
         (ss.result (sr.dynamic-call Files [ev-function External Module Name Arity Captures]
           Args Context Fuel) State)))
   Files Function Args State Fuel Context -> (ss.result (sr.dynamic-call Files Function Args Context Fuel) State))
-\\ A sequential table entry consumes one dispatcher level. The checked
-\\ fragment disables dispatch in the selected body, so any outer depth of at
-\\ least one suffices. The callback shares the caller's dictionary and refs.
+\\ Every sequential table entry enters ss.eval, which spends fuel even for a
+\\ direct call. Therefore a successful closed run uses at most the initial
+\\ fuel in nested dispatcher levels. The callback shares the caller's state.
 (define ss.effectful-entry
-  Files Entry Captures Args [sequential Dictionary Counter Stage Index Context] Fuel ->
+  Files Entry Captures Args State Fuel ->
     (let Body (sr.get Entry "body")
          Module (sr.get Body "module")
          Name (sr.get Body "name")
          Params (sr.array (sr.get Entry "captures"))
          Target (sr.lookup-def Files Module Name (length (sr.array (sr.get Body "args"))))
          Imported (sr.require (st.imported? Files "Erlang.program" Module) "callback target is not imported")
-      (if (and (element? [sequential-dispatch] Context)
+      (if (and (element? [sequential-dispatch] (ss.context State))
                (and (= (length Params) (length Captures))
                     (and (= (sr.get Target "purity") "sequential")
-                         (= (sr.get-or Target "dispatches" jfalse) jfalse))))
+                         (= (sr.get-or Target "dispatches" jfalse)
+                            (sr.get-or Body "dispatches" jfalse)))))
         (let Env (append (sr.environment Params Captures)
                          (sr.environment (sr.array (sr.get Entry "args")) Args))
-             Disabled (remove [apply-dispatch] (remove [sequential-dispatch] Context))
-          (ss.restore-dispatch
-            (ss.eval Body Env Files Module [sequential Dictionary Counter Stage Index Disabled] Fuel)
-            Context))
-        [blocked "sequential callback requires a non-dispatching checked source target"])))
-(define ss.restore-dispatch
-  [ok Value [sequential Dictionary Counter Stage Index _]] Context ->
-    [ok Value [sequential Dictionary Counter Stage Index Context]]
-  [error Class Reason [sequential Dictionary Counter Stage Index _]] Context ->
-    [error Class Reason [sequential Dictionary Counter Stage Index Context]]
-  Other _ -> Other)
+          (ss.eval Body Env Files Module State Fuel))
+        [blocked "sequential callback requires a checked source target"])))
 (define ss.eval
   _ _ _ _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
   Node Env Files Module State Fuel ->

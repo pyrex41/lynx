@@ -53,6 +53,26 @@ public theorem call_sequential {table : Term.FunTable} {moduleName functionName 
       (body captures arguments).run env choices := by
   rw [Dispatcher.call_effectful entry size]
 
+/-- The dispatcher adds one level to the bound for a callback body that can
+itself dispatch. The full outcome and final environment are preserved. -/
+public theorem nested_call_bound {table : Term.FunTable} {moduleName functionName : String}
+    {arity : Nat} {body : Dispatcher → Array Term → Term.Fun}
+    (entry : Dispatcher.find table moduleName functionName arity = some (.effectful body))
+    (external : Bool) (captures arguments : Array Term) (size : arguments.size = arity)
+    (env : Environment) (choices : List ScheduleChoice) (bound : Nat)
+    (result : Outcome Term × Environment)
+    (stable : ∀ depth, bound ≤ depth →
+      (body (Dispatcher.ofTable table depth) captures arguments).run env choices = result) :
+    ∀ depth, bound + 1 ≤ depth →
+      ((Dispatcher.ofTable table depth).call
+        (.function external moduleName functionName arity captures) arguments).run env choices = result := by
+  intro depth enough
+  cases depth with
+  | zero => omega
+  | succ depth =>
+    rw [Dispatcher.call_effectful entry size]
+    exact stable depth (Nat.le_of_succ_le_succ enough)
+
 /-- Explicit application of a non-dispatching sequential callback shares the
 same effect path as direct application. -/
 public theorem apply_sequential {table : Term.FunTable} {moduleName functionName : String}

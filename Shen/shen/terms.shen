@@ -1170,6 +1170,7 @@
   "Erlang.maps" "fold" 3 -> true
   "Erlang.maps" "filter" 2 -> true
   "Erlang.maps" "intersect_with" 3 -> true
+  "Erlang.maps" "merge_with" 3 -> true
   _ _ _ -> false)
 
 (define st.builtin
@@ -1409,6 +1410,8 @@
   "Erlang.maps" "filter" [_ _] _ -> [blocked "maps:filter requires checked source callback dispatch"]
   "Erlang.maps" "intersect_with" [_ _ _] _ ->
     [blocked "maps:intersect_with requires checked source callback dispatch"]
+  "Erlang.maps" "merge_with" [_ _ _] _ ->
+    [blocked "maps:merge_with requires checked source callback dispatch"]
   "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
   "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
   _ _ _ _ -> (sr.fail "unsupported module passed to term builtin"))

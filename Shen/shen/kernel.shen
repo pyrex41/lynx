@@ -314,10 +314,10 @@
 \\ Each helper call costs one evaluation, including a call that asks for
 \\ a missing order. Both helpers see the same assignments.
 (define sk.map-orders
-  Files none Expectation ->
-    (sk.map-orders-eval Files [ensures Expectation] [[map-order-search]] 512)
-  Files Requirement Expectation ->
-    (sk.map-orders-eval Files [requires Requirement Expectation] [[map-order-search]] 512))
+  Files Requirement Expectation Context ->
+    (let Stage (if (= Requirement none) [ensures Expectation]
+                   [requires Requirement Expectation])
+      (sk.map-orders-eval Files Stage [[map-order-search] | Context] 512)))
 (define sk.map-orders-eval
   _ _ _ Remaining -> [failed budget] where (<= Remaining 0)
   Files Stage Context Remaining ->
@@ -424,6 +424,9 @@
         (sk.pure-rule Files Law Checked Refinements Context Proof))))
 
 (define sk.apply-rule
+  Files [law [_ _ 0] [] Requirement Expectation] [] [all-map-orders] ->
+    (and (= (sk.apply-depth Files) 0)
+      (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation [[apply-dispatch]])))
   Files [law _ [] none Expectation] [] [apply-normalize] ->
     (and (= (sk.helper-dispatches Files Expectation []) jtrue)
       (let Depth (sk.apply-depth Files)
@@ -460,7 +463,7 @@
   Files [law [_ _ 0] [] Requirement Expectation] _ [] [] [all-map-orders] ->
     (and (= (sk.helper-dispatches Files Requirement []) jfalse)
       (and (= (sk.helper-dispatches Files Expectation []) jfalse)
-        (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation))))
+        (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation []))))
   Files [law _ Params Requirement Expectation] _ Refinements Context [returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)

@@ -494,6 +494,26 @@ class KernelBoundaryTests(unittest.TestCase):
         })
         self.rejected(ordered, node("all-map-orders"))
 
+    def test_all_map_orders_checks_dispatch_inside_each_branch(self):
+        program = apply_fixture()
+        source = program["files"][0]
+        source["imports"].append("Erlang.maps")
+        helper = next(item for item in source["contents"] if item.get("name") == "target_helper")
+        entries = map_literal([(atom("a"), integer(1)), (atom("b"), integer(2))])
+        keys = remote("keys", entries, module="Erlang.maps")
+        helper["body"] = bind(keys, "keys",
+                              bind(remote("length", var("keys")), "count",
+                                   remote("=:=", var("count"), integer(2))))
+        self.verified(program, node("all-map-orders"))
+        self.rejected(program, node("apply-normalize"))
+
+        expected_order = {"kind": "cons", "head": atom("a"),
+                          "tail": {"kind": "cons", "head": atom("b"),
+                                   "tail": {"kind": "nil", "span": []}, "span": []},
+                          "span": []}
+        helper["body"] = bind(keys, "keys", remote("=:=", var("keys"), expected_order))
+        self.rejected(program, node("all-map-orders"))
+
     def test_apply_certificate_is_closed_exact_and_callback_targets_are_checked(self):
         program = apply_fixture()
         self.verified(program, node("apply-normalize"))

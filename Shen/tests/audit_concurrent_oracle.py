@@ -173,9 +173,16 @@ def corpus():
     workers_request = json.loads((ROOT / "Shen/tests/fixtures/workers_original_request.json").read_text())
     workers = probe.compile_law(workers_request, "Elixir.WorkersProofsTest", "sum_workers_is_three")
     workers_initial = ["configuration", 1, [process(0, [], workers)]]
+    roundtrip_request = json.loads((ROOT / "Shen/tests/fixtures/self_roundtrip.json").read_text())
+    compiler = probe.Compiler(roundtrip_request["files"], "Erlang.program.fun_table")
+    roundtrip = compiler.call_source(
+        "Erlang.lynx_self_roundtrip", "run", [],
+        lambda value: [probe.form("return", compiler.term(value))], 256,
+    )
+    roundtrip_initial = ["configuration", 1, [process(0, [], roundtrip)]]
     return [self_send, selective, race, dead, unsupported, nonpid, deadlock,
             send_dead, uncertain, premature_return, simultaneous, capture, arithmetic, too_large,
-            invalid_args, unknown_arg, large_equal, wrong_arity, unknown_operator, workers_initial]
+            invalid_args, unknown_arg, large_equal, wrong_arity, unknown_operator, workers_initial, roundtrip_initial]
 
 
 def main():

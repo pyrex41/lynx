@@ -2,13 +2,13 @@
 
 This executable audit compares exact ordered transition lists and finished
 flags from `cc.steps` and `cc.finished?` with Lean's `choices` and `finished`
-in `Lynx.Shen.ConcurrentMachine`. It begins with 20 closed fixed configurations
+in `Lynx.Shen.ConcurrentMachine`. It begins with 21 closed fixed configurations
 in `audit_concurrent_oracle.py` and follows every Shen transition until no new
 configuration is found. In addition to self-send, selective receive, dead
 targets and blocked operations, it covers spawn, a shadowed capture, bounded
-integer builtins, and every reachable configuration of the workers law
-compiled by `Shen/scripts/concurrent_probe.py` from the pinned translated
-`examples/concurrency/workers.exs` fixture.
+integer builtins, and every reachable configuration of two translated inputs.
+The probe lowers the workers law from `examples/concurrency/workers.exs` and the
+literal receive from `Shen/tests/fixtures/self_roundtrip.erl`.
 
 The supported terms are atoms, integers, and local PIDs; addition operands are
 restricted to the probe’s fixed bound. The supported
@@ -26,13 +26,11 @@ LYNX_SHEN_HOST=/absolute/path/to/shen-jit LYNX_LAKE=/absolute/path/to/lake \
   python3 Shen/tests/audit_concurrent_oracle.py
 ```
 
-On a workspace based at commit `01fcaef`, the audit compared 217 reachable
-configurations and 377 ordered branches, with exact matches. This is a finite
-cross-executable check, not a kernel proof of Shen execution or a proof of
-refinement against Core, OTP, or `Lynx.Concurrent.Step`. The kernel-checked
-`choices_iff_enabled` theorem characterizes scheduling in terms of the
-concrete Lean `own` and `handle` operations; it does not independently prove
-those operations match Shen.
+The audit compared 223 reachable configurations and 382 ordered branches,
+with exact matches. This is a finite cross-executable check. The separate
+kernel-checked `choices_iff_enabled` theorem characterizes scheduling in terms
+of the concrete Lean `own` and `handle` operations. Refinement of the Shen
+executable and JSON decoder remains open.
 
 A Core-to-oracle refinement still needs, at minimum:
 

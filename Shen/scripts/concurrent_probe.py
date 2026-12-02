@@ -173,15 +173,24 @@ class Compiler:
             case = cases[0]
             pattern = case.get("pattern", {})
             guard = case.get("guard", {})
-            if pattern.get("kind") != "var" or guard.get("kind") != "return" or guard.get("values") != [{"kind": "atom", "value": "true", "span": []}]:
-                raise Unsupported("receive pattern or guard is unsupported")
-            if len(case.get("vars", [])) != 1 or variable(case["vars"][0]) != variable(pattern):
-                raise Unsupported("receive binder metadata differs from pattern")
+            if guard.get("kind") != "return" or guard.get("values") != [{"kind": "atom", "value": "true", "span": []}]:
+                raise Unsupported("receive guard is unsupported")
             out = self.fresh()
             extended = dict(env)
-            extended[variable(pattern)] = form("variable", out)
+            binders = case.get("vars", [])
+            if pattern.get("kind") == "var":
+                if len(binders) != 1 or variable(binders[0]) != variable(pattern):
+                    raise Unsupported("receive binder metadata differs from pattern")
+                extended[variable(pattern)] = form("variable", out)
+                selector = form("any")
+            elif pattern.get("kind") in ("atom", "integer"):
+                if binders != []:
+                    raise Unsupported("literal receive must not bind variables")
+                selector = form("equals", self.value(pattern, {}))
+            else:
+                raise Unsupported("receive pattern is unsupported")
             body = self.compile(case["body"], extended, module, continuation, depth - 1)
-            return [form("receive", out, form("any"))] + body
+            return [form("receive", out, selector)] + body
         raise Unsupported("unsupported Core node: " + str(kind))
 
 

@@ -50,6 +50,47 @@ def main():
     for x in [-10,0,10,-(2**200+1)]:
         add(f'abs_{x}','integer unary',equals(remote('abs',integer(x)),integer(abs(x))))
 
+    # Bitwise operations are exercised through the same bind-and-compare path
+    # used by translated programs. Shift counts stay well below the checker's
+    # deliberate work budget; huge signed *values* still test arbitrary
+    # precision and two's-complement behavior.
+    bit_values = [0, 1, -1, 0x55, -0x56, 2**200 + 123, -(2**200 + 123)]
+    for i, value in enumerate(bit_values):
+        add(f'bit_bnot_{i}', 'integer bitwise',
+            equals(remote('bnot', integer(value)), integer(~value)))
+    for i, (left, right) in enumerate([
+        (0, 0), (0x55, 0x0f), (-1, 0x55), (-0x56, 0x0f),
+        (2**200 + 123, 2**99 + 7), (-(2**200 + 123), 2**99 + 7),
+    ]):
+        for op, oracle in [('band', lambda: left & right),
+                           ('bor', lambda: left | right),
+                           ('bxor', lambda: left ^ right)]:
+            add(f'bit_{op}_{i}', 'integer bitwise',
+                equals(remote(op, integer(left), integer(right)), integer(oracle())))
+    for i, (value, count) in enumerate([
+        (1, 0), (1, 7), (-1, 7), (-0x56, 3),
+        (2**200 + 123, 9), (-(2**200 + 123), 9),
+        (5, -2), (-5, -2),
+    ]):
+        add(f'bit_bsl_{i}', 'integer bitwise',
+            equals(remote('bsl', integer(value), integer(count)),
+                   integer(value << count if count >= 0 else value >> -count)))
+        add(f'bit_bsr_{i}', 'integer bitwise',
+            equals(remote('bsr', integer(value), integer(count)),
+                   integer(value >> count if count >= 0 else value << -count)))
+
+    # Negative laws must fail at theorem checking, after their operations have
+    # returned successfully. They guard the integrated result path against
+    # accepting a plausible but incorrect signed result.
+    for op, args, actual in [
+        ('bnot', [7], ~7), ('band', [-1, 0x55], -1 & 0x55),
+        ('bor', [0x55, 0x0f], 0x55 | 0x0f), ('bxor', [-1, 0x55], -1 ^ 0x55),
+        ('bsl', [-3, 4], -3 << 4), ('bsr', [-3, 1], -3 >> 1),
+    ]:
+        wrong = actual + 1
+        add(f'bit_{op}_false', 'integer bitwise false law',
+            equals(remote(op, *(integer(arg) for arg in args)), integer(wrong)), False)
+
     vals=[integer(1),atom('true'),nil(),cons(integer(1),atom('tail')),tup(),mp()]
     predicates={'is_atom':lambda x:x['kind']=='atom','is_tuple':lambda x:x['kind']=='tuple',
                 'is_map':lambda x:x['kind']=='map','is_list':lambda x:x['kind'] in ('nil','cons'),

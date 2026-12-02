@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "case_count": 170,
+  "case_count": 217,
   "cases": [
     {
       "id": "numeric_+_0",
@@ -6222,6 +6222,4760 @@
                       {
                         "kind": "integer",
                         "value": 1606938044258990275541962092341162602522202993782792835301377,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301500,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_6",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301498,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 5,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 95,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 90,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 10,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -81,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -91,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 3,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341796427822317108483541186904191,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341796427822317108483541186904188,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602693,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301497,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 633825300114114700748351602695,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341796427822317108483541186904190,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_0",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 128,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_1",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 0,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -128,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_2",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 3,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -688,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_3",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -86,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 3,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -11,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 9,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 822752278660603021077484591278675252491367932816789931674367488,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_4",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 9,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 3138550867693340381917894711603833208051177722232017256448,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 9,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -822752278660603021077484591278675252491367932816789931674367488,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_5",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1606938044258990275541962092341162602522202993782792835301499,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 9,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -3138550867693340381917894711603833208051177722232017256449,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_6",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 5,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_6",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 5,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 20,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_7",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -5,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_7",
+      "category": "integer bitwise",
+      "expected_law_truth": true,
+      "expected_shen_accepts": true,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -5,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -2,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -20,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bnot_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bnot",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -7,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_band_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "band",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 86,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bor_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 15,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 96,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bxor_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bxor",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -1,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -85,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsl_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsl",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -3,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 4,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -47,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "span": []
+                },
+                "purity": "pure",
+                "span": []
+              }
+            ]
+          },
+          {
+            "module": "Erlang.subject.laws",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.subject"
+            ],
+            "contents": [
+              {
+                "kind": "theorem",
+                "name": "law",
+                "params": [],
+                "ensures": {
+                  "name": "ensures",
+                  "purity": "pure"
+                },
+                "proof": {
+                  "source": "(normalize)",
+                  "indentation": 0,
+                  "span": []
+                },
+                "span": []
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "bit_bsr_false",
+      "category": "integer bitwise false law",
+      "expected_law_truth": false,
+      "expected_shen_accepts": false,
+      "shen_proof": "(normalize)",
+      "lean_proof": null,
+      "request": {
+        "version": "1.0",
+        "files": [
+          {
+            "module": "Erlang.subject",
+            "file": "test.erl",
+            "imports": [
+              "Erlang.erlang"
+            ],
+            "contents": [
+              {
+                "kind": "def",
+                "name": "ensures",
+                "params": [],
+                "body": {
+                  "kind": "bind",
+                  "vars": [
+                    {
+                      "kind": "var",
+                      "name": "answer",
+                      "span": []
+                    }
+                  ],
+                  "computation": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "bsr",
+                    "args": [
+                      {
+                        "kind": "integer",
+                        "value": -3,
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": 1,
+                        "span": []
+                      }
+                    ],
+                    "purity": "pure",
+                    "span": []
+                  },
+                  "body": {
+                    "kind": "remote_call",
+                    "module": "Erlang.erlang",
+                    "name": "=:=",
+                    "args": [
+                      {
+                        "kind": "var",
+                        "name": "answer",
+                        "span": []
+                      },
+                      {
+                        "kind": "integer",
+                        "value": -1,
                         "span": []
                       }
                     ],
@@ -20863,8 +25617,7 @@
             "module": "Erlang.subject",
             "file": "test.erl",
             "imports": [
-              "Erlang.erlang",
-              "Erlang.maps"
+              "Erlang.erlang"
             ],
             "contents": [
               {

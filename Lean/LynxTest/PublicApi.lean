@@ -17,7 +17,7 @@ public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedPrimitiveSource
+public import Lynx.Shen.GeneratedCallbackWitness
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1126,6 +1126,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.Clause.body",
   "Lynx.Shen.GeneratedShenSyntax.Clause.mk",
   "Lynx.Shen.GeneratedShenSyntax.Clause.patterns",
+  "Lynx.Shen.GeneratedShenSyntax.DecodedWitness",
   "Lynx.Shen.GeneratedShenSyntax.DriverWitness",
   "Lynx.Shen.GeneratedShenSyntax.PortableEvent",
   "Lynx.Shen.GeneratedShenSyntax.PortableEvent.exit",
@@ -1266,6 +1267,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.selfSource",
   "Lynx.Shen.GeneratedShenSyntax.sendRule",
   "Lynx.Shen.GeneratedShenSyntax.sendSource",
+  "Lynx.Shen.GeneratedShenSyntax.sourceCallbacks",
   "Lynx.Shen.GeneratedShenSyntax.sourceMatches",
   "Lynx.Shen.GeneratedShenSyntax.sourceReplay",
   "Lynx.Shen.GeneratedShenSyntax.startRouteProcedure",

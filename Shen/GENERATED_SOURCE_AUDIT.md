@@ -67,7 +67,10 @@ step decoding, the generated decision/pick/decrement helpers, and terminal
 atom checking hold. The dispatcher callback is required to agree with the
 source-gated dispatcher; indexed choice correspondence is proved. These
 callback contracts and the Shen reader/JIT remain proof obligations, so the
-induction does not justify executable admission.
+induction does not justify executable admission. A further composition installs
+the source-linked decision, pick, decrement and atom-goal models automatically;
+its typed witness only assumes step decoding and agreement of the external
+root-dispatch callback with the checked dispatcher.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

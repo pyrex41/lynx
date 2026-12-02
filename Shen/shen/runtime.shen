@@ -977,9 +977,10 @@
     (sr.map-intersect-pairs Files Combiner [[Key Value]] Right [] Context Fuel)
   _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
   Files Combiner Left Right [visible Visible] Context Fuel ->
-    (let Selection (st.map-order-assignment Left Context)
+    (let OrderKey [map-combine-order "intersect_with" Left Right]
+         Selection (st.map-order-assignment OrderKey Context)
       (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Left Visible]
+        (if (st.map-order-search? Context) [need-map-order OrderKey Visible]
           [blocked "maps:intersect_with order is unspecified"])
         (sr.map-intersect-pairs Files Combiner Selection Right [] Context Fuel))))
 (define sr.map-intersect-pairs
@@ -1025,9 +1026,10 @@
     (sr.map-merge-pairs Files Combiner [[Key Value]] Left Right [] Context Fuel)
   _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
   Files Combiner Left Right [visible Visible] Context Fuel ->
-    (let Selection (st.map-order-assignment Right Context)
+    (let OrderKey [map-combine-order "merge_with" Left Right]
+         Selection (st.map-order-assignment OrderKey Context)
       (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Right Visible]
+        (if (st.map-order-search? Context) [need-map-order OrderKey Visible]
           [blocked "maps:merge_with order is unspecified"])
         (sr.map-merge-pairs Files Combiner Selection Left Right [] Context Fuel))))
 (define sr.map-merge-pairs

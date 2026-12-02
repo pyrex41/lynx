@@ -668,6 +668,42 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(Lynx.verify(beam, [wrong], opts), &(&1.status == :error))
   end
 
+  test "effectful map combiners receive left and right values in every order" do
+    {module, beam} =
+      compile_elixir("""
+      def intersection() do
+        :erlang.put(:calls, 0)
+        result = :maps.intersect_with(&combine/3, %{a: 9, b: 8, left: 1}, %{a: 3, b: 2})
+        result === %{a: 6, b: 6} and :erlang.get(:calls) === 2
+      end
+
+      def union() do
+        :erlang.put(:calls, 0)
+        result = :maps.merge_with(&combine/3, %{a: 9, b: 8}, %{a: 3, b: 2, right: 1})
+        result === %{a: 6, b: 6, right: 1} and :erlang.get(:calls) === 2
+      end
+
+      def wrong(), do: not union()
+
+      defp combine(_, left, right) do
+        :erlang.put(:calls, :erlang.get(:calls) + 1)
+        left - right
+      end
+      """)
+
+    opts = [backend: :shen, cache: false]
+
+    for expectation <- [:intersection, :union] do
+      assert Task.await(Task.async(fn -> apply(module, expectation, []) end)) == true
+      law = %{name: {expectation, []}, ensures: expectation, proof: "(all-dictionary-orders)"}
+      reports = Lynx.verify(beam, [law], opts)
+      assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    end
+
+    wrong = %{name: {:wrong, []}, ensures: :wrong, proof: "(all-dictionary-orders)"}
+    assert Enum.any?(Lynx.verify(beam, [wrong], opts), &(&1.status == :error))
+  end
+
   test "a sequential match uses the runtime value of a scoped binary size" do
     {_module, beam} =
       compile_elixir("""

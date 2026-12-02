@@ -54,6 +54,14 @@ public theorem zeroDivisor (value : Lynx.Term) :
     «rem/2» value (.integer 0) = .error (.error (.atom "badarith")) := by
   cases value <;> exact ⟨rfl, rfl⟩
 
+/-- A checked integer divided by one is unchanged, and either unit divisor
+has zero remainder. -/
+public theorem unitDivisor (value : Int) :
+    «div/2» (.integer value) (.integer 1) = .ok (.integer value) ∧
+      «rem/2» (.integer value) (.integer 1) = .ok (.integer 0) ∧
+      «rem/2» (.integer value) (.integer (-1)) = .ok (.integer 0) := by
+  simp [«div/2», «rem/2»]
+
 /-- An integer's low bit is either zero or one, in either operand order.
 Both operands are still evaluated before applying this identity. -/
 public theorem lowBit (n : Int) :

@@ -598,6 +598,36 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "integer unit divisors normalize over the original argument domain" do
+    {module, beam} =
+      compile_elixir("""
+      def requires(number), do: is_integer(number)
+      def ensures(number), do: div(number, 1) === number and rem(number, 1) === 0 and
+        rem(number, -1) === 0
+      def wrong(number), do: rem(number, -1) === 1
+      """)
+
+    for value <- [-123_456_789_012_345_678_901, 0, 123_456_789_012_345_678_901] do
+      assert apply(module, :ensures, [value])
+      refute apply(module, :wrong, [value])
+    end
+
+    law = %{
+      name: {:integer_unit_divisor, [Lynx.var(:number)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~S|(cases-integer "number" (normalize) (vacuous))|
+    }
+
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | ensures: :wrong}, Map.delete(law, :requires)] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "integer parity is complementary for both signs through live Lynx translation" do
     {module, beam} =
       compile_example_unary_law("integer.exs", :parity_is_complementary, """

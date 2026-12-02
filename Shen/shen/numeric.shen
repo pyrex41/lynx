@@ -179,6 +179,10 @@
   "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
   Op [_ [ev-int "0"]] _ -> (sn.bad)
     where (element? Op ["div" "rem"])
+  "div" [Dividend [ev-int "1"]] Context -> [ok Dividend]
+    where (= (sr.integer-status Dividend Context) yes)
+  "rem" [Dividend [ev-int Unit]] Context -> [ok [ev-int "0"]]
+    where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)

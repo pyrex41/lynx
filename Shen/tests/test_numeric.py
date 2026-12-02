@@ -109,6 +109,19 @@ class NumericPrimitiveTests(unittest.TestCase):
             output = self.expr(f'(sn.builtin "<" {args} [])')
             self.assertIn('[blocked term comparison requires the complete term order]', output, output)
 
+    def test_bitwise_complement_matches_unbounded_signed_integer_semantics(self):
+        rng = random.Random(0xB17)
+        values = [0, 1, -1, 2**200, -(2**200), 2**257 + 17, -(2**257 + 17)]
+        values.extend(rng.randrange(-(2**200), 2**200) for _ in range(8))
+        for value in values:
+            with self.subTest(value=value):
+                self.assert_int_result("bnot", (value,), ~value)
+
+        noninteger = self.expr('(sn.builtin "bnot" [[ev-atom "x"]] [])')
+        self.assertIn('[error error [ev-atom badarith]]', noninteger, noninteger)
+        symbolic = self.expr('(sn.builtin "bnot" [[ev-var "x"]] [])')
+        self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
+
     def test_concrete_nonintegers_are_badarith_unknowns_block(self):
         for value in ('[ev-atom "x"]', '[ev-nil]', '[ev-cons [ev-int "1"] [ev-nil]]',
                       '[ev-tuple []]', '[ev-map []]'):

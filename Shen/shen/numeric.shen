@@ -93,6 +93,7 @@
   "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true
   "*" 2 -> true "div" 2 -> true "rem" 2 -> true "abs" 1 -> true
   "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
+  "bnot" 1 -> true
   _ _ -> false)
 (define sn.bad -> [error "error" [ev-atom "badarith"]])
 (define sn.numeric
@@ -107,6 +108,7 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
+  "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "<" (sn.compare-int A B))

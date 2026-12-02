@@ -53,7 +53,7 @@
   Files Allowed Refinements Context Facts Goal [forall-elim [forall Name Body] Value Proof] ->
     (and (sj.valid-value-in-scope? Value Refinements)
       (and (sj.capture-free? Name Value Body)
-        (and true
+        (and (= Goal (sj.substitute Name Value Body))
           (sj.derive-scoped Files Allowed Refinements Context Facts [forall Name Body] Proof))))
   Files Allowed Refinements Context Facts [forall-integer Name Body] [forall-integer-intro Fresh Proof] ->
     (and (sj.name? Fresh)

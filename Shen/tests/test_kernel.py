@@ -892,6 +892,9 @@ class KernelBoundaryTests(unittest.TestCase):
         specialized = node("forall-elim", invariant, node("ev-var", "x0"), node("hypothesis"))
         proof = node("returns", node("with-aux", invariant, induction, specialized))
         self.verified(program, proof)
+        false_law = fixture(arity=1, body=returned(atom("false")),
+                            requires=remote("is_integer", var()))
+        self.rejected(false_law, proof)
         self.rejected(program, node("returns", node("with-aux", invariant,
                            node("hypothesis"), specialized)))
         self.rejected(program, node("returns", node("with-aux", invariant,

@@ -699,6 +699,53 @@ theorem relay_kill_race_has_both_down_reasons :
     findsRelayOutcome "normal" = true ∧ findsRelayOutcome "killed" = true := by
   decide +kernel
 
+private def relayDemonitorRace (flush : Bool) : Result := do
+  let table := Dispatcher.ofTable [
+    { module := "test", name := "child", arity := 0, entry := .effectful fun _ _ _ => do
+        let _ ← «send/2» dispatcher (.pid []) (.atom "ready")
+        let _ ← receiveMatch (isAtom "release")
+        pure (.atom "ok") },
+    { module := "test", name := "relay", arity := 0, entry := .effectful fun _ _ _ => do
+        let _ ← receiveMatch (isAtom "go")
+        let _ ← «send/2» dispatcher (.pid [1]) (.atom "release")
+        «send/2» dispatcher (.pid []) (.atom "ack") }] 1
+  let pair ← «spawn_monitor/1» table (.function false "test" "child" 0 #[])
+  let relay ← «spawn/1» table (.function false "test" "relay" 0 #[])
+  match pair with
+  | .tuple ⟨[_, reference]⟩ =>
+    let _ ← receiveMatch (isAtom "ready")
+    let _ ← «send/2» dispatcher relay (.atom "go")
+    let _ ← receiveMatch (isAtom "ack")
+    let options := Term.list (if flush then [.atom "flush", .atom "info"] else [.atom "info"])
+    let active ← «demonitor/2» dispatcher reference options
+    let remaining ← poll
+    pure (.tuple #[active, remaining])
+  | _ => pure .nil
+
+private def demonitorResult (flush active : Bool) : Outcome Term :=
+  .ok (.tuple #[if active then Term.true else Term.false,
+    if flush || active then .atom "timeout" else down [1] [1] (.atom "normal")])
+
+/-- An active cancellation suppresses a queued DOWN. If it is already in the
+mailbox, it remains observable precisely when `flush` was omitted. -/
+theorem relay_demonitor_race_preserves_flush_semantics :
+    Concurrent.check (fun state => only (demonitorResult true true) state.outcome ||
+      only (demonitorResult true false) state.outcome) 80 (.start {} (relayDemonitorRace true)) = true ∧
+    Concurrent.check (fun state => only (demonitorResult false true) state.outcome ||
+      only (demonitorResult false false) state.outcome) 80 (.start {} (relayDemonitorRace false)) = true := by
+  decide +kernel
+
+private def findsDemonitorOutcome (flush active : Bool) : Bool :=
+  match Concurrent.counterexample (fun state => !(only (demonitorResult flush active) state.outcome))
+      80 (.start {} (relayDemonitorRace flush)) with
+  | some (_, .rejected last) => only (demonitorResult flush active) last.outcome
+  | _ => false
+
+theorem relay_demonitor_race_has_both_active_statuses :
+    findsDemonitorOutcome true true = true ∧ findsDemonitorOutcome true false = true ∧
+      findsDemonitorOutcome false true = true ∧ findsDemonitorOutcome false false = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

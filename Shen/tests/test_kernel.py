@@ -880,6 +880,15 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(program, node("returns", node("apply", fake,
                      node("intro", node("hypothesis")), node("evaluate"))))
 
+    def test_binary_refinement_resolves_disjoint_guard_in_original_law(self):
+        requires = remote("is_binary", var())
+        is_number = remote("is_number", var())
+        expects = bind(is_number, "number", remote("not", var("number")))
+        proof = node("cases-bitstring", "x0", node("normalize"), node("vacuous"), node("vacuous"))
+        self.verified(fixture(arity=1, requires=requires, body=expects), proof)
+        self.rejected(fixture(arity=1, requires=requires, body=is_number), proof)
+        self.rejected(fixture(arity=1, body=expects), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

@@ -161,6 +161,24 @@ defmodule Lynx.ShenTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
+  test "translated Unicode segments and scoped splits verify through Shen" do
+    {_module, beam} =
+      compile_elixir("""
+      def encode(scalar), do: <<scalar::utf8>>
+      def split(subject, separator) do
+        :binary.split(subject, separator, [{:scope, {0, 1}}, {:scope, {5, -3}}, :global])
+      end
+
+      def ensures() do
+        encode(8364) === <<226, 130, 172>> and split("ababa", "a") === ["ab", "b", ""]
+      end
+      """)
+
+    law = %{name: {:binary_semantics, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

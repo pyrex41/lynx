@@ -188,7 +188,10 @@ theorem float_binary_round_trip (value : Lynx.Term.FiniteFloat) :
   (rendered (format (Term.list [compact, short])) == "1.0") &&
   (rendered (format (Term.list [short, short])) == "1.0") &&
   (rendered (format (Term.list [compact])) == "badarg") &&
-  (rendered (format (.cons short compact)) == "badarg")
+  (rendered (format (.cons short compact)) == "badarg") &&
+  (rendered (format (Term.list [.tuple #[.atom "decimals", .integer 254], short])) == "1.0") &&
+  (rendered (format (Term.list [.tuple #[.atom "scientific", .integer (-1)], short])) == "1.0") &&
+  (rendered (format (Term.list [.tuple #[.atom "scientific", .integer 576460752303423488], short])) == "badarg")
 
 /-- The part spanning a whole binary is the binary itself. -/
 theorem binary_part_of_whole :

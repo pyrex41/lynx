@@ -462,10 +462,15 @@ private def shortOptions (seenShort : Bool) : Term → Bool
   | .nil => seenShort
   | .cons (.atom "short") tail => shortOptions true tail
   | .cons (.atom "compact") tail => shortOptions seenShort tail
+  | .cons (.tuple ⟨[.atom mode, .integer digits]⟩) tail =>
+    (mode == "decimals" || mode == "scientific") &&
+      decide (-576460752303423488 ≤ digits ∧ digits ≤ 576460752303423487) &&
+      shortOptions false tail
   | _ => false
 
-/-- Models short formatting. Repeated `short` and `compact` options leave it
-unchanged. Options selecting other formats are outside this model. -/
+/-- Models short formatting when `short` is the last format selector.
+Precision selectors use the signed small-integer range of 64-bit OTP.
+Other output formats are outside this model. -/
 public def «float_to_binary/2» : Term → Term → Except Exception Term
   | .float value, options =>
     if shortOptions false options then

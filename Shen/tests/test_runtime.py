@@ -312,6 +312,33 @@ class RuntimeBoundaryTests(unittest.TestCase):
                        expected=node("blocked", "float_to_binary option is not supported yet"))
             self.probe(call, [number, invalid], expected=badarg)
 
+    def test_float_to_binary_last_format_selector_matches_otp27(self):
+        call = fixture(2, remote("float_to_binary", var(0), var(1)))
+        number = float_term_from_python(1.25)
+        short = value("atom", "short")
+        def precision(kind, digits):
+            return value("tuple", [value("atom", kind), value("int", str(digits))])
+
+        short_text = ok(value("bitstring", ["49", "46", "50", "53"], "0"))
+        invalid = node("error", "error", value("atom", "badarg"))
+        unsupported = node("blocked", "float_to_binary option is not supported yet")
+        for first, last, expected in (
+            (precision("decimals", 254), short, short_text),
+            (precision("scientific", -1), short, short_text),
+            (precision("scientific", (1 << 59) - 1), short, short_text),
+            (precision("scientific", 1 << 59), short, invalid),
+            (short, precision("decimals", 254), invalid),
+            (short, precision("scientific", -1), unsupported),
+            (short, precision("decimals", 1 << 32), unsupported),
+        ):
+            options = value("cons", first, value("cons", last, value("nil")))
+            self.probe(call, [number, options], expected=expected)
+
+        symbolic = value("tuple", [value("atom", "decimals"), value("var", "precision")])
+        options = value("cons", symbolic, value("cons", short, value("nil")))
+        self.probe(call, [number, options], [["precision", Symbol("integer")]],
+                   expected=node("blocked", "float_to_binary options are symbolic"))
+
     def test_frontend_binary64_float_segments_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
         definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}

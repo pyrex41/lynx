@@ -1259,7 +1259,7 @@
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "float_to_binary" [[ev-float Sign Exponent Fraction] Options] Context ->
-    (let OptionStatus (st.float-option-status Options false false Context)
+    (let OptionStatus (st.float-option-status Options valid Context)
       (if (= OptionStatus short) (st.float-to-binary-short Sign Exponent Fraction)
         (if (= OptionStatus valid) [blocked "float_to_binary option is not supported yet"]
           (if (= OptionStatus invalid) [error "error" [ev-atom "badarg"]]
@@ -1580,32 +1580,35 @@
     (sn.decimal-to-float Sign Mantissa (sn.add-signed Exponent (sn.negate Scale)))
   Failure _ _ _ -> Failure)
 
+\\ OTP 27 parses the whole list before applying the last format. Numeric
+\\ precision is validated by the formatter only when its mode is selected.
 (define st.float-option-status
-  [ev-nil] true false _ -> short
-  [ev-nil] _ _ _ -> valid
-  [ev-cons Option More] SawShort SawOther Context ->
+  [ev-nil] Format _ -> (st.float-final-format Format)
+  [ev-cons Option More] Format Context ->
     (let Kind (st.float-option-kind Option Context)
-      (if (= Kind invalid) invalid
-        (if (= Kind unknown) unknown
-          (if (= Kind short) (st.float-option-status More true SawOther Context)
-            (if (= Kind compact) (st.float-option-status More SawShort SawOther Context)
-              (st.float-option-status More SawShort true Context))))))
-  Options _ _ Context ->
+      (if (or (= Kind invalid) (= Kind unknown)) Kind
+        (st.float-option-status More (if (= Kind compact) Format Kind) Context)))
+  Options _ Context ->
     (if (st.undecided-shape? Options Context) unknown invalid))
+(define st.float-final-format
+  [precision Digits Minimum Limit] ->
+    (if (or (= (sn.compare-int Digits "-2147483648") lt)
+            (= (sn.compare-int Digits "2147483647") gt)) valid
+      (if (or (= (sn.compare-int Digits Minimum) lt)
+              (= (sn.compare-int Digits Limit) gt)) invalid valid))
+  Format -> Format)
+(define st.float-precision
+  [ev-int Digits] Minimum Limit _ ->
+    (if (or (= (sn.compare-int Digits "-576460752303423488") lt)
+            (= (sn.compare-int Digits "576460752303423487") gt)) invalid
+      [precision Digits Minimum Limit])
+  Value _ _ Context ->
+    (if (= (sr.integer-status Value Context) no) invalid unknown))
 (define st.float-option-kind
   [ev-atom "short"] _ -> short
   [ev-atom "compact"] _ -> compact
-  [ev-tuple [[ev-atom "decimals"] [ev-int Digits]]] _ ->
-    (if (and (not (= (sn.compare-int Digits "0") lt))
-             (not (= (sn.compare-int Digits "253") gt))) valid invalid)
-  [ev-tuple [[ev-atom "scientific"] [ev-int Digits]]] _ ->
-    (if (and (not (= (sn.compare-int Digits "0") lt))
-             (not (= (sn.compare-int Digits "249") gt))) valid invalid)
-  [ev-tuple [[ev-atom "decimals"] Value]] Context ->
-    (if (= (sr.integer-status Value Context) unknown) unknown invalid)
-  [ev-tuple [[ev-atom "scientific"] Value]] Context ->
-    (if (= (sr.integer-status Value Context) unknown) unknown invalid)
-  [ev-tuple _] _ -> invalid
+  [ev-tuple [[ev-atom "decimals"] Value]] Context -> (st.float-precision Value "0" "253" Context)
+  [ev-tuple [[ev-atom "scientific"] Value]] Context -> (st.float-precision Value "-2147483648" "249" Context)
   [ev-var _] _ -> unknown
   _ _ -> invalid)
 

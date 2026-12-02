@@ -62,5 +62,22 @@
         "op": "queue"
       }
     }
+  },
+  "receive_transform": {
+    "receiver": 0,
+    "scan": {
+      "op": "first_equal",
+      "on_skip": "keep"
+    },
+    "environment": {
+      "op": "bind_selected",
+      "tail": {
+        "op": "environment"
+      }
+    },
+    "mailbox": {
+      "op": "remaining"
+    },
+    "on_absent": "wait"
   }
 }

@@ -124,7 +124,7 @@ portable replay differential also passes. Generation freshness checks cover the
 rule program and both generated targets; a mutation test swaps rule order and
 requires both targets to change. `sd.decode`, initial-state construction, JSON
 transport and decision-input adapters remain separate dependencies. The rule
-names and ordering are shared data, but the non-send Shen rule bodies and send instruction-pattern wrapper
+names and ordering are shared data, but the other Shen rule bodies and send/receive instruction-pattern wrappers
 are handwritten and not proved to implement the Lean rule interpreter. A
 source-language semantics or verified code generator is still needed before
 trusting actual Shen execution or enabling theorem acceptance.
@@ -137,8 +137,9 @@ specifies the source/target IDs, a typed environment expression, and a typed
 queue expression. The latter two can refer to their input or recursively bind
 the message / append a message. The generator validates the expression sorts
 and emits both a Lean `SendRuleSpec.Plan` and the corresponding Shen send body.
-The outer Shen instruction pattern and the other scheduler rule bodies remain
-fixed templates.
+The outer Shen instruction pattern remains a fixed template. Receive is now
+also generated from a typed plan, as described below; the remaining scheduler
+rule bodies remain fixed templates.
 
 The Lean interpreter evaluates the generated plan. `generated_send_eq`
 proves its event, lexical binding, queue and continuation equal the source
@@ -158,3 +159,31 @@ generator preserves the AST semantics in Shen, or that Shen execution implements
 the emitted source. Event/input encoding, instruction-pattern recognition,
 JSON decoding, non-send rule bodies, and the broader scheduler remain explicit
 trust boundaries. No theorem acceptance is enabled.
+
+## Shared typed selective-receive transformation
+
+The shared `receive_transform` describes the receiver, first-equal mailbox
+scan and handling of skipped messages, the selected-message environment
+binding, the mailbox selected for the next state, and the no-match wait policy.
+The generator emits a typed Lean `ReceiveRuleSpec.Plan` and the Shen scan and
+receive transformation from this shared data. The outer instruction pattern is
+still a fixed target template. The current accepted no-match policy is `wait`;
+invalid or unsupported policies are rejected during generation.
+
+The Lean interpreter independently scans the mailbox. `select_keep_eq` proves
+that retaining skipped messages matches the source-model selector;
+`generated_receive_eq` proves exact equality of the generated receive rule
+and `sourceOwn` for all scoped inputs, and `generated_receive_wait` proves an
+unmatched receive produces no transition. Root-step and replay proofs now use
+the generated plan directly. Kernel mutation checks demonstrate lost skipped
+messages, omitted binding and an incorrect mailbox. Generator checks mutate
+the scan, binding, mailbox and receiver in the shared spec; pinned executable
+mutation tests confirm all four generated Shen variants disagree with the
+independent `cc.steps` oracle on an appropriate skipped-message state.
+
+The generated Shen / `cc.steps` / Lean differential still matches 29 states
+and 24 ordered branches, including simultaneous handling and receive, while the
+portable replay audit matches 225 cases. These are finite audits. The Python
+generator and execution of generated Shen are not proved semantics-preserving;
+JSON parsing, pattern recognition, other rule bodies and the Shen runtime remain
+outside the proof. Diagnostic replay still never accepts a theorem.

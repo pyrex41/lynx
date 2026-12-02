@@ -26,7 +26,8 @@ lookup, selection, return and FIFO state transformations. -/
   | .self, .live _ (.self _ :: _) _ _ => sourceOwn state
   | .send, .live env (.send name (.literal (.pid 0)) (.literal (.atom message)) :: rest) queue mailbox =>
     [Lynx.Shen.SendRuleSpec.execute SingleRootReplayGenerated.sendPlan env name message rest queue mailbox]
-  | .receive, .live _ (.receive _ (.equals (.literal (.atom _))) :: _) _ _ => sourceOwn state
+  | .receive, .live env (.receive name (.equals (.literal (.atom pattern))) :: rest) queue mailbox =>
+    Lynx.Shen.ReceiveRuleSpec.execute SingleRootReplayGenerated.receivePlan env name pattern rest queue mailbox
   | .returnValue, .live _ [.returnValue (.literal (.atom _))] _ _ => sourceOwn state
   | .handle, _ => sourceHandle state
   | _, _ => []
@@ -42,13 +43,33 @@ public theorem generated_send_eq (env : Env) (name message : String)
       sourceOwn (.live env (.send name (.literal (.pid 0)) (.literal (.atom message)) :: rest) queue mailbox) := by
   rfl
 
+/-- The generated selective-receive AST agrees with the source model for all
+mailboxes, including waiting and retaining skipped messages. -/
+public theorem generated_receive_eq (env : Env) (name pattern : String)
+    (rest : List Instruction) (queue mailbox : List Value) :
+    Lynx.Shen.ReceiveRuleSpec.execute SingleRootReplayGenerated.receivePlan env name pattern rest queue mailbox =
+      sourceOwn (.live env (.receive name (.equals (.literal (.atom pattern))) :: rest) queue mailbox) := by
+  simp [Lynx.Shen.ReceiveRuleSpec.execute, SingleRootReplayGenerated.receivePlan,
+    Lynx.Shen.ReceiveRuleSpec.select_keep_eq, sourceOwn]
+  cases Lynx.Shen.SingleRootSourceModel.selectAtom pattern mailbox with
+  | none => rfl
+  | some pair => rcases pair with ⟨selected, remaining⟩; rfl
+
+/-- A missing match is a wait, never a fabricated successful transition. -/
+public theorem generated_receive_wait (env : Env) (name pattern : String)
+    (rest : List Instruction) (queue mailbox : List Value)
+    (missing : selectAtom pattern mailbox = none) :
+    Lynx.Shen.ReceiveRuleSpec.execute SingleRootReplayGenerated.receivePlan env name pattern rest queue mailbox = [] := by
+  rw [generated_receive_eq]
+  simp [sourceOwn, missing]
+
 /-- For the declared ordered rule program, the first-order interpreter emits
 exactly the source model's ordered choices on all admitted live states. -/
 public theorem canonical_eq (env : Env) (code : List Instruction) (valid : LiteralCode code)
     (queue mailbox : List Value) :
     run [.self, .send, .receive, .returnValue, .handle] (.live env code queue mailbox) =
       sourceSteps (.live env code queue mailbox) := by
-  cases valid <;> simp [run, applyRule, sourceSteps, sourceOwn, SingleRootReplayGenerated.sendPlan,
+  cases valid <;> simp [run, applyRule, sourceSteps, generated_receive_eq, sourceOwn, SingleRootReplayGenerated.sendPlan,
     Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment, Lynx.Shen.SendRuleSpec.evalQueue]
 
 /-- A stopped root has no source-model transitions. -/

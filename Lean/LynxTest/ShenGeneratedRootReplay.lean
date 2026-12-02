@@ -39,6 +39,19 @@ example : Lynx.Shen.SendRuleSpec.execute ⟨0, 1, .bindMessage .input, .appendMe
   simp [Lynx.Shen.SendRuleSpec.execute, Lynx.Shen.SendRuleSpec.evalEnvironment,
     Lynx.Shen.SendRuleSpec.evalQueue, hello]
 
+/-- A drop-on-skip mutation loses the earlier unmatched message. -/
+example : Lynx.Shen.ReceiveRuleSpec.select .drop "hello" [later, hello] = some (hello, []) := by decide
+example : Lynx.Shen.ReceiveRuleSpec.select .keep "hello" [later, hello] = some (hello, [later]) := by decide
+
+/-- Omitting the selected binding or returning the original mailbox changes
+the generated receive state. -/
+example : Lynx.Shen.ReceiveRuleSpec.evalEnvironment "received" hello [] .input ≠ [("received", hello)] := by simp [Lynx.Shen.ReceiveRuleSpec.evalEnvironment]
+example : Lynx.Shen.ReceiveRuleSpec.evalMailbox [later, hello] [later] .original ≠ [later] := by decide
+
+/-- An unmatched receive waits rather than producing a transition. -/
+example : Lynx.Shen.ReceiveRuleSpec.execute Lynx.Shen.SingleRootReplayGenerated.receivePlan [] "received" "hello"
+    [.returnValue (.literal hello)] [] [later] = [] := by rfl
+
 /-- The same portable witness replays through the generated root interpreter. -/
 private theorem replayed : Lynx.Shen.GeneratedRootReplay.replay 5 initial LynxTest.SelfRoundtripReplay.trace = some final := by rfl
 
@@ -51,9 +64,13 @@ end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.SendRuleSpec
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.ReceiveRuleSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.RootStepSpec
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedRootReplay
   LynxTest.ProofAudit.checkModule `LynxTest.ShenGeneratedRootReplay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReceiveRuleSpec.select_keep_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_receive_eq
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_receive_wait
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.generated_send_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.RootStepSpec.canonical_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedRootReplay.generated_steps_eq

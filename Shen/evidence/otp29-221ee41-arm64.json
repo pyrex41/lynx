@@ -51,5 +51,23 @@
       "skipped": 4,
       "failures": 0
     }
+  },
+  "clean_backend_and_frontend": {
+    "source_revision": "bd3ca7ca7f23092e2c9abd1578d6fc5214873736",
+    "command": "LC_ALL=C.UTF-8 ERLANG_SHEN_ESCRIPT=/usr/local/bin/escript LYNX_SHEN_ELIXIR=/usr/local/bin/elixir make -C Shen verify test test-native",
+    "lean_and_lake_on_path": false,
+    "remaining_lean_files": ["Lean/modules.json"],
+    "toolchain_setup": "Copied the pinned Shen/JIT and Yggdrasil tool directories into a fresh source export and rebuilt the checker there.",
+    "host_fixture_laws": 6,
+    "host_frontend_passed": 144,
+    "host_frontend_cache_tests_excluded": 2,
+    "host_python_passed": 234,
+    "host_python_lean_source_tests_skipped": 5,
+    "native_fixture_laws": 6,
+    "native_live_passed": 36,
+    "native_kernel_tests": 46,
+    "native_protocol_tests": 3,
+    "checker_sha256": "10afff5b4b6bc53b2a4f899b556ce8aec60c976185bb3e04fb18aafa30bd7aa8",
+    "failures": 0
   }
 }

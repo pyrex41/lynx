@@ -13,9 +13,8 @@ open Lynx
 
 /-! This is the local arity bridge for the checked Shen implementation:
 `Shen/shen/control.shen` clauses `sc.comp-kind!` (`bind`, `return`),
-`sc.result-binders`, and `sc.result-width!`; and
-`Shen/shen/runtime.shen` clauses `sc.eval-return`, `sc.bind-results`,
-`sr.bind-value`, and `sr.after-bind`. The proof covers this return-to-bind
+`sc.result-binders`, `sc.result-width!`, `sc.eval-return`, and `sc.bind-results`;
+and `Shen/shen/runtime.shen` clauses `sr.bind-value` and `sr.after-bind`. The proof covers this return-to-bind
 handoff for ordinary terms. Recursive validation of every computation kind
 and raw exception-token behavior remain separate obligations. -/
 

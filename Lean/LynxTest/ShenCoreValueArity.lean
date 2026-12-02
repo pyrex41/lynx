@@ -4,6 +4,7 @@ import Lynx.Shen.CoreValueArity
 import all Lynx.Term
 import all Lynx.Term.DataTypes
 import all Lynx.Term.Runner
+meta import LynxTest.ProofAudit
 
 /-! The interpreter assumption is that each Core computation has a Lean return
 type determined by the number of Core values, exactly as `Runner.product`
@@ -98,3 +99,10 @@ theorem multiple_value_bind_preserves_sequential_state :
   rfl
 
 end LynxTest.ShenCoreValueArity
+
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.CoreValueArity
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.CoreValueArity.unpack_pack
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.CoreValueArity.afterReturnBind_agrees
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.CoreValueArity.checkedReturnAgreesWithBind

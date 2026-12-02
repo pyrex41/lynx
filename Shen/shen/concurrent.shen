@@ -123,6 +123,11 @@
     (if (string? Name)
       (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
       [[unsupported "invalid receive binder"]])
+  Id Env [[builtin Name Operator Arguments] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (cc.builtin-result (cc.builtin Operator (cc.values Arguments Env))
+        Name Id Env More Queue Mailbox Next Processes)
+      [[unsupported "invalid builtin binder"]])
   Id Env [[return Expression]] Queue Mailbox Next Processes ->
     (cc.return-value (cc.value Expression Env) Id Env Queue Mailbox Next Processes)
   _ _ _ _ _ _ _ -> [[unsupported "unsupported or malformed instruction"]])
@@ -146,6 +151,30 @@
       (cc.replace Id [process Id [[Name Message] | Env] More Queue Rest running] Processes)]]]
   none _ _ _ _ _ _ _ -> []
   [unknown Reason] _ _ _ _ _ _ _ -> [[unsupported Reason]])
+\\ A deliberately narrow integer/equality fragment for the standalone probe.
+\\ Restrict arithmetic to small operands; unsupported values are not errors.
+(define cc.values
+  [] _ -> [found []]
+  [Expr | More] Env -> (cc.values-cons (cc.value Expr Env) (cc.values More Env))
+  _ _ -> [unknown "malformed argument list"])
+(define cc.values-cons
+  [found Value] [found More] -> [found [Value | More]]
+  [unknown Reason] _ -> [unknown Reason]
+  _ [unknown Reason] -> [unknown Reason])
+(define cc.builtin
+  "add" [found [[integer A] [integer B]]] ->
+    (if (and (and (>= A -1000000000) (<= A 1000000000))
+             (and (>= B -1000000000) (<= B 1000000000)))
+      [found [integer (+ A B)]] [unknown "integer outside probe bound"])
+  "equal" [found [A B]] -> [found [atom (if (= A B) "true" "false")]]
+  _ [unknown Reason] -> [unknown Reason]
+  _ _ -> [unknown "unsupported builtin arguments"])
+(define cc.builtin-result
+  [found Value] Name Id Env More Queue Mailbox Next Processes ->
+    [[transition [builtin Id] [configuration Next
+      (cc.replace Id [process Id [[Name Value] | Env] More Queue Mailbox running] Processes)]]]
+  [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+
 (define cc.return-value
   [found Value] Id Env Queue Mailbox Next Processes ->
     [[transition [exit Id Value] [configuration Next
@@ -174,3 +203,20 @@
     (append (cc.walk Next (- Fuel 1) [Event | Trace]) (cc.walk-steps More Fuel Trace))
   [[unsupported Reason] | More] Fuel Trace ->
     [[blocked Reason (reverse Trace)] | (cc.walk-steps More Fuel Trace)])
+
+\\ Summaries report incomplete frontiers separately; they are diagnostics,
+\\ not universal or reachability proof verdicts.
+(define cc.summarize
+  Results -> (cc.summarize-loop Results 0 0 0 0 []))
+(define cc.summarize-loop
+  [] Done Dead Cut Block Values -> [summary Done Dead Cut Block Values]
+  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | More] Done Dead Cut Block Values ->
+    (cc.summarize-loop More (+ Done 1) Dead Cut Block
+      (if (element? Value Values) Values [Value | Values]))
+  [[deadlock _ _] | More] Done Dead Cut Block Values ->
+    (cc.summarize-loop More Done (+ Dead 1) Cut Block Values)
+  [[cutoff _ _] | More] Done Dead Cut Block Values ->
+    (cc.summarize-loop More Done Dead (+ Cut 1) Block Values)
+  [[blocked _ _] | More] Done Dead Cut Block Values ->
+    (cc.summarize-loop More Done Dead Cut (+ Block 1) Values)
+  _ _ _ _ _ _ -> [invalid-summary])

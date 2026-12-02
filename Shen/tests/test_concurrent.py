@@ -156,21 +156,44 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
   [[process _ _ _ _ _ [exited Reason]] | _] -> Reason
   [_ | More] -> (cc.otp-find-exit More)
   [] -> missing)
+(define cc.otp-child-outcomes
+  [] -> []
+  [[terminal Processes _] | More] ->
+    [(cc.otp-child-outcome Processes) | (cc.otp-child-outcomes More)]
+  _ -> (simple-error "nonterminal child exploration result"))
+(define cc.otp-child-outcome
+  [[process 0 _ _ _ _ [done [atom "true"]]] | More] -> (cc.otp-find-child-outcome More)
+  [[process 0 _ _ _ _ [done _]] | _] -> [invalid-root-return]
+  [[process 0 _ _ _ _ [exited _]] | _] -> [invalid-root-exit]
+  [[process 0 _ _ _ _ _] | _] -> [invalid-root-status]
+  [_ | More] -> (cc.otp-child-outcome More)
+  [] -> missing)
+(define cc.otp-find-child-outcome
+  [[process _ _ _ _ _ [exited Reason]] | _] -> Reason
+  [[process _ _ _ _ _ [done _]] | _] -> [atom "normal"]
+  [_ | More] -> (cc.otp-find-child-outcome More)
+  [] -> missing)
 """
         with tempfile.TemporaryDirectory(prefix="lynx-otp-concurrent-") as directory:
             extra = Path(directory) / "otp_cases.shen"
             extra.write_text(helper)
             for case in pack["cases"]:
                 with self.subTest(case=case["name"]):
+                    machine = case.get("state") or "(cc.start " + case["shen"] + ")"
                     if case.get("kind") == "self_exit":
                         allowed = f'[[atom "{case["model_exit"]}"]]'
-                        expression = ("(cc.otp-results-match? (cc.otp-exits (cc.explore "
-                                      "(cc.start " + case["shen"] + ") 50)) " + allowed + ")")
+                        expression = ("(cc.otp-results-match? (cc.otp-exits (cc.explore " +
+                                      machine + " 50)) " + allowed + ")")
+                    elif case.get("kind") in ("remote_exit", "remote_exit_race"):
+                        allowed = "[" + " ".join(
+                            f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
+                        expression = ("(cc.otp-results-match? (cc.otp-child-outcomes "
+                                      "(cc.explore " + machine + " 50)) " + allowed + ")")
                     else:
                         allowed = "[" + " ".join(
                             f'[atom "{name}"]' for name in case["model_outcomes"]) + "]"
-                        expression = ("(cc.otp-results-match? (cc.otp-results (cc.explore "
-                                      "(cc.start " + case["shen"] + ") 50)) " + allowed + ")")
+                        expression = ("(cc.otp-results-match? (cc.otp-results (cc.explore " +
+                                      machine + " 50)) " + allowed + ")")
                     shen = subprocess.run(
                         [str(HOST), "eval", "-q", "-l", str(SOURCE), "-l", str(extra),
                          "-e", "(do (set *hush* false) (pr " + expression + "))"],
@@ -187,5 +210,9 @@ class OTPConcurrentCasePackTests(unittest.TestCase):
                     observed = otp.stdout.strip().splitlines()[-1]
                     if case.get("kind") == "self_exit":
                         self.assertEqual(observed, case["otp_outcome"])
+                    elif case.get("kind") == "remote_exit":
+                        self.assertEqual(observed, case["otp_outcome"])
+                    elif case.get("kind") == "remote_exit_race":
+                        self.assertIn(observed, case["otp_outcomes"])
                     else:
                         self.assertIn(observed, case["model_outcomes"])

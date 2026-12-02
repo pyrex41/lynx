@@ -69,6 +69,70 @@
       "model_outcomes": ["ok"],
       "shen": "[[self \"root\"] [send \"sent\" [variable \"root\"] [literal [atom \"a\"]]] [receive-zero \"first\" [equals [literal [atom \"b\"]]] [literal [atom \"timeout\"]]] [receive-zero \"second\" [equals [literal [atom \"a\"]]] [literal [atom \"timeout\"]]] [return [literal [atom \"ok\"]]]]",
       "otp": "begin self()!a, X=receive b->bad after 0->timeout end, Y=receive a->ok after 0->bad end, if X=:=timeout andalso Y=:=ok -> ok; true -> bad end end"
+    },
+    {
+      "name": "exit2_live_target_ordinary_reason",
+      "kind": "remote_exit",
+      "model_outcomes": ["alma"],
+      "otp_outcome": "alma",
+      "shen": "[[self \"root\"] [spawn \"target\" [[send \"ready\" [variable \"root\"] [literal [atom \"ready\"]]] [receive \"continue\" [equals [literal [atom \"continue\"]]]] [return [literal [atom \"done\"]]]]] [receive \"ready\" [equals [literal [atom \"ready\"]]]] [exit-send \"result\" [variable \"target\"] [literal [atom \"alma\"]]] [return [variable \"result\"]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->Parent!ready,receive continue->ok end end), receive ready->ok end, true=exit(Pid,alma), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
+    },
+    {
+      "name": "exit2_live_target_normal_is_ignored",
+      "kind": "remote_exit",
+      "model_outcomes": ["normal"],
+      "otp_outcome": "normal",
+      "shen": "[[self \"root\"] [spawn \"target\" [[send \"ready\" [variable \"root\"] [literal [atom \"ready\"]]] [receive \"continue\" [equals [literal [atom \"continue\"]]]] [return [literal [atom \"done\"]]]]] [receive \"ready\" [equals [literal [atom \"ready\"]]]] [exit-send \"result\" [variable \"target\"] [literal [atom \"normal\"]]] [send \"sent\" [variable \"target\"] [literal [atom \"continue\"]]] [return [variable \"result\"]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->Parent!ready,receive continue->ok end end), receive ready->ok end, true=exit(Pid,normal), Pid!continue, receive {'DOWN',Ref,process,Pid,normal}->normal end end"
+    },
+    {
+      "name": "exit2_live_target_kill_becomes_killed",
+      "kind": "remote_exit",
+      "model_outcomes": ["killed"],
+      "otp_outcome": "killed",
+      "shen": "[[self \"root\"] [spawn \"target\" [[send \"ready\" [variable \"root\"] [literal [atom \"ready\"]]] [receive \"continue\" [equals [literal [atom \"continue\"]]]] [return [literal [atom \"done\"]]]]] [receive \"ready\" [equals [literal [atom \"ready\"]]]] [exit-send \"result\" [variable \"target\"] [literal [atom \"kill\"]]] [return [variable \"result\"]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->Parent!ready,receive continue->ok end end), receive ready->ok end, true=exit(Pid,kill), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
+    },
+    {
+      "name": "exit2_exited_target_ordinary_reason_returns_true",
+      "kind": "remote_exit",
+      "state": "[configuration 2 [[process 0 [[\"target\" [pid 1]]] [[exit-send \"result\" [variable \"target\"] [literal [atom \"alma\"]]] [return [variable \"result\"]]] [] [] running] [process 1 [] [] [] [] [exited [atom \"normal\"]]]]]",
+      "model_outcomes": ["normal"],
+      "otp_outcome": "true",
+      "otp": "begin {Pid,Ref}=spawn_monitor(fun()->ok end), receive {'DOWN',Ref,process,Pid,normal}->exit(Pid,alma) end end"
+    },
+    {
+      "name": "exit2_exited_target_normal_returns_true",
+      "kind": "remote_exit",
+      "state": "[configuration 2 [[process 0 [[\"target\" [pid 1]]] [[exit-send \"result\" [variable \"target\"] [literal [atom \"normal\"]]] [return [variable \"result\"]]] [] [] running] [process 1 [] [] [] [] [exited [atom \"normal\"]]]]]",
+      "model_outcomes": ["normal"],
+      "otp_outcome": "true",
+      "otp": "begin {Pid,Ref}=spawn_monitor(fun()->ok end), receive {'DOWN',Ref,process,Pid,normal}->exit(Pid,normal) end end"
+    },
+    {
+      "name": "exit2_exited_target_kill_returns_true",
+      "kind": "remote_exit",
+      "state": "[configuration 2 [[process 0 [[\"target\" [pid 1]]] [[exit-send \"result\" [variable \"target\"] [literal [atom \"kill\"]]] [return [variable \"result\"]]] [] [] running] [process 1 [] [] [] [] [exited [atom \"normal\"]]]]]",
+      "model_outcomes": ["normal"],
+      "otp_outcome": "true",
+      "otp": "begin {Pid,Ref}=spawn_monitor(fun()->ok end), receive {'DOWN',Ref,process,Pid,normal}->exit(Pid,kill) end end"
+    },
+    {
+      "name": "exit2_races_with_child_return",
+      "kind": "remote_exit_race",
+      "model_outcomes": ["alma", "normal"],
+      "otp_outcomes": ["alma", "normal"],
+      "shen": "[[self \"root\"] [spawn \"target\" [[send \"ready\" [variable \"root\"] [literal [atom \"ready\"]]] [return [literal [atom \"done\"]]]]] [receive \"ready\" [equals [literal [atom \"ready\"]]]] [exit-send \"result\" [variable \"target\"] [literal [atom \"alma\"]]] [return [variable \"result\"]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->Parent!ready,ok end), receive ready->ok end, true=exit(Pid,alma), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
+    },
+    {
+      "name": "exit2_races_with_zero_timeout_receive",
+      "kind": "remote_exit_race",
+      "model_outcomes": ["alma", "normal"],
+      "otp_outcomes": ["alma", "normal"],
+      "shen": "[[self \"root\"] [spawn \"target\" [[send \"ready\" [variable \"root\"] [literal [atom \"ready\"]]] [receive-zero \"result\" [any] [literal [atom \"timeout\"]]] [return [variable \"result\"]]]] [receive \"ready\" [equals [literal [atom \"ready\"]]]] [exit-send \"sent\" [variable \"target\"] [literal [atom \"alma\"]]] [return [literal [atom \"true\"]]]]",
+      "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->Parent!ready,receive _->message after 0->timeout end end), receive ready->ok end, true=exit(Pid,alma), receive {'DOWN',Ref,process,Pid,Reason}->Reason end end"
     }
   ]
 }

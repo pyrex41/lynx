@@ -54,6 +54,9 @@
   [found [process Id Env Code Queue Mailbox running]] Next Processes Source Message ->
     [configuration Next
       (cc.replace Id [process Id Env Code (append Queue [[signal Source Message]]) Mailbox running] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Message ->
+    [configuration Next
+      (cc.replace Id [process Id Env Code (append Queue [[signal Source Message]]) Mailbox [await-exit]] Processes)]
   _ Next Processes _ _ -> [configuration Next Processes])
 
 \\ Preserve skipped messages. Exact patterns compare only concrete values;
@@ -105,7 +108,9 @@
   _ _ _ [] _ _ _ _ -> []
   Id Env _ [[exit-signal Id Reason] | More] Mailbox [await-exit] Next Processes ->
     [[transition [exit-signal Id Reason] [configuration Next (cc.replace Id
-      [process Id Env [] More Mailbox [exited Reason]] Processes)]]]
+      [process Id Env [] [] [] [exited (cc.exit-reason Reason)]] Processes)]]]
+  Id Env Code [[exit-signal Source Reason] | More] Mailbox Status Next Processes ->
+    (cc.handle-exit-signal Id Env Code More Mailbox Status Next Processes Source Reason)
   Id Env Code [[signal Source Message] | More] Mailbox Status Next Processes ->
     [[transition [handle Id Source Message]
       [configuration Next (cc.replace Id
@@ -129,6 +134,9 @@
   Id Env [[exit Target Reason] | _] Queue Mailbox Next Processes ->
     (cc.exit-values (cc.value Target Env) (cc.value Reason Env)
       Id Env Queue Mailbox Next Processes)
+  Id Env [[exit-send Name Target Reason] | More] Queue Mailbox Next Processes ->
+    (cc.exit-send-values (cc.value Target Env) (cc.value Reason Env)
+      Name Id Env More Queue Mailbox Next Processes)
   Id Env [[receive Name Pattern] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
       (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
@@ -170,6 +178,37 @@
 (define cc.exit-reason
   [atom "kill"] -> [atom "killed"]
   Reason -> Reason)
+(define cc.handle-exit-signal
+  Id Env Code More Mailbox Status Next Processes Source [atom "normal"] ->
+    [[transition [ignore-exit Id Source [atom "normal"]] [configuration Next
+      (cc.replace Id [process Id Env Code More Mailbox Status] Processes)]]]
+  Id Env _ _ _ _ Next Processes Source Reason ->
+    [[transition [exit-signal Id Source Reason] [configuration Next
+      (cc.replace Id [process Id Env [] [] [] [exited (cc.exit-reason Reason)]] Processes)]]])
+(define cc.enqueue-exit
+  [configuration Next Processes] Source Target Reason ->
+    (cc.enqueue-exit-found (cc.find Target Processes) Next Processes Source Reason))
+(define cc.enqueue-exit-found
+  [found [process Id Env Code Queue Mailbox running]] Next Processes Source Reason ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[exit-signal Source Reason]]) Mailbox running] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Reason ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[exit-signal Source Reason]]) Mailbox [await-exit]] Processes)]
+  _ Next Processes _ _ -> [configuration Next Processes])
+(define cc.exit-send-values
+  [found [pid Id]] [found Reason] Name Id Env More Queue Mailbox Next Processes ->
+    (cc.exit-values [found [pid Id]] [found Reason] Id Env Queue Mailbox Next Processes)
+  [found [pid Target]] [found Reason] Name Id Env More Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (let Parent [process Id [[Name [atom "true"]] | Env] More Queue Mailbox running]
+           Updated [configuration Next (cc.replace Id Parent Processes)]
+        [[transition [exit-send Id Target Reason]
+          (cc.enqueue-exit Updated Id Target Reason)]])
+      [[unsupported "invalid exit-send binder"]])
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ _ _ _ _ _ _ _ -> [[unsupported "exit-send target is not a PID"]])
 (define cc.receive-ready
   yes Mailbox Pattern Name Id Env More Queue Next Processes ->
     (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
@@ -182,6 +221,7 @@
     [[transition [timeout Id] [configuration Next
       (cc.replace Id [process Id [[Name Timeout] | Env] More [] Mailbox running] Processes)]]]
   none [found _] _ _ _ _ [[signal _ _] | _] _ _ _ -> []
+  none [found _] _ _ _ _ [[exit-signal _ _] | _] _ _ _ -> []
   none [found _] _ _ _ _ [_ | _] _ _ _ ->
     [[unsupported "receive-zero queue contains an unsupported signal"]]
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]

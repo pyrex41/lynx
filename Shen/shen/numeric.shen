@@ -95,6 +95,7 @@
   "<" 2 -> true "=<" 2 -> true ">" 2 -> true ">=" 2 -> true
   "bnot" 1 -> true
   "band" 2 -> true "bor" 2 -> true "bxor" 2 -> true
+  "bsl" 2 -> true "bsr" 2 -> true
   _ _ -> false)
 (define sn.bad -> [error "error" [ev-atom "badarith"]])
 (define sn.numeric
@@ -113,6 +114,8 @@
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
   "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
   "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]
+  "bsl" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsl" A B)
+  "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "<" [[ev-int A] [ev-int B]] _ -> (sn.compare-result "<" (sn.compare-int A B))
@@ -217,6 +220,45 @@
       (if (= (hd (sn.rev Result [])) 0) (sn.bits-value Result)
         (let Magnitude (sn.bits-value (sn.pad-bits (sn.bits-plus-one (sn.bits-not Result)) Width))
           (if (= Magnitude "0") "0" (cn "-" Magnitude)))))))))
+(define sn.small-from-mag
+  S -> (sn.small-from-chars (sn.chars S) 0))
+(define sn.small-from-chars
+  [] Acc -> Acc
+  [C | More] Acc -> (sn.small-from-chars More (+ (* Acc 10) (sn.digit C))))
+(define sn.small-decimal
+  N -> (if (< N 10) (sn.digit-string N)
+    (cn (sn.small-decimal (sn.small-quot N)) (sn.digit-string (sn.small-rem N)))))
+(define sn.double-mag
+  "0" -> "0"
+  N -> (sn.multiply-mag N "2"))
+(define sn.left-shift-mag
+  N 0 -> N
+  N Count -> (sn.left-shift-mag (sn.double-mag N) (- Count 1)))
+(define sn.left-shift
+  N Count -> (let Value (sn.canonical N)
+    (if (= (sn.mag Value) "0") [ok [ev-int "0"]]
+      (if (= (sn.mag-compare Count "4096") gt)
+        [blocked "left shift exceeds the Shen resource budget"]
+        (let Magnitude (sn.left-shift-mag (sn.mag Value) (sn.small-from-mag Count))
+          [ok [ev-int (if (not (= (sn.sign Value) "-")) Magnitude (cn "-" Magnitude))]])))))
+(define sn.half-mag
+  N RoundUp -> (let Pair (sn.div-mag N "2")
+    (if (and RoundUp (not (= (hd (tl Pair)) "0"))) (sn.add-mag (hd Pair) "1") (hd Pair))))
+(define sn.right-shift-loop
+  N 0 RoundUp -> N
+  N Count RoundUp -> (sn.right-shift-loop (sn.half-mag N RoundUp) (- Count 1) RoundUp))
+(define sn.right-shift
+  N Count -> (let Value (sn.canonical N)
+    (if (= (sn.mag Value) "0") [ok [ev-int "0"]]
+    (let Bits (sn.bits-mag (sn.mag Value))
+      (if (not (= (sn.mag-compare Count (sn.small-decimal (length Bits))) lt))
+        [ok [ev-int (if (= (sn.sign Value) "-") "-1" "0")]]
+        (let Magnitude (sn.right-shift-loop (sn.mag Value) (sn.small-from-mag Count) (= (sn.sign Value) "-"))
+          [ok [ev-int (if (or (= Magnitude "0") (not (= (sn.sign Value) "-"))) Magnitude (cn "-" Magnitude))]]))))))
+(define sn.shift
+  "bsl" N Count -> (if (= (sn.sign Count) "-") (sn.right-shift N (sn.mag Count)) (sn.left-shift N (sn.mag Count)))
+  "bsr" N Count -> (if (= (sn.sign Count) "-") (sn.left-shift N (sn.mag Count)) (sn.right-shift N (sn.mag Count)))
+  _ _ _ -> (sn.bad))
 (define sn.div-mag
   A B -> (sn.div-loop (sn.chars A) B "" ""))
 (define sn.div-loop

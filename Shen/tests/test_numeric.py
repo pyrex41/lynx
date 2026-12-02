@@ -141,6 +141,32 @@ class NumericPrimitiveTests(unittest.TestCase):
         symbolic = self.expr('(sn.builtin "bxor" [[ev-var "x"] [ev-int "7"]] [])')
         self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
 
+    def test_shifts_match_signed_arithmetic_and_bound_large_counts(self):
+        huge_count = 10**100
+        cases = [(0, 0), (1, 1), (-1, 1), (7, 3), (-7, 3),
+                 (2**180 + 73, 61), (-(2**220 + 9), 137),
+                 (3, -4), (-3, -4), (3, -80), (-3, -80)]
+        for value, count in cases:
+            with self.subTest(value=value, count=count):
+                self.assert_int_result("bsl", (value, count), value << count if count >= 0 else value >> -count)
+                self.assert_int_result("bsr", (value, count), value >> count if count >= 0 else value << -count)
+        for value in (0, 1, -1, 2**200 + 1, -(2**200 + 1)):
+            self.assert_int_result("bsr", (value, huge_count), value >> huge_count)
+            self.assert_int_result("bsl", (value, -huge_count), value >> huge_count)
+        self.assert_int_result("bsl", (0, huge_count), 0)
+
+        over_budget = self.expr('(sn.builtin "bsl" [[ev-int "1"] [ev-int "4097"]] [])')
+        self.assertIn('[blocked left shift exceeds the Shen resource budget]', over_budget, over_budget)
+        reversed_over_budget = self.expr('(sn.builtin "bsr" [[ev-int "1"] [ev-int "-4097"]] [])')
+        self.assertIn('[blocked left shift exceeds the Shen resource budget]', reversed_over_budget, reversed_over_budget)
+        for op in ("bsl", "bsr"):
+            invalid = self.expr(f'(sn.builtin "{op}" [[ev-atom "x"] [ev-int "1"]] [])')
+            self.assertIn('[error error [ev-atom badarith]]', invalid, invalid)
+            invalid_count = self.expr(f'(sn.builtin "{op}" [[ev-int "1"] [ev-atom "x"]] [])')
+            self.assertIn('[error error [ev-atom badarith]]', invalid_count, invalid_count)
+        symbolic = self.expr('(sn.builtin "bsr" [[ev-int "3"] [ev-var "n"]] [])')
+        self.assertIn('[blocked integer operation requires concrete integers]', symbolic, symbolic)
+
     def test_concrete_nonintegers_are_badarith_unknowns_block(self):
         for value in ('[ev-atom "x"]', '[ev-nil]', '[ev-cons [ev-int "1"] [ev-nil]]',
                       '[ev-tuple []]', '[ev-map []]'):

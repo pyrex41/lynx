@@ -29,5 +29,21 @@
     "source_revision": "866bd83a399c696238c26e8d46f39d1dfb588205",
     "command": "PYTHONPATH=Shen/tests python3 -m unittest -v test_concurrent.OTPConcurrentCasePackTests",
     "status": "passed"
+  },
+  "clean_native_build": {
+    "source_revision": "05218e6d11ec5d8822be78d4f5da38d738438f8a",
+    "command": "LC_ALL=C.UTF-8 make -C Shen verify test-native",
+    "lean_and_lake_on_path": false,
+    "remaining_lean_files": [
+      "Lean/modules.json"
+    ],
+    "toolchain_setup": "Copied pinned Shen/JIT and Yggdrasil build inputs into a new source export, then built the checker inside the OTP 29 image.",
+    "host_fixture_laws": 6,
+    "native_fixture_laws": 6,
+    "native_live_passed": 36,
+    "native_kernel_tests": 46,
+    "native_protocol_tests": 3,
+    "failures": 0,
+    "checker_sha256": "10afff5b4b6bc53b2a4f899b556ce8aec60c976185bb3e04fb18aafa30bd7aa8"
   }
 }

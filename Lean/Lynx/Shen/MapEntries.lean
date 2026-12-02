@@ -252,8 +252,8 @@ public theorem fold_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Excep
   exact MapPermutation.foldlM_permutation _ (firstBindings_permutation sameKey) commute initial
 
 /-- When every visible callback returns a Boolean without effects, filtering
-the Lean map retains a permutation of the bindings selected by the reference
-first-binding view. -/
+the filtered Lean map compares exactly equal to the map selected by the
+reference first-binding view. -/
 public theorem filter_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Exception m]
     [Dispatch m] (dispatcher : Dispatcher) (external : Bool) (moduleName functionName : String)
     (captures : Array Term) {entries : List (Term × Term)} (keep : Term × Term → Bool)
@@ -262,7 +262,9 @@ public theorem filter_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Exc
     (callback : ∀ entry ∈ firstBindings entries,
       (Dispatch.dispatch dispatcher (.function external moduleName functionName 2 captures)
         #[entry.1, entry.2] : m Term) = pure (if keep entry then Term.true else Term.false)) :
-    ∃ kept, (kept.Perm ((firstBindings entries).filter keep)) ∧
+    ∃ kept,
+      let expected := Term.map ((firstBindings entries).filter keep)
+      Term.equalExact (Term.fuel expected (.map kept)) expected (.map kept) = true ∧
       Erlang.maps.«filter/2» (m := m) dispatcher
         (.function external moduleName functionName 2 captures) (.map entries) = pure (.map kept) := by
   let predicate := Term.function external moduleName functionName 2 captures
@@ -272,7 +274,10 @@ public theorem filter_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Exc
     | .atom "false" => pure none
     | other => throw (.error (.tuple #[.atom "case_clause", other]))
   have ordering := firstBindings_permutation sameKey
-  refine ⟨(Term.mapEntries entries).filter keep, (ordering.filter keep).symm, ?_⟩
+  refine ⟨(Term.mapEntries entries).filter keep, ?_, ?_⟩
+  · rw [Term.equalExact_eq_decide]
+    exact decide_eq_true (exact_permutation ((firstBindings_distinct entries).filter keep)
+      (ordering.filter keep))
   let select (entry : Term × Term) := if keep entry then some entry else none
   have run : ∀ (pairs : List (Term × Term)), (∀ entry ∈ pairs, entry ∈ firstBindings entries) →
       pairs.mapM step = pure (pairs.map select) := by

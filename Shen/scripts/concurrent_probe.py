@@ -218,6 +218,17 @@ class Compiler:
             target = module if kind == "local_call" else node.get("module")
             name = node.get("name")
             args = [self.value(arg, env) for arg in node.get("args", [])]
+            if target == "Erlang.persistent_term":
+                if node.get("purity") != "concurrent":
+                    raise Unsupported("unsupported persistent-term call purity")
+                out = self.fresh()
+                if name == "get" and len(args) == 2:
+                    return [form("persistent-get", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
+                if name == "put" and len(args) == 2:
+                    return [form("persistent-put", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
+                if name == "erase" and len(args) == 1:
+                    return [form("persistent-erase", out, self.term(args[0]))] + continuation(form("variable", out))
+                raise Unsupported("persistent-term operation is outside the diagnostic fragment")
             if target != "Erlang.erlang":
                 if kind == "remote_call":
                     definition = self.defs.get((target, name, len(args)))

@@ -19,6 +19,7 @@ EXIT_SEND_RACE_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_race_request.json
 EXIT_SEND_INTERLEAVING_FIXTURE = ROOT / "Shen/tests/fixtures/exit_send_interleaving_request.json"
 DEMONITOR_FLUSH_FIXTURE = ROOT / "Shen/tests/fixtures/demonitor_flush_request.json"
 TIMER_CANCEL_FIXTURE = ROOT / "Shen/tests/fixtures/timer_cancel_request.json"
+PERSISTENT_TERM_FIXTURE = ROOT / "Shen/tests/fixtures/persistent_term_request.json"
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -334,3 +335,82 @@ class ConcurrentProbeTests(unittest.TestCase):
         self.assertIn(lines[3], {"cross=[0]", "cross=[false]", "cross=[0,false]", "cross=[false,0]"})
         self.assertEqual(lines[4], "target_exit=[false]")
         self.assertEqual(lines[5], "creator_exit=[fired]")
+
+    def test_closed_persistent_term_shared_visibility_and_commit_step(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(PERSISTENT_TERM_FIXTURE), "--module",
+             "Erlang.persistent_term_probe", "--function", "run",
+             "--host", str(HOST), "--fuel", "32"],
+            cwd=ROOT, text=True, capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertFalse(shen["accepted"])
+        self.assertGreater(shen["terminal_runs"], 0)
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(shen["root_outcomes_shen"],
+                         "[[tuple [[atom visible] [atom true] [atom missing]]]]")
+        self.assertEqual(shen["root_receive_witnesses_shen"], "[[[atom visible]]]")
+        traces = shen["scheduler_witnesses_shen"]
+        for event in ("[persistent-stage 0 [atom lynx_probe_key]]",
+                      "[persistent-commit 0 [atom lynx_probe_key] [atom visible]]",
+                      "[persistent-get 1 [atom lynx_probe_key]]",
+                      "[persistent-stage-erase 0 [atom lynx_probe_key]]",
+                      "[persistent-commit-erase 0 [atom lynx_probe_key]]"):
+            self.assertIn(event, traces)
+        self.assertLess(traces.index("[persistent-stage 0 [atom lynx_probe_key]]"),
+                        traces.index("[persistent-commit 0 [atom lynx_probe_key] [atom visible]]"))
+        self.assertLess(traces.index("[persistent-commit 0 [atom lynx_probe_key] [atom visible]]"),
+                        traces.index("[spawn 0 1]"))
+        self.assertLess(traces.index("[spawn 0 1]"),
+                        traces.index("[persistent-get 1 [atom lynx_probe_key]]"))
+        self.assertLess(traces.index("[persistent-stage-erase 0 [atom lynx_probe_key]]"),
+                        traces.index("[persistent-commit-erase 0 [atom lynx_probe_key]]"))
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/persistent_term_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Runs=lists:usort([Module:run()||_<-lists:seq(1,1000)]), '
+             'io:format("OTP=~s~nruns=~w~n",[erlang:system_info(otp_release),Runs]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=30)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        lines = otp.stdout.strip().splitlines()
+        self.assertEqual(len(lines), 2, otp.stdout)
+        self.assertTrue(lines[0].startswith("OTP="), otp.stdout)
+        self.assertEqual(lines[1], "runs=[{visible,true,missing}]")
+
+    def test_persistent_update_retains_message_while_staged(self):
+        self.assertTrue(OTP, "set LYNX_OTP or put erl on PATH to run the OTP comparison")
+        result = subprocess.run(
+            ["python3", str(SCRIPT), str(PERSISTENT_TERM_FIXTURE), "--module",
+             "Erlang.persistent_term_probe", "--function", "queued_signal",
+             "--host", str(HOST), "--fuel", "24"],
+            cwd=ROOT, text=True, capture_output=True, timeout=35)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        shen = json.loads(result.stdout)
+        self.assertEqual(shen["status"], "explored")
+        self.assertEqual((shen["deadlocks"], shen["cutoffs"], shen["blocked"]), (0, 0, 0))
+        self.assertEqual(shen["root_outcomes_shen"], "[[atom queued]]")
+        traces = shen["scheduler_witnesses_shen"]
+        staged_delivery = ("[persistent-stage 0 [atom lynx_queued_key]]",
+                           "[send 1 0 [atom queued]]",
+                           "[handle 0 1 [atom queued]]",
+                           "[persistent-commit 0 [atom lynx_queued_key] [atom queued]]")
+        for event in staged_delivery:
+            self.assertIn(event, traces)
+        offsets = [traces.index(event) for event in staged_delivery]
+        self.assertEqual(offsets, sorted(offsets))
+
+        otp = subprocess.run(
+            [str(OTP), "+S", "2:2", "+A", "0", "-noshell", "-eval",
+             'case compile:file("Shen/tests/fixtures/persistent_term_probe.erl", [binary]) '
+             'of {ok,Module,Binary}->code:load_binary(Module,"fixture",Binary), '
+             'Runs=lists:usort([Module:queued_signal()||_<-lists:seq(1,1000)]), '
+             'io:format("OTP=~s~nruns=~w~n",[erlang:system_info(otp_release),Runs]); '
+             'Other->io:format("~p~n",[Other]),halt(1) end,halt().'],
+            cwd=ROOT, text=True, capture_output=True, timeout=30)
+        self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
+        self.assertEqual(otp.stdout.strip().splitlines()[1], "runs=[queued]")

@@ -62,6 +62,10 @@
   [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Message ->
     [configuration Next
       (cc.replace Id [process Id Env Code (append Queue [[signal Source Message]]) Mailbox [await-exit]] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-persistent Name More Reply]]] Next Processes Source Message ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[signal Source Message]]) Mailbox
+        [await-persistent Name More Reply]] Processes)]
   _ Next Processes _ _ -> [configuration Next Processes])
 
 \\ Preserve skipped messages. Exact patterns compare only concrete values;
@@ -123,7 +127,8 @@
 (define cc.steps
   [configuration Next Processes] ->
     (append (cc.steps-processes Processes Next Processes)
-      (cc.timer-steps Processes Next Processes)))
+      (append (cc.timer-steps Processes Next Processes)
+        (cc.persistent-steps Processes Next))))
 (define cc.steps-processes
   [] _ _ -> []
   [Process | More] Next Processes ->
@@ -132,6 +137,8 @@
   [process Id Env Code Queue Mailbox running] Next Processes ->
     (append (cc.own Id Env Code Queue Mailbox Next Processes)
             (cc.handle Id Env Code Queue Mailbox running Next Processes))
+  [process Id Env Code Queue Mailbox [await-persistent Name More Reply]] Next Processes ->
+    (cc.handle Id Env Code Queue Mailbox [await-persistent Name More Reply] Next Processes)
   [process Id Env Code Queue Mailbox [await-exit]] Next Processes ->
     (cc.handle Id Env Code Queue Mailbox [await-exit] Next Processes)
   [process Id Env _ _ _ [exiting Parent Reference Reason]] Next Processes ->
@@ -141,7 +148,8 @@
   [] _ _ -> []
   [[process Owner Env _ _ _ _] | More] Next Processes ->
     (append (cc.timer-steps-owner Owner Env Next Processes)
-      (cc.timer-steps More Next Processes)))
+      (cc.timer-steps More Next Processes))
+  [_ | More] Next Processes -> (cc.timer-steps More Next Processes))
 (define cc.timer-steps-owner
   Owner [[timer-state Reference Target Message active] | More] Next Processes ->
     (append (cc.timer-steps-owner Owner More Next Processes)
@@ -168,6 +176,7 @@
   Target [[process Id Env Code Queue Mailbox Status] | More] ->
     [[process Id (cc.timer-prune-env Target Env) Code Queue Mailbox Status]
       | (cc.timer-prune-processes Target More)]
+  Target [Entry | More] -> [Entry | (cc.timer-prune-processes Target More)]
   _ [] -> [])
 (define cc.timer-prune-env
   Target [[timer-state Reference Destination Message Status] | More] ->
@@ -247,6 +256,15 @@
   Id Env [[cancel-timer Name Reference] | More] Queue Mailbox Next Processes ->
     (cc.cancel-timer-values (cc.value Reference Env)
       Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[persistent-get Name Key Default] | More] Queue Mailbox Next Processes ->
+    (cc.persistent-get-values (cc.value Key Env) (cc.value Default Env)
+      Name Id Env More Queue Mailbox Next Processes)
+  Id Env [[persistent-put Name Key Value] | More] Queue Mailbox Next Processes ->
+    (cc.persistent-update-values put Name (cc.value Key Env) (cc.value Value Env) [atom "ok"]
+      Id Env More Queue Mailbox Next Processes)
+  Id Env [[persistent-erase Name Key] | More] Queue Mailbox Next Processes ->
+    (cc.persistent-update-values erase Name (cc.value Key Env) [found [absent]] [atom "true"]
+      Id Env More Queue Mailbox Next Processes)
   Id Env [[receive Name Pattern] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
       (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
@@ -317,6 +335,10 @@
   [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Reason ->
     [configuration Next (cc.replace Id
       [process Id Env Code (append Queue [[exit-signal Source Reason]]) Mailbox [await-exit]] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-persistent Name More Reply]]] Next Processes Source Reason ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[exit-signal Source Reason]]) Mailbox
+        [await-persistent Name More Reply]] Processes)]
   _ Next Processes _ _ -> [configuration Next Processes])
 (define cc.exit-send-values
   [found [pid Id]] [found Reason] Name Id Env More Queue Mailbox Next Processes ->
@@ -404,6 +426,10 @@
   [found [process Id Env Code Queue Mailbox [await-exit]]] Next Processes Source Reference Message ->
     [configuration Next (cc.replace Id
       [process Id Env Code (append Queue [[down Source Reference Message]]) Mailbox [await-exit]] Processes)]
+  [found [process Id Env Code Queue Mailbox [await-persistent Name More Reply]]] Next Processes Source Reference Message ->
+    [configuration Next (cc.replace Id
+      [process Id Env Code (append Queue [[down Source Reference Message]]) Mailbox
+        [await-persistent Name More Reply]] Processes)]
   _ Next Processes _ _ _ -> [configuration Next Processes])
 (define cc.is-watching
   Reference [[watching Reference] | _] -> yes
@@ -519,6 +545,126 @@
   "equal" [found [A B]] -> [found [atom (if (= A B) "true" "false")]]
   _ [unknown Reason] -> [unknown Reason]
   _ _ -> [unknown "unsupported builtin arguments"])
+
+\\ Persistent terms are global diagnostic state. An update is staged by the
+\\ process instruction, then a separate scheduler transition publishes it and
+\\ resumes that updater, following Lean State.stage/commit.
+(define cc.persistent-table
+  [[persistent Table _] | _] -> Table
+  [_ | More] -> (cc.persistent-table More)
+  [] -> [])
+(define cc.persistent-stage
+  [[persistent _ Stage] | _] -> Stage
+  [_ | More] -> (cc.persistent-stage More)
+  [] -> none)
+(define cc.persistent-find
+  Key [[Key Value] | _] -> [found Value]
+  Key [_ | More] -> (cc.persistent-find Key More)
+  _ [] -> missing)
+(define cc.persistent-write
+  Key Value [[Key _] | More] -> [[Key Value] | (cc.persistent-write Key Value More)]
+  Key Value [Entry | More] -> [Entry | (cc.persistent-write Key Value More)]
+  Key Value [] -> [[Key Value]])
+(define cc.persistent-remove
+  Key [[Key _] | More] -> (cc.persistent-remove Key More)
+  Key [Entry | More] -> [Entry | (cc.persistent-remove Key More)]
+  _ [] -> [])
+(define cc.persistent-set
+  Table Stage [[persistent _ _] | More] -> [[persistent Table Stage] | More]
+  Table Stage [Entry | More] -> [Entry | (cc.persistent-set Table Stage More)]
+  Table Stage [] -> [[persistent Table Stage]])
+(define cc.persistent-steps
+  Processes Next -> (cc.persistent-steps-search [] Processes Next))
+(define cc.persistent-steps-search
+  Prefix [[persistent Table [update Owner Key Value Name More Reply]] | Rest] Next ->
+    [[transition [persistent-commit Owner Key Value]
+      [configuration Next (cc.persistent-commit-all Owner Name More Reply
+        (cc.persistent-write Key Value Table)
+        (append (reverse Prefix) [[persistent Table [update Owner Key Value Name More Reply]] | Rest]))]]]
+  Prefix [[persistent Table [erase Owner Key Name More Reply]] | Rest] Next ->
+    [[transition [persistent-commit-erase Owner Key]
+      [configuration Next (cc.persistent-commit-all Owner Name More Reply
+        (cc.persistent-remove Key Table)
+        (append (reverse Prefix) [[persistent Table [erase Owner Key Name More Reply]] | Rest]))]]]
+  Prefix [Entry | More] Next -> (cc.persistent-steps-search [Entry | Prefix] More Next)
+  _ [] _ -> [])
+(define cc.persistent-commit-all
+  Owner Name More Reply Table [[persistent _ _] | Rest] ->
+    [[persistent Table none] | (cc.persistent-commit-all Owner Name More Reply Table Rest)]
+  Owner Name More Reply Table [[process Owner Env _ Queue Mailbox [await-persistent _ _ _]] | Rest] ->
+    [[process Owner [[Name Reply] | Env] More Queue Mailbox running]
+      | (cc.persistent-commit-all Owner Name More Reply Table Rest)]
+  Owner Name More Reply Table [Entry | Rest] ->
+    [Entry | (cc.persistent-commit-all Owner Name More Reply Table Rest)]
+  _ _ _ _ _ [] -> [])
+(define cc.persistent-get-values
+  [found Key] [found Default] Name Id Env More Queue Mailbox Next Processes ->
+    (if (and (= (cc.persistent-safe? Key) yes) (= (cc.persistent-safe? Default) yes))
+      (cc.persistent-get-step Key Default Name Id Env More Queue Mailbox Next Processes)
+      [[unsupported "persistent-term key/default shape is outside the exact fragment"]])
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.persistent-get-step
+  Key Default Name Id Env More Queue Mailbox Next Processes ->
+    (let Value (cc.persistent-find Key (cc.persistent-table Processes))
+      Actual (if (= Value missing) Default (cc.persistent-get-found Value))
+      [[transition [persistent-get Id Key]
+        [configuration Next (cc.replace Id
+          [process Id [[Name Actual] | Env] More Queue Mailbox running] Processes)]]]))
+(define cc.persistent-get-found
+  [found Value] -> Value
+  _ -> [atom "undefined"])
+(define cc.persistent-safe?
+  [atom _] -> yes
+  [integer _] -> yes
+  [nil] -> yes
+  [tuple Values] -> (cc.persistent-safe-list? Values)
+  [cons Head Tail] -> (and (= (cc.persistent-safe? Head) yes)
+                           (= (cc.persistent-safe? Tail) yes))
+  _ -> no)
+(define cc.persistent-safe-list?
+  [] -> yes
+  [Value | More] ->
+    (if (= (cc.persistent-safe? Value) yes) (cc.persistent-safe-list? More) no)
+  _ -> no)
+(define cc.persistent-update-values
+  Mode Name [found Key] [found Value] Reply Id Env More Queue Mailbox Next Processes ->
+    (if (and (= (cc.persistent-safe? Key) yes)
+             (or (= Mode erase) (= (cc.persistent-safe? Value) yes)))
+      (cc.persistent-update-step Mode Name Key Value Reply Id Env More Queue Mailbox Next Processes)
+      [[unsupported "persistent-term key/value shape is outside the exact fragment"]])
+  _ _ [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ _ _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.persistent-update-step
+  put Name Key Value Reply Id Env More Queue Mailbox Next Processes ->
+    (if (not (= (cc.persistent-stage Processes) none)) []
+      (let Existing (cc.persistent-find Key (cc.persistent-table Processes))
+        (if (= Existing [found Value])
+          [[transition [persistent-put-same Id Key]
+            [configuration Next (cc.replace Id
+              [process Id [[Name Reply] | Env] More Queue Mailbox running] Processes)]]]
+          [[transition [persistent-stage Id Key]
+            [configuration Next (cc.persistent-stage-set Id Key Value Name More Reply Env Queue Mailbox Processes)]]])))
+  erase Name Key Value Reply Id Env More Queue Mailbox Next Processes ->
+    (if (not (= (cc.persistent-stage Processes) none)) []
+      (let Existing (cc.persistent-find Key (cc.persistent-table Processes))
+        (if (= Existing missing)
+          [[transition [persistent-erase-missing Id Key]
+            [configuration Next (cc.replace Id
+              [process Id [[Name [atom "false"]] | Env] More Queue Mailbox running] Processes)]]]
+          [[transition [persistent-stage-erase Id Key]
+            [configuration Next (cc.persistent-erase-set Id Key Name More Reply Env Queue Mailbox Processes)]]])))
+  _ _ _ _ _ _ _ _ _ _ _ _ -> [[unsupported "invalid persistent-term operation"]])
+(define cc.persistent-stage-set
+  Id Key Value Name More Reply Env Queue Mailbox Processes ->
+    (cc.persistent-set (cc.persistent-table Processes)
+      [update Id Key Value Name More Reply]
+      (cc.replace Id [process Id Env [] Queue Mailbox [await-persistent Name More Reply]] Processes)))
+(define cc.persistent-erase-set
+  Id Key Name More Reply Env Queue Mailbox Processes ->
+    (cc.persistent-set (cc.persistent-table Processes)
+      [erase Id Key Name More Reply]
+      (cc.replace Id [process Id Env [] Queue Mailbox [await-persistent Name More Reply]] Processes)))
 (define cc.element-index
   1 [Value | _] -> [found Value]
   Index [_ | More] ->
@@ -543,6 +689,7 @@
   [] -> true
   [[process _ _ _ _ _ [done _]] | More] -> (cc.finished? More)
   [[process _ _ _ _ _ [exited _]] | More] -> (cc.finished? More)
+  [[persistent _ none] | More] -> (cc.finished? More)
   _ -> false)
 \\ A cutoff is not a terminal or deadlock outcome. Every transition is
 \\ explored, without sleep sets, forced steps, or partial-order reduction.

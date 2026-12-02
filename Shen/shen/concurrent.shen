@@ -294,7 +294,7 @@
 (define cc.return-value
   [found Value] Id Env Queue Mailbox Next Processes ->
     [[transition [exit Id Value] [configuration Next
-      (cc.replace Id [process Id Env [] [] []
+      (cc.replace Id [process Id Env [] Queue Mailbox
         (cc.return-process-status (cc.monitor-info Env) Value)] Processes)]]]
   [unknown Reason] _ _ _ _ _ _ -> [[unsupported Reason]])
 

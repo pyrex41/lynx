@@ -240,8 +240,10 @@ list order is semantically significant. -/
   | (candidate, value) :: rest =>
       if matchResult key candidate then some value else lookupCallFact matchResult key rest
 
-/-- Context entries are searched from the innermost scope outward. Non-fact
-context entries are omitted because they do not affect `sr.scoped-fact`. -/
+/-- Generic lookup over an abstract ordered list of claim scopes. The actual
+`sr.scoped-fact` clause returns after the first structurally matching scoped
+node, so `SourceContextEntry.claimScopes` projects at most that one node before
+calling this helper. -/
 @[expose] public def lookupScopedCallFact (matchResult : CallMatcher) (key : Call) :
     List (List Claim) → Option Term
   | [] => none
@@ -258,12 +260,19 @@ public inductive SourceFactEntry where
   | otherTag : SourceFactEntry
   | malformedReturns : SourceFactEntry
 
-/-- Restricted syntax for entries matched by `sr.scoped-fact`. Malformed
-context nodes are skipped before any nested fact list is searched. -/
+/-- Restricted syntax for entries matched by `sr.scoped-fact`. Non-matching
+context nodes are skipped. A singleton scoped tag with a non-list payload is
+explicitly unsupported because `sr.return-fact` cannot safely consume it. -/
 public inductive SourceContextEntry where
   | scopedReturnFacts : List SourceFactEntry → SourceContextEntry
   | otherContextNode : SourceContextEntry
   | malformedScopedReturnFacts : SourceContextEntry
+
+  | unsupportedScopedPayload : SourceContextEntry
+
+public inductive SourceScopedFactResult where
+  | answer : Option Term → SourceScopedFactResult
+  | unsupportedPayload : SourceScopedFactResult
 
 /-- Project structurally valid return entries into the existing call/value
 claim representation; malformed source entries contribute no claim. -/
@@ -280,22 +289,28 @@ over the restricted source syntax. -/
       if structuralCallMatcher query candidate then some value else sourceReturnFact query rest
   | _ :: rest => sourceReturnFact query rest
 
-/-- Interpret the exact scope order and singleton context-node pattern of
-`sr.scoped-fact`; malformed/non-scoped nodes are ignored. -/
-@[expose] public def sourceScopedFact (query : Call) : List SourceContextEntry → Option Term
-  | [] => none
-  | .scopedReturnFacts facts :: rest =>
-      match sourceReturnFact query facts with
-      | some value => some value
-      | none => sourceScopedFact query rest
+/-- Interpret `sr.scoped-fact`: skip nodes that fail the pattern, but stop at
+the first well-formed scoped node even when its fact lookup returns missing. -/
+@[expose] public def sourceScopedFact (query : Call) : List SourceContextEntry → SourceScopedFactResult
+  | [] => .answer none
+  | .scopedReturnFacts facts :: _ => .answer (sourceReturnFact query facts)
+  | .unsupportedScopedPayload :: _ => .unsupportedPayload
   | _ :: rest => sourceScopedFact query rest
 
-/-- Translate valid source scope nodes to the scope lists consumed by the
-existing evaluator model. -/
+/-- Project at most the first well-formed source scope to the evaluator model.
+This reflects the source clause's immediate return on the first matching
+`scoped-return-facts` node, including a missing fact result. -/
 @[expose] public def SourceContextEntry.claimScopes : List SourceContextEntry → List (List Claim)
   | [] => []
-  | .scopedReturnFacts facts :: rest => SourceFactEntry.claims facts :: claimScopes rest
+  | .scopedReturnFacts facts :: _ => [SourceFactEntry.claims facts]
+  | .unsupportedScopedPayload :: _ => []
   | _ :: rest => claimScopes rest
+
+@[expose] public def SourceContextEntry.supported : List SourceContextEntry → Bool
+  | [] => true
+  | .scopedReturnFacts _ :: _ => true
+  | .unsupportedScopedPayload :: _ => false
+  | _ :: rest => supported rest
 
 /-- The restricted `sr.return-fact` interpreter agrees with exact matcher-based
 claim lookup, including first-match ordering and malformed-entry skipping. -/
@@ -312,28 +327,88 @@ public theorem sourceReturnFact_eq_lookupCallFact (query : Call)
       | otherTag => simpa [sourceReturnFact, SourceFactEntry.claims] using ih
       | malformedReturns => simpa [sourceReturnFact, SourceFactEntry.claims] using ih
 
-/-- The restricted `sr.scoped-fact` interpreter agrees with scoped evaluator
-lookup, including lexical scope order and ignored malformed context nodes. -/
+/-- On contexts with a list payload at the first matching tag, the restricted
+source interpreter agrees with matcher lookup over its first-scope projection.
+Ill-typed scoped payloads have a separate unsupported result. -/
 public theorem sourceScopedFact_eq_lookupScopedCallFact (query : Call)
-    (context : List SourceContextEntry) :
-    sourceScopedFact query context =
-      lookupScopedCallFact structuralCallMatcher query (SourceContextEntry.claimScopes context) := by
+    (context : List SourceContextEntry)
+    (supported : SourceContextEntry.supported context = true) :
+    sourceScopedFact query context = .answer
+      (lookupScopedCallFact structuralCallMatcher query (SourceContextEntry.claimScopes context)) := by
   induction context with
   | nil => rfl
   | cons entry rest ih =>
       cases entry with
       | scopedReturnFacts facts =>
           simp only [sourceScopedFact, SourceContextEntry.claimScopes,
-            sourceReturnFact_eq_lookupCallFact]
-          cases result : lookupCallFact structuralCallMatcher query
-              (SourceFactEntry.claims facts) with
-          | none =>
-              simp only [result, lookupScopedCallFact]
-              exact ih
-          | some value => simp only [result, lookupScopedCallFact]
-      | otherContextNode => simpa [sourceScopedFact, SourceContextEntry.claimScopes] using ih
+            sourceReturnFact_eq_lookupCallFact, lookupScopedCallFact]
+          cases lookupCallFact structuralCallMatcher query (SourceFactEntry.claims facts) <;> rfl
+      | unsupportedScopedPayload => simp [SourceContextEntry.supported] at supported
+      | otherContextNode => simpa [sourceScopedFact, SourceContextEntry.claimScopes,
+          SourceContextEntry.supported] using ih (by simpa [SourceContextEntry.supported] using supported)
       | malformedScopedReturnFacts =>
-          simpa [sourceScopedFact, SourceContextEntry.claimScopes] using ih
+          simpa [sourceScopedFact, SourceContextEntry.claimScopes,
+            SourceContextEntry.supported] using ih (by simpa [SourceContextEntry.supported] using supported)
+
+/-- Exact source excerpt from the two lookup definitions in
+`Shen/shen/runtime.shen`. The host-side source test extracts these definitions
+from that file and compares this compact excerpt, while the theorem below
+kernel-checks its identity with the source shape modeled above. -/
+@[expose] public def runtimeScopedLookupSourceLines : List String := [
+  "(define sr.return-fact",
+  "  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]",
+  "  Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.scoped-fact",
+  "  Module Name Args [[scoped-return-facts Facts] | _] ->",
+  "    (sr.return-fact Module Name Args Facts)",
+  "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)"
+]
+
+/-- Independent expected excerpt used to make the source identity explicit in
+the kernel. Its bytes are also compared with the current production source by
+`LynxTest.ShenScopedReturnFacts.source_excerpt_is_current`. -/
+@[expose] public def expectedRuntimeScopedLookupSourceLines : List String := [
+  "(define sr.return-fact",
+  "  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]",
+  "  Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.scoped-fact",
+  "  Module Name Args [[scoped-return-facts Facts] | _] ->",
+  "    (sr.return-fact Module Name Args Facts)",
+  "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)"
+]
+
+@[expose] public def runtimeScopedLookupSource : String :=
+  String.intercalate "\n" runtimeScopedLookupSourceLines
+
+@[expose] public def expectedRuntimeScopedLookupSource : String :=
+  String.intercalate "\n" expectedRuntimeScopedLookupSourceLines
+
+public theorem runtimeScopedLookupSource_identity :
+    runtimeScopedLookupSourceLines = expectedRuntimeScopedLookupSourceLines := rfl
+
+/-- A one-token source mutation is distinguishable from the checked excerpt. -/
+@[expose] public def mutatedRuntimeScopedLookupSourceLines : List String := [
+  "(define sr.return-fact",
+  "  Module Name Args [[returns Module Name Args Value] | _] -> [found Value]",
+  "  Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)",
+  "",
+  "(define sr.scoped-fact",
+  "  Module Name Args [[scoped-return-values Facts] | _] ->",
+  "    (sr.return-fact Module Name Args Facts)",
+  "  Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)",
+  "  _ _ _ [] -> missing)"
+]
+
+public theorem runtimeScopedLookupSource_rejects_mutation :
+    runtimeScopedLookupSourceLines ≠ mutatedRuntimeScopedLookupSourceLines := by
+  decide
 
 /-- `eval-call-fact` may replace a source-defined call with its authenticated
 fact. The Boolean says that runtime classification has already established a

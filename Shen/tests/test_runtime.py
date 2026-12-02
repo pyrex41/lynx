@@ -119,6 +119,18 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.assertIn("RAISED " if rejected else "PASS", result.stdout,
                       result.stdout + result.stderr)
 
+    def test_scoped_return_lookup_stops_at_the_first_scope_even_on_miss(self):
+        program = fixture(body=returned(atom("false")))
+        matching_fact = node("returns", "Erlang.subject", "ensures", [], value("atom", "true"))
+        matching_scope = node("scoped-return-facts", [matching_fact])
+        empty_scope = node("scoped-return-facts", [])
+        malformed_fact = node("returns", "Erlang.subject")
+        scope_with_malformed_fact = node("scoped-return-facts", [malformed_fact, matching_fact])
+
+        self.probe(program, refinements=[empty_scope, matching_scope],
+                   expected=ok(value("atom", "false")))
+        self.probe(program, refinements=[scope_with_malformed_fact, empty_scope])
+
     def test_frontend_integer_bitstring_segments_construct_exact_bytes(self):
         fixture_path = ROOT / "test/fixtures/translations/binary_construction.json"
         translated = json.loads(fixture_path.read_text())

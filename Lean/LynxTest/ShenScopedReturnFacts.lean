@@ -292,10 +292,22 @@ example : sourceReturnFact visibleMapCall
 
 example : sourceScopedFact sampleCall
     [.otherContextNode, .malformedScopedReturnFacts,
-      .scopedReturnFacts [.malformedReturns],
       .scopedReturnFacts [.returns sampleCall (.integer 7)],
       .scopedReturnFacts [.returns sampleCall (.integer 8)]] =
-    some (.integer 7) := by
+    .answer (some (.integer 7)) := by
+  rfl
+
+/-- The runtime returns immediately from the first structurally valid scope,
+even if that scope has no matching fact. A lower matching scope is not read. -/
+example : sourceScopedFact sampleCall
+    [.otherContextNode, .scopedReturnFacts [.malformedReturns],
+      .scopedReturnFacts [.returns sampleCall (.integer 7)]] = .answer none := by
+  rfl
+
+/-- A singleton scoped tag with a non-list payload is outside the restricted
+interpreter and is marked unsupported instead of being treated as a miss. -/
+example : sourceScopedFact sampleCall [.unsupportedScopedPayload] =
+    .unsupportedPayload := by
   rfl
 
 private def sampleMatcher : CallMatcher

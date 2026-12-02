@@ -58,7 +58,7 @@ def main() -> None:
             if "kernel) application type mismatch" not in error:
                 raise RuntimeError(f"mutation failed outside the kernel source check: {error}")
             snapshot_path.write_text(snapshot)
-    print("kernel checked source snapshots and rejected all three clause mutations")
+    print(f"kernel checked source snapshots and rejected {len(MUTATIONS)} clause mutations")
 
 
 if __name__ == "__main__":

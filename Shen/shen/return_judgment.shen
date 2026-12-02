@@ -23,6 +23,16 @@
     (and (sj.proposition? Antecedent)
       (and (sj.derive Files Allowed Context [implies Antecedent Goal] Function)
            (sj.derive Files Allowed Context Antecedent Argument)))
+  \\ The fact is derived in the current lexical context before it can assist
+  \\ evaluation. The certificate may describe a proposition, not assume it.
+  Files Allowed Context [returns Module Name Args Value]
+    [evaluate-with [returns FactModule FactName FactArgs FactValue] Proof] ->
+    (let Fact [returns FactModule FactName FactArgs FactValue]
+      (and (element? [returns Module Name Args Value] Allowed)
+        (and (sj.proposition? Fact)
+          (and (sj.derive Files Allowed Context Fact Proof)
+            (= (sr.eval-call-with-facts Files Module Name Args [] 1000 [Fact])
+               [ok Value])))))
   Files Allowed _ [returns Module Name Args Value] [evaluate] ->
     (and (element? [returns Module Name Args Value] Allowed)
       (= (sr.eval-call Files Module Name Args [] 1000) [ok Value]))

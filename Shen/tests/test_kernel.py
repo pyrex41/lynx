@@ -260,6 +260,32 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(program, node("induct-list", variable, head, tail,
                                         node("normalize"), node("normalize"), node("normalize")))
 
+    def test_induction_uses_derived_return_inside_recursive_unfolding(self):
+        nil = {"kind": "nil", "span": []}
+        cons = {"kind": "cons", "head": var("h"), "tail": var("t"), "span": []}
+        body = {"kind": "match", "expressions": [var()], "span": [], "cases": [
+            {"patterns": [nil], "body": returned(atom("true")), "span": []},
+            {"patterns": [cons], "body": local("ensures", var("t")), "span": []},
+            {"patterns": [var("other")], "body": returned(atom("true")), "span": []}]}
+        program = fixture(1, body)
+        fact = node("returns", "Erlang.subject", "ensures",
+                    [node("ev-var", "tail")], node("ev-atom", "true"))
+        cons_proof = node("returns", node("evaluate-with", fact, node("hypothesis")))
+        split = lambda c: node("induct-list", "x0", "head", "tail",
+                               node("normalize"), c, node("normalize"))
+        self.rejected(program, split(node("normalize")))
+        self.verified(program, split(cons_proof))
+        changed = copy.deepcopy(program)
+        changed["files"][0]["contents"][0]["body"]["cases"][1]["body"]["args"] = [var("h")]
+        self.rejected(changed, split(cons_proof))
+        # Certificates cannot fabricate a return or use the hypothesis outside its scope.
+        self.rejected(program, split(node("returns", node("evaluate-with", fact, node("axiom")))))
+        self.rejected(program, node("cases-list", "x0", "head", "tail",
+                                    node("normalize"), cons_proof, node("normalize")))
+        wrong = node("returns", "Erlang.subject", "ensures",
+                     [node("ev-var", "head")], node("ev-atom", "true"))
+        self.rejected(program, split(node("returns", node("evaluate-with", wrong, node("hypothesis")))))
+
     def test_list_head_supports_an_integer_split_only_in_its_scope(self):
         head_is_integer = {"kind": "bind", "computation": remote("hd", var()),
                            "vars": [var("h")], "body": remote("is_integer", var("h")), "span": []}

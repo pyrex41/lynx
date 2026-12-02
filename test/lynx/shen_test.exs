@@ -849,6 +849,61 @@ defmodule Lynx.ShenTest do
     assert Enum.any?(missing, &(&1.status == :error)), inspect(missing, pretty: true)
   end
 
+  test "both integer sign cases propagate div and rem zero through compiled Elixir Integer" do
+    {_module, beam} =
+      compile_elixir("""
+      def requires(a), do: is_integer(a)
+      def ensures(a), do: mod_zero(a) and floor_zero(a) and ceil_zero(a)
+      def false_for_negative(a), do: a >= 0
+
+      defp mod_zero(a) do
+        try do
+          Integer.mod(a, 0)
+          false
+        catch
+          :error, :badarith -> true
+        end
+      end
+
+      defp floor_zero(a) do
+        try do
+          Integer.floor_div(a, 0)
+          false
+        catch
+          :error, :badarith -> true
+        end
+      end
+
+      defp ceil_zero(a) do
+        try do
+          Integer.ceil_div(a, 0)
+          false
+        catch
+          :error, :badarith -> true
+        end
+      end
+      """)
+
+    law = %{
+      name: {:zero_divisor_raises_badarith, [Lynx.var(:a)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~S|(cases-integer "a" (cases-integer-sign "a" (normalize) (normalize)) (vacuous))|
+    }
+
+    assert Enum.all?(Lynx.verify(beam, [law], backend: :shen, cache: false), &(&1.status == :ok))
+
+    for invalid <- [
+          %{law | ensures: :false_for_negative},
+          %{law | proof: ~S|(cases-integer-sign "a" (normalize) (normalize))|}
+        ] do
+      assert Enum.any?(
+               Lynx.verify(beam, [invalid], backend: :shen, cache: false),
+               &(&1.status == :error)
+             )
+    end
+  end
+
   defp compile_elixir(body) do
     name = "LynxShenLive#{System.unique_integer([:positive, :monotonic])}"
     # Mix's test compiler may disable debug information globally. Lynx needs

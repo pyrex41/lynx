@@ -492,6 +492,14 @@
            (sk.rule Files [law Key Params Requirement Expectation] Checked
                     [[Variable nonfloat] | Refinements] Context OtherProof)))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-integer-sign Variable NegativeProof NonnegativeProof] ->
+    (and (element? Variable Params)
+      (and (= (sr.refinement Variable Refinements) integer)
+        (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+               [[Variable negative-integer] | Refinements] Context NegativeProof)
+             (sk.rule Files [law Key Params Requirement Expectation] Checked
+               [[Variable nonnegative-integer] | Refinements] Context NonnegativeProof))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context

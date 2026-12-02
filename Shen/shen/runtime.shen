@@ -449,6 +449,8 @@
 
 (define sr.refinement-status
   integer -> yes
+  negative-integer -> yes
+  nonnegative-integer -> yes
   noninteger -> no
   float -> no
   _ -> unknown)
@@ -463,6 +465,8 @@
   float -> yes
   nonfloat -> no
   integer -> no
+  negative-integer -> no
+  nonnegative-integer -> no
   _ -> unknown)
 
 (define sr.nonnumeric?

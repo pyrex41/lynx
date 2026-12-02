@@ -139,6 +139,12 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value))
     where (element? Op ["floor" "ceil" "round" "trunc"])
+  Op [[ev-var Name] [ev-int "0"]] Context ->
+    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false)
+    where (element? Op ["<" ">="])
+  Op [[ev-int "0"] [ev-var Name]] Context ->
+    (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) true)
+    where (element? Op [">" "=<"])
   Op [Left Right] _ ->
     (sn.numeric-order-result Op Left Right (st.order Left Right false))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])
@@ -148,10 +154,17 @@
   "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]
   "bsl" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsl" A B)
   "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
+  Op [_ [ev-int "0"]] _ -> (sn.bad)
+    where (element? Op ["div" "rem"])
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   _ Args _ -> (if (sn.badarith-args? Args) (sn.bad)
     [blocked "integer operation requires concrete integers"]))
+(define sn.zero-bound
+  Op _ negative-integer _ -> [ok [ev-atom (if (element? Op ["<" ">"]) "true" "false")]]
+  Op _ nonnegative-integer _ -> [ok [ev-atom (if (element? Op [">=" "=<"]) "true" "false")]]
+  Op Value _ false -> (sn.numeric-order-result Op Value [ev-int "0"] (st.order Value [ev-int "0"] false))
+  Op Value _ true -> (sn.numeric-order-result Op [ev-int "0"] Value (st.order [ev-int "0"] Value false)))
 (define sn.add
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)

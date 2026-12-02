@@ -525,6 +525,17 @@
              (sk.rule Files [law Key Params Requirement Expectation] Checked
                [[Variable nonnegative-integer] | Refinements] Context NonnegativeProof))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-integer-bound Variable Bound BelowProof AtLeastProof] ->
+    (and (element? Variable Params)
+      (and (= (sr.integer-status [ev-var Variable] Refinements) yes)
+        (and (sr.decimal? Bound)
+          (let Cut (sr.canonical-int Bound)
+            (and (= (sn.integer-cut Variable Cut Refinements) unknown)
+              (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                     [[integer-bound Variable Cut below] | Refinements] Context BelowProof)
+                   (sk.rule Files [law Key Params Requirement Expectation] Checked
+                     [[integer-bound Variable Cut at-least] | Refinements] Context AtLeastProof)))))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer-parity Variable EvenProof OddProof] ->
     (and (element? Variable Params)
       (and (= (sr.integer-status [ev-var Variable] Refinements) yes)

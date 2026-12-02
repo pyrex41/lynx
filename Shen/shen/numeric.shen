@@ -106,6 +106,29 @@
   Name [_ | More] -> (sn.integer-parity Name More)
   _ [] -> unknown)
 
+\\ An integer cut partitions values into x < Cut and Cut <= x.
+\\ A fact at a stronger cut also resolves an oriented comparison.
+(define sn.integer-cut
+  Name Cut [[integer-bound Name Bound below] | More] ->
+    (if (= (sn.compare-int Bound Cut) gt) (sn.integer-cut Name Cut More) below)
+  Name Cut [[integer-bound Name Bound at-least] | More] ->
+    (if (= (sn.compare-int Bound Cut) lt) (sn.integer-cut Name Cut More) at-least)
+  Name Cut [_ | More] -> (sn.integer-cut Name Cut More)
+  _ _ [] -> unknown)
+(define sn.comparison-cut
+  Op Bound -> (if (element? Op ["=<" ">"]) (sn.add-signed Bound "1") Bound))
+(define sn.reverse-comparison
+  "<" -> ">"
+  ">" -> "<"
+  "=<" -> ">="
+  ">=" -> "=<")
+(define sn.cut-comparison
+  Op Name Bound Context ->
+    (let Status (sn.integer-cut Name (sn.comparison-cut Op Bound) Context)
+      (if (= Status unknown)
+        (sn.numeric-order-result Op [ev-var Name] [ev-int Bound] unknown)
+        [ok [ev-atom (if (= (= Status below) (element? Op ["<" "=<"])) "true" "false")]])))
+
 (define sn.numeric
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
   "+" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
@@ -144,6 +167,15 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value))
     where (element? Op ["floor" "ceil" "round" "trunc"])
+  Op [[ev-var Name] [ev-int Bound]] Context ->
+    (sn.cut-comparison Op Name Bound Context)
+    where (and (element? Op ["<" "=<" ">" ">="])
+               (not (= (sn.integer-cut Name (sn.comparison-cut Op Bound) Context) unknown)))
+  Op [[ev-int Bound] [ev-var Name]] Context ->
+    (sn.cut-comparison (sn.reverse-comparison Op) Name Bound Context)
+    where (and (element? Op ["<" "=<" ">" ">="])
+               (not (= (sn.integer-cut Name (sn.comparison-cut (sn.reverse-comparison Op) Bound) Context)
+                       unknown)))
   Op [[ev-var Name] [ev-int "0"]] Context ->
     (sn.zero-bound Op [ev-var Name] (sr.refinement Name Context) false)
     where (element? Op ["<" ">="])

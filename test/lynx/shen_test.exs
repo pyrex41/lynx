@@ -598,6 +598,34 @@ defmodule Lynx.ShenTest do
     end
   end
 
+  test "integer bounds normalize reversed, inclusive, and weaker comparisons" do
+    {module, beam} =
+      compile_elixir("""
+      def requires(number), do: is_integer(number) and number >= 0 and number <= 0x10FFFF
+      def ensures(number), do: 0x110000 > number and 0 <= number and number < 0x110100
+      def wrong(number), do: number > 0
+      """)
+
+    assert apply(module, :requires, [0])
+    assert apply(module, :ensures, [0])
+    assert apply(module, :ensures, [0x10FFFF])
+    refute apply(module, :wrong, [0])
+
+    law = %{
+      name: {:integer_bounds, [Lynx.var(:number)]},
+      requires: :requires,
+      ensures: :ensures,
+      proof: ~S|(cases-integer "number" (cases-integer-bound "number" "0" (vacuous) (cases-integer-bound "number" "1114112" (normalize) (vacuous))) (vacuous))|
+    }
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{law | ensures: :wrong}, Map.delete(law, :requires)] do
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+  end
+
   test "integer unit divisors normalize over the original argument domain" do
     {module, beam} =
       compile_elixir("""

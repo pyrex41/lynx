@@ -8,3 +8,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.unitDivisor
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.comparisonCut

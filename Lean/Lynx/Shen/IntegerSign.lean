@@ -54,6 +54,16 @@ public theorem zeroDivisor (value : Lynx.Term) :
     «rem/2» value (.integer 0) = .error (.error (.atom "badarith")) := by
   cases value <;> exact ⟨rfl, rfl⟩
 
+/-- A cut and its complement partition all integers. Successor conversion
+handles inclusive comparisons, and stronger cuts imply weaker bounds. -/
+public theorem comparisonCut (value cut : Int) :
+    (value < cut ∨ cut ≤ value) ∧
+      (value ≤ cut ↔ value < cut + 1) ∧
+      (cut < value ↔ cut + 1 ≤ value) ∧
+      (∀ upper, value < cut → cut ≤ upper → value < upper) ∧
+      (∀ lower, lower ≤ cut → cut ≤ value → lower ≤ value) := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩ <;> omega
+
 /-- A checked integer divided by one is unchanged, and either unit divisor
 has zero remainder. -/
 public theorem unitDivisor (value : Int) :

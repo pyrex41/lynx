@@ -246,7 +246,30 @@
   _ _ _ _ _ _ _ -> false)
 
 (define sj.exact-return?
-  [ok Actual] Expected Context -> (= (sr.equal Actual Expected Context true) yes)
+  [ok Actual] Expected Context -> (sj.same-return-value? Actual Expected Context)
+  _ _ _ -> false)
+
+\\ Return facts preserve representation, including any map ordering.
+\\ Integer literal equality follows only from checked adjacent cuts.
+(define sj.same-return-value?
+  Value Value _ -> true
+  Value [ev-int Number] Context ->
+    (and (= (sr.integer-status Value Context) yes)
+         (= (sr.bounded-integer-equality Value Number Context) yes))
+  [ev-int Number] Value Context ->
+    (and (= (sr.integer-status Value Context) yes)
+         (= (sr.bounded-integer-equality Value Number Context) yes))
+  [ev-cons AH AT] [ev-cons EH ET] Context ->
+    (and (sj.same-return-value? AH EH Context) (sj.same-return-value? AT ET Context))
+  [ev-tuple Actual] [ev-tuple Expected] Context ->
+    (sj.same-return-elements? Actual Expected Context)
+  _ _ _ -> false)
+
+(define sj.same-return-elements?
+  [] [] _ -> true
+  [Actual | ActualRest] [Expected | ExpectedRest] Context ->
+    (and (sj.same-return-value? Actual Expected Context)
+         (sj.same-return-elements? ActualRest ExpectedRest Context))
   _ _ _ -> false)
 
 \\ Auxiliary propositions are closed and refer only to known, validated calls.

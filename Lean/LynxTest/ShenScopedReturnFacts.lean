@@ -592,6 +592,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.apply_exact_call
     #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.ReturnValue.normalize_sound
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.evaluates_bounded_integer
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.normalize_return_claim
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ScopedReturnFacts.eliminate_scoped_witness_sound
     #[``propext, ``Quot.sound]

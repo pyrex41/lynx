@@ -55,6 +55,12 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [] [{lower} {upper}] [] '
                    f'{expected} [evaluate-known])', 'false')
 
+    def test_return_value_comparison_does_not_reorder_maps(self):
+        original = '[ev-map [[[ev-int "1"] [ev-atom "a"]] [[ev-int "2"] [ev-atom "b"]]]]'
+        reordered = '[ev-map [[[ev-int "2"] [ev-atom "b"]] [[ev-int "1"] [ev-atom "a"]]]]'
+        self.check(f'(sj.exact-return? [ok {original}] {original} [])', 'true')
+        self.check(f'(sj.exact-return? [ok {original}] {reordered} [])', 'false')
+
     def test_facts_are_proved_before_use_and_remain_lexically_scoped(self):
         a = '[returns "M" "a" [] [ev-atom "true"]]'
         b = '[returns "M" "b" [] [ev-atom "true"]]'

@@ -40,6 +40,16 @@ public abbrev ReturnJudgment (evaluates : Claim → Prop) :=
 @[expose] public def Evaluates (evaluate : Call → Evaluation Term) : Claim → Prop :=
   fun claim => evaluate claim.1 = .returned claim.2
 
+/-- Integer return facts may replace a successful result by a literal only when
+the established adjacent cuts force that exact literal. -/
+public theorem evaluates_bounded_integer {evaluate : Call → Evaluation Term}
+    {call : Call} {actual expected : Int}
+    (returned : Evaluates evaluate (call, .integer actual))
+    (lower : expected ≤ actual) (upper : actual < expected + 1) :
+    Evaluates evaluate (call, .integer expected) := by
+  have same : actual = expected := by omega
+  simpa only [same] using returned
+
 /-- The runtime supplies an exact equality test over resolved calls. Its
 soundness is a separate premise because `Term` intentionally has no generic
 `DecidableEq` instance. -/

@@ -683,6 +683,15 @@ defmodule Lynx.ShenTest do
         result === %{a: 6, b: 6, right: 1} and :erlang.get(:calls) === 2
       end
 
+      def wide() do
+        :erlang.put(:calls, 0)
+        left = %{shared: 9, a: 1, b: 2, c: 3, d: 4, e: 5, f: 6}
+        right = %{shared: 4, h: 8, i: 9, j: 10, k: 11, l: 12, m: 13}
+        folded = :maps.merge_with(&combine/3, left, right)
+        map_size(folded) === 13 and :maps.get(:shared, folded) === 5 and
+          :erlang.get(:calls) === 1
+      end
+
       def wrong(), do: not union()
 
       defp combine(_, left, right) do
@@ -693,9 +702,13 @@ defmodule Lynx.ShenTest do
 
     opts = [backend: :shen, cache: false]
 
-    for expectation <- [:intersection, :union] do
+    for {expectation, proof} <- [
+          {:intersection, "(all-dictionary-orders)"},
+          {:union, "(all-dictionary-orders)"},
+          {:wide, "(apply-normalize)"}
+        ] do
       assert Task.await(Task.async(fn -> apply(module, expectation, []) end)) == true
-      law = %{name: {expectation, []}, ensures: expectation, proof: "(all-dictionary-orders)"}
+      law = %{name: {expectation, []}, ensures: expectation, proof: proof}
       reports = Lynx.verify(beam, [law], opts)
       assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     end

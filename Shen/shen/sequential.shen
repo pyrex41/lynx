@@ -196,47 +196,58 @@
     [error "error" [ev-tuple [[ev-atom "case_clause"] Other]] State]
   Failure _ _ _ _ _ _ -> Failure)
 
-\\ OTP can iterate either operand, depending on map sizes. Give the
-\\ callbacks an order choice independent of ordinary map enumeration.
+\\ OTP can iterate either operand, depending on map sizes. Only shared
+\\ keys invoke callbacks. Enumerate their orders independently of ordinary
+\\ map enumeration, and add unmatched merge entries without dispatching.
 (define ss.map-combine
   "intersect_with" Files Combiner [ev-map Left] [ev-map Right] State Fuel ->
-    (ss.map-combine-pairs "intersect_with" Files Combiner Right []
-      (ss.ordered-map-pairs [map-combine-order "intersect_with" Left Right] (st.visible Left) State)
-      [] State Fuel)
+    (ss.map-combine-prepare "intersect_with" Files Combiner Left Right []
+      (ss.map-combine-plan "intersect_with" (st.visible Left) Right (ss.context State)) State Fuel)
     where (= (sr.function-arity Combiner) "3")
   "merge_with" Files Combiner [ev-map Left] [ev-map Right] State Fuel ->
-    (ss.map-combine-pairs "merge_with" Files Combiner Left Left
-      (ss.ordered-map-pairs [map-combine-order "merge_with" Left Right] (st.visible Right) State)
-      [] State Fuel)
+    (ss.map-combine-prepare "merge_with" Files Combiner Left Right Left
+      (ss.map-combine-plan "merge_with" (st.visible Right) Left (ss.context State)) State Fuel)
     where (= (sr.function-arity Combiner) "3")
   "intersect_with" Files Combiner Left Right State Fuel ->
     (ss.result (sr.map-intersect-with Files Combiner Left Right (ss.context State) Fuel) State)
   "merge_with" Files Combiner Left Right State Fuel ->
     (ss.result (sr.map-merge-with Files Combiner Left Right (ss.context State) Fuel) State))
+(define ss.map-combine-plan
+  _ unknown _ _ -> unknown
+  Operation [visible Visible] Other Context ->
+    (ss.map-combine-plan-pairs Operation Visible Other Context [] []))
+(define ss.map-combine-plan-pairs
+  _ [] _ _ Calls Extra -> [plan (reverse Calls) (reverse Extra)]
+  Operation [[Key Value] | More] Other Context Calls Extra ->
+    (ss.map-combine-plan-entry Operation (st.map-find Key Other Context)
+      [Key Value] More Other Context Calls Extra))
+(define ss.map-combine-plan-entry
+  _ unknown _ _ _ _ _ _ -> unknown
+  "intersect_with" absent _ More Other Context Calls Extra ->
+    (ss.map-combine-plan-pairs "intersect_with" More Other Context Calls Extra)
+  "merge_with" absent Pair More Other Context Calls Extra ->
+    (ss.map-combine-plan-pairs "merge_with" More Other Context Calls [Pair | Extra])
+  "intersect_with" [found Right] [Key Left] More Other Context Calls Extra ->
+    (ss.map-combine-plan-pairs "intersect_with" More Other Context [[Key Left Right] | Calls] Extra)
+  "merge_with" [found Left] [Key Right] More Other Context Calls Extra ->
+    (ss.map-combine-plan-pairs "merge_with" More Other Context [[Key Left Right] | Calls] Extra))
+(define ss.map-combine-prepare
+  _ _ _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
+  Operation Files Combiner Left Right Base [plan Calls Extra] State Fuel ->
+    (ss.map-combine-pairs Files Combiner (append Extra Base)
+      (ss.ordered-map-pairs [map-combine-order Operation Left Right] [visible Calls] State)
+      [] State Fuel))
 (define ss.map-combine-pairs
-  _ _ _ _ Base [ordered []] Acc State _ ->
+  _ _ Base [ordered []] Acc State _ ->
     [ok [ev-map (append (reverse Acc) Base)] State]
-  _ _ _ _ _ [ordered [_ | _]] _ _ Fuel -> [blocked "fuel-exhausted"] where (<= Fuel 0)
-  Operation Files Combiner Other Base [ordered [[Key Value] | More]] Acc State Fuel ->
-    (ss.map-combine-entry Operation (st.map-find Key Other (ss.context State))
-      Files Combiner [Key Value] Other Base More Acc State (- Fuel 1))
-  _ _ _ _ _ Failure _ _ _ -> Failure)
-(define ss.map-combine-entry
-  _ unknown _ _ _ _ _ _ _ _ _ -> [blocked "symbolic map key comparison is undecided"]
-  "intersect_with" absent Files Combiner _ Other Base More Acc State Fuel ->
-    (ss.map-combine-pairs "intersect_with" Files Combiner Other Base [ordered More] Acc State Fuel)
-  "merge_with" absent Files Combiner Pair Other Base More Acc State Fuel ->
-    (ss.map-combine-pairs "merge_with" Files Combiner Other Base [ordered More] [Pair | Acc] State Fuel)
-  "intersect_with" [found Right] Files Combiner [Key Left] Other Base More Acc State Fuel ->
+  Files Combiner Base [ordered [[Key Left Right] | More]] Acc State Fuel ->
     (ss.map-combine-after (ss.map-callback Files Combiner [Key Left Right] State Fuel)
-      "intersect_with" Files Combiner Key Other Base More Acc Fuel)
-  "merge_with" [found Left] Files Combiner [Key Right] Other Base More Acc State Fuel ->
-    (ss.map-combine-after (ss.map-callback Files Combiner [Key Left Right] State Fuel)
-      "merge_with" Files Combiner Key Other Base More Acc Fuel))
+      Files Combiner Key Base More Acc (- Fuel 1))
+  _ _ _ Failure _ _ _ -> Failure)
 (define ss.map-combine-after
-  [ok Value State] Operation Files Combiner Key Other Base More Acc Fuel ->
-    (ss.map-combine-pairs Operation Files Combiner Other Base [ordered More] [[Key Value] | Acc] State Fuel)
-  Failure _ _ _ _ _ _ _ _ _ -> Failure)
+  [ok Value State] Files Combiner Key Base More Acc Fuel ->
+    (ss.map-combine-pairs Files Combiner Base [ordered More] [[Key Value] | Acc] State Fuel)
+  Failure _ _ _ _ _ _ _ -> Failure)
 
 (define ss.context
   [sequential _ _ _ _ Context] -> Context)

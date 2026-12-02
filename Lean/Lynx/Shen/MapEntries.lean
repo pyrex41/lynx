@@ -360,6 +360,74 @@ public theorem intersect_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf 
   rw [run]
   simp [List.reduceOption, List.filterMap_map, Function.comp_def]
 
+private theorem lookup_append (left right : List (Term × Term)) (key : Term) :
+    Term.mapLookup (left ++ right) key = (Term.mapLookup left key).or (Term.mapLookup right key) := by
+  simp only [Term.mapLookup, List.find?_append]
+  cases left.find? (fun entry => Term.equalExact (Term.fuel key entry.1) key entry.1) <;> rfl
+
+/-- An effect-free merge callback gives the same exact map on every permitted
+enumeration of the right map. Original left entries are retained behind the
+combined bindings so collisions use the callback result. -/
+public theorem merge_firstBindings [Monad m] [LawfulMonad m] [MonadExceptOf Exception m]
+    [Dispatch m] (dispatcher : Dispatcher) (external : Bool) (moduleName functionName : String)
+    (captures : Array Term) (left : List (Term × Term)) {right : List (Term × Term)}
+    (combine : Term → Term → Term → Term)
+    (sameKey : ∀ a ∈ right, ∀ b ∈ right,
+      Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 = .eq → a.1 = b.1)
+    (callback : ∀ entry ∈ firstBindings right, ∀ value, Term.mapLookup left entry.1 = some value →
+      (Dispatch.dispatch dispatcher (.function external moduleName functionName 3 captures)
+        #[entry.1, value, entry.2] : m Term) = pure (combine entry.1 value entry.2)) :
+    ∃ kept,
+      let expected := Term.map (((firstBindings right).map fun entry =>
+        match Term.mapLookup left entry.1 with
+        | some value => (entry.1, combine entry.1 value entry.2)
+        | none => entry) ++ left)
+      Term.equalExact (Term.fuel expected (.map kept)) expected (.map kept) = true ∧
+      Erlang.maps.«merge_with/3» (m := m) dispatcher
+        (.function external moduleName functionName 3 captures) (.map left) (.map right) = pure (.map kept) := by
+  let combiner := Term.function external moduleName functionName 3 captures
+  let select (entry : Term × Term) :=
+    match Term.mapLookup left entry.1 with
+    | some value => (entry.1, combine entry.1 value entry.2)
+    | none => entry
+  let step (entry : Term × Term) : m (Term × Term) :=
+    match Term.mapLookup left entry.1 with
+    | some value =>
+      (fun result => (entry.1, result)) <$> Dispatch.dispatch dispatcher combiner #[entry.1, value, entry.2]
+    | none => pure entry
+  have ordering := firstBindings_permutation sameKey
+  refine ⟨(Term.mapEntries right).map select ++ left, ?_, ?_⟩
+  · have keyPreserved (entry : Term × Term) : (select entry).1 = entry.1 := by
+      simp only [select]
+      split <;> rfl
+    have distinct : ((firstBindings right).map select).Pairwise apart := by
+      rw [List.pairwise_map]
+      apply (firstBindings_distinct right).imp
+      intro a b different
+      simpa only [apart, keyPreserved] using different
+    rw [Term.equalExact_eq_decide]
+    apply decide_eq_true
+    apply Term.map_compareExact_eq_of_lookup
+    intro key
+    rw [lookup_append, lookup_append, lookup_permutation distinct (ordering.map select) key]
+    cases (Term.mapLookup ((Term.mapEntries right).map select) key).or
+        (Term.mapLookup left key) with
+    | none => exact .none
+    | some value => exact .some (by simp)
+  have run : (Term.mapEntries right).mapM step = pure ((Term.mapEntries right).map select) := by
+    apply mapM_of_pure
+    intro entry member
+    cases lookup : Term.mapLookup left entry.1 with
+    | none => simp [step, select, lookup]
+    | some value =>
+      have result := callback entry (ordering.mem_iff.mpr member) value lookup
+      simp [step, combiner, select, lookup, result]
+  change (do
+    let kept ← (Term.mapEntries right).mapM step
+    pure (Term.map (kept ++ left))) = _
+  rw [run]
+  simp
+
 private def exactKey : Setoid Term where
   r key other := Term.compareExact (Term.fuel key other) key other = .eq
   iseqv := ⟨fun _ => by simp, Term.compareExact_eq_symm, Term.compareExact_eq_trans⟩

@@ -20,6 +20,7 @@ public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
 public import Lynx.Shen.GeneratedDecoderInvert
 public import Lynx.Shen.CoreValueArity
+public import Lynx.Shen.ReplayTransport
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1485,6 +1486,37 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayDecision.instReprTest",
   "Lynx.Shen.ReplayDecision.instReprTree",
   "Lynx.Shen.ReplayDecision.test",
+  "Lynx.Shen.ReplayTransport.Decoded",
+  "Lynx.Shen.ReplayTransport.Decoded.cons",
+  "Lynx.Shen.ReplayTransport.Decoded.nil",
+  "Lynx.Shen.ReplayTransport.Decoded.symbol",
+  "Lynx.Shen.ReplayTransport.Decoded.text",
+  "Lynx.Shen.ReplayTransport.Entries",
+  "Lynx.Shen.ReplayTransport.Entries.cons",
+  "Lynx.Shen.ReplayTransport.Entries.nil",
+  "Lynx.Shen.ReplayTransport.Items",
+  "Lynx.Shen.ReplayTransport.Items.cons",
+  "Lynx.Shen.ReplayTransport.Items.nil",
+  "Lynx.Shen.ReplayTransport.Value",
+  "Lynx.Shen.ReplayTransport.Value.array",
+  "Lynx.Shen.ReplayTransport.Value.false",
+  "Lynx.Shen.ReplayTransport.Value.integer",
+  "Lynx.Shen.ReplayTransport.Value.null",
+  "Lynx.Shen.ReplayTransport.Value.object",
+  "Lynx.Shen.ReplayTransport.Value.text",
+  "Lynx.Shen.ReplayTransport.Value.true",
+  "Lynx.Shen.ReplayTransport.Wire",
+  "Lynx.Shen.ReplayTransport.Wire.bytes",
+  "Lynx.Shen.ReplayTransport.Wire.cons",
+  "Lynx.Shen.ReplayTransport.Wire.nil",
+  "Lynx.Shen.ReplayTransport.Wire.symbol",
+  "Lynx.Shen.ReplayTransport.decode",
+  "Lynx.Shen.ReplayTransport.encode",
+  "Lynx.Shen.ReplayTransport.encodeEntries",
+  "Lynx.Shen.ReplayTransport.encodeItems",
+  "Lynx.Shen.ReplayTransport.expected",
+  "Lynx.Shen.ReplayTransport.expectedEntries",
+  "Lynx.Shen.ReplayTransport.expectedItems",
   "Lynx.Shen.ReturnGoal",
   "Lynx.Shen.ReturnGoal.Holds",
   "Lynx.Shen.ReturnGoal.Specializes",

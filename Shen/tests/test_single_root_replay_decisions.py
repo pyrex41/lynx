@@ -30,12 +30,15 @@ class ReplayDecisionTests(unittest.TestCase):
         for row in inputs:
             arguments = " ".join("true" if x else "false" for x in row)
             forms.append(f"(crg.decision {arguments})")
-        forms += [f"(crg.decrement {n})" for n in (0, 1, 2, 50)]
+        forms += [f"(crg.decrement {n})" for n in (-1, 0, 1, 2, 50)]
+        forms += ['(crg.atom-goal "ok" "ok")', '(crg.atom-goal "ok" "wrong")']
         expression = "(do (set *hush* false) (pr (ca.json [" + " ".join(forms) + "])))"
         command = [str(HOST), "eval", "-q", "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
                    "-l", str(ROOT / "Shen/shen/single_root_replay_decision.shen"),
+                   "-l", str(ROOT / "Shen/shen/single_root_replay_decrement.shen"),
+                   "-l", str(ROOT / "Shen/shen/single_root_replay_atom_goal.shen"),
                    "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]
         result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
         output = result.stdout.strip().splitlines()[-1]
         parsed, _ = json.JSONDecoder().raw_decode(output)
-        self.assertEqual(parsed, [expected(*row) for row in inputs] + [0, 0, 1, 49])
+        self.assertEqual(parsed, [expected(*row) for row in inputs] + [0, 0, 0, 1, 49, True, False])

@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedDecisionSource
+import Lynx.Shen.GeneratedPrimitiveSource
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -149,9 +149,22 @@ example : Lynx.Shen.GeneratedShenSyntax.runPickSource 2 [.symbol "first", .symbo
   rw [Lynx.Shen.GeneratedShenSyntax.pick_source_exact]
   rfl
 
+/-- The exact helper bodies clamp negative fuel and reject unequal goals. -/
+example : Lynx.Shen.GeneratedShenSyntax.runDecrementSource (-1) = some (.integer 0) := by
+  exact Lynx.Shen.GeneratedShenSyntax.decrement_source_nonpositive (-1) (by decide)
+example : Lynx.Shen.GeneratedShenSyntax.runAtomGoalSource "ok" "wrong" = some (.symbol "false") := by
+  rw [Lynx.Shen.GeneratedShenSyntax.atomGoal_source_typed]
+  rfl
+
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedPrimitiveSource
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decrement_source_succ
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decrement_source_nonpositive
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.atomGoal_source_typed
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_decrement_contract
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_atomGoal_contract
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDecisionSource
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decision_source_exact
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_decision_continue

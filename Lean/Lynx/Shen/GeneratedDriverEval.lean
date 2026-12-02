@@ -66,6 +66,7 @@ end
 Repeated event variables are checked separately by `samePortableEvent`. -/
 @[expose] public def driverEquals (left right : SValue) : Bool :=
   match left, right with
+  | .string left, .string right => left == right
   | .list [], .list [] => true
   | _, .list [] => false
   | x, y => samePortableEvent x y
@@ -106,6 +107,10 @@ mutual
         let .integer x ← evalDriver external fuel left bindings | none
         let .integer y ← evalDriver external fuel right bindings | none
         pure (boolValue (x > y))
+      | .call "-" [left, right] => do
+        let .integer x ← evalDriver external fuel left bindings | none
+        let .integer y ← evalDriver external fuel right bindings | none
+        pure (.integer (x - y))
       | .call name args => do
         let values ← args.mapM (fun e => evalDriver external fuel e bindings)
         callDriver external fuel name values

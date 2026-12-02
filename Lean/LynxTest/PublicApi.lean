@@ -17,7 +17,7 @@ public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedDecisionSource
+public import Lynx.Shen.GeneratedPrimitiveSource
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1157,6 +1157,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.Syntax.token",
   "Lynx.Shen.GeneratedShenSyntax.Syntax.variable",
   "Lynx.Shen.GeneratedShenSyntax.Syntax.wildcard",
+  "Lynx.Shen.GeneratedShenSyntax.atomGoalProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.atomGoalSource",
   "Lynx.Shen.GeneratedShenSyntax.bind",
   "Lynx.Shen.GeneratedShenSyntax.bindDriver",
   "Lynx.Shen.GeneratedShenSyntax.boolValue",
@@ -1171,6 +1173,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.decisionSource",
   "Lynx.Shen.GeneratedShenSyntax.decisionValue",
   "Lynx.Shen.GeneratedShenSyntax.decodeDriverBool",
+  "Lynx.Shen.GeneratedShenSyntax.decrementProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.decrementSource",
   "Lynx.Shen.GeneratedShenSyntax.dispatchProcedure",
   "Lynx.Shen.GeneratedShenSyntax.dispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.driverEquals",
@@ -1243,7 +1247,9 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.returnRule",
   "Lynx.Shen.GeneratedShenSyntax.returnSource",
   "Lynx.Shen.GeneratedShenSyntax.run",
+  "Lynx.Shen.GeneratedShenSyntax.runAtomGoalSource",
   "Lynx.Shen.GeneratedShenSyntax.runDecisionSource",
+  "Lynx.Shen.GeneratedShenSyntax.runDecrementSource",
   "Lynx.Shen.GeneratedShenSyntax.runDispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.runDriverSource",
   "Lynx.Shen.GeneratedShenSyntax.runPickSource",
@@ -1270,6 +1276,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",
   "Lynx.Shen.GeneratedShenSyntax.withSourceDecision",
   "Lynx.Shen.GeneratedShenSyntax.withSourcePick",
+  "Lynx.Shen.GeneratedShenSyntax.withSourcePrimitives",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy.wait",
   "Lynx.Shen.HandleRuleSpec.MailboxExpr",

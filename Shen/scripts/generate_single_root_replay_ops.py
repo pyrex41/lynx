@@ -10,6 +10,8 @@ SHEN = ROOT / "Shen/shen/single_root_replay_generated.shen"
 LEAN = ROOT / "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"
 SHEN_RECEIVE = {name: ROOT / f"Shen/shen/single_root_replay_{name}.shen"
                 for name in ("select", "keep", "received", "receive")}
+SHEN_DECREMENT = ROOT / "Shen/shen/single_root_replay_decrement.shen"
+SHEN_ATOM_GOAL = ROOT / "Shen/shen/single_root_replay_atom_goal.shen"
 SHEN_DECISION = ROOT / "Shen/shen/single_root_replay_decision.shen"
 SHEN_PICK = ROOT / "Shen/shen/single_root_replay_pick.shen"
 SHEN_STEPS = ROOT / "Shen/shen/single_root_replay_steps.shen"
@@ -285,6 +287,12 @@ def split_root_rules(source):
     end = source.index("\n\n", start) + 1
     decision = source[start:end]
     source = source[:start] + source[end:]
+    helpers = {}
+    for name in ("decrement", "atom-goal"):
+        start = source.index("(define crg." + name + "\n")
+        end = source.index("\n\n", start) + 1
+        helpers[name] = source[start:end]
+        source = source[:start] + source[end:]
     output = {}
     for name in ("self", "send", "return", "handle"):
         header = "(define crg.root-" + name + "\n"
@@ -309,7 +317,7 @@ def split_root_rules(source):
     start = source.index("(define crg.steps\n")
     steps = source[start:]
     source = source[:start].rstrip() + "\n"
-    return source, output["self"], output["send"], output["return"], output["handle"], receive, steps, pick, decision
+    return source, output["self"], output["send"], output["return"], output["handle"], receive, steps, pick, decision, helpers
 
 
 def unique_object(pairs):
@@ -324,11 +332,11 @@ def unique_object(pairs):
 def main():
     spec = json.loads(SPEC.read_text(), object_pairs_hook=unique_object)
     shen, lean = render(spec)
-    shen, self_rule, send_rule, return_rule, handle_rule, receive_rule, steps, pick, decision = split_root_rules(shen)
-    outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps), (SHEN_PICK, pick), (SHEN_DECISION, decision), (LEAN, lean)]
+    shen, self_rule, send_rule, return_rule, handle_rule, receive_rule, steps, pick, decision, helpers = split_root_rules(shen)
+    outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps), (SHEN_PICK, pick), (SHEN_DECISION, decision), (SHEN_DECREMENT, helpers["decrement"]), (SHEN_ATOM_GOAL, helpers["atom-goal"]), (LEAN, lean)]
     if sys.argv[1:] in (["--check"], ["--check-shen"]):
         if sys.argv[1:] == ["--check-shen"]:
-            outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps), (SHEN_PICK, pick), (SHEN_DECISION, decision)]
+            outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps), (SHEN_PICK, pick), (SHEN_DECISION, decision), (SHEN_DECREMENT, helpers["decrement"]), (SHEN_ATOM_GOAL, helpers["atom-goal"])]
         stale = [str(path.relative_to(ROOT)) for path, content in outputs if not path.exists() or path.read_text() != content]
         if stale:
             raise SystemExit("stale replay operations: " + ", ".join(stale))

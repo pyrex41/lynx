@@ -194,6 +194,12 @@
     (cn "certificate does not prove the original Lynx theorem: "
         (cn Module (cn "." (cn Name (cn "/" (str Arity)))))))
 
+(define sk.integer-split-variable?
+  Variable Params Refinements ->
+    (let Status (sr.refinement Variable Refinements)
+      (or (= Status bound)
+          (and (= Status unknown) (element? Variable Params)))))
+
 (define sk.rule
   Files [law _ Params _ Expectation] _ Refinements [normalize] ->
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))
@@ -202,12 +208,11 @@
     (sk.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements))
   Files [law Key Params Requirement Expectation] Checked Refinements
     [cases-integer Variable IntegerProof OtherProof] ->
-    (and (element? Variable Params)
-      (and (not (sk.refined? Variable Refinements))
-        (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                     [[Variable integer] | Refinements] IntegerProof)
-             (sk.rule Files [law Key Params Requirement Expectation] Checked
-                     [[Variable noninteger] | Refinements] OtherProof))))
+    (and (sk.integer-split-variable? Variable Params Refinements)
+      (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                    [[Variable integer] | Refinements] IntegerProof)
+           (sk.rule Files [law Key Params Requirement Expectation] Checked
+                    [[Variable noninteger] | Refinements] OtherProof)))
   \\ The third branch includes every non-nil, non-cons Term, including
   \\ integers, atoms, tuples, maps and runtime-only constructors. Fresh
   \\ head/tail names denote arbitrary Terms, including improper tails.

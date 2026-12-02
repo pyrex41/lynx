@@ -102,6 +102,7 @@
 (define sn.bad -> [error "error" [ev-atom "badarith"]])
 (define sn.numeric
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
+  "+" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
   "+" [Value] Context ->
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (if (sr.nonnumeric? Value) (sn.bad)
@@ -109,10 +110,15 @@
   "+" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A B)]]
   "+" [Left Right] Context -> (sn.add Left Right Context)
   "-" [[ev-int A]] _ -> [ok [ev-int (sn.negate A)]]
+  "-" [[ev-float Sign Exp Fraction]] _ ->
+    [ok [ev-float (if (= Sign jtrue) jfalse jtrue) Exp Fraction]]
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "abs" [[ev-int A]] _ -> [ok [ev-int (sn.mag A)]]
+  "abs" [[ev-float _ Exp Fraction]] _ -> [ok [ev-float jfalse Exp Fraction]]
   "abs" [Value] _ -> (sn.rounding-unknown Value)
+  Op [[ev-float Sign Exp Fraction]] _ -> (sn.round-float Op Sign Exp Fraction)
+    where (element? Op ["floor" "ceil" "round" "trunc"])
   Op [Value] Context ->
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value))
@@ -268,6 +274,32 @@
   N Count -> (sn.left-shift-mag (sn.double-mag N) (- Count 1)))
 \\ A finite binary64 is a signed significand times a power of two.
 \\ Compare integer values using decimal string arithmetic without host floats.
+(define sn.round-float
+  Op Sign Exponent Fraction ->
+    (let Negative (= Sign jtrue)
+         Significand (if (= Exponent "0") Fraction (sn.add-mag Fraction "4503599627370496"))
+         Power (if (= Exponent "0") -1074 (- (sn.small-from-mag Exponent) 1075))
+         Rounded (sn.round-float-mag Op Negative Significand Power)
+      [ok [ev-int (if Negative (sn.negate Rounded) Rounded)]]))
+
+(define sn.round-float-mag
+  _ _ "0" _ -> "0"
+  Op Negative Significand Power ->
+    (if (>= Power 0) (sn.left-shift-mag Significand Power)
+      (if (< Power -53)
+        (sn.round-float-parts Op Negative "0" true false)
+        (let Divisor (sn.left-shift-mag "1" (- 0 Power))
+             QR (sn.div-mag Significand Divisor)
+             Remainder (hd (tl QR))
+             HalfOrMore (not (= (sn.mag-compare (sn.double-mag Remainder) Divisor) lt))
+          (sn.round-float-parts Op Negative (hd QR) (not (= Remainder "0")) HalfOrMore)))))
+
+(define sn.round-float-parts
+  "floor" true Quotient true _ -> (sn.add-mag Quotient "1")
+  "ceil" false Quotient true _ -> (sn.add-mag Quotient "1")
+  "round" _ Quotient _ true -> (sn.add-mag Quotient "1")
+  _ _ Quotient _ _ -> Quotient)
+
 (define sn.equal-integer-float
   Integer Sign Exponent Fraction ->
     (if (= (sn.compare-integer-float Integer Sign Exponent Fraction) eq) yes no))

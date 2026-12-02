@@ -190,6 +190,33 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assertEqual(self.expr("[" + " ".join(comparisons[start:stop]) + "]").strip(),
                              "[" + " ".join(expected[start:stop]) + "]")
 
+    def test_binary64_rounding_handles_ties_and_subnormals(self):
+        from fractions import Fraction
+        from math import ceil, floor, trunc
+
+        values = (0.0, -0.0, 0.5, -0.5, 2.5, -2.5, 1.75, -1.75, 2.0**100,
+                  float.fromhex("0x0.0000000000001p-1022"),
+                  -float.fromhex("0x0.0000000000001p-1022"))
+        for value in values:
+            bits = int.from_bytes(struct.pack(">d", value), "big")
+            sign = "jtrue" if bits >> 63 else "jfalse"
+            term = f'[ev-float {sign} "{(bits >> 52) & 2047}" "{bits & ((1 << 52) - 1)}"]'
+            half_away = floor(abs(Fraction(value)) + Fraction(1, 2))
+            expected = (floor(value), ceil(value), trunc(value), -half_away if value < 0 else half_away)
+            operators = ("floor", "ceil", "trunc", "round")
+            expression = "[" + " ".join(f'(sn.builtin "{op}" [{term}] [])' for op in operators) + "]"
+            with self.subTest(value=value):
+                self.assertEqual(self.expr(expression).strip(),
+                                 "[" + " ".join(f"[ok [ev-int {n}]]" for n in expected) + "]")
+
+    def test_float_sign_operations_preserve_the_binary64_zero_encoding(self):
+        expression = ('[(sn.builtin "+" [[ev-float jtrue "0" "0"]] []) '
+                      '(sn.builtin "-" [[ev-float jtrue "0" "0"]] []) '
+                      '(sn.builtin "abs" [[ev-float jtrue "0" "0"]] [])]')
+        self.assertEqual(self.expr(expression).strip(),
+                         "[[ok [ev-float jtrue 0 0]] [ok [ev-float jfalse 0 0]] "
+                         "[ok [ev-float jfalse 0 0]]]")
+
     def test_integer_min_max_and_rounding_preserve_arbitrary_precision(self):
         low, high = -(2**200), 2**200
         self.assert_int_result("min", (high, low), low)

@@ -248,6 +248,7 @@ defmodule Lynx.ShenTest do
       def match_float(_), do: :other
       def loose(x, y), do: x == y
       def ordered(x, y), do: {x > y, y <= x, min(x, y), max(y, x)}
+      def rounded(x), do: {floor(x), ceil(x), trunc(x), round(x), abs(x)}
       def keyfind(key, field), do: :lists.keyfind(key, 1, [{field}])
 
       def ensures() do
@@ -258,7 +259,8 @@ defmodule Lynx.ShenTest do
           is_float(limit) and is_number(limit) and not loose(integer, limit) and
           keyfind(integer, limit) === {limit} and keyfind(limit, integer) === false and
           ordered(integer, limit) === {true, true, limit, integer} and
-          ordered(1.0, 1) === {false, true, 1.0, 1}
+          ordered(1.0, 1) === {false, true, 1.0, 1} and
+          rounded(-2.5) === {-3, -2, -2, -3, 2.5}
       end
       """)
 

@@ -20,7 +20,7 @@ public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
 public import Lynx.Shen.GeneratedInvalidDriver
 public import Lynx.Shen.CoreValueArity
-public import Lynx.Shen.ReplayTransportDriver
+public import Lynx.Shen.ReplayTransportTrace
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1497,6 +1497,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayTransport.Items",
   "Lynx.Shen.ReplayTransport.Items.cons",
   "Lynx.Shen.ReplayTransport.Items.nil",
+  "Lynx.Shen.ReplayTransport.OrderedStep",
   "Lynx.Shen.ReplayTransport.Value",
   "Lynx.Shen.ReplayTransport.Value.array",
   "Lynx.Shen.ReplayTransport.Value.false",
@@ -1520,10 +1521,15 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayTransport.expectedEntries",
   "Lynx.Shen.ReplayTransport.expectedItems",
   "Lynx.Shen.ReplayTransport.indexLexeme",
+  "Lynx.Shen.ReplayTransport.orderedStepNode",
+  "Lynx.Shen.ReplayTransport.orderedStepValue",
   "Lynx.Shen.ReplayTransport.stepValue",
   "Lynx.Shen.ReplayTransport.stepValueReversed",
   "Lynx.Shen.ReplayTransport.toSValue",
   "Lynx.Shen.ReplayTransport.toSValues",
+  "Lynx.Shen.ReplayTransport.traceItems",
+  "Lynx.Shen.ReplayTransport.traceNodes",
+  "Lynx.Shen.ReplayTransport.traceValue",
   "Lynx.Shen.ReturnGoal",
   "Lynx.Shen.ReturnGoal.Holds",
   "Lynx.Shen.ReturnGoal.Specializes",

@@ -223,83 +223,48 @@
   [ok [ev-atom "true"]] -> true
   _ -> false)
 
-\\ Universal, on-demand exploration of every reachable map iteration order.
-\\ Each recursive call re-evaluates the original zero-arity helper. A missing
-\\ choice is the only condition that branches; every leaf must return true.
+\\ Explore each reachable order before accepting the original closed law.
+\\ Each helper call costs one evaluation, including a call that asks for
+\\ a missing order. Both helpers see the same assignments.
 (define sk.map-orders
-  Files [Module Name] none Expectation ->
-    (sk.map-orders-eval Files Module Name [ensures Expectation] [[map-order-search]] 512 1000)
-  Files [Module Name] Requirement Expectation ->
-    (let Stage (if (= Requirement none) [ensures Expectation]
-                   [requires Requirement Expectation])
-      (sk.map-orders-eval Files Module Name Stage [[map-order-search]] 512 1000)))
+  Files none Expectation ->
+    (sk.map-orders-eval Files [ensures Expectation] [[map-order-search]] 512)
+  Files Requirement Expectation ->
+    (sk.map-orders-eval Files [requires Requirement Expectation] [[map-order-search]] 512))
 (define sk.map-orders-eval
-  Files Module Name Stage Context Remaining Fuel ->
-    (if (or (<= Remaining 0) (<= Fuel 0)) [failed budget]
-      (let Result (sk.map-orders-result (sk.map-orders-stage Files Stage Context Fuel)
-                    Files Module Name Stage Context (- Remaining 1) Fuel)
-        (sk.map-orders-charge Result))))
-(define sk.map-orders-stage
-  Files [requires [ReqModule ReqName] [EnsModule EnsName]] Context Fuel ->
-    (sr.eval-call Files ReqModule ReqName [] Context Fuel)
-  Files [ensures [Module Name]] Context Fuel ->
-    (sr.eval-call Files Module Name [] Context Fuel))
+  _ _ _ Remaining -> [failed budget] where (<= Remaining 0)
+  Files Stage Context Remaining ->
+    (sk.map-orders-charge
+      (sk.map-orders-result (sk.map-orders-call Files Stage Context)
+        Files Stage Context (- Remaining 1))))
+(define sk.map-orders-call
+  Files [requires [Module Name] _] Context -> (sr.eval-call Files Module Name [] Context 1000)
+  Files [ensures [Module Name]] Context -> (sr.eval-call Files Module Name [] Context 1000))
 (define sk.map-orders-charge
   [checked Runs] -> [checked (+ 1 Runs)]
-  [failed Reason] -> [failed Reason]
-  _ -> [failed evaluator])
+  Failure -> Failure)
 (define sk.map-orders-result
-  [need-map-order Key Visible] Files Module Name Stage Context Remaining Fuel ->
+  [need-map-order Key Visible] Files Stage Context Remaining ->
     (if (> (length Visible) 6) [failed map-size]
-      (let Permutations (st.map-permutations Visible)
-        (sk.map-orders-branches Permutations Key Files Module Name Stage Context Remaining Fuel 0)))
-  Result Files Module Name [requires Req Ensure] Context Remaining Fuel ->
-    (sk.map-orders-requirement Result Files Module Name Req Ensure Context Remaining Fuel)
-  [ok [ev-atom "true"]] _ _ _ [ensures _] _ _ _ -> [checked 0]
-  [ok _] _ _ _ [ensures _] _ _ _ -> [failed false]
-  [blocked Message] _ _ _ _ _ _ _ -> [failed [blocked Message]]
-  [error _ _] _ _ _ _ _ _ _ -> [failed error]
-  [ok _] _ _ _ _ _ _ _ -> [failed unexpected]
-  _ _ _ _ _ _ _ _ -> [failed leaf])
-(define sk.map-orders-requirement
-  [ok Value] Files Module Name Req Ensure Context Remaining Fuel ->
-    (let Truth (sr.equal Value [ev-atom "true"] Context true)
-      (if (= Truth yes) (sk.map-orders-ensure Files Module Name Ensure Context Remaining Fuel)
-        (if (sr.definitely-not-true? [ok Value] Context) [checked 0]
-          [failed undecided-requirement])))
-  [error Class Reason] _ _ _ _ _ _ _ _ ->
-    (if (sr.definitely-not-true? [error Class Reason] []) [checked 0]
-      [failed error-requirement])
-  [blocked Message] _ _ _ _ _ _ _ _ -> [failed [blocked Message]]
-  [error _ _] _ _ _ _ _ _ _ _ -> [failed error]
-  _ _ _ _ _ _ _ _ _ -> [failed invalid-requirement])
-(define sk.map-orders-ensure
-  Files Module Name Ensure Context Remaining Fuel ->
-    (if (<= Remaining 0) [failed branch-budget]
-      (let Result (sk.map-orders-result
-                    (sk.map-orders-stage Files [ensures Ensure] Context Fuel)
-                    Files Module Name [ensures Ensure] Context (- Remaining 1) Fuel)
-        (sk.map-orders-charge Result))))
+      (sk.map-orders-branches (st.map-permutations Visible)
+        Key Files Stage Context Remaining 0))
+  [ok [ev-atom "true"]] Files [requires _ Expectation] Context Remaining ->
+    (sk.map-orders-eval Files [ensures Expectation] Context Remaining)
+  Result _ [requires _ _] Context _ ->
+    (if (sr.definitely-not-true? Result Context) [checked 0] [failed requirement])
+  [ok [ev-atom "true"]] _ [ensures _] _ _ -> [checked 0]
+  _ _ _ _ _ -> [failed expectation])
 (define sk.map-orders-branches
-  [] _ _ _ _ _ _ _ _ Used -> [checked Used]
-  [Permutation | More] Key Files Module Name Stage Context Remaining Fuel Used ->
-    (if (<= Remaining 0) [failed branch-budget]
-      (let Result (sk.map-orders-eval Files Module Name
-                     Stage [[map-order-assignment Key Permutation] | Context] Remaining Fuel)
-        (sk.map-orders-next Result More Key Files Module Name Stage Context Remaining Fuel Used))))
+  [] _ _ _ _ _ Used -> [checked Used]
+  [Order | More] Key Files Stage Context Remaining Used ->
+    (let Result (sk.map-orders-eval Files Stage
+                   [[map-order-assignment Key Order] | Context] Remaining)
+      (sk.map-orders-next Result More Key Files Stage Context Remaining Used)))
 (define sk.map-orders-next
-  [checked ChildRuns] More Key Files Module Name Stage Context Remaining Fuel Used ->
-    (let NextRemaining (- Remaining ChildRuns)
-      (if (<= NextRemaining 0) [failed branch-budget]
-        (let Rest (sk.map-orders-branches More Key Files Module Name Stage Context
-                      NextRemaining Fuel (+ Used ChildRuns))
-          (sk.map-orders-accumulate Rest))))
-  [failed Reason] _ _ _ _ _ _ _ _ _ _ -> [failed Reason]
-  _ _ _ _ _ _ _ _ _ _ _ -> [failed child])
-(define sk.map-orders-accumulate
-  [checked Runs] -> [checked Runs]
-  [failed Reason] -> [failed Reason]
-  _ -> [failed branch])
+  [checked ChildRuns] More Key Files Stage Context Remaining Used ->
+    (sk.map-orders-branches More Key Files Stage Context
+      (- Remaining ChildRuns) (+ Used ChildRuns))
+  Failure _ _ _ _ _ _ _ -> Failure)
 (define sk.map-orders-verified?
   [checked _] -> true
   _ -> false)
@@ -391,7 +356,7 @@
   Files [law [_ _ 0] [] Requirement Expectation] _ [] [] [all-map-orders] ->
     (and (= (sk.helper-dispatches Files Requirement []) jfalse)
       (and (= (sk.helper-dispatches Files Expectation []) jfalse)
-        (sk.map-orders-verified? (sk.map-orders Files Expectation Requirement Expectation))))
+        (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation))))
   Files [law _ Params Requirement Expectation] _ Refinements Context [returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)

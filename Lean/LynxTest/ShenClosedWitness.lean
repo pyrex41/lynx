@@ -1,7 +1,7 @@
 module
 
 public meta import LynxTest.ProofAudit
-public import Lynx.Shen.GeneratedDecoderClassify
+public import Lynx.Shen.GeneratedInvalidDriver
 public import LynxTest.Fixtures.SelfRoundtripReplay
 
 namespace LynxTest.ShenClosedWitness
@@ -163,4 +163,6 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.event_source_inverts
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.index_source_classifies
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.event_source_classifies
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_driver_invalid_not_witness
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.driver_blocked_decoder
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

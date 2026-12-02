@@ -59,6 +59,11 @@ example : Lynx.Shen.MapPermutation.checkRuns (dynamicMapOrder false) 2 3 [] = so
 example : Lynx.Shen.MapPermutation.checkRuns (dynamicMapOrder true) 2 3 [] = none := by
   decide +kernel
 
+example : Lynx.Shen.MapPermutation.checkWithin (dynamicMapOrder false) 2 7 [] = true := by
+  decide +kernel
+example : Lynx.Shen.MapPermutation.checkWithin (dynamicMapOrder false) 2 6 [] = false := by
+  decide +kernel
+
 private def requiresFirstOrder : List (Nat × List Nat) →
     Lynx.Shen.MapPermutation.Decision Nat Nat
   | [] => .choose 0 [1, 2]

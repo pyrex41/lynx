@@ -248,6 +248,28 @@ public theorem check_resolves {evaluate : List (Key × List Entry) → Decision 
     | choose key visible =>
       exact .choose decision (.refl visible) (ih (check_choice checked decision (.refl visible)))
 
+/-- Limit both the depth and total number of evaluations. The depth limit
+ensures that counting also terminates when an evaluator keeps asking for orders. -/
+@[expose] public def checkWithin
+    (evaluate : List (Key × List Entry) → Decision Key Entry)
+    (maxEntries budget : Nat) (assignments : List (Key × List Entry)) : Bool :=
+  match checkRuns evaluate maxEntries budget assignments with
+  | some runs => runs ≤ budget
+  | none => false
+
+/-- A bounded success admits a measured search within budget and satisfies
+the same universal decision as the reference checker. -/
+public theorem checkWithin_sound
+    {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries budget assignments}
+    (checked : checkWithin evaluate maxEntries budget assignments = true) :
+    ∃ runs ≤ budget, checkRuns evaluate maxEntries budget assignments = some runs ∧
+      check evaluate maxEntries budget assignments = true := by
+  cases counted : checkRuns evaluate maxEntries budget assignments with
+  | none => simp [checkWithin, counted] at checked
+  | some runs =>
+    exact ⟨runs, by simpa [checkWithin, counted] using checked, rfl, checkRuns_sound counted⟩
+
 /-- Evaluate the implication using the same assignments for the precondition
 and expectation. An undecided precondition never discharges the law. -/
 @[expose] public def conditional

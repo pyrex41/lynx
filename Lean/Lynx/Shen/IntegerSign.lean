@@ -72,7 +72,39 @@ public theorem singletonInterval (value lower : Int) (lo : lower ≤ value)
 public theorem subtractInteger (value amount : Int) :
     Erlang.erlang.«-/2» (.integer value) (.integer amount) =
       Erlang.erlang.«+/2» (.integer value) (.integer (-amount)) := by
-  simp [Erlang.erlang.«-/2», Int.sub_eq_add_neg]
+  simp [Int.sub_eq_add_neg]
+
+/-- The numeric part of the return checker's induction rule. A scoped
+induction hypothesis can only be applied to a positive decrement whose
+result remains nonnegative. The base and step are supplied as semantic proofs. -/
+public theorem nonnegativeInduction (predicate : Int → Prop) (base : predicate 0)
+    (step : ∀ index, 0 < index →
+      (∀ decrement, 0 < decrement → decrement ≤ index → predicate (index - decrement)) →
+      predicate index) :
+    ∀ index, 0 ≤ index → predicate index := by
+  have natural (index : Nat) : predicate (index : Int) := by
+    induction index using Nat.strongRecOn with
+    | ind index ih =>
+      by_cases zero : index = 0
+      · simpa [zero] using base
+      · apply step (index : Int) (by omega)
+        intro decrement positive within
+        have remaining : 0 ≤ (index : Int) - decrement := by omega
+        have smaller : ((index : Int) - decrement).toNat < index := by omega
+        simpa only [Int.toNat_of_nonneg remaining] using ih _ smaller
+  intro index nonnegative
+  simpa only [Int.toNat_of_nonneg nonnegative] using natural index.toNat
+
+/-- Return facts established by the base and decreasing step are valid for
+every nonnegative input, including when the evaluator can raise. -/
+public theorem nonnegativeReturnInduction {Error Value : Type}
+    (evaluate : Int → Except Error Value) (expected : Int → Value)
+    (base : evaluate 0 = .ok (expected 0))
+    (step : ∀ index, 0 < index → (∀ decrement, 0 < decrement → decrement ≤ index →
+      evaluate (index - decrement) = .ok (expected (index - decrement))) →
+      evaluate index = .ok (expected index)) :
+    ∀ index, 0 ≤ index → evaluate index = .ok (expected index) :=
+  nonnegativeInduction (fun index => evaluate index = .ok (expected index)) base step
 
 /-- A checked integer divided by one is unchanged, and either unit divisor
 has zero remainder. -/

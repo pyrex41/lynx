@@ -814,6 +814,8 @@
   "Erlang.erlang" "is_map_key" 2 -> true
   "Erlang.erlang" "is_pid" 1 -> true
   "Erlang.erlang" "is_reference" 1 -> true
+  "Erlang.erlang" "node" 0 -> true
+  "Erlang.erlang" "node" 1 -> true
   "Erlang.erlang" "is_tuple" 1 -> true
   "Erlang.erlang" "is_atom" 1 -> true
   "Erlang.erlang" "is_list" 1 -> true
@@ -856,6 +858,12 @@
   "Erlang.erlang" "is_map_key" Args Context -> (st.builtin "Erlang.maps" "is_key" Args Context)
   "Erlang.erlang" "is_pid" [V] _ -> (st.known-shape-bool V pid)
   "Erlang.erlang" "is_reference" [V] _ -> (st.known-shape-bool V reference)
+  "Erlang.erlang" "node" [] _ -> [ok [ev-atom "nonode@nohost"]]
+  "Erlang.erlang" "node" [[ev-pid _]] _ -> [ok [ev-atom "nonode@nohost"]]
+  "Erlang.erlang" "node" [[ev-reference _]] _ -> [ok [ev-atom "nonode@nohost"]]
+  "Erlang.erlang" "node" [V] Context ->
+    (if (st.undecided-shape? V Context) [blocked "symbolic node argument is undecided"]
+      [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "is_tuple" [V] _ -> (st.known-shape-bool V tuple)
   "Erlang.erlang" "is_map" [V] _ -> (st.known-shape-bool V map)
   "Erlang.erlang" "is_atom" [[ev-atom _]] _ -> [ok [ev-atom "true"]]

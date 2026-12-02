@@ -132,6 +132,21 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('unicode-value', out)
         self.assertIn('absent', out)
 
+    def test_node_queries_distinguish_local_identity_from_invalid_and_symbolic_inputs(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.erlang" "node" [] []) '
+            '(st.builtin "Erlang.erlang" "node" [[ev-pid "root"]] []) '
+            '(st.builtin "Erlang.erlang" "node" [[ev-reference "1"]] []) '
+            '(st.builtin "Erlang.erlang" "node" [[ev-atom "root"]] []) '
+            '(st.builtin "Erlang.erlang" "node" [[ev-var "x"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-atom nonode@nohost]] [ok [ev-atom nonode@nohost]] '
+            '[ok [ev-atom nonode@nohost]] [error error [ev-atom badarg]] '
+            '[blocked symbolic node argument is undecided]]',
+        )
+
     def test_elixir_field_helpers_preserve_error_shape_and_block_unknown_receivers(self):
         out = self.eval(
             '[(st.builtin "Erlang.elixir_erl_pass" "no_parens_remote" '

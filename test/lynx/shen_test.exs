@@ -152,7 +152,8 @@ defmodule Lynx.ShenTest do
         :erlang.put(first, pid)
         second = make_ref()
         stored = :erlang.get(first)
-        is_pid(stored) and is_reference(second) and self() === stored and first !== second
+        is_pid(stored) and is_reference(second) and self() === stored and first !== second and
+          node() === :nonode@nohost and node(stored) === node() and node(second) === node()
       end
       """)
 

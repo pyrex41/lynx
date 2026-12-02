@@ -15,6 +15,7 @@ RECEIVE_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedReceiveSource.lean"
 DISPATCH_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedDispatch.lean"
 DRIVER_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedDriverSource.lean"
 PICK_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedPickSource.lean"
+DECISION_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedDecisionSource.lean"
 RULES = {
     "self": "single_root_replay_self.shen",
     "return": "single_root_replay_return.shen",
@@ -26,6 +27,7 @@ RULES = {
     "receive": "single_root_replay_receive.shen",
     "dispatch": "single_root_replay_steps.shen",
     "pick": "single_root_replay_pick.shen",
+    "decision": "single_root_replay_decision.shen",
 }
 DRIVER_NAMES = ("replay", "startRoute", "stepFound", "next", "stepRoute",
                 "transitionFound", "eventMatches", "selected", "selectionRoute", "finished")
@@ -47,6 +49,8 @@ MUTATIONS = (
     ("dispatch", "(crg.root-self State)", "(crg.root-send State)"),
     ("pick", "0 [Item | _]", "1 [Item | _]"),
     ("pick", "_ _ -> missing", "_ _ -> [found bad]"),
+    ("decision", "if Empty terminal", "if Empty fuel"),
+    ("decision", "if EventMatches continue-step mismatch", "if EventMatches mismatch continue-step"),
     ("replay", "(> Fuel 0)", "(> Fuel 1)"),
     ("startRoute", "[rejected fuel]", "[witness]"),
     ("stepRoute", "(crg.pick Index Steps)", "(crg.pick 0 Steps)"),
@@ -67,9 +71,10 @@ def main() -> None:
     check(DISPATCH_MODULE)
     check(DRIVER_MODULE)
     check(PICK_MODULE)
+    check(DECISION_MODULE)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        lines = ["module", "import Lynx.Shen.GeneratedDispatch", "import Lynx.Shen.GeneratedDriverSource", "import Lynx.Shen.GeneratedPickSource",
+        lines = ["module", "import Lynx.Shen.GeneratedDispatch", "import Lynx.Shen.GeneratedDriverSource", "import Lynx.Shen.GeneratedPickSource", "import Lynx.Shen.GeneratedDecisionSource",
                  "open Lynx.Shen.GeneratedShenSyntax", "set_option maxRecDepth 100000",
                  "set_option maxHeartbeats 0"]
         for index, (name, before, after) in enumerate(MUTATIONS):
@@ -80,7 +85,7 @@ def main() -> None:
             mutated.write_text(original.replace(before, after, 1))
             # Prove each changed source is rejected, rather than treating an
             # arbitrary Lean failure as evidence of a failed source check.
-            comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive", "dispatch", "pick", *DRIVER_NAMES}
+            comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive", "dispatch", "pick", "decision", *DRIVER_NAMES}
                           else "sourceMatches")
             definition = name + ("Procedure" if comparison == "procedureSourceMatches" else "Rule")
             lines += [f"example : {comparison} (include_str {json.dumps(str(mutated))}) {definition} = false := by",

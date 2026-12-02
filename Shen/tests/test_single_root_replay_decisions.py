@@ -33,6 +33,7 @@ class ReplayDecisionTests(unittest.TestCase):
         forms += [f"(crg.decrement {n})" for n in (0, 1, 2, 50)]
         expression = "(do (set *hush* false) (pr (ca.json [" + " ".join(forms) + "])))"
         command = [str(HOST), "eval", "-q", "-l", str(ROOT / "Shen/shen/single_root_replay_generated.shen"),
+                   "-l", str(ROOT / "Shen/shen/single_root_replay_decision.shen"),
                    "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]
         result = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
         output = result.stdout.strip().splitlines()[-1]

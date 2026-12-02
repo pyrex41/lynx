@@ -53,6 +53,7 @@ class ReplayGenerationTests(unittest.TestCase):
                              "Shen/spec/single_root_replay_ops.json",
                              "Shen/shen/single_root_replay_generated.shen",
                              "Shen/shen/single_root_replay_pick.shen",
+                             "Shen/shen/single_root_replay_decision.shen",
                              "Shen/shen/single_root_replay_self.shen",
                              "Shen/shen/single_root_replay_send.shen",
                              "Shen/shen/single_root_replay_handle.shen",

@@ -9,7 +9,7 @@ the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
-from the repository root. The audit invokes Lean directly on all five source modules,
+from the repository root. The audit invokes Lean directly on all six source modules,
 then kernel-checks a batch of theorems that each mutated rule fails the
 source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
@@ -45,6 +45,11 @@ or prove its event parser correct.
 The loaded `crg.pick` body is source-checked and interpreted for all natural
 indices and lists, including missing and unsupported indices. Installing this
 source model discharges the successful portable-index pick callback contract.
+
+The loaded `crg.decision` body is source-checked, and its bounded interpreter
+is proved equal to the shared typed decision for all 32 Boolean inputs.
+Installing that model discharges the successful-step and terminal decision
+callback contracts while preserving the source-pick callback.
 
 The ten loaded `cr.replay` driver and routing definitions have checked source
 identity and a bounded clause interpreter, including repeated-variable event

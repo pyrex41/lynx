@@ -6,7 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
-import Lynx.Shen.GeneratedPickSource
+import Lynx.Shen.GeneratedDecisionSource
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -152,6 +152,10 @@ example : Lynx.Shen.GeneratedShenSyntax.runPickSource 2 [.symbol "first", .symbo
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDecisionSource
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.decision_source_exact
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_decision_continue
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_decision_terminal
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedPickSource
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.pick_source_exact
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_pick_discharges

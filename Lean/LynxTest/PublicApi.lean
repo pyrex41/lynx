@@ -17,7 +17,7 @@ public import Lynx.Shen.DictionaryOrders
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedPickSource
+public import Lynx.Shen.GeneratedDecisionSource
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1167,6 +1167,10 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.chooseClause",
   "Lynx.Shen.GeneratedShenSyntax.chooseDriverClause",
   "Lynx.Shen.GeneratedShenSyntax.codeEncoding",
+  "Lynx.Shen.GeneratedShenSyntax.decisionProcedure",
+  "Lynx.Shen.GeneratedShenSyntax.decisionSource",
+  "Lynx.Shen.GeneratedShenSyntax.decisionValue",
+  "Lynx.Shen.GeneratedShenSyntax.decodeDriverBool",
   "Lynx.Shen.GeneratedShenSyntax.dispatchProcedure",
   "Lynx.Shen.GeneratedShenSyntax.dispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.driverEquals",
@@ -1239,6 +1243,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.returnRule",
   "Lynx.Shen.GeneratedShenSyntax.returnSource",
   "Lynx.Shen.GeneratedShenSyntax.run",
+  "Lynx.Shen.GeneratedShenSyntax.runDecisionSource",
   "Lynx.Shen.GeneratedShenSyntax.runDispatchSource",
   "Lynx.Shen.GeneratedShenSyntax.runDriverSource",
   "Lynx.Shen.GeneratedShenSyntax.runPickSource",
@@ -1263,6 +1268,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.stepRouteProcedure",
   "Lynx.Shen.GeneratedShenSyntax.transitionFoundProcedure",
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",
+  "Lynx.Shen.GeneratedShenSyntax.withSourceDecision",
   "Lynx.Shen.GeneratedShenSyntax.withSourcePick",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy",
   "Lynx.Shen.HandleRuleSpec.EmptyPolicy.wait",

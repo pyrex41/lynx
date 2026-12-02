@@ -18,6 +18,7 @@ REPLAY_SOURCES = (
     "single_root_probe.shen",
     "single_root_replay_generated.shen",
     "single_root_replay_pick.shen",
+    "single_root_replay_decision.shen",
     "single_root_replay_self.shen",
     "single_root_replay_send.shen",
     "single_root_replay_handle.shen",

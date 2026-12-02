@@ -139,6 +139,41 @@ public inductive MapResult (callbackReturns : Term → Term → Term → Prop)
       MapResult callbackReturns callback tail mappedTail →
       MapResult callbackReturns callback (.cons head tail) (.cons mappedHead mappedTail)
 
+/-- Relate the finite map-result derivation to a concrete evaluator. The
+equations are precisely the nil and cons clauses of the generated `map/2`;
+`callbackResult` must exhibit a successful evaluator result for every element
+and identify it with the result represented by `MapResult`. -/
+public theorem MapResult.evaluator_sound
+    (mapEval : Term → Except Exception Term)
+    (callbackEval : Term → Except Exception Term)
+    (callbackReturns : Term → Term → Term → Prop)
+    (callback : Term)
+    (mapNil : mapEval .nil = .ok .nil)
+    (mapCons : ∀ head tail,
+      mapEval (.cons head tail) = do
+        let mappedHead ← callbackEval head
+        let mappedTail ← mapEval tail
+        pure (.cons mappedHead mappedTail))
+    (callbackResult : ∀ head, ∃ mappedHead,
+      callbackReturns callback head mappedHead ∧ callbackEval head = .ok mappedHead)
+    (input : Term) (inputIsList : IsList input) :
+    ∃ mapped, MapResult callbackReturns callback input mapped ∧
+      mapEval input = .ok mapped ∧ IsList mapped := by
+  induction input using Lynx.Shen.termListInduct with
+  | nil =>
+      exact ⟨.nil, .nil, mapNil, .nil⟩
+  | cons head tail ih =>
+      cases inputIsList with
+      | cons tailIsList =>
+          obtain ⟨mappedTail, tailResult, tailEval, tailIsList⟩ := ih tailIsList
+          obtain ⟨mappedHead, headResult, headEval⟩ := callbackResult head
+          refine ⟨.cons mappedHead mappedTail, .cons headResult tailResult, ?_, .cons tailIsList⟩
+          simp [mapCons, headEval, tailEval]
+  | other value notNil notCons =>
+      cases inputIsList with
+      | nil => exact False.elim (notNil rfl)
+      | cons _ => exact False.elim (notCons _ _ rfl)
+
 public def CallbackReturns (callback input output : Term) : Prop :=
   (callback = identityCallback.term ∧ output = input) ∨
   (callback = wrapCallback.term ∧ output = .tuple #[input])

@@ -11,6 +11,7 @@
 (define sj.proposition?
   [returns Module Name Args _] ->
     (and (string? Module) (and (string? Name) (sj.list? Args)))
+  [exists Name Body] -> (and (string? Name) (sj.proposition? Body))
   [implies Antecedent Consequent] ->
     (and (sj.proposition? Antecedent) (sj.proposition? Consequent))
   _ -> false)
@@ -19,32 +20,80 @@
 \\ The accumulator is internal to the judgment, never certificate input.
 (define sj.derive
   Files Allowed Context Goal Proof ->
-    (sj.derive-scoped Files Allowed Context [] Goal Proof))
+    (sj.derive-scoped Files Allowed [] Context [] Goal Proof))
 
 (define sj.derive-scoped
-  Files Allowed Context Facts [implies Antecedent Consequent] [intro Proof] ->
-    (sj.derive-scoped Files Allowed [Antecedent | Context] Facts Consequent Proof)
-  _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
-  Files Allowed Context Facts Goal [apply Antecedent Function Argument] ->
+  Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
+    (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
+  Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
+    (and (sj.capture-free? Name Value Body)
+      (sj.derive-scoped Files Allowed Refinements Context Facts
+        (sj.substitute Name Value Body) Proof))
+  Files Allowed Refinements _ Facts [exists Name [returns Module Call Args [ev-var Name]]] [exists-evaluate] ->
+    (and (sj.allowed-call? Module Call Args Allowed)
+      (sj.success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)))
+  Files Allowed Refinements Context Facts Goal [exists-elim [exists Name Body] Fresh Proof Next] ->
+    (and (string? Fresh)
+      (and (sj.proposition? [exists Name Body])
+        (and (not (sj.occurs? Fresh [Goal Allowed Refinements Context Facts [exists Name Body]]))
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists Name Body] Proof)
+            (sj.derive-scoped Files Allowed Refinements
+              [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
+  _ _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
+  Files Allowed Refinements Context Facts Goal [apply Antecedent Function Argument] ->
     (and (sj.proposition? Antecedent)
-      (and (sj.derive-scoped Files Allowed Context Facts [implies Antecedent Goal] Function)
-           (sj.derive-scoped Files Allowed Context Facts Antecedent Argument)))
-  Files Allowed Context Facts Goal
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts [implies Antecedent Goal] Function)
+           (sj.derive-scoped Files Allowed Refinements Context Facts Antecedent Argument)))
+  Files Allowed Refinements Context Facts Goal
     [andalso-part Side [returns Module Name Args [ev-atom "true"]] Proof] ->
-    (and (sj.derive-scoped Files Allowed Context Facts
+    (and (sj.derive-scoped Files Allowed Refinements Context Facts
             [returns Module Name Args [ev-atom "true"]] Proof)
       (= Goal (sr.andalso-operand Files Module Name Args Side)))
-  Files Allowed Context Facts Goal [with-fact Fact Proof Body] ->
+  Files Allowed Refinements Context Facts Goal [with-fact Fact Proof Body] ->
     (and (sj.return? Fact)
-      (and (sj.derive-scoped Files Allowed Context Facts Fact Proof)
-           (sj.derive-scoped Files Allowed Context [Fact | Facts] Goal Body)))
-  Files Allowed Context Facts Goal [evaluate-with Fact Proof] ->
-    (sj.derive-scoped Files Allowed Context Facts Goal
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)
+           (sj.derive-scoped Files Allowed Refinements Context [Fact | Facts] Goal Body)))
+  Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
+    (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
-  Files Allowed _ Facts [returns Module Name Args Value] [evaluate] ->
+  Files Allowed Refinements _ Facts [returns Module Name Args Value] [evaluate] ->
     (and (element? [returns Module Name Args Value] Allowed)
-      (= (sr.eval-call-with-facts Files Module Name Args [] 1000 Facts) [ok Value]))
-  _ _ _ _ _ _ -> false)
+      (= (sr.eval-call-with-facts Files Module Name Args Refinements 1000 Facts) [ok Value]))
+  _ _ _ _ _ _ _ -> false)
+
+(define sj.allowed-call?
+  Module Name Args [[returns Module Name Args _] | _] -> true
+  Module Name Args [_ | More] -> (sj.allowed-call? Module Name Args More)
+  _ _ _ [] -> false)
+
+(define sj.success?
+  [ok _] -> true
+  _ -> false)
+
+(define sj.capture-free?
+  Name _ [exists Name _] -> true
+  Name Value [exists Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
+  Name Value [First | Rest] ->
+    (and (sj.capture-free? Name Value First) (sj.capture-free? Name Value Rest))
+  _ _ _ -> true)
+
+\\ Replace free symbolic values, respecting existential binders.
+(define sj.substitute
+  Name Value [ev-var Name] -> Value
+  Name _ [exists Name Body] -> [exists Name Body]
+  Name Value [exists Binder Body] ->
+    [exists Binder (sj.substitute Name Value Body)]
+  Name Value [First | Rest] ->
+    [(sj.substitute Name Value First) | (sj.substitute Name Value Rest)]
+  _ _ Other -> Other)
+
+(define sj.occurs?
+  Name Name -> true
+  Name [ev-var Name] -> true
+  Name [exists Name _] -> true
+  Name [First | Rest] -> (or (sj.occurs? Name First) (sj.occurs? Name Rest))
+  _ _ -> false)
 
 (define sj.return?
   [returns Module Name Args _] ->
@@ -58,5 +107,6 @@
 
 \\ Only the kernel constructs this context, from structural induction.
 (define sj.check-context
-  Files Allowed Context Goal Proof ->
-    (and (sj.proposition? Goal) (sj.derive Files Allowed Context Goal Proof)))
+  Files Allowed Refinements Context Goal Proof ->
+    (and (sj.proposition? Goal)
+      (sj.derive-scoped Files Allowed Refinements Context [] Goal Proof)))

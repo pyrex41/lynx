@@ -51,3 +51,26 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[intro [with-fact {b} [hypothesis] [hypothesis]]])', 'false')
         self.check(f'(sj.check [] [] [implies {a} {a}] '
                    f'[intro [with-fact [implies {a} {a}] [intro [hypothesis]] [hypothesis]]])', 'false')
+
+    def test_existential_witnesses_require_evidence_and_are_scoped(self):
+        call = '"Erlang.erlang" "is_integer" [[ev-int "2"]]'
+        actual = f'[returns {call} [ev-atom "true"]]'
+        existential = f'[exists "v" [returns {call} [ev-var "v"]]]'
+        self.check(f'(sj.check [] [{actual}] {existential} [exists-evaluate])', 'true')
+        self.check(f'(sj.check [] [] {existential} [exists-evaluate])', 'false')
+        self.check(f'(sj.check [] [{actual}] {existential} [exists-intro [ev-atom "true"] [evaluate]])', 'true')
+        self.check(f'(sj.check [] [{actual}] {existential} [exists-intro [ev-atom "false"] [evaluate]])', 'false')
+        proof = f'[exists-elim {existential} "fresh" [exists-evaluate] [exists-intro [ev-var "fresh"] [hypothesis]]]'
+        self.check(f'(sj.check [] [{actual}] {existential} {proof})', 'true')
+        forged = f'[returns {call} [ev-var "fresh"]]'
+        self.check(f'(sj.check [] [{actual}] {forged} [exists-elim {existential} "fresh" [exists-evaluate] [hypothesis]])', 'false')
+        self.check(f'(sj.check [] [{actual}] {existential} [exists-elim {existential} "fresh" [hypothesis] [exists-intro [ev-var "fresh"] [hypothesis]]])', 'false')
+
+    def test_integer_return_witness_uses_kernel_refinements(self):
+        call = '"Erlang.erlang" "+" [[ev-var "x"] [ev-int "1"]]'
+        allowed = f'[returns {call} [ev-atom "true"]]'
+        existential = f'[exists "value" [returns {call} [ev-var "value"]]]'
+        proof = f'[exists-elim {existential} "fresh" [exists-evaluate] [exists-intro [ev-var "fresh"] [hypothesis]]]'
+        self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {existential} {proof})', 'true')
+        self.check(f'(sj.check-context [] [{allowed}] [] [] {existential} {proof})', 'false')
+        self.check(f'(sj.check-context [] [{allowed}] [["fresh" integer] ["x" integer]] [] {existential} {proof})', 'false')

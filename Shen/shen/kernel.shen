@@ -237,7 +237,7 @@
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (sj.check-context Files (sk.return-allowed Premise Conclusion) Context
+      (sj.check-context Files (sk.return-allowed Premise Conclusion) Refinements Context
         (sk.return-goal Premise Conclusion) Proof))
   Files [law _ Params _ Expectation] _ Refinements _ [normalize] ->
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))

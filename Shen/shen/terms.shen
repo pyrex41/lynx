@@ -1167,6 +1167,7 @@
   "Erlang.maps" "remove" 2 -> true
   "Erlang.maps" "from_keys" 2 -> true
   "Erlang.maps" "from_list" 1 -> true
+  "Erlang.maps" "fold" 3 -> true
   _ _ _ -> false)
 
 (define st.builtin
@@ -1402,6 +1403,7 @@
   "Erlang.maps" "remove" [_ Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
   "Erlang.maps" "from_keys" [Keys Value] Context -> (st.map-from-keys Keys Value Context [])
   "Erlang.maps" "from_list" [List] Context -> (st.map-from-list List Context)
+  "Erlang.maps" "fold" [_ _ _] _ -> [blocked "maps:fold requires checked source callback dispatch"]
   "Erlang.erlang" _ _ _ -> [blocked "unsupported runtime primitive"]
   "Erlang.maps" _ _ _ -> [blocked "unsupported runtime primitive"]
   _ _ _ _ -> (sr.fail "unsupported module passed to term builtin"))

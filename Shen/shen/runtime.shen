@@ -670,10 +670,13 @@
         (if (sr.named-dispatch? Name (length Args))
           (sr.named-dispatch Files Name Args Context Fuel)
           (sr.builtin Name Args Context))
+        (if (and (= Module "Erlang.maps")
+                 (and (= Name "fold") (= (length Args) 3)))
+          (sr.map-fold Files (hd Args) (hd (tl Args)) (hd (tl (tl Args))) Context Fuel)
         (if (st.builtin? Module Name (length Args)) (st.builtin Module Name Args Context)
         (let Definition (sr.lookup-def Files Module Name (length Args))
              Env (sr.environment (sr.array (sr.get Definition "params")) Args)
-          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1)))))))
+          (sr.eval (sr.get Definition "body") Env Files Module Context (- Fuel 1))))))))
 
 (define sr.eval
   Node Env Files Module Context Fuel ->
@@ -820,6 +823,86 @@
           (sr.eval (sr.get Entry "body") Env Files
             (st.source-module (sr.get Entry "module")) Context Fuel))
         [blocked "function capture count does not match table entry"])))
+
+\\ Keep `maps:fold/3` within the checked pure function table. Map iteration
+\\ order is explored by the all-map-orders checker; other iterator encodings
+\\ whose Lean and OTP meanings differ remain blocked.
+(define sr.map-fold
+  Files Function Init Input Context Fuel ->
+    (if (= (sr.function-arity Function) "3")
+      (sr.map-fold-input Files Function Init Input Context Fuel)
+      (if (st.undecided-shape? Function Context)
+        [blocked "symbolic maps:fold function is undecided"]
+        [error "error" [ev-atom "badarg"]])))
+(define sr.function-arity
+  [ev-function _ _ _ Arity _] -> Arity
+  _ -> missing)
+(define sr.map-fold-input
+  Files Function Init [ev-map Pairs] Context Fuel ->
+    (sr.map-fold-map Files Function Init Pairs (st.visible Pairs) Context Fuel)
+  _ _ Init [ev-atom "none"] _ _ -> [ok Init]
+  _ _ _ [ev-tuple [_ _ _]] _ _ ->
+    [blocked "maps:fold tuple iterator differs between Lean and OTP"]
+  Files _ _ Input Context _ ->
+    (if (st.undecided-shape? Input Context)
+      [blocked "symbolic maps:fold input is undecided"]
+      (let PairList (sr.map-fold-pair-list-status Input)
+        (if (= PairList valid)
+          [blocked "maps:fold pair-list input differs between Lean and OTP"]
+          (if (= PairList unknown) [blocked "symbolic maps:fold iterator is undecided"]
+            [error "error" [ev-tuple [[ev-atom "badmap"] Input]]])))))
+(define sr.map-fold-pair-list-status
+  [ev-nil] -> valid
+  [ev-cons [ev-tuple [_ _]] Tail] -> (sr.map-fold-pair-list-tail (sr.map-fold-pair-list-status Tail))
+  [ev-cons [ev-var _] _] -> unknown
+  [ev-cons _ _] -> invalid
+  [ev-var _] -> unknown
+  _ -> invalid)
+(define sr.map-fold-pair-list-tail
+  valid -> valid
+  unknown -> unknown
+  invalid -> invalid)
+(define sr.map-fold-map
+  _ _ Init _ [visible []] _ _ -> [ok Init]
+  Files Function Init Pairs [visible [[Key Value]]] Context Fuel ->
+    (sr.map-fold-pairs Files Function [[Key Value]] Init Context Fuel)
+  _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
+  Files Function Init Pairs [visible Visible] Context Fuel ->
+    (let Selection (st.map-order-assignment Pairs Context)
+      (if (= Selection missing)
+        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+          [blocked "map fold order is unspecified"])
+        (sr.map-fold-pairs Files Function Selection Init Context Fuel))))
+(define sr.map-fold-pairs
+  _ _ [] Acc _ _ -> [ok Acc]
+  Files Function [[Key Value] | More] Acc Context Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sr.map-fold-after-callback
+        (sr.map-fold-callback Files Function [Key Value Acc] Context (- Fuel 1))
+        Files Function More Context (- Fuel 1))))
+(define sr.map-fold-callback
+  Files Function Args Context Fuel ->
+    (if (= (sr.function-external Function) jfalse)
+      (let Module (sr.function-module Function)
+           Name (sr.function-name Function)
+           Entry (st.find-fun-entry Module Name "3" Files)
+        (if (= Entry missing) [blocked "map fold callback is absent from the function table"]
+          (let ApplySafe (st.apply-fun-entry! Entry Files)
+            (sr.dynamic-call Files Function Args Context Fuel))))
+      [blocked "external maps:fold callbacks are unsupported"]))
+(define sr.function-external
+  [ev-function External _ _ _ _] -> External
+  _ -> missing)
+(define sr.function-module
+  [ev-function _ Module _ _ _] -> Module
+  _ -> missing)
+(define sr.function-name
+  [ev-function _ _ Name _ _] -> Name
+  _ -> missing)
+(define sr.map-fold-after-callback
+  [ok Acc] Files Function More Context Fuel ->
+    (sr.map-fold-pairs Files Function More Acc Context Fuel)
+  Result _ _ _ _ _ -> Result)
 
 (define sr.after-bind
   [ok Value] Binder Body Env Files Module Context Fuel ->

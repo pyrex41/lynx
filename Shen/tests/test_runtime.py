@@ -1303,6 +1303,91 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, module="Erlang.functions", name="call_bad_capture",
                    expected=node("blocked", "function capture count does not match table entry"))
 
+    def test_maps_fold_uses_checked_function_table_and_blocks_model_mismatches(self):
+        program = fixture()
+        source = program["files"][0]
+        source["imports"].append("Erlang.maps")
+        source["contents"].append(definition("fold_sum", 3,
+            remote("+", var(1), var(2))))
+        source["contents"].append(definition("fold_raises", 3,
+            {"kind": "raise", "class": "error", "reason": atom("fold_failure"), "span": []}))
+        callback = {"kind": "function", "external": False, "module": "subject",
+                    "name": "fold_callback", "arity": 3, "captures": [], "span": []}
+        table_entry = {
+            "module": "subject", "name": "fold_callback", "captures": [],
+            "args": [var("key"), var("value"), var("acc")],
+            "body": remote("fold_sum", var("key"), var("value"), var("acc"),
+                            module="Erlang.subject"),
+            "purity": "pure", "span": [],
+        }
+        raising_entry = {**table_entry, "name": "fold_raising_callback",
+                         "body": remote("fold_raises", var("key"), var("value"),
+                                         var("acc"), module="Erlang.subject")}
+        program["files"].append({
+            "module": "Erlang.program", "file": "program.erl",
+            "imports": ["Erlang.subject"],
+            "contents": [{"kind": "fun_table", "name": "fun_table",
+                          "entries": [table_entry, raising_entry], "span": []}],
+        })
+        entries = [(atom("a"), integer(7)), (atom("b"), integer(4))]
+        call = remote("fold", callback, integer(10),
+                      {"kind": "map", "entries": [], "span": []}, module="Erlang.maps")
+        program["files"][0]["contents"][0]["body"] = call
+        self.probe(program, expected=ok(value("int", "10")))
+        call["args"][2] = atom("none")
+        self.probe(program, expected=ok(value("int", "10")))
+
+        call["args"][2] = {"kind": "map", "entries": [
+            {"key": key, "value": item} for key, item in entries], "span": []}
+        # The leanJ map decoder stores source entries in reverse order.
+        pairs = [[value("atom", "b"), value("int", "4")],
+                 [value("atom", "a"), value("int", "7")]]
+        assignment = node("map-order-assignment", pairs, pairs)
+        self.probe(program, refinements=[assignment], expected=ok(value("int", "21")))
+        self.probe(program, refinements=[node("map-order-search")],
+                   expected=node("need-map-order", pairs, pairs))
+        self.probe(program, expected=node("blocked", "map fold order is unspecified"))
+
+        pair_list = cons({"kind": "tuple", "elements": [atom("a"), integer(7)], "span": []}, nil())
+        call["args"][2] = pair_list
+        self.probe(program, expected=node(
+            "blocked", "maps:fold pair-list input differs between Lean and OTP"))
+        call["args"][2] = {"kind": "tuple", "elements": [atom("a"), integer(7), nil()], "span": []}
+        self.probe(program, expected=node(
+            "blocked", "maps:fold tuple iterator differs between Lean and OTP"))
+
+        call["args"][0] = {**callback, "name": "fold_raising_callback"}
+        call["args"][2] = {"kind": "map", "entries": [
+            {"key": atom("a"), "value": integer(7)}], "span": []}
+        self.probe(program, expected=node("error", "error", value("atom", "fold_failure")))
+
+        call["args"][0] = {**callback, "arity": 2}
+        call["args"][2] = atom("not_a_map")
+        self.probe(program, expected=node("error", "error", value("atom", "badarg")))
+        call["args"][0] = callback
+        self.probe(program, expected=node("error", "error",
+            value("tuple", [value("atom", "badmap"), value("atom", "not_a_map")])))
+
+        symbolic_callback = fixture(1, remote("fold", var(0), integer(0), nil(),
+                                                module="Erlang.maps"))
+        symbolic_callback["files"][0]["imports"].append("Erlang.maps")
+        self.probe(symbolic_callback, [value("var", "callback")],
+                   expected=node("blocked", "symbolic maps:fold function is undecided"))
+
+        symbolic_input = fixture(1, remote("fold", callback, integer(0), var(0),
+                                           module="Erlang.maps"))
+        symbolic_input["files"][0]["imports"].append("Erlang.maps")
+        symbolic_input["files"][0]["contents"].append(definition(
+            "fold_sum", 3, remote("+", var(1), var(2))))
+        symbolic_input["files"].append({
+            "module": "Erlang.program", "file": "program.erl",
+            "imports": ["Erlang.subject"],
+            "contents": [{"kind": "fun_table", "name": "fun_table",
+                          "entries": [table_entry], "span": []}],
+        })
+        self.probe(symbolic_input, [value("var", "input")],
+                   expected=node("blocked", "symbolic maps:fold input is undecided"))
+
 
     def test_integer_witness_refines_a_nested_return_fact(self):
         program = fixture(1, bind(local("helper", var(0)), "v",

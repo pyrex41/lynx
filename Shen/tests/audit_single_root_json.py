@@ -137,6 +137,7 @@ def generated_steps(configs):
                              "-l", str(ROOT / "Shen/shen/single_root_replay_received.shen"),
                              "-l", str(ROOT / "Shen/shen/single_root_replay_receive.shen"),
                              "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
+                             "-l", str(ROOT / "Shen/shen/single_root_replay_steps.shen"),
                              "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"),
                              "-l", str(ROOT / "Shen/tests/generated_root_audit.shen"), "-e", expression],
                             cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)

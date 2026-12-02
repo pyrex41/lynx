@@ -12,11 +12,3 @@
 
 (define crg.decrement
   N -> (if (> N 0) (- N 1) 0))
-
-
-
-
-
-
-(define crg.steps
-  State -> (append (crg.root-self State) (append (crg.root-send State) (append (crg.root-receive State) (append (crg.root-return State) (append (crg.root-handle State) []))))))

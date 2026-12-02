@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[2]
 LEAN = ROOT / "Lean"
 MODULE = ROOT / "Lean/Lynx/Shen/GeneratedShenSource.lean"
 RECEIVE_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedReceiveSource.lean"
+DISPATCH_MODULE = ROOT / "Lean/Lynx/Shen/GeneratedDispatch.lean"
 RULES = {
     "self": "single_root_replay_self.shen",
     "return": "single_root_replay_return.shen",
@@ -21,6 +22,7 @@ RULES = {
     "keep": "single_root_replay_keep.shen",
     "received": "single_root_replay_received.shen",
     "receive": "single_root_replay_receive.shen",
+    "dispatch": "single_root_replay_steps.shen",
 }
 MUTATIONS = (
     ("self", "[self 0]", "[send 0]"),
@@ -36,6 +38,7 @@ MUTATIONS = (
     ("received", "[[Name Message] | Env]", "Env"),
     ("received", "_ _ _ _ _ _ -> []", "_ _ _ _ _ _ -> [bad]"),
     ("receive", "[atom Pattern]", "[pid 0]"),
+    ("dispatch", "(crg.root-self State)", "(crg.root-send State)"),
 )
 
 
@@ -47,9 +50,10 @@ def main() -> None:
     # Check the *actual* source inputs, independently of cached Lake outputs.
     check(MODULE)
     check(RECEIVE_MODULE)
+    check(DISPATCH_MODULE)
     with tempfile.TemporaryDirectory() as directory:
         root = Path(directory)
-        lines = ["module", "import Lynx.Shen.GeneratedReceiveSource",
+        lines = ["module", "import Lynx.Shen.GeneratedDispatch",
                  "open Lynx.Shen.GeneratedShenSyntax", "set_option maxRecDepth 100000",
                  "set_option maxHeartbeats 0"]
         for index, (name, before, after) in enumerate(MUTATIONS):
@@ -60,7 +64,7 @@ def main() -> None:
             mutated.write_text(original.replace(before, after, 1))
             # Prove each changed source is rejected, rather than treating an
             # arbitrary Lean failure as evidence of a failed source check.
-            comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive"}
+            comparison = ("procedureSourceMatches" if name in {"select", "keep", "received", "receive", "dispatch"}
                           else "sourceMatches")
             definition = name + ("Procedure" if comparison == "procedureSourceMatches" else "Rule")
             lines += [f"example : {comparison} (include_str {json.dumps(str(mutated))}) {definition} = false := by",

@@ -9,7 +9,7 @@ the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
-from the repository root. The audit invokes Lean directly on both source modules,
+from the repository root. The audit invokes Lean directly on all three source modules,
 then kernel-checks a batch of theorems that each mutated rule fails the
 source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
@@ -28,6 +28,12 @@ four separate loaded files. A bounded first-order clause interpreter proves
 that the recursive scan selects the first matching atom, keeps skipped messages
 in order, binds the result and agrees with the typed transition (or waits).
 The equality model is scoped to the generated atom-pattern comparison.
+
+The source-checked `crg.steps` dispatcher calls the five rule bodies in their
+actual order. Its bounded interpretation is proved equal to the encoded typed
+step list for every live state in the literal-code fragment, including states
+with both an instruction and a queued signal enabled. This is a model of the
+source language, not an executable Shen or reader refinement proof.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

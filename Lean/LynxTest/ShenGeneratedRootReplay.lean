@@ -4,6 +4,7 @@ import LynxTest.Fixtures.SelfRoundtripReplay
 import Lynx.Shen.GeneratedRootReplay
 import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
+import Lynx.Shen.GeneratedComposed
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -89,9 +90,34 @@ theorem fixture_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠
   rw [LynxTest.ShenSingleRootCore.generated_result dispatch inner]
   exact Lynx.Shen.GeneratedRootReplay.replay_reaches "hello" "hello" "hello" 5 LynxTest.SelfRoundtripReplay.trace _ _ _ hello replayed
 
+/-- A running instruction and a queued signal remain two ordered choices. -/
+private theorem source_dispatch_competing :
+    ∃ values, Lynx.Shen.GeneratedShenSyntax.runDispatchSource
+      (Lynx.Shen.GeneratedShenSyntax.modeledCall 28)
+      (Lynx.Shen.GeneratedShenSyntax.liveEncoding []
+        [.self "x", .returnValue (.literal (.atom "ok"))] [.atom "queued"] []) =
+        some (.list values) ∧ values.length = 2 := by
+  let valid : Lynx.Shen.RootStepSpec.LiteralCode
+      [.self "x", .returnValue (.literal (.atom "ok"))] :=
+    .self _ _ (.returnValue _)
+  let values := (Lynx.Shen.GeneratedShenSyntax.encodeMany Lynx.Shen.GeneratedShenSyntax.codeEncoding
+    (Lynx.Shen.RootStepSpec.run Lynx.Shen.SingleRootReplayGenerated.rootRules
+      (.live [] [.self "x", .returnValue (.literal (.atom "ok"))] [.atom "queued"] []))).getD []
+  refine ⟨values, ?_, ?_⟩
+  · have h := Lynx.Shen.GeneratedShenSyntax.composed_steps [] _ valid [.atom "queued"] []
+    simp only [List.length_nil, Nat.mul_zero, Nat.zero_add] at h
+    rw [← h]
+    rfl
+  · rfl
+
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDispatch
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedComposed
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.dispatch_correct
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.composed_steps
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenGeneratedRootReplay.source_dispatch_competing
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveSyntax
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveSource
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedReceiveProof

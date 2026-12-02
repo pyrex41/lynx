@@ -10,6 +10,7 @@ SHEN = ROOT / "Shen/shen/single_root_replay_generated.shen"
 LEAN = ROOT / "Lean/Lynx/Shen/SingleRootReplayGenerated.lean"
 SHEN_RECEIVE = {name: ROOT / f"Shen/shen/single_root_replay_{name}.shen"
                 for name in ("select", "keep", "received", "receive")}
+SHEN_STEPS = ROOT / "Shen/shen/single_root_replay_steps.shen"
 SHEN_HANDLE = ROOT / "Shen/shen/single_root_replay_handle.shen"
 SHEN_SEND = ROOT / "Shen/shen/single_root_replay_send.shen"
 SHEN_SELF = ROOT / "Shen/shen/single_root_replay_self.shen"
@@ -295,7 +296,10 @@ def split_root_rules(source):
     receive = {name: receive_source[positions[i]:positions[i + 1]]
                for i, name in enumerate(("select", "keep", "received", "receive"))}
     source = source[:start] + source[end:]
-    return source, output["self"], output["send"], output["return"], output["handle"], receive
+    start = source.index("(define crg.steps\n")
+    steps = source[start:]
+    source = source[:start].rstrip() + "\n"
+    return source, output["self"], output["send"], output["return"], output["handle"], receive, steps
 
 
 def unique_object(pairs):
@@ -310,11 +314,11 @@ def unique_object(pairs):
 def main():
     spec = json.loads(SPEC.read_text(), object_pairs_hook=unique_object)
     shen, lean = render(spec)
-    shen, self_rule, send_rule, return_rule, handle_rule, receive_rule = split_root_rules(shen)
-    outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (LEAN, lean)]
+    shen, self_rule, send_rule, return_rule, handle_rule, receive_rule, steps = split_root_rules(shen)
+    outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps), (LEAN, lean)]
     if sys.argv[1:] in (["--check"], ["--check-shen"]):
         if sys.argv[1:] == ["--check-shen"]:
-            outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE]]
+            outputs = [(SHEN, shen), (SHEN_SELF, self_rule), (SHEN_SEND, send_rule), (SHEN_RETURN, return_rule), (SHEN_HANDLE, handle_rule), *[(SHEN_RECEIVE[n], receive_rule[n]) for n in SHEN_RECEIVE], (SHEN_STEPS, steps)]
         stale = [str(path.relative_to(ROOT)) for path, content in outputs if not path.exists() or path.read_text() != content]
         if stale:
             raise SystemExit("stale replay operations: " + ", ".join(stale))

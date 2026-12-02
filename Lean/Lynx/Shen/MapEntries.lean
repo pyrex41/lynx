@@ -57,6 +57,45 @@ private theorem lookup_hit {entries : List (Term × Term)} {key : Term}
   rw [Term.equalExact_eq_decide] at hit
   exact ⟨entry, List.mem_of_find?_eq_some found, of_decide_eq_true hit, by rw [found]; rfl⟩
 
+/-- Permuting bindings with distinct exact keys preserves the value found by
+every query, including queries with a different representation of a key. -/
+public theorem lookup_permutation {left right : List (Term × Term)}
+    (distinct : left.Pairwise
+      (fun a b => Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 ≠ .eq))
+    (ordering : left.Perm right) (key : Term) :
+    Term.mapLookup left key = Term.mapLookup right key := by
+  have transfer (entry : Term × Term) (same : Term.compareExact (Term.fuel key entry.1) key entry.1 = .eq)
+      {entries : List (Term × Term)} (member : entry ∈ entries) :
+      (Term.mapLookup entries key).isSome = true := by
+    rw [Term.mapLookup_congr same entries]
+    exact lookup_present member
+  cases l : (Term.mapLookup left key).isSome <;> cases r : (Term.mapLookup right key).isSome
+  · cases leftValue : Term.mapLookup left key <;>
+      cases rightValue : Term.mapLookup right key <;> simp_all
+  · obtain ⟨entry, member, same, _⟩ := lookup_hit r
+    rw [transfer entry same (ordering.mem_iff.mpr member)] at l
+    contradiction
+  · obtain ⟨entry, member, same, _⟩ := lookup_hit l
+    rw [transfer entry same (ordering.mem_iff.mp member)] at r
+    contradiction
+  · obtain ⟨a, ma, qa, ha⟩ := lookup_hit l
+    obtain ⟨b, mb, qb, hb⟩ := lookup_hit r
+    have same := Term.compareExact_eq_trans (Term.compareExact_eq_symm qa) qb
+    rw [ha, hb, exact_unique distinct ma (ordering.mem_iff.mpr mb) same]
+
+/-- A permutation of bindings with distinct exact keys denotes the same map. -/
+public theorem exact_permutation {left right : List (Term × Term)}
+    (distinct : left.Pairwise
+      (fun a b => Term.compareExact (Term.fuel a.1 b.1) a.1 b.1 ≠ .eq))
+    (ordering : left.Perm right) :
+    Term.compareExact (Term.fuel (.map left) (.map right)) (.map left) (.map right) = .eq := by
+  apply Term.map_compareExact_eq_of_lookup
+  intro key
+  rw [lookup_permutation distinct ordering key]
+  cases Term.mapLookup right key with
+  | none => exact .none
+  | some value => exact .some (by simp)
+
 /-- If original keys are all distinct, every opaque enumeration is a
 permutation of the original list of bindings. -/
 public theorem permutation {entries : List (Term × Term)}

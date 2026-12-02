@@ -590,4 +590,22 @@ public theorem remote_exit_request_and_handle (state : State) (source target : L
   · simp [State.request, different]
   · cases normal : isNormal reason <;> simp [State.handle, State.exitSignal, nontrapping, normal]
 
+/-- Delivery to a live target appends behind its pending signals when the
+sender has no parked monitor; delivery to an inactive target is discarded.
+The sender's request returns `true` in both cases. -/
+public theorem remote_exit_delivery (state : State) (source target : Lynx.PID)
+    (reason : Lynx.Term) (next : Lynx.Term → Lynx.Result Lynx.Term)
+    (different : target ≠ source) (unparked : (state.process source).parked = none) :
+    state.request source next (.exit target reason true) =
+      .reply (.atom "true") (match state.record target with
+        | some process =>
+          if process.exiting.isNone then
+            state.set target { process with
+              queue := process.queue ++ [⟨source, .exit reason false false⟩] }
+          else state
+        | none => state) := by
+  cases recorded : state.record target <;>
+    simp [State.request, different, State.send, unparked, State.enqueue, State.fallback,
+      Kernel.append_eq, recorded]
+
 end Lynx.Shen.ConcurrentRefinement

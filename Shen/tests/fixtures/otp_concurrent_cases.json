@@ -42,6 +42,27 @@
       "otp_outcome": "normal",
       "shen": "[[spawn \"child\" [[self \"me\"] [exit [variable \"me\"] [literal [atom \"normal\"]]] [return [literal [atom \"survived\"]]]]] [return [literal [atom \"parent_done\"]]]]",
       "otp": "begin Parent=self(), {Pid,Ref}=spawn_monitor(fun()->exit(self(),normal),Parent!survived end), receive {'DOWN',Ref,process,Pid,normal}->receive survived->survived after 0->normal end end end"
+    },
+    {
+      "name": "self_receive_zero_handles_queued_signals_then_scans_in_order",
+      "kind": "receive_zero",
+      "model_outcomes": ["ok"],
+      "shen": "[[self \"root\"] [send \"first\" [variable \"root\"] [literal [atom \"a\"]]] [send \"second\" [variable \"root\"] [literal [atom \"b\"]]] [receive-zero \"selected\" [equals [literal [atom \"b\"]]] [literal [atom \"timeout\"]]] [receive-zero \"remaining\" [any] [literal [atom \"timeout\"]]] [return [literal [atom \"ok\"]]] ]",
+      "otp": "begin self()!a,self()!b, X=receive b->b after 0->timeout end, Y=receive Z->Z after 0->timeout end, if X=:=b andalso Y=:=a -> ok; true -> bad end end"
+    },
+    {
+      "name": "receive_zero_times_out_with_no_pending_message",
+      "kind": "receive_zero",
+      "model_outcomes": ["timeout"],
+      "shen": "[[receive-zero \"result\" [equals [literal [atom \"message\"]]] [literal [atom \"timeout\"]]] [return [variable \"result\"]]]",
+      "otp": "receive message->message after 0->timeout end"
+    },
+    {
+      "name": "receive_zero_keeps_a_nonmatching_queued_message",
+      "kind": "receive_zero",
+      "model_outcomes": ["ok"],
+      "shen": "[[self \"root\"] [send \"sent\" [variable \"root\"] [literal [atom \"a\"]]] [receive-zero \"first\" [equals [literal [atom \"b\"]]] [literal [atom \"timeout\"]]] [receive-zero \"second\" [equals [literal [atom \"a\"]]] [literal [atom \"timeout\"]]] [return [literal [atom \"ok\"]]]]",
+      "otp": "begin self()!a, X=receive b->bad after 0->timeout end, Y=receive a->ok after 0->bad end, if X=:=timeout andalso Y=:=ok -> ok; true -> bad end end"
     }
   ]
 }

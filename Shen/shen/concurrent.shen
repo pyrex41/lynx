@@ -11,7 +11,8 @@
 \\ erl_message.c (queue_messages), and erl_proc_sig_queue.c (signal handling).
 \\ Instructions include self-directed exit: OTP's exit/2 suicide case only,
 \\ when target is self and the process does not trap exits. Receive uses a
-\\ closed exact-value pattern or any, and has only an infinite timeout.
+\\ closed exact-value pattern or any; receive-zero has the bounded zero-timeout
+\\ case and first handles pending ordinary message signals.
 
 (define cc.start
   Code -> [configuration 1 [[process 0 [] Code [] [] running]]])
@@ -132,6 +133,11 @@
     (if (string? Name)
       (cc.receive-ready (cc.pattern-ready Pattern Env) Mailbox Pattern Name Id Env More Queue Next Processes)
       [[unsupported "invalid receive binder"]])
+  Id Env [[receive-zero Name Pattern TimeoutValue] | More] Queue Mailbox Next Processes ->
+    (if (string? Name)
+      (cc.receive-zero-ready (cc.select Mailbox Pattern Env) (cc.value TimeoutValue Env)
+        Name Id Env More Queue Mailbox Next Processes)
+      [[unsupported "invalid receive-zero binder"]])
   Id Env [[builtin Name Operator Arguments] | More] Queue Mailbox Next Processes ->
     (if (string? Name)
       (cc.builtin-result (cc.builtin Operator (cc.values Arguments Env))
@@ -168,6 +174,18 @@
   yes Mailbox Pattern Name Id Env More Queue Next Processes ->
     (cc.receive-selected (cc.select Mailbox Pattern Env) Name Id Env More Queue Next Processes)
   [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
+(define cc.receive-zero-ready
+  [selected Message Rest] [found _] Name Id Env More Queue Mailbox Next Processes ->
+    [[transition [receive Id Message] [configuration Next
+      (cc.replace Id [process Id [[Name Message] | Env] More Queue Rest running] Processes)]]]
+  none [found Timeout] Name Id Env More [] Mailbox Next Processes ->
+    [[transition [timeout Id] [configuration Next
+      (cc.replace Id [process Id [[Name Timeout] | Env] More [] Mailbox running] Processes)]]]
+  none [found _] _ _ _ _ [[signal _ _] | _] _ _ _ -> []
+  none [found _] _ _ _ _ [_ | _] _ _ _ ->
+    [[unsupported "receive-zero queue contains an unsupported signal"]]
+  [unknown Reason] _ _ _ _ _ _ _ _ _ -> [[unsupported Reason]]
+  _ [unknown Reason] _ _ _ _ _ _ _ _ -> [[unsupported Reason]])
 (define cc.receive-selected
   [selected Message Rest] Name Id Env More Queue Next Processes ->
     [[transition [receive Id Message] [configuration Next

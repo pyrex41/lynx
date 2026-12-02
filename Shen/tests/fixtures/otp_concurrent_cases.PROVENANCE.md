@@ -13,6 +13,12 @@ instruction handles earlier queued message signals before its self-exit
 signal. Other targets and trap-exit behavior remain outside this bounded model.
 The audited source is
 [`erts/emulator/beam/bif.c` at OTP-27.3.4.1](https://github.com/erlang/otp/blob/OTP-27.3.4.1/erts/emulator/beam/bif.c#L1410-L1439).
+The receive-zero cases exercise the `Task.own` rule in
+`Lean/Lynx/Concurrent.lean`: a zero timeout is enabled only after pending
+non-inert signals are handled; receive scans the handled mailbox in order and
+keeps nonmatching messages. They cover an empty mailbox, selecting the second
+of two queued self-messages, and preserving a queued nonmatch for a later
+receive.
 
 Each case contains both a normal Erlang expression and the corresponding
 closed `cc` instruction program. `test_concurrent.py` runs the OTP expression

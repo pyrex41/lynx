@@ -140,6 +140,11 @@
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
+  Files Allowed Refinements Context Facts [returns Module Name Args Value] [normalize-return Proof] ->
+    (and (sj.valid-values-in-scope? Args Refinements)
+      (and (sj.valid-value-in-scope? Value Refinements)
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)] Proof)))
   Files _ Refinements _ Facts [returns Module Name Args Value] [evaluate-known] ->
     (and (sj.known-call? Files Module Name Args)
       (and (sj.valid-values-in-scope? Args Refinements)
@@ -171,6 +176,18 @@
   [ev-cons Head Tail] Refinements ->
     (and (sj.valid-value-in-scope? Head Refinements) (sj.valid-value-in-scope? Tail Refinements))
   Value Refinements -> (sj.valid-value? Value (sj.refinement-names Refinements)))
+
+\\ Arithmetic normalization applies only to established integer expressions.
+(define sj.normalize-value
+  [ev-add Left Right] Refinements ->
+    (sn.add-normal (sj.normalize-value Left Refinements) (sj.normalize-value Right Refinements))
+  [ev-cons Head Tail] Refinements ->
+    [ev-cons (sj.normalize-value Head Refinements) (sj.normalize-value Tail Refinements)]
+  Value _ -> Value)
+(define sj.normalize-values
+  [] _ -> []
+  [Value | More] Refinements ->
+    [(sj.normalize-value Value Refinements) | (sj.normalize-values More Refinements)])
 
 (define sj.valid-values-in-scope?
   [] _ -> true

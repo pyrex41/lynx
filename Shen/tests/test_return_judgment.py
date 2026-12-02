@@ -179,3 +179,9 @@ class ReturnJudgmentTests(unittest.TestCase):
         wrong = tail.replace('[ev-var "right"]', '[ev-var "head"]')
         self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong} {whole}] [intro [with-fact {wrong} [hypothesis] [evaluate-known]]])', 'false')
         self.check(f'(sj.check-context [] [] {refs} [] [implies {whole} {whole}] [intro [with-fact {whole} [hypothesis] [evaluate-known]]])', 'false')
+
+    def test_return_normalization_requires_integer_evidence(self):
+        claim = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-int "0"] [ev-var "x"]]] [ev-atom "true"]]'
+        hypothesis = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
+        self.check(f'(sj.check-context [] [] [["x" integer]] [{hypothesis}] {claim} [normalize-return [hypothesis]])', 'true')
+        self.check(f'(sj.check-context [] [] [["x" bound]] [{hypothesis}] {claim} [normalize-return [hypothesis]])', 'false')

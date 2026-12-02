@@ -41,6 +41,48 @@ def encode(value):
     raise Unsupported("unsupported machine value")
 
 
+def shen_list_items(value):
+    if not (value.startswith("[") and value.endswith("]")):
+        raise Unsupported("explorer returned a non-list diagnostic")
+    body = value[1:-1]
+    items = []
+    start = None
+    depth = 0
+    quoted = False
+    escaped = False
+    for index, char in enumerate(body):
+        if quoted:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                quoted = False
+            continue
+        if char == '"':
+            quoted = True
+        elif char == "[":
+            if start is None:
+                start = index
+            depth += 1
+        elif char == "]":
+            depth -= 1
+            if depth < 0:
+                raise Unsupported("explorer returned malformed list nesting")
+        elif char.isspace() and depth == 0:
+            if start is not None:
+                items.append(body[start:index])
+                start = None
+            continue
+        if start is None:
+            start = index
+    if start is not None:
+        items.append(body[start:])
+    if depth != 0 or quoted:
+        raise Unsupported("explorer returned malformed list syntax")
+    return items
+
+
 def variable(node):
     if not isinstance(node, dict) or node.get("kind") != "var":
         raise Unsupported("expected a variable")
@@ -85,6 +127,11 @@ class Compiler:
             return form("literal", form("atom", node["value"]))
         if kind == "integer" and type(node.get("value")) is int and abs(node["value"]) <= 1_000_000_000:
             return form("literal", form("integer", node["value"]))
+        if kind == "tuple":
+            elements = node.get("elements")
+            if not isinstance(elements, list):
+                raise Unsupported("malformed tuple value")
+            return form("tuple", [self.value(item, env) for item in elements])
         if kind == "function" and node.get("external") is False and node.get("arity") == 0:
             key = (node.get("module"), node.get("name"), 0)
             entry = self.functions.get(key)
@@ -113,6 +160,10 @@ class Compiler:
         if len(local) != len(parameters):
             raise Unsupported("duplicate source parameter")
         return self.compile(definition["body"], local, module, continuation, depth - 1)
+
+    def call_closed_function(self, module, name):
+        return self.call_source(module, name, [],
+                                lambda result: [form("return", self.term(result))], 256)
 
     def compile(self, node, env, module, continuation, depth):
         if depth <= 0:
@@ -143,7 +194,8 @@ class Compiler:
                     if not definition or node.get("purity") != definition.get("purity"):
                         raise Unsupported("source call purity differs from its definition")
                 return self.call_source(target, name, args, continuation, depth - 1)
-            expected_purity = {"self": "sequential", "spawn": "concurrent", "send": "concurrent",
+            expected_purity = {"self": "sequential", "spawn": "concurrent", "spawn_monitor": "concurrent",
+                               "send": "concurrent",
                                "+": "pure", "==": "pure", "=:=": "pure"}.get(name)
             if expected_purity is None or node.get("purity") != expected_purity:
                 raise Unsupported("unsupported or inconsistent Erlang call purity")
@@ -159,6 +211,15 @@ class Compiler:
                 child = self.compile(entry["body"], child_env, entry["module"],
                                      lambda value: [form("return", self.term(value))], depth - 1)
                 return [form("spawn", out, child)] + continuation(form("variable", out))
+            if name == "spawn_monitor" and len(args) == 1 and isinstance(args[0], tuple):
+                entry, captured = args[0]
+                params = entry.get("captures", [])
+                child_env = {variable(param): value for param, value in zip(params, captured)}
+                if len(child_env) != len(params):
+                    raise Unsupported("duplicate closure captures")
+                child = self.compile(entry["body"], child_env, entry["module"],
+                                     lambda value: [form("return", self.term(value))], depth - 1)
+                return [form("spawn-monitor", out, child)] + continuation(form("variable", out))
             if name == "send" and len(args) == 2:
                 return [form("send", out, self.term(args[0]), self.term(args[1]))] + continuation(form("variable", out))
             if name in ("+", "==", "=:=") and len(args) == 2:
@@ -179,9 +240,12 @@ class Compiler:
             extended = dict(env)
             binders = case.get("vars", [])
             if pattern.get("kind") == "var":
-                if len(binders) != 1 or variable(binders[0]) != variable(pattern):
+                if binders == []:
+                    pass
+                elif len(binders) == 1 and variable(binders[0]) == variable(pattern):
+                    extended[variable(pattern)] = form("variable", out)
+                else:
                     raise Unsupported("receive binder metadata differs from pattern")
-                extended[variable(pattern)] = form("variable", out)
                 selector = form("any")
             elif pattern.get("kind") in ("atom", "integer"):
                 if binders != []:
@@ -220,6 +284,19 @@ def compile_law(request, module, law):
                                 lambda result: [form("return", compiler.term(result))], 256)
 
 
+def compile_function(request, module, name):
+    if request.get("version") != "1.0" or not isinstance(request.get("files"), list):
+        raise Unsupported("invalid protocol request")
+    files = request["files"]
+    tables = [file.get("module") + "." + item.get("name") for file in files
+              for item in file.get("contents", []) if item.get("kind") == "fun_table"
+              and isinstance(file.get("module"), str) and isinstance(item.get("name"), str)]
+    if len(tables) != 1:
+        raise Unsupported("closed function requires one unambiguous function table")
+    compiler = Compiler(files, tables[0])
+    return compiler.call_closed_function(module, name)
+
+
 def probe(request, module, law, host, fuel):
     code = compile_law(request, module, law)
     expression = f'(do (set *hush* false) (pr (cc.summarize (cc.explore (cc.start {encode(code)}) {fuel}))))'
@@ -241,7 +318,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("request", type=Path)
     parser.add_argument("--module", required=True)
-    parser.add_argument("--law", required=True)
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--law")
+    target.add_argument("--function")
     parser.add_argument("--fuel", type=int, default=32)
     parser.add_argument("--host", default=os.environ.get("LYNX_SHEN_HOST"))
     args = parser.parse_args()
@@ -249,7 +328,29 @@ def main():
         if not args.host or not 0 <= args.fuel <= 64:
             raise Unsupported("a host and fuel between 0 and 64 are required")
         request = json.loads(args.request.read_text())
-        print(json.dumps(probe(request, args.module, args.law, args.host, args.fuel)))
+        if args.function:
+            code = compile_function(request, args.module, args.function)
+            expression = (f'(do (set *hush* false) '
+                          f'(pr (cc.diagnostic (cc.start {encode(code)}) {args.fuel})))')
+            result = subprocess.run([args.host, "eval", "-q", "-l", str(ROOT / "shen/concurrent.shen"), "-e", expression],
+                                    text=True, capture_output=True, timeout=30)
+            if result.returncode != 0:
+                raise Unsupported("explorer failed: " + result.stderr.strip())
+            diagnostic = shen_list_items(result.stdout.strip().splitlines()[-1])
+            if len(diagnostic) != 4 or diagnostic[0] != "diagnostic":
+                raise Unsupported("explorer returned an invalid diagnostic")
+            summary = shen_list_items(diagnostic[1])
+            if len(summary) != 6 or summary[0] != "summary":
+                raise Unsupported("explorer returned an invalid summary")
+            result = {"status": "explored", "accepted": False,
+                      "terminal_runs": int(summary[1]), "deadlocks": int(summary[2]),
+                      "cutoffs": int(summary[3]), "blocked": int(summary[4]),
+                      "root_values_shen": summary[5],
+                      "root_receive_witnesses_shen": diagnostic[2],
+                      "root_outcomes_shen": diagnostic[3]}
+            print(json.dumps(result))
+        else:
+            print(json.dumps(probe(request, args.module, args.law, args.host, args.fuel)))
     except (Unsupported, ValueError, OSError, KeyError, TypeError, AttributeError, IndexError,
             subprocess.TimeoutExpired) as error:
         print(json.dumps({"status": "unsupported", "accepted": False, "reason": str(error)}))

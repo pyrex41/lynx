@@ -20,7 +20,11 @@
 (define cc.value
   [literal Value] _ -> (if (cc.term? Value) [found Value] [unknown "invalid literal"])
   [variable Name] Env -> (cc.lookup Name Env)
+  [tuple Expressions] Env -> (cc.value-tuple (cc.values Expressions Env))
   _ _ -> [unknown "unsupported expression"])
+(define cc.value-tuple
+  [found Values] -> [found [tuple Values]]
+  [unknown Reason] -> [unknown Reason])
 (define cc.term?
   [atom Name] -> (string? Name)
   [integer N] -> (integer? N)
@@ -338,3 +342,41 @@
   [[blocked _ _] | More] Done Dead Cut Block Values ->
     (cc.summarize-loop More Done Dead Cut (+ Block 1) Values)
   _ _ _ _ _ _ -> [invalid-summary])
+
+\\ A diagnostic witness records the order in which the root consumes messages.
+\\ Normalize runtime-specific PID/reference fields in DOWN to its reason.
+(define cc.root-receive-witnesses
+  Results -> (cc.root-receive-witnesses-loop Results []))
+(define cc.root-receive-witnesses-loop
+  [] Seen -> Seen
+  [[terminal _ Trace] | More] Seen ->
+    (let Sequence (cc.root-receive-sequence Trace)
+      (cc.root-receive-witnesses-add (cc.root-receive-witnesses-loop More Seen) Sequence))
+  [_ | More] Seen -> (cc.root-receive-witnesses-loop More Seen))
+(define cc.root-receive-witnesses-add
+  Seen Sequence -> (if (element? Sequence Seen) Seen [Sequence | Seen]))
+(define cc.root-outcome-witnesses
+  Results -> (cc.root-outcome-witnesses-loop Results []))
+(define cc.root-outcome-witnesses-loop
+  [] Seen -> Seen
+  [[terminal [[process 0 _ _ _ _ [done Value]] | _] _] | More] Seen ->
+    (cc.root-receive-witnesses-add (cc.root-outcome-witnesses-loop More Seen)
+      (cc.canonical-outcome-witness Value))
+  [_ | More] Seen -> (cc.root-outcome-witnesses-loop More Seen))
+(define cc.root-receive-sequence
+  [] -> []
+  [[receive 0 Message] | More] ->
+    [(cc.canonical-receive-witness Message) | (cc.root-receive-sequence More)]
+  [_ | More] -> (cc.root-receive-sequence More))
+(define cc.canonical-receive-witness
+  [tuple [[atom "DOWN"] [reference _] [atom "process"] [pid _] Reason]] ->
+    [tuple [[atom "DOWN"] Reason]]
+  Value -> Value)
+(define cc.canonical-outcome-witness
+  [tuple [First Second [tuple [[atom "DOWN"] [reference _] [atom "process"] [pid _] Reason]]]] ->
+    [tuple [First Second [tuple [[atom "DOWN"] Reason]]]]
+  Value -> Value)
+(define cc.diagnostic
+  State Fuel -> (let Results (cc.explore State Fuel)
+    [diagnostic (cc.summarize Results) (cc.root-receive-witnesses Results)
+      (cc.root-outcome-witnesses Results)]))

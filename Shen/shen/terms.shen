@@ -468,17 +468,21 @@
                             "bitstring pattern unit must be between 1 and 256")
          Unit (sn.small-from-mag UnitText)
          SizeNode (sr.get Segment "size")
-         SizeFields (sr.fields! SizeNode ["kind" "value" "span"])
-         SizeKind (sr.require (= (sr.get SizeNode "kind") "integer")
-                              "bitstring pattern width must be a literal integer")
-         Size (sr.integer (sr.get SizeNode "value"))
-         SizeOK (sr.require (not (= (sn.compare-int Size "0") lt))
-                            "bitstring pattern size must be nonnegative")
-         WidthText (st.segment-width Size Unit)
-         WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
-                            "bitstring pattern segment width must be at most 4096 bits")
+         SizeKind (sr.require (element? (sr.get SizeNode "kind") ["integer" "var"])
+                              "bitstring pattern width must be an integer or scoped variable")
+         SizeFields (if (= (sr.get SizeNode "kind") "var")
+                      (sr.fields! SizeNode ["kind" "name" "span"])
+                      (sr.fields! SizeNode ["kind" "value" "span"]))
          Value (st.bitstring-pattern-value! (sr.get Segment "value"))
-      (sn.small-from-mag WidthText)))
+      (if (= (sr.get SizeNode "kind") "integer")
+        (let Size (sr.integer (sr.get SizeNode "value"))
+             SizeOK (sr.require (not (= (sn.compare-int Size "0") lt))
+                                "bitstring pattern size must be nonnegative")
+             WidthText (st.segment-width Size Unit)
+             WidthOK (sr.require (not (= (sn.compare-int WidthText "4096") gt))
+                                 "bitstring pattern segment width exceeds the supported limit")
+          (sn.small-from-mag WidthText))
+        0)))
 (define st.utf-pattern-width!
   Segment ->
     (let Fields (sr.fields! Segment ["endian" "span" "type" "value"])
@@ -632,23 +636,31 @@
   [Segment | More] Bits SizeEnv ->
     (let Type (sr.get Segment "type")
       (if (= Type "integer")
-        (let SizeText (sr.integer (sr.get (sr.get Segment "size") "value"))
-             Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
-             WidthText (st.segment-width SizeText Unit)
-             Width (sn.small-from-mag WidthText)
-             Prefix (st.take-count Width Bits)
-             Remaining (st.drop-count Width Bits)
-             Decoded (st.decode-segment Prefix (sr.get Segment "signed")
-                       (= (sr.get Segment "endian") "little"))
-             PatternValue (sr.get Segment "value")
-             Match (st.match-bitstring-value PatternValue Decoded)
-          (if (= (length Prefix) Width)
-            (st.match-bitstring-continue Match More Remaining SizeEnv)
-            no))
+        (st.match-integer-pattern-segment Segment More Bits SizeEnv)
         (if (element? Type ["utf8" "utf16" "utf32"])
           (st.match-utf-pattern-segment Segment More Bits SizeEnv)
           (st.match-bitstring-binary-segment Segment More Bits SizeEnv))))
   _ _ _ -> no)
+(define st.match-integer-pattern-segment
+  Segment More Bits SizeEnv ->
+    (let Size (st.binary-pattern-size (sr.get Segment "size") SizeEnv)
+      (st.match-integer-pattern-size Size Segment More Bits SizeEnv)))
+(define st.match-integer-pattern-size
+  [size SizeText] Segment More Bits SizeEnv ->
+    (if (= (sn.compare-int SizeText "0") lt) no
+      (let Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+           WidthText (st.segment-width SizeText Unit)
+        (if (= (sn.compare-int WidthText "4096") gt) unknown
+          (let Width (sn.small-from-mag WidthText)
+            (if (> Width (length Bits)) no
+              (let Prefix (st.take-count Width Bits)
+                   Remaining (st.drop-count Width Bits)
+                   Decoded (st.decode-segment Prefix (sr.get Segment "signed")
+                             (= (sr.get Segment "endian") "little"))
+                   Match (st.match-bitstring-value (sr.get Segment "value") Decoded)
+                (st.match-bitstring-continue Match More Remaining SizeEnv)))))))
+  unknown _ _ _ _ -> unknown
+  invalid _ _ _ _ -> no)
 (define st.match-bitstring-continue
   [matched Bindings] More Bits SizeEnv ->
     (sr.combine-match [matched Bindings]

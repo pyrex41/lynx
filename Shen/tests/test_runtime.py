@@ -145,6 +145,68 @@ class RuntimeBoundaryTests(unittest.TestCase):
         body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
         self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
 
+    def test_frontend_dynamic_integer_segment_widths_match_otp(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        examples = (
+            ("integer_big", "2748", "8", value("bitstring", ["188"], "0")),
+            ("integer_signed_big", "-128", "8", value("bitstring", ["128"], "0")),
+            ("integer_little", "2748", "12", value("bitstring", ["188", "160"], "4")),
+            ("integer_unit", "2748", "4", value("bitstring", ["171", "192"], "4")),
+        )
+        for name, number, size, expected in examples:
+            with self.subTest(name=name):
+                self.probe(fixture(2, definitions[name]["body"]),
+                           [value("int", number), value("int", size)], expected=ok(expected))
+
+        badarg = node("error", "error", value("atom", "badarg"))
+        self.probe(fixture(2, definitions["integer_big"]["body"]),
+                   [value("int", "1"), value("int", "-1")], expected=badarg)
+        self.probe(fixture(2, definitions["integer_big"]["body"]),
+                   [value("int", "1"), value("atom", "not_a_size")], expected=badarg)
+        blocked = node("blocked", "bitstring construction exceeds the supported width")
+        self.probe(fixture(2, definitions["integer_big"]["body"]),
+                   [value("int", "1"), value("int", "5000")], expected=blocked)
+        self.probe(fixture(2, definitions["integer_big"]["body"]),
+                   [value("int", "1"), value("var", "symbolic_size")],
+                   expected=node("blocked", "bitstring segment size is symbolic"))
+
+    def test_frontend_dynamic_integer_pattern_widths_match_otp(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        external = definitions["integer_external_size"]["body"]
+        self.probe(fixture(2, external), [value("int", "4"),
+                   value("bitstring", ["171", "196", "16"], "4")],
+                   expected=ok(value("tuple", [value("int", "2748"), value("bitstring", ["65"], "0")])) )
+        self.probe(fixture(2, external), [value("int", "7"),
+                   value("bitstring", ["171", "196", "16"], "4")],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, external), [value("int", "-1"),
+                   value("bitstring", ["171", "196", "16"], "4")],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, external), [value("atom", "not_a_size"),
+                   value("bitstring", ["171", "196", "16"], "4")],
+                   expected=ok(value("atom", "other")))
+        self.probe(fixture(2, external), [value("var", "symbolic_size"),
+                   value("bitstring", ["171", "196", "16"], "4")],
+                   expected=node("blocked", "earlier pattern is undecidable"))
+        self.probe(fixture(2, external), [value("int", "1366"),
+                   value("bitstring", ["0"] * 512, "0")],
+                   expected=node("blocked", "earlier pattern is undecidable"))
+
+        sized = definitions["integer_sized"]["body"]
+        outer_cases = sized["body"]["cases"]
+        outer_case = outer_cases[0]
+        inner_match = outer_case["body"]
+        inner_case = inner_match["cases"][0]
+        combined_pattern = copy.deepcopy(outer_case["patterns"][0])
+        combined_pattern["segments"] = ([outer_case["patterns"][0]["segments"][0]] +
+                                         inner_case["patterns"][0]["segments"])
+        body = match(var(0), [(combined_pattern, inner_case["body"])])
+        self.probe(fixture(1, body), [value("bitstring", ["4", "224"], "4")],
+                   expected=ok(value("tuple", [value("int", "4"), value("int", "-2"),
+                                                value("bitstring", [], "0")])) )
+
     def test_iolist_to_binary_flattens_nested_lists_and_binary_tails(self):
         def cons(head, tail):
             return {"kind": "cons", "head": head, "tail": tail, "span": []}

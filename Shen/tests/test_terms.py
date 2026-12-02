@@ -301,6 +301,18 @@ class TermHelpersTests(unittest.TestCase):
             '[blocked symbolic Elixir field receiver is undecided] [ok [ev-int 4]]]',
         )
 
+    def test_term_order_propagates_refinements_through_structures(self):
+        out = self.eval(
+            '(let Tail [ev-var "tail"] Zero [ev-int "0"] C [["tail" binary]] '
+            '  [(st.order-in-context [ev-tuple [Tail]] [ev-tuple [Zero]] false C) '
+            '   (st.order-in-context [ev-cons Tail [ev-nil]] [ev-cons Zero [ev-nil]] false C) '
+            '   (st.order-in-context [ev-map [[Tail Zero]]] [ev-map [[Zero Zero]]] false C) '
+            '   (st.order-in-context [ev-map [[Zero Tail]]] [ev-map [[Zero Zero]]] false C) '
+            '   (st.order-in-context [ev-tuple [Tail]] [ev-tuple [Zero]] false []) '
+            '   (st.order-in-context [ev-tuple [Tail]] [ev-tuple [Zero]] false [["tail" float]])])'
+        )
+        self.assertEqual(out.strip(), '[gt gt gt gt unknown unknown]')
+
     def test_term_order_compares_nested_data_with_exact_map_keys(self):
         comparisons = (
             '([ev-atom "a"] [ev-atom "café"] false)',

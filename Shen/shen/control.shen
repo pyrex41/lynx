@@ -57,6 +57,11 @@
       (and (sr.require (= (sr.get Node "purity") "pure") "only pure remote calls are supported")
         (and (sc.values! Args Env)
           (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))))
+  "fun_call" Node Env _ _ ->
+    (let F (sr.fields! Node ["kind" "function" "args" "span"])
+         Args (sr.array (sr.get Node "args"))
+      (and (sc.value! (sr.get Node "function") Env)
+           (sc.values! Args Env)))
   "match" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "expressions" "cases" "span"])
          E (sr.array (sr.get Node "expressions"))
@@ -252,7 +257,7 @@
   "stacktrace" Node Env _ _ _ _ ->
     (sc.stacktrace (sr.eval-value (sr.get Node "exception") Env))
   Kind Node Env Files Module Context Fuel ->
-    (if (element? Kind ["return" "local_call" "remote_call" "bind" "match" "raise"])
+    (if (element? Kind ["return" "local_call" "remote_call" "fun_call" "bind" "match" "raise"])
       (sr.eval-kind Kind Node Env Files Module Context Fuel)
       [blocked "unsupported control computation"]))
 

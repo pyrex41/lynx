@@ -74,6 +74,84 @@
     (if (= (length Bytes) 0) "0"
       (sn.small-decimal (+ (* (- (length Bytes) 1) 8) (sn.small-from-mag LastBits)))))
 
+\\ The bounded dispatcher accepts only pure table entries whose bodies are
+\\ direct remote calls. This covers the generated identity/constant closures
+\\ without pretending to support nested or effectful callback dispatch.
+(define st.source-module
+  Module -> (cn "Erlang." Module))
+
+(define st.fun-entry!
+  Entry Files ->
+    (let Fields (sr.fields! Entry ["module" "name" "captures" "args" "body" "purity" "dispatches" "span"])
+         Module (sr.get Entry "module")
+         Name (sr.get Entry "name")
+         NamesOK (sr.require (sr.names? [Module Name]) "invalid function table identity")
+         Pure (sr.require (= (sr.get Entry "purity") "pure")
+                           "only pure function table entries are supported")
+         Dispatches (sr.require (= (sr.get-or Entry "dispatches" jfalse) jfalse)
+                                "nested function table dispatch is unsupported")
+         Captures (sr.binders (sr.array (sr.get Entry "captures")))
+         Args (sr.binders (sr.array (sr.get Entry "args")))
+         Binders (append Captures Args)
+         Unique (sr.require (sr.unique? Binders) "duplicate function table binder")
+         Body (sr.get Entry "body")
+         Remote (sr.require (= (sr.get Body "kind") "remote_call")
+                            "only direct remote function table bodies are supported")
+         Checked (sr.comp! Body Binders Files (st.source-module Module))
+      [[Module Name (length Args)]]))
+
+(define st.fun-entries!
+  [] _ -> []
+  [Entry | More] Files -> (append (st.fun-entry! Entry Files) (st.fun-entries! More Files)))
+
+(define st.fun-table!
+  Node Files ->
+    (let Fields (sr.fields! Node ["kind" "name" "entries" "span"])
+         Name (sr.require (sr.names? [(sr.get Node "name")]) "invalid function table name")
+         Entries (sr.array (sr.get Node "entries"))
+         Keys (st.fun-entries! Entries Files)
+      (sr.require (sr.unique? Keys) "duplicate function table entry")))
+
+(define st.fun-entry-key
+  Entry -> [(sr.get Entry "module") (sr.get Entry "name")
+            (length (sr.array (sr.get Entry "args")))])
+
+(define st.fun-keys-in
+  [] -> []
+  [Node | More] ->
+    (if (= (sr.get Node "kind") "fun_table")
+      (append (st.fun-entry-keys (sr.array (sr.get Node "entries"))) (st.fun-keys-in More))
+      (st.fun-keys-in More)))
+(define st.fun-entry-keys
+  [] -> []
+  [Entry | More] -> [(st.fun-entry-key Entry) | (st.fun-entry-keys More)])
+(define st.fun-keys
+  [] -> []
+  [File | More] ->
+    (append (st.fun-keys-in (sr.array (sr.get File "contents"))) (st.fun-keys More)))
+
+(define st.find-fun-entry
+  _ _ _ [] -> missing
+  Module Name Arity [File | More] ->
+    (st.find-fun-in-content Module Name Arity
+      (sr.array (sr.get File "contents")) More))
+(define st.find-fun-in-content
+  Module Name Arity [] More -> (st.find-fun-entry Module Name Arity More)
+  Module Name Arity [Node | Rest] More ->
+    (if (= (sr.get Node "kind") "fun_table")
+      (let Entry (st.find-fun-in-entries Module Name Arity
+                    (sr.array (sr.get Node "entries")))
+        (if (= Entry missing) (st.find-fun-in-content Module Name Arity Rest More) Entry))
+      (st.find-fun-in-content Module Name Arity Rest More)))
+(define st.find-fun-in-entries
+  _ _ _ [] -> missing
+  Module Name Arity [Entry | More] ->
+    (if (and (= (sr.get Entry "module") Module)
+             (and (= (sr.get Entry "name") Name)
+                  (= (st.count-decimal (length (sr.array (sr.get Entry "args"))) "0") Arity)))
+      Entry
+      (st.find-fun-in-entries Module Name Arity More)))
+
 (define st.json-pairs!
   [] _ -> true
   [Entry | More] Env ->

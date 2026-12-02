@@ -269,6 +269,11 @@
          Args (sr.array (sr.get Node "args"))
          Values (sr.values! Args Env)
       (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))
+  "fun_call" Node Env Files Module ->
+    (let Fields (sr.fields! Node ["kind" "function" "args" "span"])
+         Function (sr.value! (sr.get Node "function") Env)
+         Args (sr.array (sr.get Node "args"))
+      (sr.values! Args Env))
   "bind" Node Env Files Module ->
     (let Fields (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
          Binders (sr.binders (sr.array (sr.get Node "vars")))
@@ -297,11 +302,15 @@
 
 (define sr.content!
   "theorem" _ _ _ -> true
+  "fun_table" Node Files _ -> (st.fun-table! Node Files)
   "mutual" Node Files Module -> (sc.mutual! Node Files Module)
   "def" Node Files Module ->
-    (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "span"])
+    (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "dispatches" "span"])
          NameOK (sr.require (sr.names? [(sr.get Node "name")]) "invalid definition name")
          Pure (sr.require (= (sr.get Node "purity") "pure") "only pure definitions are supported")
+         Dispatches (sr.get-or Node "dispatches" jfalse)
+         DispatchesOK (sr.require (element? Dispatches [jtrue jfalse])
+                                   "dispatches marker must be boolean")
          ModuleOK (sr.require (not (= Module "Erlang.erlang"))
                               "source definitions may not replace runtime primitives")
          Binders (sr.binders (sr.array (sr.get Node "params")))
@@ -319,10 +328,13 @@
 
 (define sr.file!
   File Files ->
-    (let Fields (sr.fields! File ["file" "module" "imports" "contents"])
+    (let Fields (sr.fields! File ["file" "module" "imports" "contents" "dispatcher_purity"])
          Module (sr.get File "module")
          ModuleOK (sr.require (sr.names? [Module]) "invalid module name")
          PathOK (sr.require (string? (sr.get File "file")) "invalid source file metadata")
+         DispatcherPurity (sr.get-or File "dispatcher_purity" "pure")
+         DispatcherOK (sr.require (element? DispatcherPurity ["pure" "apply"])
+                                  "unsupported function dispatcher purity")
          Imports (sr.array (sr.get File "imports"))
          ImportsOK (sr.require (and (sr.names? Imports) (sr.unique? Imports)) "invalid imports")
       (sr.contents! (sr.array (sr.get File "contents")) Files Module)))
@@ -349,6 +361,8 @@
          Files (sr.files Request)
          Modules (sr.require (sr.unique? (sr.module-names Files)) "duplicate module")
          Definitions (sr.require (sr.unique? (sr.def-keys (sr.defs Files))) "duplicate function")
+         FunctionEntries (sr.require (sr.unique? (st.fun-keys Files))
+                                      "duplicate function table entry")
       (sr.files! Files Files)))
 
 \\ Symbolic values have no imposed source types. Case refinements only say
@@ -568,6 +582,9 @@
   "remote_call" Node Env Files _ Context Fuel ->
     (sr.eval-call Files (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
+  "fun_call" Node Env Files _ Context Fuel ->
+    (sr.dynamic-call Files (sr.eval-value (sr.get Node "function") Env)
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) Context Fuel)
   "bind" Node Env Files Module Context Fuel ->
     (sr.after-bind (sr.eval (sr.get Node "computation") Env Files Module Context Fuel)
       (hd (sr.array (sr.get Node "vars"))) (sr.get Node "body")
@@ -577,6 +594,54 @@
   "raise" Node Env _ _ _ _ ->
     [error (sr.get Node "class") (sr.eval-value (sr.get Node "reason") Env)]
   Kind Node Env Files Module Context Fuel -> (sc.eval-kind Kind Node Env Files Module Context Fuel))
+
+(define sr.term-list
+  [] -> [ev-nil]
+  [Value | More] -> [ev-cons Value (sr.term-list More)])
+
+(define sr.badfun
+  Function -> [error "error" [ev-tuple [[ev-atom "badfun"] Function]]])
+
+(define sr.badarity
+  Function Args ->
+    [error "error" [ev-tuple [[ev-atom "badarity"]
+      [ev-tuple [Function (sr.term-list Args)]]]]])
+
+(define sr.dynamic-call
+  Files [ev-function External Module Name Arity Captures] Args Context Fuel ->
+    (if (not (element? External [jtrue jfalse]))
+      [blocked "malformed function value"]
+      (if (not (and (not (= Arity ""))
+                    (and (sr.digits? Arity) (= Arity (sr.strip-zeroes Arity)))))
+        [blocked "malformed function arity"]
+      (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (if (= Arity (st.count-decimal (length Args) "0"))
+        (sr.dynamic-entry (st.find-fun-entry Module Name Arity Files)
+          [ev-function External Module Name Arity Captures] Captures Args
+          Files Context (- Fuel 1))
+        (sr.badarity [ev-function External Module Name Arity Captures] Args)))))
+  Files [ev-var Name] _ Context _ ->
+    [blocked "symbolic function application is undecided"]
+  _ [ev-int Value] _ _ _ -> (sr.badfun [ev-int Value])
+  _ [ev-add Left Right] _ _ _ -> (sr.badfun [ev-add Left Right])
+  _ [ev-atom Name] _ _ _ -> (sr.badfun [ev-atom Name])
+  _ [ev-nil] _ _ _ -> (sr.badfun [ev-nil])
+  _ [ev-cons Head Tail] _ _ _ -> (sr.badfun [ev-cons Head Tail])
+  _ [ev-tuple Values] _ _ _ -> (sr.badfun [ev-tuple Values])
+  _ [ev-map Pairs] _ _ _ -> (sr.badfun [ev-map Pairs])
+  _ Function _ _ _ -> [blocked "symbolic function application is undecided"])
+
+(define sr.dynamic-entry
+  missing Function _ _ _ _ _ -> (sr.badfun Function)
+  Entry Function Captures Args Files Context Fuel ->
+    (let CaptureParams (sr.binders (sr.array (sr.get Entry "captures")))
+         CaptureOK (= (length CaptureParams) (length Captures))
+      (if CaptureOK
+        (let Env (append (sr.environment (sr.array (sr.get Entry "captures")) Captures)
+                         (sr.environment (sr.array (sr.get Entry "args")) Args))
+          (sr.eval (sr.get Entry "body") Env Files
+            (st.source-module (sr.get Entry "module")) Context Fuel))
+        [blocked "function capture count does not match table entry"])))
 
 (define sr.after-bind
   [ok Value] Binder Body Env Files Module Context Fuel ->

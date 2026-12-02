@@ -45,6 +45,24 @@ def ok(result):
     return node("ok", result)
 
 
+def trimmed_fixture(name, module, definitions, table_entries=None):
+    program = json.loads((ROOT / f"test/fixtures/translations/{name}.json").read_text())
+    files = []
+    for file in program["files"]:
+        if file["module"] == f"Erlang.{module}":
+            file["contents"] = [item for item in file["contents"]
+                                if item.get("kind") == "def" and item.get("name") in definitions]
+            files.append(file)
+        elif file["module"] == "Erlang.program":
+            for item in file["contents"]:
+                if item.get("kind") == "fun_table" and table_entries is not None:
+                    item["entries"] = [entry for entry in item["entries"]
+                                       if entry.get("name") in table_entries]
+            files.append(file)
+    program["files"] = files
+    return program
+
+
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
 class RuntimeBoundaryTests(unittest.TestCase):
     def setUp(self):
@@ -342,6 +360,57 @@ class RuntimeBoundaryTests(unittest.TestCase):
             invalid[field] = malformed
             self.probe(fixture(body=bind(returned(invalid), 0,
                                          remote("is_function", var(0)))), rejected=True)
+
+    def test_original_higher_order_fixture_dispatches_known_pure_callbacks(self):
+        callbacks = {"-map_returns_list_requires/2-fun-0-",
+                     "-map_returns_list_requires/2-fun-1-"}
+        program = trimmed_fixture("higher_order", "higher_order",
+                                  callbacks | {"map"}, callbacks)
+        for callback, expected_item in (
+            ("-map_returns_list_requires/2-fun-0-", value("tuple", [value("int", "7")])),
+            ("-map_returns_list_requires/2-fun-1-", value("int", "7")),
+        ):
+            function = value("function", Symbol("jfalse"), "higher_order", callback, "1", [])
+            self.probe(program, [value("cons", value("int", "7"), value("nil")), function],
+                       module="Erlang.higher_order", name="map",
+                       expected=ok(value("cons", expected_item, value("nil"))))
+
+        unknown = value("function", Symbol("jfalse"), "higher_order", "not_in_table", "1", [])
+        self.probe(program, [value("cons", value("int", "7"), value("nil")), unknown],
+                   module="Erlang.higher_order", name="map",
+                   expected=node("error", "error", value("tuple", [value("atom", "badfun"), unknown])))
+
+        wrong_arity = value("function", Symbol("jfalse"), "higher_order",
+                            "-map_returns_list_requires/2-fun-0-", "2", [])
+        arguments = value("cons", value("int", "7"), value("nil"))
+        badarity = value("tuple", [value("atom", "badarity"),
+                                    value("tuple", [wrong_arity, arguments])])
+        self.probe(program, [arguments, wrong_arity], module="Erlang.higher_order", name="map",
+                   expected=node("error", "error", badarity))
+
+        self.probe(program, [arguments, value("var", "callback")],
+                   module="Erlang.higher_order", name="map",
+                   expected=node("blocked", "symbolic function application is undecided"))
+
+    def test_dispatch_binds_real_leanj_function_captures(self):
+        callback = "-make/1-fun-0-"
+        program = trimmed_fixture("functions", "functions", {"make", callback}, {callback})
+        program["files"][0]["dispatcher_purity"] = "apply"
+        wrapper = definition("call_captured", 0,
+                             bind(local("make", integer(10)), "callback",
+                                  {"kind": "fun_call", "function": var("callback"),
+                                   "args": [integer(3)], "span": []}))
+        bad_callback = {"kind": "function", "external": False, "module": "functions",
+                        "name": callback, "arity": 1, "captures": [], "span": []}
+        bad_capture = definition("call_bad_capture", 0,
+                                 bind(returned(bad_callback), "callback",
+                                      {"kind": "fun_call", "function": var("callback"),
+                                       "args": [integer(3)], "span": []}))
+        program["files"][0]["contents"].extend([wrapper, bad_capture])
+        self.probe(program, module="Erlang.functions", name="call_captured",
+                   expected=ok(value("int", "13")))
+        self.probe(program, module="Erlang.functions", name="call_bad_capture",
+                   expected=node("blocked", "function capture count does not match table entry"))
 
 
     def test_integer_witness_refines_a_nested_return_fact(self):

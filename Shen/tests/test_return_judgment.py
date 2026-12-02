@@ -131,3 +131,11 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[forall-elim {quantified} [ev-var "captured"] [hypothesis]])', 'false')
         self.check(f'(sj.check-context [] [] [["captured" bound]] [] {quantified} '
                    f'[forall-intro "captured" [hypothesis]])', 'false')
+
+    def test_untyped_witness_is_a_valid_term_in_scope(self):
+        claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        goal = f'[exists "n" [implies {claim} {claim}]]'
+        for value, expected in (('[ev-nil]', 'true'), ('[ev-var "unknown"]', 'false'),
+                                ('[ev-int "malformed"]', 'false'), ('[ev-exception "error"]', 'false')):
+            self.check(f'(sj.check [] [] {goal} [exists-intro {value} [intro [hypothesis]]])',
+                       expected)

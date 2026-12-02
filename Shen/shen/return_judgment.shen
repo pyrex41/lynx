@@ -71,9 +71,10 @@
   Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
     (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
   Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
-    (and (sj.capture-free? Name Value Body)
-      (sj.derive-scoped Files Allowed Refinements Context Facts
-        (sj.substitute Name Value Body) Proof))
+    (and (sj.valid-value? Value (sj.refinement-names Refinements))
+      (and (sj.capture-free? Name Value Body)
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          (sj.substitute Name Value Body) Proof)))
   Files Allowed Refinements _ Facts [exists Name [returns Module Call Args [ev-var Name]]] [exists-evaluate] ->
     (and (not (sj.occurs? Name Args))
       (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
@@ -95,11 +96,11 @@
             (sj.derive-scoped Files Allowed [[Fresh integer] | Refinements]
               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
   Files Allowed Refinements Context Facts Goal [exists-elim [exists Name Body] Fresh Proof Next] ->
-    (and (string? Fresh)
+    (and (sj.name? Fresh)
       (and (sj.proposition? [exists Name Body])
         (and (not (sj.occurs? Fresh [Goal Allowed Refinements Context Facts [exists Name Body]]))
           (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists Name Body] Proof)
-            (sj.derive-scoped Files Allowed Refinements
+            (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
   _ _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
   Files Allowed Refinements Context Facts Goal [apply Antecedent Function Argument] ->

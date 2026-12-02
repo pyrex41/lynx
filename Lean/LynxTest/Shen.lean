@@ -24,3 +24,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.sound #[``propext, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ReturnProof.listInductionSound #[``propext, ``Quot.sound]

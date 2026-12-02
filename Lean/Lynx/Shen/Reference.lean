@@ -102,4 +102,26 @@ public theorem ReturnProof.sound {Atom : Type} {evaluates returns : Atom → Pro
   | apply _ _ ihFunction ihArgument => exact ihFunction assumptions (ihArgument assumptions)
   | evaluate evaluated => exact evaluationSound _ evaluated
 
+/-- A certificate may assume the tail goal in the cons branch. All other
+branches are proved in the original context. -/
+public theorem ReturnProof.listInductionSound {Atom : Type} {evaluates returns : Atom → Prop}
+    {context : List (ReturnGoal Atom)} {goal : Term → ReturnGoal Atom}
+    (term : Term)
+    (nil : ReturnProof evaluates context (goal .nil))
+    (cons : ∀ head tail, ReturnProof evaluates (goal tail :: context) (goal (.cons head tail)))
+    (other : ∀ value, value ≠ .nil → (∀ head tail, value ≠ .cons head tail) →
+      ReturnProof evaluates context (goal value))
+    (evaluationSound : ∀ claim, evaluates claim → returns claim)
+    (assumptions : ∀ premise ∈ context, premise.Holds returns) :
+    (goal term).Holds returns :=
+  termListInduct term
+    (nil.sound evaluationSound assumptions)
+    (fun head tail ih =>
+      (cons head tail).sound evaluationSound (by
+        intro premise member
+        rcases List.mem_cons.mp member with rfl | member
+        · exact ih
+        · exact assumptions premise member))
+    (fun value notNil notCons => (other value notNil notCons).sound evaluationSound assumptions)
+
 end Lynx.Shen

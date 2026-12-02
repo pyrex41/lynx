@@ -67,3 +67,4 @@ import LynxTest.ShenAtomCases
 import LynxTest.ShenScopedReturnFacts
 import LynxTest.ShenDictionaryOrders
 import LynxTest.ShenSequentialApply
+import LynxTest.ShenCoreValueArity

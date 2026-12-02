@@ -19,6 +19,7 @@ public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
 public import Lynx.Shen.GeneratedTransportWitness
+public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1110,6 +1111,12 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ConcurrentRefinement.state",
   "Lynx.Shen.ConcurrentRefinement.term",
   "Lynx.Shen.ConcurrentRefinement.unterm",
+  "Lynx.Shen.CoreValueArity.Packed",
+  "Lynx.Shen.CoreValueArity.bindChecked",
+  "Lynx.Shen.CoreValueArity.bindProduct",
+  "Lynx.Shen.CoreValueArity.bindResult",
+  "Lynx.Shen.CoreValueArity.pack",
+  "Lynx.Shen.CoreValueArity.unpack",
   "Lynx.Shen.DictionaryOrders.Projection",
   "Lynx.Shen.DictionaryOrders.Projection.entries",
   "Lynx.Shen.DictionaryOrders.Projection.keys",

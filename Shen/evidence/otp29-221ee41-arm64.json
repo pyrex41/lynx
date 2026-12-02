@@ -44,6 +44,12 @@
     "native_kernel_tests": 46,
     "native_protocol_tests": 3,
     "failures": 0,
-    "checker_sha256": "10afff5b4b6bc53b2a4f899b556ce8aec60c976185bb3e04fb18aafa30bd7aa8"
+    "checker_sha256": "10afff5b4b6bc53b2a4f899b556ce8aec60c976185bb3e04fb18aafa30bd7aa8",
+    "host_python": {
+      "command": "LC_ALL=C.UTF-8 ERLANG_SHEN_ESCRIPT=/usr/local/bin/escript python3 -m unittest discover -s Shen/tests -v",
+      "passed": 232,
+      "skipped": 4,
+      "failures": 0
+    }
   }
 }

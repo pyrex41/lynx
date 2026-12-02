@@ -149,3 +149,22 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check [] [] {claim} [evaluate-known])', 'true')
         forged = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
         self.check(f'(sj.check [] [] {forged} [evaluate-known])', 'false')
+
+    def test_conjunction_and_integer_quantification_require_evidence(self):
+        a = '[returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]]'
+        b = '[returns "Erlang.erlang" "is_integer" [[ev-int "1"]] [ev-atom "true"]]'
+        pair = f'[and {a} {b}]'
+        self.check(f'(sj.check [] [{a} {b}] {pair} [and-intro [evaluate] [evaluate]])', 'true')
+        self.check(f'(sj.check [] [{a} {b}] {a} [and-left {b} [and-intro [evaluate] [evaluate]]])', 'true')
+        self.check(f'(sj.check [] [{a}] {pair} [and-intro [evaluate] [evaluate]])', 'false')
+        term = '[ev-add [ev-var "i"] [ev-int "1"]]'
+        body = f'[returns "Erlang.erlang" "is_integer" [{term}] [ev-atom "true"]]'
+        quantified = f'[forall-integer "i" {body}]'
+        invariant = f'[forall "unused" {quantified}]'
+        self.check(f'(sj.valid-proposition? [] {invariant} [])', 'true')
+        self.check(f'(sj.valid-proposition? [] [forall "unused" [forall "i" {body}]] [])', 'false')
+        proof = f'[forall-intro "x" [forall-integer-intro "j" [evaluate-known]]]'
+        self.check(f'(sj.check [] [] {invariant} {proof})', 'true')
+        goal = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-var "n"] [ev-int "1"]]] [ev-atom "true"]]'
+        self.check(f'(sj.check-context [] [] [["n" integer]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'true')
+        self.check(f'(sj.check-context [] [] [["n" bound]] [{quantified}] {goal} [forall-integer-elim {quantified} [ev-var "n"] [hypothesis]])', 'false')

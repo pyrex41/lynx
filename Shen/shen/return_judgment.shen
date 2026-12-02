@@ -15,6 +15,8 @@
   [returns Module Name Args _] ->
     (and (string? Module) (and (string? Name) (sj.list? Args)))
   [forall Name Body] -> (and (string? Name) (sj.proposition? Body))
+  [forall-integer Name Body] -> (and (string? Name) (sj.proposition? Body))
+  [and Left Right] -> (and (sj.proposition? Left) (sj.proposition? Right))
   [exists Name Body] -> (and (string? Name) (sj.proposition? Body))
   [exists-integer Name Body] -> (and (string? Name) (sj.proposition? Body))
   [implies Antecedent Consequent] ->
@@ -42,6 +44,25 @@
       (and (sj.capture-free? Name Value Body)
         (and (= Goal (sj.substitute Name Value Body))
           (sj.derive-scoped Files Allowed Refinements Context Facts [forall Name Body] Proof))))
+  Files Allowed Refinements Context Facts [forall-integer Name Body] [forall-integer-intro Fresh Proof] ->
+    (and (sj.name? Fresh)
+      (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-integer Name Body]]))
+        (sj.derive-scoped Files Allowed [[Fresh integer] | Refinements] Context Facts
+          (sj.substitute Name [ev-var Fresh] Body) Proof)))
+  Files Allowed Refinements Context Facts Goal [forall-integer-elim [forall-integer Name Body] Value Proof] ->
+    (and (sj.integer-witness? Value Refinements)
+      (and (sj.capture-free? Name Value Body)
+        (and (= Goal (sj.substitute Name Value Body))
+          (sj.derive-scoped Files Allowed Refinements Context Facts [forall-integer Name Body] Proof))))
+  Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
+    (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
+         (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))
+  Files Allowed Refinements Context Facts Goal [and-left Right Proof] ->
+    (and (sj.proposition? Right)
+      (sj.derive-scoped Files Allowed Refinements Context Facts [and Goal Right] Proof))
+  Files Allowed Refinements Context Facts Goal [and-right Left Proof] ->
+    (and (sj.proposition? Left)
+      (sj.derive-scoped Files Allowed Refinements Context Facts [and Left Goal] Proof))
   Files Allowed Refinements Context Facts [forall Name Body] [induct-list Head Tail Nil Cons Other] ->
     (and (and (sj.name? Head) (and (sj.name? Tail) (not (= Head Tail))))
       (and (not (sj.occurs? Name [Allowed Refinements Context Facts]))
@@ -71,7 +92,7 @@
   Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
     (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
   Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
-    (and (sj.valid-value? Value (sj.refinement-names Refinements))
+    (and (sj.valid-value-in-scope? Value Refinements)
       (and (sj.capture-free? Name Value Body)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           (sj.substitute Name Value Body) Proof)))
@@ -170,18 +191,47 @@
             (sr.has-def? Files Module Name (length Args)))))))
 
 (define sj.valid-proposition?
-  Files [returns Module Name Args Value] Scope ->
-    (and (sj.known-call? Files Module Name Args)
-      (and (sj.valid-values? Args Scope) (sj.valid-value? Value Scope)))
-  Files [implies A B] Scope ->
-    (and (sj.valid-proposition? Files A Scope) (sj.valid-proposition? Files B Scope))
-  Files [forall Name Body] Scope ->
-    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition? Files Body [Name | Scope])))
-  Files [exists Name Body] Scope ->
-    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition? Files Body [Name | Scope])))
-  Files [exists-integer Name Body] Scope ->
-    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition? Files Body [Name | Scope])))
+  Files Proposition Scope -> (sj.valid-proposition-typed? Files Proposition Scope []))
+
+(define sj.valid-proposition-value?
+  [ev-add Left Right] Scope Integers ->
+    (and (sj.integer-witness? [ev-add Left Right] (sj.integer-bindings Integers))
+      (and (sj.valid-proposition-value? Left Scope Integers)
+           (sj.valid-proposition-value? Right Scope Integers)))
+  [ev-cons Head Tail] Scope Integers ->
+    (and (sj.valid-proposition-value? Head Scope Integers)
+         (sj.valid-proposition-value? Tail Scope Integers))
+  Value Scope _ -> (sj.valid-value? Value Scope))
+
+(define sj.integer-bindings
+  [] -> []
+  [Name | More] -> [[Name integer] | (sj.integer-bindings More)])
+
+(define sj.valid-proposition-values?
+  [] _ _ -> true
+  [Value | More] Scope Integers ->
+    (and (sj.valid-proposition-value? Value Scope Integers)
+         (sj.valid-proposition-values? More Scope Integers))
   _ _ _ -> false)
+
+(define sj.valid-proposition-typed?
+  Files [returns Module Name Args Value] Scope Integers ->
+    (and (sj.known-call? Files Module Name Args)
+      (and (sj.valid-proposition-values? Args Scope Integers)
+           (sj.valid-proposition-value? Value Scope Integers)))
+  Files [implies A B] Scope Integers ->
+    (and (sj.valid-proposition-typed? Files A Scope Integers) (sj.valid-proposition-typed? Files B Scope Integers))
+  Files [and A B] Scope Integers ->
+    (and (sj.valid-proposition-typed? Files A Scope Integers) (sj.valid-proposition-typed? Files B Scope Integers))
+  Files [forall Name Body] Scope Integers ->
+    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] Integers)))
+  Files [forall-integer Name Body] Scope Integers ->
+    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] [Name | Integers])))
+  Files [exists Name Body] Scope Integers ->
+    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] Integers)))
+  Files [exists-integer Name Body] Scope Integers ->
+    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] [Name | Integers])))
+  _ _ _ _ -> false)
 
 (define sj.allowed-call-checked?
   Files Module Name Args Allowed Refinements ->
@@ -221,6 +271,9 @@
   _ _ -> false)
 
 (define sj.capture-free?
+  Name _ [forall-integer Name _] -> true
+  Name Value [forall-integer Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
   Name _ [forall Name _] -> true
   Name Value [forall Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
@@ -237,6 +290,8 @@
 \\ Replace free symbolic values, respecting existential binders.
 (define sj.substitute
   Name Value [ev-var Name] -> Value
+  Name _ [forall-integer Name Body] -> [forall-integer Name Body]
+  Name Value [forall-integer Binder Body] -> [forall-integer Binder (sj.substitute Name Value Body)]
   Name _ [forall Name Body] -> [forall Name Body]
   Name Value [forall Binder Body] -> [forall Binder (sj.substitute Name Value Body)]
   Name _ [exists-integer Name Body] -> [exists-integer Name Body]
@@ -252,6 +307,7 @@
 (define sj.occurs?
   Name Name -> true
   Name [ev-var Name] -> true
+  Name [forall-integer Name _] -> true
   Name [forall Name _] -> true
   Name [exists Name _] -> true
   Name [exists-integer Name _] -> true

@@ -884,6 +884,7 @@
   "Erlang.erlang" "size" 1 -> true
   "Erlang.erlang" "integer_to_binary" 1 -> true
   "Erlang.erlang" "binary_to_integer" 1 -> true
+  "Erlang.erlang" "binary_to_float" 1 -> true
   "Erlang.erlang" "iolist_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 2 -> true
@@ -1005,6 +1006,12 @@
   "Erlang.erlang" "binary_to_integer" [Value] Context ->
     (if (and (= (sr.shape Value) unknown) (not (= (sr.integer-status Value Context) yes)))
       [blocked "symbolic binary conversion is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  "Erlang.erlang" "binary_to_float" [[ev-bitstring Bytes "0"]] _ ->
+    (if (> (length Bytes) 4096) [blocked "float text exceeds the Shen resource budget"]
+      (st.binary-to-float Bytes))
+  "Erlang.erlang" "binary_to_float" [Value] Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic binary conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "atom_to_binary" [Atom] Context ->
     (st.atom-to-binary Atom [ev-atom "utf8"] Context)
@@ -1194,6 +1201,43 @@
 (define st.prepend-decimal-byte
   _ invalid -> invalid
   Code More -> (cn (n->string Code) More))
+
+(define st.binary-to-float
+  ["43" | Bytes] -> (st.float-integer-part (st.scan-decimal-bytes Bytes []) jfalse)
+  ["45" | Bytes] -> (st.float-integer-part (st.scan-decimal-bytes Bytes []) jtrue)
+  Bytes -> (st.float-integer-part (st.scan-decimal-bytes Bytes []) jfalse))
+
+(define st.scan-decimal-bytes
+  [Byte | More] Acc ->
+    (let Code (sn.small-from-mag Byte)
+      (if (and (>= Code 48) (<= Code 57))
+        (st.scan-decimal-bytes More [Code | Acc])
+        [digits (sn.rev Acc []) [Byte | More]]))
+  [] Acc -> [digits (sn.rev Acc []) []])
+
+(define st.float-integer-part
+  [digits [First | Digits] ["46" | More]] Sign ->
+    (st.float-fraction-part (st.scan-decimal-bytes More []) Sign [First | Digits])
+  _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.float-fraction-part
+  [digits [First | Digits] Remaining] Sign Whole ->
+    (let Fraction [First | Digits]
+         Mantissa (sn.zeroes (lj.bytes-string (append Whole Fraction)))
+      (st.float-with-exponent Sign Mantissa (sn.small-decimal (length Fraction)) Remaining))
+  _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.float-with-exponent
+  Sign Mantissa Scale [] -> (sn.decimal-to-float Sign Mantissa (sn.negate Scale))
+  Sign Mantissa Scale [Marker | More] ->
+    (if (or (= Marker "101") (= Marker "69"))
+      (st.float-exponent-result (st.binary-to-integer More) Sign Mantissa Scale)
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.float-exponent-result
+  [ok [ev-int Exponent]] Sign Mantissa Scale ->
+    (sn.decimal-to-float Sign Mantissa (sn.add-signed Exponent (sn.negate Scale)))
+  Failure _ _ _ -> Failure)
 
 (define st.byte-string
   Bytes -> [ok [ev-bitstring (map (/. Byte (sn.small-decimal Byte)) Bytes) "0"]])

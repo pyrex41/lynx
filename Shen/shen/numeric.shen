@@ -417,6 +417,28 @@
             (sn.integer-to-float-encode Sign (+ Exponent 1)
               (sn.round-quotient Numerator Denominator (+ (- Power Exponent) 52))))))))
 
+(define sn.decimal-to-float
+  Sign "0" _ -> (sn.subnormal-result Sign "0")
+  Sign Mantissa Scale ->
+    (let DigitCount (length (sn.chars Mantissa))
+         Order (sn.add-signed Scale (sn.small-decimal (- DigitCount 1)))
+      (cond ((= (sn.compare-int Order "308") gt) [error "error" [ev-atom "badarg"]])
+            ((= (sn.compare-int Order "-324") lt) (sn.subnormal-result Sign "0"))
+            ((> DigitCount 1024) [blocked "float mantissa exceeds the Shen resource budget"])
+            (true (sn.decimal-to-float-ratio Sign Mantissa Scale)))))
+
+(define sn.decimal-to-float-ratio
+  Sign Mantissa Scale ->
+    (let Zeroes (sn.str-chars (st.repeat (sn.small-from-mag (sn.mag Scale)) "0" []))
+         Result (if (= (sn.sign Scale) "-")
+                  (sn.divide-dyadics Sign Mantissa (cn "1" Zeroes) 0)
+                  (sn.divide-dyadics Sign (cn Mantissa Zeroes) "1" 0))
+      (sn.decimal-float-result Result)))
+
+(define sn.decimal-float-result
+  [error _ _] -> [error "error" [ev-atom "badarg"]]
+  Result -> Result)
+
 (define sn.round-quotient
   Numerator Denominator Shift ->
     (let Dividend (if (< Shift 0) Numerator (sn.left-shift-mag Numerator Shift))

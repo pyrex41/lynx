@@ -204,6 +204,28 @@ class TermHelpersTests(unittest.TestCase):
             '[blocked symbolic Elixir field receiver is undecided] [ok [ev-int 4]]]',
         )
 
+    def test_binary_to_float_uses_exact_decimal_rounding_and_rejects_bad_syntax(self):
+        import math
+        import struct
+
+        cases = ("+1.0E+3", "-0.0", "-1.0e-999999999999999999999",
+                 "4.9406564584124654e-324", "2.4703282292062327e-324",
+                 "9007199254740993.0", "9007199254740995.0",
+                 "1.7976931348623157e308", "1.7976931348623159e308",
+                 "", "1", ".5", "1.", "1.0e+", " 1.0", "1.0x", "--1.0")
+        for source in cases:
+            data = " ".join(f'"{byte}"' for byte in source.encode("ascii"))
+            expression = f'(st.builtin "Erlang.erlang" "binary_to_float" [[ev-bitstring [{data}] "0"]] [])'
+            expected = "[error error [ev-atom badarg]]"
+            if source in cases[:9]:
+                value = float(source)
+                if math.isfinite(value):
+                    bits = int.from_bytes(struct.pack(">d", value), "big")
+                    sign = "jtrue" if bits >> 63 else "jfalse"
+                    expected = f"[ok [ev-float {sign} {(bits >> 52) & 2047} {bits & ((1 << 52) - 1)}]]"
+            with self.subTest(source=source):
+                self.assertEqual(self.eval(expression).strip(), expected)
+
     def test_binary_encode_unsigned_and_last(self):
         out = self.eval(
             '[(st.builtin "Erlang.binary" "encode_unsigned" [[ev-int "0"]] []) '

@@ -69,6 +69,16 @@ def shen_batch(request, certificates, fuel):
                "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_steps.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_0.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_1.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_2.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_3.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_4.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_5.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_6.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_7.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_8.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_9.shen"),
                "-l", str(ROOT / "Shen/tests/portable_replay_audit.shen"),
                "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"), "-e", expression]
     output = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=60, check=True).stdout.strip().splitlines()[-1]

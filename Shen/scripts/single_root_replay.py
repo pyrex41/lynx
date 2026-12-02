@@ -35,7 +35,18 @@ def run(request_path, certificate_path, host, fuel):
                "-l", str(ROOT / "Shen/shen/single_root_replay_receive.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_return.shen"),
                "-l", str(ROOT / "Shen/shen/single_root_replay_steps.shen"),
-               "-l", str(ROOT / "Shen/shen/single_root_replay.shen"), "-e", expression]
+               "-l", str(ROOT / "Shen/shen/single_root_replay.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_0.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_1.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_2.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_3.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_4.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_5.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_6.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_7.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_8.shen"),
+               "-l", str(ROOT / "Shen/shen/replay_driver_9.shen"),
+               "-e", expression]
     completed = subprocess.run(command, cwd=ROOT, text=True, capture_output=True, timeout=30, check=True)
     output = completed.stdout.strip().splitlines()[-1].strip()
     if output == "[witness]":

@@ -9,7 +9,7 @@ the specified forms. The code encoding is a parameter, not a Core translation
 proof.
 
 Run `PATH="$HOME/.elan/bin:$PATH" python3 Shen/tests/audit_generated_source.py`
-from the repository root. The audit invokes Lean directly on all three source modules,
+from the repository root. The audit invokes Lean directly on all four source modules,
 then kernel-checks a batch of theorems that each mutated rule fails the
 source identity check. This
 fresh invocation matters: Lake does not track `include_str` inputs and a cached
@@ -41,6 +41,13 @@ with the typed transition, and replay equivalence transports a successful
 witness to the existing Lynx reachability theorem. Its event comparison uses
 typed choices; it does not interpret the externally loaded `cr.replay` driver
 or prove its event parser correct.
+
+The ten loaded `cr.replay` driver and routing definitions have checked source
+identity and a bounded clause interpreter, including repeated-variable event
+matching. Kernel lemmas cover individual routing, fuel, wrong-event, terminal
+and recursive-decrement behavior. Step decoding, generated helper callbacks,
+and the induction relating the entire driver run to `sourceReplay` are still
+proof obligations; the individual routing lemmas do not prove that relation.
 
 The rules execute only in the diagnostic replay path. The model does not prove
 Shen's reader, pattern matcher, runtime, code loading, or JIT implements this

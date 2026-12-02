@@ -6,6 +6,7 @@ import Lynx.Shen.GeneratedShenTyped
 import Lynx.Shen.GeneratedReceiveTyped
 import Lynx.Shen.GeneratedComposed
 import Lynx.Shen.GeneratedSourceReplay
+import Lynx.Shen.GeneratedDriverProof
 
 namespace LynxTest.ShenGeneratedRootReplay
 
@@ -130,9 +131,26 @@ private theorem source_dispatch_competing :
     rfl
   · rfl
 
+/-- The source-linked driver rejects a nonempty trace at exhausted fuel. -/
+example (external : String → List Lynx.Shen.GeneratedShenSyntax.SValue →
+    Option Lynx.Shen.GeneratedShenSyntax.SValue) :
+    Lynx.Shen.GeneratedShenSyntax.runDriverSource external 4 "cr.start-route"
+      [.symbol "fuel", .list [.symbol "step"], .symbol "state", .symbol "goal", .integer 0] =
+      some (.list [.symbol "rejected", .symbol "fuel"]) := by
+  exact Lynx.Shen.GeneratedShenSyntax.source_fuel_rejected external 0 _ _ _ _ []
+
 end LynxTest.ShenGeneratedRootReplay
 
 run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverSyntax
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverSource
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverEval
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedDriverProof
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_fuel_rejected
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_terminal_wrong_goal
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_event_mismatch
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_replay_route
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.source_continue_decrements
   LynxTest.ProofAudit.checkModule `Lynx.Shen.GeneratedSourceReplay
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.sourceReplay_eq
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.sourceReplay_reaches

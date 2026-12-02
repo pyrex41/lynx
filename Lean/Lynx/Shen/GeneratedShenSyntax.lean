@@ -28,7 +28,7 @@ public inductive SValue where
   | integer (value : Int)
   | string (text : String)
   | list (items : List SValue)
-  deriving Repr
+  deriving Repr, BEq
 
 public abbrev Bindings := List (String × SValue)
 

@@ -109,11 +109,11 @@ defmodule Lynx.ShenIntegerInductionTest do
   end
 
   @tag :tmp_dir
-  test "a checked OTP sequence return supports exact nth and bounds cases", context do
+  test "a typed OTP accumulator invariant supports exact nth and bounds cases", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
 
     # OTP 29 raises error:function_clause when lists:nth/2 is out of bounds.
-    proof = seq_loop_content_proof(seq_list_1_to_4())
+    proof = seq_loop_two_content_proof(~s|(ev-int "2")|, seq_list_1_to_2())
 
     opts = [
       backend: :shen,
@@ -145,7 +145,7 @@ defmodule Lynx.ShenIntegerInductionTest do
     wrong_contents = %{
       name: {:sequence_nth_matches, []},
       ensures: :sequence_nth_matches,
-      proof: seq_loop_content_proof(seq_list_1_to_4_but_wrong())
+      proof: seq_loop_two_content_proof(~s|(ev-int "2")|, seq_list_1_to_2_but_wrong())
     }
 
     reports =
@@ -153,6 +153,21 @@ defmodule Lynx.ShenIntegerInductionTest do
         beam,
         [wrong_contents],
         Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "wrong-contents"))
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    wrong_type = %{
+      name: {:sequence_nth_matches, []},
+      ensures: :sequence_nth_matches,
+      proof: seq_loop_two_content_proof(~s|(ev-atom "not_an_integer")|, seq_list_1_to_2())
+    }
+
+    reports =
+      Lynx.verify(
+        beam,
+        [wrong_type],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "wrong-type"))
       )
 
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
@@ -204,21 +219,37 @@ defmodule Lynx.ShenIntegerInductionTest do
     ~s|(returns "Erlang.lists" "seq_loop" (#{n} #{x} (ev-int "1") #{tail}) #{result})|
   end
 
-  defp seq_loop_content_proof(result) do
-    n = ~s|(ev-int "4")|
-    x = ~s|(ev-int "4")|
-    tail = ~s|(ev-nil)|
-    fact = seq_loop_returns(n, x, tail, result)
+  defp seq_loop_two_content_proof(x, result) do
+    invariant = seq_loop_two_content_invariant()
 
-    ~s|(returns (with-fact #{fact} (evaluate-known) (evaluate)))|
+    invariant_proof =
+      ~s|(forall-integer-intro "typed_x" (forall-intro "typed_tail" (evaluate-known)))|
+
+    args = ~s|(#{x} (ev-nil))|
+    fact = seq_loop_returns(~s|(ev-int "2")|, x, ~s|(ev-nil)|, result)
+
+    ~s|(returns (with-aux #{invariant} #{invariant_proof}
+      (with-fact #{fact} (forall-elim-many #{invariant} #{args} (hypothesis)) (evaluate))))|
   end
 
-  defp seq_list_1_to_4 do
-    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "2") (ev-cons (ev-int "3") (ev-cons (ev-int "4") (ev-nil)))))|
+  defp seq_loop_two_content_invariant do
+    body =
+      seq_loop_returns(
+        ~s|(ev-int "2")|,
+        ~s|(ev-var "x")|,
+        ~s|(ev-var "tail")|,
+        ~s|(ev-cons (ev-add (ev-var "x") (ev-int "-1")) (ev-cons (ev-var "x") (ev-var "tail")))|
+      )
+
+    ~s|(forall-integer "x" (forall "tail" #{body}))|
   end
 
-  defp seq_list_1_to_4_but_wrong do
-    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "2") (ev-cons (ev-int "3") (ev-cons (ev-int "5") (ev-nil)))))|
+  defp seq_list_1_to_2_but_wrong do
+    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "3") (ev-nil)))|
+  end
+
+  defp seq_list_1_to_2 do
+    ~s|(ev-cons (ev-int "1") (ev-cons (ev-int "2") (ev-nil)))|
   end
 
   defp seq_loop_tail_forall(n, x) do
@@ -336,10 +367,10 @@ defmodule Lynx.ShenIntegerInductionTest do
       """
       -module(shen_otp_sequence_content_probe).
       -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0]).
-      sequence_nth_matches() -> lists:nth(3, lists:seq(1, 4, 1)) =:= 3.
-      sequence_nth_mismatch() -> lists:nth(3, lists:seq(1, 4, 1)) =:= 4.
+      sequence_nth_matches() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 1.
+      sequence_nth_mismatch() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 2.
       sequence_out_of_bounds() ->
-        try lists:nth(5, lists:seq(1, 4, 1)) of
+        try lists:nth(3, lists:seq(1, 2, 1)) of
           _ -> false
         catch
           error:function_clause -> true

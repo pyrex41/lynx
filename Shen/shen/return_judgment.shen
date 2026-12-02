@@ -40,6 +40,11 @@
       (and (sj.derive-scoped Files [validated-calls] [] [] [] [forall Name Body] Proof)
         (sj.derive-scoped Files Allowed Refinements [[forall Name Body] | Context] Facts Goal Next)))
   Files Allowed Refinements Context Facts Goal
+    [with-aux [forall-integer Name Body] Proof Next] ->
+    (and (sj.valid-proposition? Files [forall-integer Name Body] [])
+      (and (sj.derive-scoped Files [validated-calls] [] [] [] [forall-integer Name Body] Proof)
+        (sj.derive-scoped Files Allowed Refinements [[forall-integer Name Body] | Context] Facts Goal Next)))
+  Files Allowed Refinements Context Facts Goal
     [with-aux [forall-nonnegative-integer Name Body] Proof Next] ->
     (and (sj.valid-proposition? Files [forall-nonnegative-integer Name Body] [])
       (and (sj.derive-scoped Files [validated-calls] [] [] [] [forall-nonnegative-integer Name Body] Proof)
@@ -413,8 +418,17 @@
     (and (sj.valid-value-in-scope? Value Refinements)
       (and (sj.capture-free? Name Value Body)
         (sj.eliminate-universals? (sj.substitute Name Value Body) More Refinements Goal)))
-  Proposition [] _ Goal -> (= Proposition Goal)
+  Proposition [] Refinements Goal ->
+    (or (= Proposition Goal) (sj.normalize-final-proposition? Proposition Refinements Goal))
   _ _ _ _ -> false)
+
+(define sj.normalize-final-proposition?
+  [returns Module Name Args Value] Refinements Goal ->
+    (and (sj.valid-values-in-scope? Args Refinements)
+      (and (sj.valid-value-in-scope? Value Refinements)
+        (= [returns Module Name (sj.normalize-values Args Refinements)
+                    (sj.normalize-value Value Refinements)] Goal)))
+  _ _ _ -> false)
 
 \\ The only induction hypothesis is the internally installed one. A witness
 \\ must be the current induction variable minus a positive decimal amount, and

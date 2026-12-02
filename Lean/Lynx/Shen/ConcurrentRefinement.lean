@@ -553,4 +553,27 @@ public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (
   simp [State.send, State.enqueue, State.process, State.record, State.set,
     insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq, state, record]
 
+/-- Sending an ordinary message to a missing or exiting target leaves the
+state alone when the sender has no parked monitor. This is the drop branch of
+the exploratory Shen scheduler's send operation. -/
+public theorem send_to_inactive (state : State) (source target : Lynx.PID)
+    (message : Lynx.Term) (unparked : (state.process source).parked = none)
+    (inactive : state.alive target = false) :
+    state.send source target (.message message) = state := by
+  unfold State.alive at inactive
+  cases recorded : state.record target with
+  | none => simp [State.send, State.enqueue, State.fallback, unparked, recorded]
+  | some process =>
+    simp only [recorded] at inactive
+    simp [State.send, State.enqueue, State.fallback, unparked, recorded, inactive]
+
+/-- Dropping a send to an inactive target still advances the source task to
+its normal continuation. -/
+public theorem send_to_inactive_own (state : State) (source target : Lynx.PID)
+    (message : Lynx.Term) (next : Lynx.Result Lynx.Term)
+    (unparked : (state.process source).parked = none) (inactive : state.alive target = false) :
+    (Task.root (.send target message next)).own state source =
+      [{ event := .send source target message, state, tasks := [(source, Task.root next)] }] := by
+  simp [Task.own, Task.root, send_to_inactive state source target message unparked inactive]
+
 end Lynx.Shen.ConcurrentRefinement

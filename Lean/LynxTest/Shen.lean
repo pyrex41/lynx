@@ -1,6 +1,7 @@
 import LynxTest.ProofAudit
 import Lynx.Shen.Reference
 import Lynx.Shen.MapEntries
+import Lynx.Shen.ClosedCallbacks
 import Lynx.Modules.Erlang.maps
 
 namespace LynxTest.Shen
@@ -117,12 +118,30 @@ example : ∃ values, Erlang.maps.«values/1» (.map shadowedMapBindings) =
   exact Lynx.Shen.MapEntries.check_values (entries := shadowedMapBindings)
     (property := fun values => values.length == 2) (by decide +kernel)
 
+private def identityCallback : Lynx.Shen.ClosedCallbacks.Callback :=
+  ⟨false, "higher_order", "identity", 1⟩
+
+private def wrapCallback : Lynx.Shen.ClosedCallbacks.Callback :=
+  ⟨false, "higher_order", "wrap", 1⟩
+
+example (callback : Term)
+    (member : Erlang.lists.«member/2» callback
+      (Term.list [identityCallback.term, wrapCallback.term]) = .ok Term.true) :
+    callback = identityCallback.term ∨ callback = wrapCallback.term := by
+  apply Lynx.Shen.ClosedCallbacks.cases_sound callback [identityCallback, wrapCallback] member
+  intro candidate included
+  simp only [List.mem_cons, List.not_mem_nil, or_false] at included
+  rcases included with rfl | rfl
+  · exact Or.inl rfl
+  · exact Or.inr rfl
+
 end LynxTest.Shen
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.Reference
   LynxTest.ProofAudit.checkModule `Lynx.Shen.MapPermutation #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkModule `Lynx.Shen.MapEntries
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.ClosedCallbacks
   LynxTest.ProofAudit.checkModule `LynxTest.Shen
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]

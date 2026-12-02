@@ -124,4 +124,31 @@ public theorem ReturnProof.listInductionSound {Atom : Type} {evaluates returns :
         · exact assumptions premise member))
     (fun value notNil notCons => (other value notNil notCons).sound evaluationSound assumptions)
 
+/-- The evaluator can reuse the first checked fact for the exact call key.
+Keys include the resolved module, function, and complete argument list. -/
+@[expose] public def lookupReturnFact [DecidableEq Key] (key : Key) :
+    List (Key × Value) → Option Value
+  | [] => none
+  | (call, value) :: more => if call = key then some value else lookupReturnFact key more
+
+/-- A successful lookup can only return a fact from the supplied scope. -/
+public theorem lookupReturnFact_sound {Key Value : Type} [DecidableEq Key]
+    {returns : Key → Value → Prop} {key : Key} {value : Value}
+    {facts : List (Key × Value)}
+    (valid : ∀ fact ∈ facts, returns fact.1 fact.2)
+    (found : lookupReturnFact key facts = some value) : returns key value := by
+  induction facts with
+  | nil => simp [lookupReturnFact] at found
+  | cons fact facts ih =>
+      obtain ⟨call, result⟩ := fact
+      by_cases same : call = key
+      · subst call
+        simp [lookupReturnFact] at found
+        subst result
+        exact valid (key, value) (List.mem_cons_self ..)
+      · apply ih
+        · intro fact member
+          exact valid fact (List.mem_cons_of_mem _ member)
+        · simpa [lookupReturnFact, same] using found
+
 end Lynx.Shen

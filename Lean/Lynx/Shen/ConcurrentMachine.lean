@@ -25,6 +25,13 @@ public theorem value_beq_self (v : Value) : (v == v) = true := by
   | integer value => change (value == value) = true; simp
   | pid id => change (id == id) = true; simp
 
+/-- Comparing to an atom agrees with the atom payload equality. -/
+public theorem value_beq_atom (value : Value) (name : String) :
+    (value == .atom name) = match value with
+      | .atom actual => actual == name
+      | _ => false := by
+  cases value <;> rfl
+
 public inductive Expr where
   | literal (value : Value)
   | variable (name : String)

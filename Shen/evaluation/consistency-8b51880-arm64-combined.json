@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "claim": "Finite differential agreement on the supplied law corpus; not formal semantic equivalence or a checker soundness proof",
+  "case_count": 358,
+  "expected_true": 206,
+  "expected_false": 152,
+  "corpus_sha256": "f5f5a80554c92fece3a4b06e8f8b9b69b39438f51b79f1b3737417b9124aa631",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "runtime.shen": "3e3ddd099c602b6f28ab05fbbb3c089532b4c8ea3cfb82b227f2d3954fa29056",
+    "numeric.shen": "a740e311ffccf050f5e83607a8a05be86c767790e60ef5b39191c92371f8db97",
+    "terms.shen": "46bddf50eee5f08cc71c85571443f09be7b193f873138d69cc517b8be9c309ab",
+    "logic.shen": "2bc86f87a9c1f78bbab8010e079429b67b1f4eba063390504e4435bb57b94ce1",
+    "control.shen": "6d03faeff01bc0e5c98f9c7deee4420cf27466e334ca2502166286f8498957a0",
+    "sequential.shen": "e8a3116f0acc463d1801b8fcd28a016440fd89f149e99a9e229fa5978f85fd1b",
+    "return_judgment.shen": "ae52b44e5b430e17641e434872540258d5fdb708a6bebb1d48f67d295d11973d",
+    "kernel.shen": "bfe14db1fbf19ef349c0564eeb9e5d87d59e62659add642898628909fa062d30",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94"
+  },
+  "summary": {
+    "lean": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_host": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    },
+    "shen_native": {
+      "accepted": 206,
+      "rejected": 152,
+      "false_laws_accepted": [],
+      "true_laws_rejected": []
+    }
+  },
+  "cross_backend_mismatch_ids": [],
+  "lean_negative_cases_with_setup_or_declaration_errors": [],
+  "shen_rejections_outside_theorem_check": {
+    "shen_host": [],
+    "shen_native": []
+  },
+  "all_expected": true,
+  "report_sha256": {
+    "lean": "d37d5558421ef49e37396153475065527489db612d212cc47ed6efc8b6253f07",
+    "shen_host": "b16d09e798395820b88698bb165565f6296a372d4042efcc4811fbe93f5c2e17",
+    "shen_native": "fd6452ca179e50c034f7fd86bf82362690e4f18724009ee533f152fd1e6e47a4"
+  },
+  "closed_baseline_arithmetic_gaps": [
+    "addition_missing_folding_0",
+    "addition_missing_folding_1",
+    "addition_missing_folding_2",
+    "addition_missing_folding_3"
+  ],
+  "shen_source_revision": "8b51880",
+  "lean_results": "Reused recorded Lean results for the identical corpus from the 3c88295 differential run."
+}

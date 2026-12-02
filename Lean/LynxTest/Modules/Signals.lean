@@ -812,6 +812,26 @@ theorem destination_can_cancel_another_process_timer :
     findsDestinationCancelResult (.ok Term.false) = true := by
   decide +kernel
 
+private def cancelAfterDestinationExit : Result := do
+  let table := Dispatcher.ofTable [
+    { module := "test", name := "wait", arity := 0, entry := .effectful fun _ _ _ =>
+        receiveMatch (isAtom "finish") }] 1
+  let pair ← «spawn_monitor/1» table (.function false "test" "wait" 0 #[])
+  match pair with
+  | .tuple ⟨[child, _]⟩ =>
+    let timer ← «send_after/3» dispatcher (.integer 1000) child (.atom "fired")
+    let _ ← «send/2» dispatcher child (.atom "finish")
+    let _ ← receiveMatch isDown
+    «cancel_timer/1» dispatcher timer
+  | _ => pure .nil
+
+/-- Waiting for DOWN observes the exit after timers addressed to that process
+are removed, including a timer whose message was never sent. -/
+theorem destination_exit_discards_active_timer :
+    Concurrent.check (only (.ok Term.false) ·.outcome) 48
+      (.start {} cancelAfterDestinationExit) = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

@@ -54,7 +54,7 @@
   "remote_call" Node Env Files _ ->
     (let F (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
          Args (sr.array (sr.get Node "args"))
-      (and (sr.require (= (sr.get Node "purity") "pure") "only pure remote calls are supported")
+      (and (ss.remote-purity! Node)
         (and (sc.values! Args Env)
           (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))))
   "fun_call" Node Env _ _ ->

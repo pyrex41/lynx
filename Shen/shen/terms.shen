@@ -95,8 +95,9 @@
          Binders (append Captures Args)
          Unique (sr.require (sr.unique? Binders) "duplicate function table binder")
          Body (sr.get Entry "body")
-         Remote (sr.require (= (sr.get Body "kind") "remote_call")
-                            "only direct remote function table bodies are supported")
+         Remote (sr.require (and (= (sr.get Body "kind") "remote_call")
+                                 (= (sr.get Body "purity") "pure"))
+                            "only pure direct remote function table bodies are supported")
          Checked (sr.comp! Body Binders Files (st.source-module Module))
       [[Module Name (length Args)]]))
 

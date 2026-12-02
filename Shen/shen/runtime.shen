@@ -224,6 +224,26 @@
   Files Module Name Arity ->
     (not (= (sr.find-def [Module Name Arity] (sr.defs Files)) missing)))
 
+(define ss.primitive?
+  "Erlang.erlang" "get" 0 -> true
+  "Erlang.erlang" "get" 1 -> true
+  "Erlang.erlang" "put" 2 -> true
+  "Erlang.erlang" "erase" 0 -> true
+  "Erlang.erlang" "erase" 1 -> true
+  _ _ _ -> false)
+
+(define ss.remote-purity!
+  Node ->
+    (let Module (sr.get Node "module")
+         Name (sr.get Node "name")
+         Arity (length (sr.array (sr.get Node "args")))
+         Purity (sr.get Node "purity")
+      (sr.require
+        (if (ss.primitive? Module Name Arity) (= Purity "sequential")
+          (or (= Purity "pure")
+              (and (= Purity "sequential") (not (= Module "Erlang.erlang")))))
+        "unsupported remote call purity or sequential primitive")))
+
 (define sr.builtin?
   "is_integer" 1 -> true
   "is_bitstring" 1 -> true
@@ -238,12 +258,12 @@
                        (st.builtin? "Erlang.erlang" Name Arity))))
 
 (define sr.runtime-builtin?
-  "Erlang.erlang" Name Arity -> (sr.builtin? Name Arity)
+  "Erlang.erlang" Name Arity -> (or (ss.primitive? "Erlang.erlang" Name Arity) (sr.builtin? Name Arity))
   Module Name Arity -> (st.builtin? Module Name Arity))
 
 (define sr.callee!
   _ "Erlang.erlang" Name Arity ->
-    (sr.require (sr.builtin? Name Arity) "unsupported Erlang runtime primitive")
+    (sr.require (or (ss.primitive? "Erlang.erlang" Name Arity) (sr.builtin? Name Arity)) "unsupported Erlang runtime primitive")
   Files Module Name Arity ->
     (sr.require (or (sr.runtime-builtin? Module Name Arity)
                     (sr.has-def? Files Module Name Arity))
@@ -265,7 +285,7 @@
       (sr.callee! Files Module (sr.get Node "name") (length Args)))
   "remote_call" Node Env Files _ ->
     (let Fields (sr.fields! Node ["kind" "module" "name" "args" "purity" "span"])
-         Pure (sr.require (= (sr.get Node "purity") "pure") "only pure remote calls are supported")
+         Pure (ss.remote-purity! Node)
          Args (sr.array (sr.get Node "args"))
          Values (sr.values! Args Env)
       (sr.callee! Files (sr.get Node "module") (sr.get Node "name") (length Args)))
@@ -307,7 +327,8 @@
   "def" Node Files Module ->
     (let Fields (sr.fields! Node ["kind" "name" "params" "body" "purity" "dispatches" "span"])
          NameOK (sr.require (sr.names? [(sr.get Node "name")]) "invalid definition name")
-         Pure (sr.require (= (sr.get Node "purity") "pure") "only pure definitions are supported")
+         Pure (sr.require (element? (sr.get Node "purity") ["pure" "sequential"])
+                          "only pure and sequential definitions are supported")
          Dispatches (sr.get-or Node "dispatches" jfalse)
          DispatchesOK (sr.require (element? Dispatches [jtrue jfalse])
                                    "dispatches marker must be boolean")

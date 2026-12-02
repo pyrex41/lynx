@@ -21,7 +21,7 @@ HOST = Path(os.environ.get("LYNX_SHEN_HOST", os.environ.get(
     "ERLANG_SHEN_HOST", str(SHEN / ".tools/shen-jit/build/shen-jit"))))
 NATIVE = os.environ.get("LYNX_SHEN_CHECKER")
 MODULES = ("codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
-           "logic.shen", "control.shen", "return_judgment.shen", "kernel.shen", "driver.shen")
+           "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen", "driver.shen")
 
 
 class Symbol(str):
@@ -325,6 +325,101 @@ class KernelBoundaryTests(unittest.TestCase):
                       node("with-integer", "free", integer_proof, node("evaluate")))))
         requirement["left"] = remote("is_atom", var())
         self.rejected(program, proof)
+
+    def test_closed_sequential_dictionary_threads_state_and_starts_fresh(self):
+        def seq(name, *args):
+            call = remote(name, *args)
+            call["purity"] = "sequential"
+            return call
+
+        def bind_call(call, name, body):
+            return {"kind": "bind", "vars": [var(name)], "computation": call,
+                    "body": body, "span": []}
+
+        key, one, two = atom("key"), integer(1), integer(2)
+        actual = {"kind": "tuple", "elements": [var(name) for name in
+                  ["first", "previous", "read", "removed", "missing"]], "span": []}
+        expected = {"kind": "tuple", "elements": [atom("undefined"), integer(1), integer(2),
+                    integer(2), atom("undefined")], "span": []}
+        body = remote("=:=", actual, expected)
+        for call, name in reversed([(seq("put", key, one), "first"),
+                                    (seq("put", key, two), "previous"),
+                                    (seq("get", key), "read"),
+                                    (seq("erase", key), "removed"),
+                                    (seq("get", key), "missing")]):
+            body = bind_call(call, name, body)
+        program = fixture(0, body)
+        program["files"][0]["contents"][0]["purity"] = "sequential"
+        program["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
+        self.verified(program)
+        self.rejected(program, node("returns", node("evaluate")))
+        changed = copy.deepcopy(program)
+        changed["files"][0]["contents"][0]["body"]["computation"]["args"][1] = integer(2)
+        self.rejected(changed)
+        # A successful precondition does not carry its dictionary into ensures.
+        requirement = bind_call(seq("put", key, one), "old",
+                                remote("=:=", var("old"), atom("undefined")))
+        expectation = bind_call(seq("get", key), "value",
+                                remote("=:=", var("value"), atom("undefined")))
+        fresh = fixture(0, expectation, requirement)
+        for definition_node in fresh["files"][0]["contents"]:
+            definition_node["purity"] = "sequential"
+        law = fresh["files"][1]["contents"][0]
+        law["requires"]["purity"] = law["ensures"]["purity"] = "sequential"
+        self.verified(fresh)
+        self.rejected(fresh, node("vacuous"))
+        expectation["body"]["args"][1] = integer(1)
+        self.rejected(fresh)
+        # Unsupported effects and falsely declared primitive purity fail validation.
+        bad = copy.deepcopy(program)
+        bad["files"][0]["contents"][0]["body"]["computation"]["purity"] = "pure"
+        self.rejected(bad)
+        bad = copy.deepcopy(program)
+        bad["files"][0]["contents"][0]["body"]["computation"]["name"] = "spawn"
+        self.rejected(bad)
+
+    def test_sequential_erase_all_and_errors_are_not_successes(self):
+        def seq(name, *args):
+            call = remote(name, *args)
+            call["purity"] = "sequential"
+            return call
+        def bind(call, name, body):
+            return {"kind": "bind", "vars": [var(name)], "computation": call,
+                    "body": body, "span": []}
+        def pair(key, value):
+            return {"kind": "tuple", "elements": [key, value], "span": []}
+        def cons(head, tail):
+            return {"kind": "cons", "head": head, "tail": tail, "span": []}
+        nil = {"kind": "nil", "span": []}
+        entries = cons(pair(atom("b"), integer(2)), cons(pair(atom("a"), integer(1)), nil))
+        output = {"kind": "tuple", "elements": [var("before"), var("erased"), var("after")], "span": []}
+        expected = {"kind": "tuple", "elements": [entries, entries, nil], "span": []}
+        body = remote("=:=", output, expected)
+        for call, name in reversed([(seq("put", atom("a"), integer(1)), "one"),
+                                    (seq("put", atom("b"), integer(2)), "two"),
+                                    (seq("get"), "before"), (seq("erase"), "erased"),
+                                    (seq("get"), "after")]):
+            body = bind(call, name, body)
+        program = fixture(0, body)
+        program["files"][0]["contents"][0]["purity"] = "sequential"
+        program["files"][1]["contents"][0]["ensures"]["purity"] = "sequential"
+        self.verified(program)
+        wrong = copy.deepcopy(program)
+        # Erase-all must clear the dictionary, not just return its contents.
+        actual_expected = wrong["files"][0]["contents"][0]["body"]
+        for _ in range(5):
+            actual_expected = actual_expected["body"]
+        actual_expected["args"][1]["elements"][2] = entries
+        self.rejected(wrong)
+        error = copy.deepcopy(program)
+        error["files"][0]["contents"][0]["body"]["body"] = {
+            "kind": "raise", "class": "error", "reason": atom("badarg"), "span": []}
+        self.rejected(error)
+        unsupported = copy.deepcopy(program)
+        unsupported["files"][0]["contents"][0]["body"]["body"] = {
+            "kind": "andalso", "left": returned(atom("true")),
+            "right": returned(atom("true")), "span": []}
+        self.rejected(unsupported)
 
     def test_boolean_result_must_be_successful_true(self):
         self.verified(fixture())

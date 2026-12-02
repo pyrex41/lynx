@@ -270,7 +270,7 @@ class RuntimeBoundaryTests(unittest.TestCase):
     def test_unsupported_effect_and_purity_are_rejected(self):
         self.probe(fixture(body=remote("put", atom("key"), integer(1))), rejected=True)
         program = fixture()
-        program["files"][0]["contents"][0]["purity"] = "sequential"
+        program["files"][0]["contents"][0]["purity"] = "concurrent"
         self.probe(program, rejected=True)
         program = fixture()
         program["files"][0]["contents"][0]["body"]["values"][0] = {"kind": "float", "value": 1}

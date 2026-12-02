@@ -71,7 +71,7 @@
          Name (sr.get Helper "name")
          NameOK (sk.require (sk.name? Name) "invalid law helper name")
          PureOK (sk.require
-                  (and (= (sr.get Helper "purity") "pure")
+                  (and (element? (sr.get Helper "purity") ["pure" "sequential"])
                        (= (sr.get-or Helper "dispatches" jfalse) jfalse))
                   "Shen backend currently checks pure direct law helpers")
          Module (sk.resolve Files File Name Arity)
@@ -229,7 +229,23 @@
   [Param | More] Variable Tail Refinements ->
     [(sk.argument Param Refinements) | (sk.tail-args More Variable Tail Refinements)])
 
+\\ Sequential laws are checked only by direct closed execution. In particular,
+\\ pure return facts and induction are not sound for stateful computations.
 (define sk.rule
+  Files Law Checked Refinements Context Proof ->
+    (if (ss.effectful-files? Files)
+      (sk.sequential-rule Files Law Refinements Proof)
+      (sk.pure-rule Files Law Checked Refinements Context Proof)))
+
+(define sk.sequential-rule
+  Files [law _ [] _ Expectation] [] [normalize] ->
+    (sk.returned-true? (ss.helper Files Expectation))
+  Files [law _ [] Requirement _] [] [vacuous] ->
+    (and (not (= Requirement none))
+      (sr.definitely-not-true? (ss.helper Files Requirement) []))
+  _ _ _ _ -> false)
+
+(define sk.pure-rule
   Files [law _ Params Requirement Expectation] _ Refinements Context [returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)

@@ -86,6 +86,24 @@ defmodule Lynx.ShenTest do
            )
   end
 
+  test "a closed process dictionary law runs from a fresh sequential environment" do
+    {_module, beam} =
+      compile_elixir("""
+      def ensures() do
+        first = :erlang.put(:lynx_key, 1)
+        previous = :erlang.put(:lynx_key, 2)
+        read = :erlang.get(:lynx_key)
+        removed = :erlang.erase(:lynx_key)
+        missing = :erlang.get(:lynx_key)
+        {first, previous, read, removed, missing} === {:undefined, 1, 2, 2, :undefined}
+      end
+      """)
+
+    law = %{name: {:dictionary, []}, ensures: :ensures, proof: "(normalize)"}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
   test "ordinary Elixir functions verify with their original requires predicate" do
     {module, beam} =
       compile_elixir("""

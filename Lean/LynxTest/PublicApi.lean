@@ -18,7 +18,7 @@ public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
-public import Lynx.Shen.GeneratedClosedDecision
+public import Lynx.Shen.GeneratedClosedSound
 public import Lynx.Shen.CoreValueArity
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1192,6 +1192,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.callReceive",
   "Lynx.Shen.GeneratedShenSyntax.callStep",
   "Lynx.Shen.GeneratedShenSyntax.canonicalStepObject",
+  "Lynx.Shen.GeneratedShenSyntax.canonicalTrace",
   "Lynx.Shen.GeneratedShenSyntax.chooseClause",
   "Lynx.Shen.GeneratedShenSyntax.chooseDriverClause",
   "Lynx.Shen.GeneratedShenSyntax.chooseFieldClause",
@@ -1349,6 +1350,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.GeneratedShenSyntax.stepValuesProcedure",
   "Lynx.Shen.GeneratedShenSyntax.stepValuesSource",
   "Lynx.Shen.GeneratedShenSyntax.stringListEncoding",
+  "Lynx.Shen.GeneratedShenSyntax.traceChoices",
   "Lynx.Shen.GeneratedShenSyntax.transitionFoundProcedure",
   "Lynx.Shen.GeneratedShenSyntax.validFieldKeys",
   "Lynx.Shen.GeneratedShenSyntax.valueEncoding",

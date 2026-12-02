@@ -1,7 +1,7 @@
 module
 
 public meta import LynxTest.ProofAudit
-public import Lynx.Shen.GeneratedClosedDecision
+public import Lynx.Shen.GeneratedClosedSound
 public import LynxTest.Fixtures.SelfRoundtripReplay
 
 namespace LynxTest.ShenClosedWitness
@@ -104,6 +104,16 @@ private theorem reflected_self (values : List SValue) (next : SValue)
     simpa using chosen.symm
   simpa [same] using encoded
 
+private def portableTrace : List (Fin 2 × PortableEvent) :=
+  [(0, .self), (0, .send "hello"), (0, .handle "hello"), (0, .receive "hello"), (0, .exit "hello")]
+
+/-- The same real fixture reaches its goal via the reverse driver theorem. -/
+private theorem reverse_fixture_reaches :
+    Lynx.reachable (Lynx.Shen.SingleRootCore.translated "hello" "hello" "hello") (.ok (.atom "hello")) := by
+  apply canonical_driver_reaches (fun _ _ => none) "hello" "hello" "hello" portableTrace 5
+  simpa [portableTrace, canonicalTrace, nodes, selfNode, sendNode, handleNode, receiveNode, exitNode,
+    s0, fullCode, sendCode, receiveCode, ret, hello] using closed_driver
+
 public theorem closed_fixture_reaches :
     Lynx.reachable (Lynx.Shen.SingleRootCore.translated "hello" "hello" "hello") (.ok (.atom "hello")) := by
   exact ClosedObjectWitness.reaches "hello" "hello" "hello" 5 nodes LynxTest.SelfRoundtripReplay.trace
@@ -123,4 +133,8 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.driver_step_to_selection
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.portable_comparison_reflects
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.successful_step_reflects
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.canonical_driver_sound
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.canonical_driver_replay
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.GeneratedShenSyntax.canonical_driver_reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.reverse_fixture_reaches
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenClosedWitness.closed_fixture_reaches

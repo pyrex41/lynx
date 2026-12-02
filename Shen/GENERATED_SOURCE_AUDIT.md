@@ -73,8 +73,14 @@ its typed witness only assumes step decoding and agreement of the external
 root-dispatch callback with the checked dispatcher. For canonical ordered
 step objects, `ClosedObjectWitness` also installs the checked field, step and
 dispatcher models and proves a forward witness result without callback
-assumptions. This is not yet the reverse direction from driver output to typed
-replay; it does not authorize executable admission.
+assumptions. `canonical_driver_sound` now also proves the reverse direction:
+given a literal-code source state, canonical ordered step objects indexed by
+`Fin 2`, portable typed events, and the modeled driver witness at interpreter
+fuel `12 * trace.length + 20`, it constructs a typed witness without assuming
+any selected transition. `canonical_driver_replay` and
+`canonical_driver_reaches` transport that result to typed replay and the
+established single-root Lynx program. Replay depth is an independent input.
+This does not authorize executable admission.
 
 The actual step, event, index and step-values source definitions are checked
 byte-for-byte against modeled clauses, including quoted literals. The bounded

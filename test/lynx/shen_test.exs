@@ -251,6 +251,8 @@ defmodule Lynx.ShenTest do
       def rounded(x), do: {floor(x), ceil(x), trunc(x), round(x), abs(x)}
       def as_float(x), do: :erlang.float(x)
       def parse_float(text), do: :erlang.binary_to_float(text)
+      def encode_float(x), do: <<x::float-little>>
+      def decode_float(<<x::float-little>>), do: x
       def arithmetic(x, y), do: {x + y, x - y, x * y, x / y}
       def keyfind(key, field), do: :lists.keyfind(key, 1, [{field}])
 
@@ -266,7 +268,8 @@ defmodule Lynx.ShenTest do
           rounded(-2.5) === {-3, -2, -2, -3, 2.5} and
           as_float(integer) === limit and as_float(integer + 2) === 9_007_199_254_740_996.0 and
           arithmetic(1.5, 2) === {3.5, -0.5, 3.0, 0.75} and
-          parse_float("9007199254740993.0") === limit and parse_float("-1.0e-1000") === -0.0
+          parse_float("9007199254740993.0") === limit and parse_float("-1.0e-1000") === -0.0 and
+          encode_float(-0.0) === <<0, 0, 0, 0, 0, 0, 0, 128>> and decode_float(encode_float(1.5)) === 1.5
       end
       """)
 

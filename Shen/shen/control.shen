@@ -93,7 +93,8 @@
            (if (element? Type ["utf8" "utf16" "utf32"])
              (sc.utf-segment! Segment Env)
              (if (= Type "binary") (sc.binary-segment! Segment Env)
-               (sr.fail "unsupported bitstring construction segment type"))))
+               (if (= Type "float") (sc.float-segment! Segment Env)
+                 (sr.fail "unsupported bitstring construction segment type")))))
       (+ Width (sc.integer-segments! More Env)))
   _ _ -> (sr.fail "bitstring segments must be an array"))
 
@@ -134,6 +135,33 @@
                             "UTF segment endian must be big or little")
          Value (sc.value! (sr.get Segment "value") Env)
       32))
+
+(define sc.float-segment!
+  Segment Env ->
+    (let Fields (sr.fields! Segment ["endian" "size" "span" "type" "unit" "value"])
+         Endian (sr.require (element? (sr.get Segment "endian") ["big" "little"])
+                            "float segment endian must be big or little")
+         UnitText (sr.integer (sr.get Segment "unit"))
+         UnitOK (sr.require (and (not (= (sn.compare-int UnitText "1") lt))
+                                 (not (= (sn.compare-int UnitText "256") gt)))
+                            "float segment unit must be between 1 and 256")
+         Size (sr.get Segment "size")
+         SizeKind (sr.require (element? (sr.get Size "kind") ["integer" "var"])
+                              "float segment size must be an integer or scoped variable")
+         SizeFields (if (= (sr.get Size "kind") "var")
+                      (sr.fields! Size ["kind" "name" "span"])
+                      (sr.fields! Size ["kind" "span" "value"]))
+         SizeValue (sc.value! Size Env)
+         StaticWidth (if (= (sr.get Size "kind") "integer")
+           (let SizeText (sr.integer (sr.get Size "value"))
+                SizeOK (sr.require (not (= (sn.compare-int SizeText "0") lt))
+                                   "float segment size must be nonnegative")
+                WidthText (st.segment-width SizeText (sn.small-from-mag UnitText))
+             (if (= (sn.compare-int WidthText "4096") gt) 0
+               (sn.small-from-mag WidthText)))
+           0)
+         Value (sc.value! (sr.get Segment "value") Env)
+      StaticWidth))
 
 (define sc.binary-segment!
   Segment Env ->
@@ -185,10 +213,16 @@
                     all (sc.binary-size-value (sr.eval-value SizeNode Env)))
              Value (sr.eval-value (sr.get Segment "value") Env)
           (sc.add-binary-segment Value Unit Size More Env Bits))
+      (if (= (sr.get Segment "type") "float")
+        (let SizeValue (sc.integer-value (sr.eval-value (sr.get Segment "size") Env))
+             Unit (sn.small-from-mag (sr.integer (sr.get Segment "unit")))
+             Little (= (sr.get Segment "endian") "little")
+             Value (sc.float-value (sr.eval-value (sr.get Segment "value") Env))
+          (sc.add-float-segment SizeValue Value Unit Little More Env Bits))
       (let Type (sr.get Segment "type")
            Little (= (sr.get Segment "endian") "little")
            Value (sc.utf-value (sr.eval-value (sr.get Segment "value") Env))
-        (sc.add-utf-segment Value Type Little More Env Bits))))
+        (sc.add-utf-segment Value Type Little More Env Bits)))))
   _ _ _ -> [blocked "malformed bitstring segments"])
 (define sc.integer-segment-width
   [integer Size] Unit ->
@@ -228,6 +262,49 @@
   invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   not-integer _ _ _ _ _ -> [error "error" [ev-atom "badarg"]]
   unknown _ _ _ _ _ -> [blocked "UTF segment value is symbolic"])
+(define sc.float-value
+  [ev-float Sign Exponent Fraction] ->
+    (if (and (element? Sign [jtrue jfalse])
+      (and (not (= (sn.compare-int Exponent "0") lt))
+        (and (= (sn.compare-int Exponent "2047") lt)
+          (and (not (= (sn.compare-int Fraction "0") lt))
+            (= (sn.compare-int Fraction "4503599627370496") lt)))))
+      [float Sign Exponent Fraction] invalid)
+  [ev-int Integer] -> [integer Integer]
+  [ev-add _ _] -> unknown
+  Value -> (if (= (sr.shape Value) unknown) unknown not-integer))
+(define sc.float-conversion
+  [ok [ev-float Sign Exponent Fraction]] -> [float Sign Exponent Fraction]
+  [error _ _] -> invalid
+  _ -> unknown)
+(define sc.add-float-segment
+  SizeValue Value Unit Little More Env Bits ->
+    (sc.add-float-segment-status (sc.integer-segment-width SizeValue Unit)
+      Value Little More Env Bits))
+(define sc.add-float-segment-status
+  [width "64"] [float Sign Exponent Fraction] Little More Env Bits ->
+    (let SignBits (if (= Sign jtrue) "9223372036854775808" "0")
+         ExponentBits (sn.multiply-mag Exponent "4503599627370496")
+         Encoded (sn.add-mag SignBits (sn.add-mag ExponentBits Fraction))
+         NewBits (st.integer-segment-bits Encoded 64 Little)
+      (sc.append-segment-bits NewBits More Env Bits))
+  [width Width] [float _ _ _] _ _ _ _ ->
+    (if (element? Width ["16" "32"])
+      [blocked "narrow float segment encoding is unsupported"]
+      [error "error" [ev-atom "badarg"]])
+  [width "64"] [integer Integer] Little More Env Bits ->
+    (sc.add-float-segment-status [width "64"] (sc.float-conversion (sn.integer-to-float Integer))
+      Little More Env Bits)
+  [width Width] [integer _] _ _ _ _ ->
+    (if (element? Width ["16" "32"])
+      [blocked "narrow float segment encoding is unsupported"]
+      [error "error" [ev-atom "badarg"]])
+  [width _] invalid _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  [width _] not-integer _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  [width _] unknown _ _ _ _ -> [blocked "float segment value is symbolic"]
+  oversized _ _ _ _ _ -> [blocked "bitstring construction exceeds the supported width"]
+  unknown _ _ _ _ _ -> [blocked "float segment size is symbolic"]
+  invalid _ _ _ _ _ -> [error "error" [ev-atom "badarg"]])
 (define sc.binary-size-value
   [ev-int Size] -> [sized Size]
   [ev-add _ _] -> unknown

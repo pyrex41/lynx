@@ -41,6 +41,10 @@ def value(tag, *args):
     return node("ev-" + tag, *args)
 
 
+def float_term(negative, exponent, fraction):
+    return value("float", Symbol("jtrue" if negative else "jfalse"), str(exponent), str(fraction))
+
+
 def ok(result):
     return node("ok", result)
 
@@ -170,6 +174,50 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(2, definitions["integer_big"]["body"]),
                    [value("int", "1"), value("var", "symbolic_size")],
                    expected=node("blocked", "bitstring segment size is symbolic"))
+
+    def test_frontend_binary64_float_segments_match_otp(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        one_half = float_term(False, 1023, 2251799813685248)
+        negative_zero = float_term(True, 0, 0)
+        smallest_subnormal = float_term(False, 0, 1)
+        examples = (
+            ("float_default", one_half,
+             value("bitstring", ["63", "248", "0", "0", "0", "0", "0", "0"], "0")),
+            ("float_little", one_half,
+             value("bitstring", ["0", "0", "0", "0", "0", "0", "248", "63"], "0")),
+            ("float_unit", negative_zero,
+             value("bitstring", ["128", "0", "0", "0", "0", "0", "0", "0"], "0")),
+            ("float_big", smallest_subnormal,
+             value("bitstring", ["0", "0", "0", "0", "0", "0", "0", "1"], "0")),
+        )
+        for name, number, expected in examples:
+            with self.subTest(name=name):
+                self.probe(fixture(1, definitions[name]["body"]), [number], expected=ok(expected))
+
+        # OTP converts integer operands to binary64 with ties-to-even.
+        self.probe(fixture(1, definitions["float_default"]["body"]),
+                   [value("int", "9007199254740993")],
+                   expected=ok(value("bitstring", ["67", "64", "0", "0", "0", "0", "0", "0"], "0")))
+        self.probe(fixture(1, definitions["float_default"]["body"]), [value("atom", "not_a_number")],
+                   expected=node("error", "error", value("atom", "badarg")))
+        self.probe(fixture(1, definitions["float_default"]["body"]),
+                   [float_term(False, 2047, 0)],
+                   expected=node("error", "error", value("atom", "badarg")))
+
+    def test_frontend_binary64_float_patterns_reject_nonfinite_encodings(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())
+        definitions = {definition["name"]: definition for definition in translated["files"][0]["contents"]}
+        body = definitions["float64"]["body"]
+        one_half_big = ["63", "248", "0", "0", "0", "0", "0", "0"]
+        one_half_little = list(reversed(one_half_big))
+        expected = ok(value("tuple", [float_term(False, 1023, 2251799813685248),
+                                       float_term(False, 1023, 2251799813685248)]))
+        self.probe(fixture(1, body), [value("bitstring", one_half_big + one_half_little, "0")],
+                   expected=expected)
+        infinity = ["127", "240", "0", "0", "0", "0", "0", "0"]
+        self.probe(fixture(1, body), [value("bitstring", infinity + infinity, "0")],
+                   expected=ok(value("atom", "other")))
 
     def test_frontend_dynamic_integer_pattern_widths_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/bitstring_matching.json").read_text())

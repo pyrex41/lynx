@@ -1,0 +1,1 @@
+{"version":"single-root-replay-v1","goal":{"kind":"atom","value":"hello"},"trace":[{"index":0,"event":["self",0]},{"index":0,"event":["send",0,0,["atom","hello"]]},{"index":0,"event":["handle",0,0,["atom","hello"]]},{"index":0,"event":["receive",0,["atom","hello"]]},{"index":0,"event":["exit",0,["atom","hello"]]}]}

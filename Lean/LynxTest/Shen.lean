@@ -1,5 +1,6 @@
 import LynxTest.ProofAudit
 import Lynx.Shen.Reference
+import Lynx.Shen.MapPermutation
 
 namespace LynxTest.Shen
 
@@ -33,10 +34,19 @@ example (body : Term → Lynx.Shen.ReturnGoal Term) :
   .intro (.someTermIntro (value := .nil)
     (.allTermsElim (.hypothesis (List.mem_cons_self ..))))
 
+example : ([1, 2, 1] : List Nat).Perm [2, 1, 1] :=
+  Lynx.Shen.MapPermutation.mem_permutations_iff.mp (by decide +kernel)
+
+example : ([1, 2, 1] : List Nat).Perm [2, 1, 2] → False := by
+  intro ordering
+  have member := Lynx.Shen.MapPermutation.mem_permutations_iff.mpr ordering
+  exact (by decide +kernel : [2, 1, 2] ∉ Lynx.Shen.MapPermutation.permutations [1, 2, 1]) member
+
 end LynxTest.Shen
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `Lynx.Shen.Reference
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.MapPermutation #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkModule `LynxTest.Shen
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.termListInduct #[``propext, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.Evaluation.returned_of_didReturn #[``propext, ``Quot.sound]

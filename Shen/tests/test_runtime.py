@@ -112,10 +112,13 @@ class RuntimeBoundaryTests(unittest.TestCase):
            [[returns "Erlang.subject" "other" Args [ev-var "x"]]])
          WrongArgs (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100
            [[returns "Erlang.subject" "helper" [[ev-var "y"]] [ev-var "x"]]])
+         WrongArity (sr.eval-call-with-facts Files "Erlang.subject" "ensures" Args Context 100
+           [[returns "Erlang.subject" "helper" [] [ev-var "x"]]])
       (if (and (= Actual [ok [ev-atom "true"]])
                (and (= Baseline [blocked "earlier pattern is undecidable"])
                  (and (= Baseline WrongModule)
-                   (and (= Baseline WrongName) (= Baseline WrongArgs)))))
+                   (and (= Baseline WrongName)
+                     (and (= Baseline WrongArgs) (= Baseline WrongArity))))))
           "PASS" (make-string "MISMATCH ~A" Actual))))
 """)
         expression = ('(do (set *hush* false) (pr (rt.fact-probe (lj.decode-json '

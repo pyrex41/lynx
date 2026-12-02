@@ -32,14 +32,19 @@ class RunnerIntegrationTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return [json.loads(line) for line in result.stdout.splitlines()]
 
-    def test_original_protocol_preserves_unicode_strings_and_law_parameters(self):
+    def shen_sum_request(self):
         request = json.loads(FIXTURE.read_text())
-        request.update(command="verify", options={}, debug_dir=str(self.directory / "☃-evidence"))
+        request.update(command="verify", options={}, debug_dir=str(self.directory / "evidence"))
         declarations = request["files"][-1]["contents"]
         declarations[0]["proof"]["source"] = "(normalize)"
         declarations[1]["params"] = ["χ"]
         declarations[1]["proof"]["source"] = '(cases-integer "χ" (normalize) (vacuous))'
         declarations[2]["proof"]["source"] = '(use "Erlang.sum.laws" "sum_empty" 0)'
+        return request
+
+    def test_original_protocol_preserves_unicode_strings_and_law_parameters(self):
+        request = self.shen_sum_request()
+        request["debug_dir"] = str(self.directory / "☃-evidence")
         for file in request["files"]:
             file["file"] = 'source "雪".erl'
         messages = self.serve(json.dumps(request, ensure_ascii=False))
@@ -61,6 +66,22 @@ class RunnerIntegrationTests(unittest.TestCase):
                 messages = self.serve(data)
                 self.assertEqual(len(messages), 1)
                 self.assertEqual(messages[0]["status"], "failure")
+
+    def test_unpaired_surrogate_fails_without_poisoning_the_next_request(self):
+        request = self.shen_sum_request()
+        invalid = self.shen_sum_request()
+        invalid["files"][0]["file"] = "\ud800"
+        payload = "\n".join([json.dumps(invalid), json.dumps(request)])
+
+        first, *reports, terminal = self.serve(payload)
+        self.assertEqual(first["status"], "failure")
+        self.assertIn("unpaired Unicode surrogate", first["message"])
+        self.assertEqual(terminal, {"status": "done"})
+        self.assertEqual([report["module"] for report in reports],
+                         [file["module"] for file in request["files"]])
+        self.assertTrue(all(report["status"] == "ok" for report in reports), reports)
+        saved = json.loads((Path(request["debug_dir"]) / "request.json").read_text())
+        self.assertEqual(saved, request)
 
     def test_false_recheck_never_leaves_a_verified_report(self):
         fixture = self.directory / "input.json"

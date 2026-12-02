@@ -158,6 +158,23 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(fixture(1, remote("atom_to_binary", var())), [value("var", "symbol")],
                    expected=node("blocked", "symbolic atom conversion is undecided"))
 
+    def test_binary_to_atom_preserves_encodings_and_atom_limit_error_order(self):
+        def binary(data):
+            return {"kind": "bitstring", "bytes": list(data), "last_bits": 0, "span": []}
+
+        for data, encoding, text in ((b"caf\xe9", "latin1", "café"),
+                                     ("é🙂".encode(), "utf8", "é🙂"),
+                                     (("é" * 255).encode(), "unicode", "é" * 255)):
+            with self.subTest(encoding=encoding, bytes=len(data)):
+                self.probe(fixture(body=remote("binary_to_atom", binary(data), atom(encoding))),
+                           expected=ok(value("atom", text)))
+        for data, error in ((b"\xc0\x80", "badarg"), (b"a" * 254 + b"\xff", "badarg"),
+                            (b"a" * 255 + b"\xff", "system_limit"),
+                            (b"\xff" * 1021, "system_limit")):
+            with self.subTest(bytes=len(data), error=error):
+                self.probe(fixture(body=remote("binary_to_atom", binary(data))),
+                           expected=node("error", "error", value("atom", error)))
+
     def test_binary_to_integer_accepts_only_exact_signed_decimal(self):
         for digits, integer_value in (b"0", 0), (b"+007", 7), (b"-000", 0), (str(-(2**200)).encode(), -(2**200)):
             term = {"kind": "bitstring", "bytes": list(digits), "last_bits": 0, "span": []}

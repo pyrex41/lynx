@@ -465,6 +465,8 @@
   "Erlang.erlang" "iolist_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 1 -> true
   "Erlang.erlang" "atom_to_binary" 2 -> true
+  "Erlang.erlang" "binary_to_atom" 1 -> true
+  "Erlang.erlang" "binary_to_atom" 2 -> true
   "Erlang.erlang" "binary_part" 2 -> true
   "Erlang.erlang" "binary_part" 3 -> true
   "Erlang.erlang" "tuple_to_list" 1 -> true
@@ -554,6 +556,10 @@
     (st.atom-to-binary Atom [ev-atom "utf8"] Context)
   "Erlang.erlang" "atom_to_binary" [Atom Encoding] Context ->
     (st.atom-to-binary Atom Encoding Context)
+  "Erlang.erlang" "binary_to_atom" [Binary] Context ->
+    (st.binary-to-atom Binary [ev-atom "utf8"] Context)
+  "Erlang.erlang" "binary_to_atom" [Binary Encoding] Context ->
+    (st.binary-to-atom Binary Encoding Context)
   "Erlang.erlang" "binary_part" [Bin [ev-tuple [Position Length]]] Context ->
     (st.binary-part Bin Position Length Context)
   "Erlang.erlang" "binary_part" [_ Range] Context ->
@@ -689,16 +695,16 @@
     (st.atom-binary-latin1 (st.latin1-codes (st.string-codes Name) []))
   Value [ev-atom Encoding] Context ->
     (if (and (element? Encoding ["utf8" "unicode" "latin1"])
-             (st.undecided-atom? Value Context))
+             (st.undecided-shape? Value Context))
       [blocked "symbolic atom conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   Value Encoding Context ->
-    (if (and (st.undecided-atom? Encoding Context)
-             (or (= (sr.shape Value) atom) (st.undecided-atom? Value Context)))
+    (if (and (st.undecided-shape? Encoding Context)
+             (or (= (sr.shape Value) atom) (st.undecided-shape? Value Context)))
       [blocked "symbolic atom encoding is undecided"]
       [error "error" [ev-atom "badarg"]]))
 
-(define st.undecided-atom?
+(define st.undecided-shape?
   Value Context ->
     (and (= (sr.shape Value) unknown) (not (= (sr.integer-status Value Context) yes))))
 
@@ -716,6 +722,57 @@
 (define st.atom-binary-latin1
   [bytes Bytes] -> (st.byte-string Bytes)
   _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.binary-to-atom
+  [ev-bitstring Bytes "0"] [ev-atom "latin1"] _ ->
+    (if (> (length Bytes) 255) [error "error" [ev-atom "system_limit"]]
+      [ok [ev-atom (lj.bytes-string (st.latin1-utf8 Bytes))]])
+  [ev-bitstring Bytes "0"] [ev-atom Encoding] _ ->
+    (if (element? Encoding ["utf8" "unicode"])
+      (if (> (length Bytes) 1020) [error "error" [ev-atom "system_limit"]]
+        (let Codes (map (/. Byte (sn.small-from-mag Byte)) Bytes)
+          (st.utf8-atom-result (st.utf8-atom-status Codes 255) Codes)))
+      [error "error" [ev-atom "badarg"]])
+  Binary [ev-atom Encoding] Context ->
+    (if (and (element? Encoding ["utf8" "unicode" "latin1"])
+             (st.undecided-shape? Binary Context))
+      [blocked "symbolic binary operand is undecided"]
+      [error "error" [ev-atom "badarg"]])
+  Binary Encoding Context ->
+    (if (and (st.undecided-shape? Encoding Context)
+             (st.possible-binary? Binary Context))
+      [blocked "symbolic atom encoding is undecided"]
+      [error "error" [ev-atom "badarg"]]))
+
+(define st.possible-binary?
+  [ev-bitstring _ "0"] _ -> true
+  Value Context -> (st.undecided-shape? Value Context))
+
+(define st.latin1-utf8
+  [] -> []
+  [Byte | More] ->
+    (let N (sn.small-from-mag Byte)
+      (if (< N 128) [N | (st.latin1-utf8 More)]
+        (if (< N 192) [194 N | (st.latin1-utf8 More)]
+          [195 (- N 64) | (st.latin1-utf8 More)]))))
+
+(define st.utf8-width
+  Lead -> (if (< Lead 128) 1 (if (< Lead 224) 2 (if (< Lead 240) 3 4))))
+
+(define st.utf8-atom-status
+  [] _ -> valid
+  _ 0 -> too-long
+  [Lead | More] Limit ->
+    (let Width (st.utf8-width Lead)
+         Bytes [Lead | More]
+      (if (lj.utf8? (st.take-count Width Bytes))
+        (st.utf8-atom-status (st.drop-count Width Bytes) (- Limit 1))
+        invalid)))
+
+(define st.utf8-atom-result
+  valid Bytes -> [ok [ev-atom (lj.bytes-string Bytes)]]
+  too-long _ -> [error "error" [ev-atom "system_limit"]]
+  _ _ -> [error "error" [ev-atom "badarg"]])
 
 (define st.binary-part
   [ev-bitstring Bytes "0"] [ev-int Position] [ev-int Length] _ ->

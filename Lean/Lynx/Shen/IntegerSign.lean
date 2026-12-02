@@ -54,4 +54,28 @@ public theorem zeroDivisor (value : Lynx.Term) :
     «rem/2» value (.integer 0) = .error (.error (.atom "badarith")) := by
   cases value <;> exact ⟨rfl, rfl⟩
 
+/-- An integer's low bit is either zero or one, in either operand order.
+Both operands are still evaluated before applying this identity. -/
+public theorem lowBit (n : Int) :
+    ∃ bit : Int, (bit = 0 ∨ bit = 1) ∧
+      «band/2» (.integer n) (.integer 1) = .ok (.integer bit) ∧
+      «band/2» (.integer 1) (.integer n) = .ok (.integer bit) := by
+  cases n with
+  | ofNat magnitude =>
+    have mask : magnitude &&& 1 = magnitude % 2 := Nat.and_two_pow_sub_one_eq_mod magnitude 1
+    have bound : magnitude % 2 < 2 := Nat.mod_lt _ (by decide)
+    have parity : magnitude % 2 = 0 ∨ magnitude % 2 = 1 := by omega
+    rcases parity with even | odd
+    · exact ⟨0, Or.inl rfl, by simp [«band/2», mask, even, Nat.and_comm 1 magnitude]⟩
+    · exact ⟨1, Or.inr rfl, by simp [«band/2», mask, odd, Nat.and_comm 1 magnitude]⟩
+  | negSucc magnitude =>
+    have mask : 1 &&& magnitude = magnitude % 2 := by
+      rw [Nat.and_comm]
+      exact Nat.and_two_pow_sub_one_eq_mod magnitude 1
+    have bound : magnitude % 2 < 2 := Nat.mod_lt _ (by decide)
+    have parity : magnitude % 2 = 0 ∨ magnitude % 2 = 1 := by omega
+    rcases parity with even | odd
+    · exact ⟨1, Or.inr rfl, by simp [«band/2», mask, even]⟩
+    · exact ⟨0, Or.inl rfl, by simp [«band/2», mask, odd]⟩
+
 end Lynx.Shen.IntegerSign

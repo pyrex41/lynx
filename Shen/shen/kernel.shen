@@ -525,6 +525,15 @@
              (sk.rule Files [law Key Params Requirement Expectation] Checked
                [[Variable nonnegative-integer] | Refinements] Context NonnegativeProof))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-integer-parity Variable EvenProof OddProof] ->
+    (and (element? Variable Params)
+      (and (= (sr.integer-status [ev-var Variable] Refinements) yes)
+        (and (= (sn.integer-parity Variable Refinements) unknown)
+          (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                 [[integer-parity Variable "0"] | Refinements] Context EvenProof)
+               (sk.rule Files [law Key Params Requirement Expectation] Checked
+                 [[integer-parity Variable "1"] | Refinements] Context OddProof)))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context

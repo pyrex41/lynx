@@ -101,6 +101,11 @@
   "bsl" 2 -> true "bsr" 2 -> true
   _ _ -> false)
 (define sn.bad -> [error "error" [ev-atom "badarith"]])
+(define sn.integer-parity
+  Name [[integer-parity Name Bit] | _] -> Bit
+  Name [_ | More] -> (sn.integer-parity Name More)
+  _ [] -> unknown)
+
 (define sn.numeric
   "+" [ [ev-int A] ] _ -> [ok [ev-int (sn.add-signed "0" A)]]
   "+" [[ev-float Sign Exp Fraction]] _ -> [ok [ev-float Sign Exp Fraction]]
@@ -161,6 +166,12 @@
     (sn.numeric-order-result Op Left Right (st.order Left Right false))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])
   "bnot" [[ev-int A]] _ -> [ok [ev-int (sn.add-signed (sn.negate A) "-1")]]
+  "band" [[ev-var Name] [ev-int "1"]] Context ->
+    [ok [ev-int (sn.integer-parity Name Context)]]
+    where (not (= (sn.integer-parity Name Context) unknown))
+  "band" [[ev-int "1"] [ev-var Name]] Context ->
+    [ok [ev-int (sn.integer-parity Name Context)]]
+    where (not (= (sn.integer-parity Name Context) unknown))
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
   "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
   "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]

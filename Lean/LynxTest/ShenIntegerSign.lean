@@ -6,3 +6,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.split
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.compareZero
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.zeroDivisor
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.IntegerSign.lowBit

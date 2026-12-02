@@ -83,4 +83,19 @@ public theorem endpointComparisons (value : Term.FiniteFloat) :
   simp [«=</2», «>/2», «>=/2», «</2», Term.compare_floats,
     lowerLE, lowerGT, lowerGE, lowerLT, upperLE, upperGT, upperGE, upperLT]
 
+/-- In quarter-significand units, testing whether a candidate rounds to
+the center is equivalent to comparing it against the two midpoints.
+The gap to the predecessor can halve at a normal power of two. -/
+public theorem midpointWindow (significand candidate lowerGap : Int) (ties : Bool)
+    (gap : lowerGap = 1 ∨ lowerGap = 2) :
+    let center := 4 * significand
+    let previous := center - 2 * lowerGap
+    let next := center + 4
+    let distance := fun endpoint => max (candidate - endpoint) (endpoint - candidate)
+    ((distance center < distance previous ∨ (ties = true ∧ distance center = distance previous)) ∧
+      (distance center < distance next ∨ (ties = true ∧ distance center = distance next))) ↔
+      ((center - lowerGap < candidate ∨ (ties = true ∧ center - lowerGap = candidate)) ∧
+        (candidate < center + 2 ∨ (ties = true ∧ candidate = center + 2))) := by
+  rcases gap with gap | gap <;> subst lowerGap <;> cases ties <;> simp <;> omega
+
 end Lynx.Shen.FloatBounds

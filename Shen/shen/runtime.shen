@@ -486,6 +486,7 @@
   [ev-int _] _ -> yes
   [ev-add _ _] _ -> yes
   [ev-var [bitstring-measure _ _]] _ -> yes
+  [ev-var [integer-negation _]] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
@@ -515,6 +516,7 @@
   [ev-float _ _ _] _ -> yes
   [ev-float-neg _] _ -> yes
   [ev-var [bitstring-measure _ _]] _ -> no
+  [ev-var [integer-negation _]] _ -> no
   [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
   Value _ -> (if (= (sr.shape Value) unknown) unknown no))
 
@@ -626,6 +628,7 @@
   [ev-int _] -> integer
   [ev-add _ _] -> integer
   [ev-var [bitstring-measure _ _]] -> integer
+  [ev-var [integer-negation _]] -> integer
   [ev-atom _] -> atom
   [ev-nil] -> nil
   [ev-cons _ _] -> cons
@@ -723,6 +726,7 @@
 (define sr.bitstring-status
   [ev-var [utf8-prefix _ _]] _ _ -> yes
   [ev-var [bitstring-measure _ _]] _ _ -> no
+  [ev-var [integer-negation _]] _ _ -> no
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
   [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)

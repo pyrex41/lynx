@@ -979,6 +979,24 @@ class KernelBoundaryTests(unittest.TestCase):
                 self.verified(fixture(arity=1, requires=requires, body=body), proof)
                 self.rejected(fixture(arity=1, body=body), proof)
 
+    def test_symbolic_integer_negation_agrees_with_negative_unit_operations(self):
+        requires = remote("is_integer", var())
+        proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))
+        negation = remote("-", var())
+        for alternate in (
+            remote("*", var(), integer(-1)),
+            remote("*", integer(-1), var()),
+            remote("div", var(), integer(-1)),
+        ):
+            with self.subTest(alternate=alternate):
+                body = bind(negation, "expected", bind(alternate, "result",
+                            remote("=:=", var("result"), var("expected"))))
+                self.verified(fixture(arity=1, requires=requires, body=body), proof)
+        twice = bind(negation, "minus", bind(remote("-", var("minus")), "result",
+                     remote("=:=", var("result"), var())))
+        self.verified(fixture(arity=1, requires=requires, body=twice), proof)
+        self.rejected(fixture(arity=1, body=twice), proof)
+
     def test_quantified_auxiliary_is_proved_before_use(self):
         program = fixture(arity=1, requires=remote("is_integer", var()))
         program["files"][1]["contents"][0]["ensures"]["name"] = "requires"

@@ -163,7 +163,8 @@
       [blocked "unary plus requires a known numeric case"])
   "+" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A B)]]
   "+" [Left Right] Context -> (sn.add Left Right Context)
-  "-" [[ev-int A]] _ -> [ok [ev-int (sn.negate A)]]
+  "-" [Value] Context -> [ok (sn.negated-integer Value)]
+    where (= (sr.integer-status Value Context) yes)
   "-" [[ev-float Sign Exp Fraction]] _ ->
     [ok [ev-float (if (= Sign jtrue) jfalse jtrue) Exp Fraction]]
   "-" [[ev-float-neg Original]] _ -> [ok Original]
@@ -176,9 +177,9 @@
     where (= (sr.integer-status Left Context) yes)
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "*" [Value [ev-int Unit]] Context -> (sn.multiply-unit Value Unit)
-    where (and (element? Unit ["0" "1"]) (= (sr.integer-status Value Context) yes))
+    where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))
   "*" [[ev-int Unit] Value] Context -> (sn.multiply-unit Value Unit)
-    where (and (element? Unit ["0" "1"]) (= (sr.integer-status Value Context) yes))
+    where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))
   "/" [Left Right] _ -> (sn.float-arithmetic "/" Left Right)
   Op [[ev-float Sign Exp Fraction] Right] _ ->
     (sn.float-arithmetic Op [ev-float Sign Exp Fraction] Right)
@@ -251,6 +252,8 @@
     where (element? Op ["div" "rem"])
   "div" [Dividend [ev-int "1"]] Context -> [ok Dividend]
     where (= (sr.integer-status Dividend Context) yes)
+  "div" [Dividend [ev-int "-1"]] Context -> [ok (sn.negated-integer Dividend)]
+    where (= (sr.integer-status Dividend Context) yes)
   "rem" [Dividend [ev-int Unit]] Context -> [ok [ev-int "0"]]
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
@@ -284,9 +287,15 @@
   Value Context ->
     (if (sr.nonnumeric-in-context? Value Context) [error "error" [ev-atom "badarg"]]
       [blocked "rounding requires a known numeric case"]))
+(define sn.negated-integer
+  [ev-int Text] -> [ev-int (sn.negate Text)]
+  [ev-var [integer-negation Value]] -> Value
+  Value -> [ev-var [integer-negation Value]])
+
 (define sn.multiply-unit
   _ "0" -> [ok [ev-int "0"]]
-  Value "1" -> [ok Value])
+  Value "1" -> [ok Value]
+  Value "-1" -> [ok (sn.negated-integer Value)])
 (define sn.multiply
   A B -> (let A (sn.canonical A) B (sn.canonical B)
     (let M (sn.multiply-mag (sn.mag A) (sn.mag B))

@@ -14,6 +14,7 @@ public import Lynx.Modules.Erlang.persistent_term
 public import Lynx.Modules.Erlang.elixir_erl_pass
 public import Lynx.Modules.Erlang.gen_server
 public import Lynx.Shen.DictionaryOrders
+public import Lynx.Shen.LexicalJump
 public import Lynx.Shen.IntegerSign
 public import Lynx.Shen.ScopedReturnFacts
 public import Lynx.Shen.GeneratedSourceReplay
@@ -1342,6 +1343,17 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.IntegerSign.Case.negativeResult",
   "Lynx.Shen.IntegerSign.Case.nonnegative",
   "Lynx.Shen.IntegerSign.Case.nonnegativeResult",
+  "Lynx.Shen.LexicalJump.Label",
+  "Lynx.Shen.LexicalJump.Label.locals",
+  "Lynx.Shen.LexicalJump.Label.mk",
+  "Lynx.Shen.LexicalJump.Label.name",
+  "Lynx.Shen.LexicalJump.Label.resume",
+  "Lynx.Shen.LexicalJump.LocalEnv",
+  "Lynx.Shen.LexicalJump.capture",
+  "Lynx.Shen.LexicalJump.jump",
+  "Lynx.Shen.LexicalJump.lookupLabel",
+  "Lynx.Shen.LexicalJump.lookupLocal",
+  "Lynx.Shen.LexicalJump.withContinuation",
   "Lynx.Shen.MapPermutation.Decision",
   "Lynx.Shen.MapPermutation.Decision.blocked",
   "Lynx.Shen.MapPermutation.Decision.choose",

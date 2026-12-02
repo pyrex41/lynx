@@ -150,9 +150,14 @@
 \\ Constructor refinements carry actual symbolic arguments, not assumptions
 \\ supplied to the evaluator by a certificate.
 (define sk.argument
-  Name [[Name [value Value]] | _] -> Value
-  Name [_ | More] -> (sk.argument Name More)
-  Name [] -> [ev-var Name])
+  Name Refinements ->
+    (sk.expand-constructor (sr.refinement Name Refinements) Name Refinements))
+
+(define sk.expand-constructor
+  [value [ev-nil]] _ _ -> [ev-nil]
+  [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
+    [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
+  _ Name _ -> [ev-var Name])
 
 (define sk.arguments
   [] _ -> []
@@ -194,7 +199,7 @@
     (cn "certificate does not prove the original Lynx theorem: "
         (cn Module (cn "." (cn Name (cn "/" (str Arity)))))))
 
-(define sk.integer-split-variable?
+(define sk.unrefined-variable?
   Variable Params Refinements ->
     (let Status (sr.refinement Variable Refinements)
       (or (= Status bound)
@@ -208,7 +213,7 @@
     (sk.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements))
   Files [law Key Params Requirement Expectation] Checked Refinements
     [cases-integer Variable IntegerProof OtherProof] ->
-    (and (sk.integer-split-variable? Variable Params Refinements)
+    (and (sk.unrefined-variable? Variable Params Refinements)
       (and (sk.rule Files [law Key Params Requirement Expectation] Checked
                     [[Variable integer] | Refinements] IntegerProof)
            (sk.rule Files [law Key Params Requirement Expectation] Checked
@@ -218,19 +223,18 @@
   \\ head/tail names denote arbitrary Terms, including improper tails.
   Files [law Key Params Requirement Expectation] Checked Refinements
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
-    (and (element? Variable Params)
-      (and (not (sk.refined? Variable Refinements))
-        (and (sk.names? [Head Tail])
-          (and (not (element? Head Params))
-            (and (not (element? Tail Params))
-              (and (not (sk.refined? Head Refinements))
-                (and (not (sk.refined? Tail Refinements))
+    (and (sk.unrefined-variable? Variable Params Refinements)
+      (and (sk.names? [Head Tail])
+        (and (not (element? Head Params))
+          (and (not (element? Tail Params))
+            (and (not (sk.refined? Head Refinements))
+              (and (not (sk.refined? Tail Refinements))
+                (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                       [[Variable [value [ev-nil]]] | Refinements] NilProof)
                   (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[Variable [value [ev-nil]]] | Refinements] NilProof)
-                    (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                           [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] ConsProof)
-                         (sk.rule Files [law Key Params Requirement Expectation] Checked
-                           [[Variable nonlist] | Refinements] OtherProof))))))))))
+                         [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] ConsProof)
+                       (sk.rule Files [law Key Params Requirement Expectation] Checked
+                         [[Variable nonlist] | Refinements] OtherProof)))))))))
   _ Law Checked _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
   _ _ _ _ _ -> false)

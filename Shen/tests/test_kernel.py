@@ -235,6 +235,18 @@ class KernelBoundaryTests(unittest.TestCase):
                                     node("vacuous"), split_head, node("vacuous")))
         self.rejected(program, split_head)
 
+    def test_list_tail_can_be_split_recursively_with_fresh_fields(self):
+        tail_is_list = {"kind": "bind", "computation": remote("tl", var()),
+                        "vars": [var("t")], "body": remote("is_list", var("t")), "span": []}
+        program = fixture(1, tail_is_list, tail_is_list)
+        outer = lambda branch: node("cases-list", "x0", "head", "tail",
+                                    node("vacuous"), branch, node("vacuous"))
+        inner = lambda head, otherwise: node("cases-list", "tail", head, "rest",
+                                             node("normalize"), node("normalize"), otherwise)
+        self.verified(program, outer(inner("next", node("vacuous"))))
+        self.rejected(program, outer(inner("next", node("normalize"))))
+        self.rejected(program, outer(inner("head", node("vacuous"))))
+
     def test_integer_case_requires_both_actual_branches(self):
         program = fixture(1, remote("is_integer", var()), remote("is_integer", var()))
         proof = node("cases-integer", "x0", node("normalize"), node("vacuous"))

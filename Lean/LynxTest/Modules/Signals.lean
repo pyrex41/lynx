@@ -832,6 +832,21 @@ theorem destination_exit_discards_active_timer :
       (.start {} cancelAfterDestinationExit) = true := by
   decide +kernel
 
+private def receiveAfterTimerCreatorExit : Result := do
+  let table := Dispatcher.ofTable [
+    { module := "test", name := "schedule", arity := 0, entry := .effectful fun _ _ _ =>
+        «send_after/3» dispatcher (.integer 1) (.pid []) (.atom "fired") }] 1
+  let _ ← «spawn_monitor/1» table (.function false "test" "schedule" 0 #[])
+  let _ ← receiveMatch isDown
+  receiveMatch (isAtom "fired")
+
+/-- Exiting removes timers addressed to that process. A timer created by the
+exiting process and addressed to a live peer still delivers its message. -/
+theorem timer_survives_creator_exit :
+    Concurrent.check (only (.ok (.atom "fired")) ·.outcome) 40
+      (.start {} receiveAfterTimerCreatorExit) = true := by
+  decide +kernel
+
 end LynxTest.Modules.Signals
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.Modules.Signals

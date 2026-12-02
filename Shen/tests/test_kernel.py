@@ -244,6 +244,22 @@ class KernelBoundaryTests(unittest.TestCase):
             self.rejected(program, node("cases-list", "x0", head, tail,
                                         node("normalize"), node("normalize"), node("vacuous")))
 
+    def test_induction_requires_all_branches_and_rejects_nondecreasing_ih(self):
+        program = fixture(2)
+        split = lambda a, b, c: node("induct-list", "x0", "head", "tail", a, b, c)
+        self.verified(program, split(node("normalize"), node("normalize"), node("normalize")))
+        # The original goal on the cons, nil, or non-list input is not the
+        # induction hypothesis. In particular, no certificate may claim the
+        # nondecreasing call is an assumption.
+        for branches in ((node("returns", node("hypothesis")), node("normalize"), node("normalize")),
+                         (node("normalize"), node("returns", node("hypothesis")), node("normalize")),
+                         (node("normalize"), node("normalize"), node("returns", node("hypothesis")))):
+            self.rejected(program, split(*branches))
+        for variable, head, tail in (("free", "head", "tail"), ("x0", "x1", "tail"),
+                                     ("x0", "head", "x0"), ("x0", "same", "same")):
+            self.rejected(program, node("induct-list", variable, head, tail,
+                                        node("normalize"), node("normalize"), node("normalize")))
+
     def test_list_head_supports_an_integer_split_only_in_its_scope(self):
         head_is_integer = {"kind": "bind", "computation": remote("hd", var()),
                            "vars": [var("h")], "body": remote("is_integer", var("h")), "span": []}

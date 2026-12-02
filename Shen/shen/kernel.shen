@@ -219,29 +219,38 @@
   none Expectation -> [Expectation]
   Requirement Expectation -> [Requirement Expectation])
 
+\\ The induction hypothesis is constructed from the resolved source law. Only
+\\ the selected original parameter changes, and only to the fresh tail.
+(define sk.tail-args
+  [] _ _ _ -> []
+  [Variable | More] Variable Tail Refinements ->
+    [[ev-var Tail] | (sk.tail-args More Variable Tail Refinements)]
+  [Param | More] Variable Tail Refinements ->
+    [(sk.argument Param Refinements) | (sk.tail-args More Variable Tail Refinements)])
+
 (define sk.rule
-  Files [law _ Params Requirement Expectation] _ Refinements [returns Proof] ->
+  Files [law _ Params Requirement Expectation] _ Refinements Context [returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (sj.check Files (sk.return-allowed Premise Conclusion)
+      (sj.check-context Files (sk.return-allowed Premise Conclusion) Context
         (sk.return-goal Premise Conclusion) Proof))
-  Files [law _ Params _ Expectation] _ Refinements [normalize] ->
+  Files [law _ Params _ Expectation] _ Refinements _ [normalize] ->
     (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements))
-  _ [law _ _ none _] _ _ [vacuous] -> false
-  Files [law _ Params Requirement _] _ Refinements [vacuous] ->
+  _ [law _ _ none _] _ _ _ [vacuous] -> false
+  Files [law _ Params Requirement _] _ Refinements _ [vacuous] ->
     (sk.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements))
-  Files [law Key Params Requirement Expectation] Checked Refinements
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer Variable IntegerProof OtherProof] ->
     (and (sk.unrefined-variable? Variable Params Refinements)
       (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                    [[Variable integer] | Refinements] IntegerProof)
+                    [[Variable integer] | Refinements] Context IntegerProof)
            (sk.rule Files [law Key Params Requirement Expectation] Checked
-                    [[Variable noninteger] | Refinements] OtherProof)))
+                    [[Variable noninteger] | Refinements] Context OtherProof)))
   \\ The third branch includes every non-nil, non-cons Term, including
   \\ integers, atoms, tuples, maps and runtime-only constructors. Fresh
   \\ head/tail names denote arbitrary Terms, including improper tails.
-  Files [law Key Params Requirement Expectation] Checked Refinements
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (and (sk.unrefined-variable? Variable Params Refinements)
       (and (sk.names? [Head Tail])
@@ -250,21 +259,41 @@
             (and (not (sk.refined? Head Refinements))
               (and (not (sk.refined? Tail Refinements))
                 (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                       [[Variable [value [ev-nil]]] | Refinements] NilProof)
+                       [[Variable [value [ev-nil]]] | Refinements] Context NilProof)
                   (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] ConsProof)
+                         [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements] Context ConsProof)
                        (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[Variable nonlist] | Refinements] OtherProof)))))))))
-  _ Law Checked _ [use Module Name Arity] ->
+                         [[Variable nonlist] | Refinements] Context OtherProof)))))))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [induct-list Variable Head Tail NilProof ConsProof OtherProof] ->
+    (and (element? Variable Params)
+      (and (sk.unrefined-variable? Variable Params Refinements)
+        (and (sk.names? [Head Tail])
+          (and (not (element? Head Params))
+            (and (not (element? Tail Params))
+              (and (not (sk.refined? Head Refinements))
+                (and (not (sk.refined? Tail Refinements))
+                  (let Args (sk.tail-args Params Variable Tail Refinements)
+                       Conclusion (sk.return-proposition Expectation Args)
+                       Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+                       IH (sk.return-goal Premise Conclusion)
+                    (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                           [[Variable [value [ev-nil]]] | Refinements] Context NilProof)
+                      (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                             [[Head bound] [Tail bound] [Variable [value [ev-cons [ev-var Head] [ev-var Tail]]]] | Refinements]
+                             [IH | Context] ConsProof)
+                           (sk.rule Files [law Key Params Requirement Expectation] Checked
+                             [[Variable nonlist] | Refinements] Context OtherProof)))))))))))
+  _ Law Checked _ _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
-  _ _ _ _ _ -> false)
+  _ _ _ _ _ _ -> false)
 
 (define sk.verify-laws
   _ [] _ _ -> []
   Files [[law Key Params Requirement Expectation] | More] Certificates Checked ->
     (let Law [law Key Params Requirement Expectation]
          Certificate (sk.certificate Key Certificates)
-         Valid (sk.require (sk.rule Files Law Checked [] Certificate)
+         Valid (sk.require (sk.rule Files Law Checked [] [] Certificate)
                            (sk.failure Key))
          [Key | (sk.verify-laws Files More Certificates
                   [[Key (sk.statement Law)] | Checked])]))

@@ -32,3 +32,8 @@
 (define sj.check
   Files Allowed Goal Proof ->
     (and (sj.proposition? Goal) (sj.derive Files Allowed [] Goal Proof)))
+
+\\ Only the kernel constructs this context, from structural induction.
+(define sj.check-context
+  Files Allowed Context Goal Proof ->
+    (and (sj.proposition? Goal) (sj.derive Files Allowed Context Goal Proof)))

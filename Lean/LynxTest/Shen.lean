@@ -54,6 +54,27 @@ example : Lynx.Shen.MapPermutation.check (dynamicMapOrder true) 2 3 [] = false :
 example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 2 2 [] = false := by decide +kernel
 example : Lynx.Shen.MapPermutation.check (dynamicMapOrder false) 1 3 [] = false := by decide +kernel
 
+private def requiresFirstOrder : List (Nat × List Nat) →
+    Lynx.Shen.MapPermutation.Decision Nat Nat
+  | [] => .choose 0 [1, 2]
+  | [(0, first :: _)] => .finished (first == 1)
+  | _ => .blocked
+
+private def expectsFirstOrder : List (Nat × List Nat) →
+    Lynx.Shen.MapPermutation.Decision Nat Nat
+  | [(0, first :: _)] => .finished (first == 1)
+  | _ => .blocked
+
+example : Lynx.Shen.MapPermutation.check
+    (Lynx.Shen.MapPermutation.conditional requiresFirstOrder expectsFirstOrder) 2 2 [] = true := by
+  decide +kernel
+example : Lynx.Shen.MapPermutation.check
+    (Lynx.Shen.MapPermutation.conditional requiresFirstOrder (fun _ => .finished false))
+    2 2 [] = false := by decide +kernel
+example : Lynx.Shen.MapPermutation.check
+    (Lynx.Shen.MapPermutation.conditional (fun _ => .blocked) expectsFirstOrder)
+    2 2 [] = false := by decide +kernel
+
 private def mapBindings : List (Term × Term) :=
   [(.atom "a", .integer 1), (.atom "b", .integer 2)]
 

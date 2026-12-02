@@ -60,10 +60,12 @@ public theorem all_sound {input : List α} {property : List α → Bool}
     {result : List α} (ordering : input.Perm result) : property result = true :=
   List.all_eq_true.mp checked result (mem_permutations_iff.mpr ordering)
 
-/-- An evaluation either finishes or reaches an enumeration whose order is
-still unassigned. A finished value is true only for a successful true return. -/
+/-- An evaluation may finish, block, or reach an enumeration whose order is
+still unassigned. A finished value is true only for a successful true return;
+false records a definitive non-true outcome. -/
 public inductive Decision (Key Entry : Type)
   | finished (success : Bool)
+  | blocked
   | choose (key : Key) (visible : List Entry)
 
 /-- Rerun an evaluator with each possible ordering of the next map it reaches.
@@ -74,6 +76,7 @@ The depth and map size bounds reject any branch they would have to skip. -/
   | depth + 1, assignments =>
     match evaluate assignments with
     | .finished success => success
+    | .blocked => false
     | .choose key visible =>
       visible.length ≤ maxEntries &&
         (permutations visible).all fun order =>
@@ -162,7 +165,41 @@ public theorem check_resolves {evaluate : List (Key × List Entry) → Decision 
       have equal : success = true := by simpa [check, decision] using checked
       subst success
       exact .finished decision
+    | blocked => simp [check, decision] at checked
     | choose key visible =>
       exact .choose decision (.refl visible) (ih (check_choice checked decision (.refl visible)))
+
+/-- Evaluate the implication using the same assignments for the precondition
+and expectation. An undecided precondition never discharges the law. -/
+@[expose] public def conditional
+    (require expect : List (Key × List Entry) → Decision Key Entry)
+    (assignments : List (Key × List Entry)) : Decision Key Entry :=
+  match require assignments with
+  | .finished false => .finished true
+  | .finished true => expect assignments
+  | .blocked => .blocked
+  | .choose key visible => .choose key visible
+
+/-- If the conditional check succeeds, any reached assignment satisfying the
+precondition must have a true expectation whenever it finishes. -/
+public theorem conditional_sound
+    {require expect : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments steps last success}
+    (checked : check (conditional require expect) maxEntries depth assignments = true)
+    (trace : Trace (conditional require expect) assignments steps last)
+    (precondition : require last = .finished true)
+    (expectation : expect last = .finished success) : success = true := by
+  apply check_sound (check_trace checked trace).2
+  exact .finished (by simp only [conditional, precondition, expectation])
+
+/-- Successful checking cannot reach a blocked decision. -/
+public theorem check_not_blocked
+    {evaluate : List (Key × List Entry) → Decision Key Entry}
+    {maxEntries depth assignments steps last}
+    (checked : check evaluate maxEntries depth assignments = true)
+    (trace : Trace evaluate assignments steps last) : evaluate last ≠ .blocked := by
+  intro blocked
+  have residual := (check_trace checked trace).2
+  cases remaining : depth - steps <;> simp [check, remaining, blocked] at residual
 
 end Lynx.Shen.MapPermutation

@@ -132,6 +132,23 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('unicode-value', out)
         self.assertIn('absent', out)
 
+    def test_binary_encode_unsigned_and_last(self):
+        out = self.eval(
+            '[(st.builtin "Erlang.binary" "encode_unsigned" [[ev-int "0"]] []) '
+            '(st.builtin "Erlang.binary" "encode_unsigned" '
+            ' [[ev-int "18446744073709551617"]] []) '
+            '(st.builtin "Erlang.binary" "encode_unsigned" [[ev-int "-1"]] []) '
+            '(st.builtin "Erlang.binary" "last" [[ev-bitstring ["1" "255"] "0"]] []) '
+            '(st.builtin "Erlang.binary" "last" [[ev-bitstring [] "0"]] []) '
+            '(st.builtin "Erlang.binary" "last" [[ev-bitstring ["128"] "1"]] [])]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-bitstring [0] 0]] [ok [ev-bitstring [1 0 0 0 0 0 0 0 1] 0]] '
+            '[error error [ev-atom badarg]] [ok [ev-int 255]] '
+            '[error error [ev-atom badarg]] [error error [ev-atom badarg]]]',
+        )
+
     def test_bitstring_predicates_sizes_and_exact_equality(self):
         out = self.eval('[(sr.builtin "is_bitstring" [[ev-bitstring ["160"] "3"]] []) '
                         '(sr.builtin "is_binary" [[ev-bitstring ["160"] "3"]] []) '

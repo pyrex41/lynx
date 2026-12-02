@@ -524,6 +524,8 @@
   "Erlang.erlang" "length" 1 -> true
   "Erlang.erlang" "++" 2 -> true
   "Erlang.erlang" "--" 2 -> true
+  "Erlang.binary" "encode_unsigned" 1 -> true
+  "Erlang.binary" "last" 1 -> true
   "Erlang.maps" "new" 0 -> true
   "Erlang.maps" "update" 3 -> true
   "Erlang.maps" "take" 2 -> true
@@ -638,6 +640,17 @@
   "Erlang.erlang" "setelement" [_ [ev-add _ _] _] _ -> [blocked "symbolic setelement tuple is undecided"]
   "Erlang.erlang" "setelement" _ _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "element" _ _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.binary" "encode_unsigned" [[ev-int Digits]] _ ->
+    (let N (sn.canonical Digits)
+      (if (= (sn.sign N) "-") [error "error" [ev-atom "badarg"]]
+        [ok [ev-bitstring (st.unsigned-bytes N []) "0"]]))
+  "Erlang.binary" "encode_unsigned" [Value] Context ->
+    (if (= (sr.integer-status Value Context) no) [error "error" [ev-atom "badarg"]]
+      [blocked "symbolic binary integer is undecided"])
+  "Erlang.binary" "last" [[ev-bitstring Bytes "0"]] _ -> (st.last-byte Bytes)
+  "Erlang.binary" "last" [Value] Context ->
+    (if (st.undecided-shape? Value Context) [blocked "symbolic binary input is undecided"]
+      [error "error" [ev-atom "badarg"]])
   "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
   "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
     (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
@@ -696,6 +709,17 @@
   [ev-function _ _ _ Arity _] Arity _ -> [ok [ev-atom "true"]]
   [ev-function _ _ _ _ _] _ _ -> [ok [ev-atom "false"]]
   Value _ Context -> (st.is-function1 Value Context))
+
+(define st.unsigned-bytes
+  Digits Bytes ->
+    (let QR (sn.div-mag Digits "256")
+         More [(hd (tl QR)) | Bytes]
+      (if (= (hd QR) "0") More (st.unsigned-bytes (hd QR) More))))
+
+(define st.last-byte
+  [] -> [error "error" [ev-atom "badarg"]]
+  [Byte] -> [ok [ev-int Byte]]
+  [_ | More] -> (st.last-byte More))
 
 (define st.iodata-bytes
   [] Reversed _ -> [ok [ev-bitstring (sn.rev Reversed []) "0"]]

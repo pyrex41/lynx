@@ -1085,7 +1085,7 @@ defmodule Lynx.ShenTest do
       def requires(codepoint), do: is_integer(codepoint) and codepoint >= 128 and codepoint < 2048
       def ensures(codepoint) do
         binary = prepend(codepoint, <<0, 255>>)
-        byte_size(binary) === 4 and bit_size(binary) === 32
+        byte_size(binary) === 4 and bit_size(binary) === 32 and :erlang.size(binary) === 4
       end
 
       def wrong(codepoint), do: byte_size(prepend(codepoint, <<0, 255>>)) === 3

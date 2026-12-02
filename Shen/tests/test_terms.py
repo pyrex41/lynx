@@ -80,6 +80,28 @@ class TermHelpersTests(unittest.TestCase):
         self.assertIn('first', out)
         self.assertNotIn('later', out)
 
+    def test_map_update_take_and_merge_respect_visible_bindings(self):
+        key = '[ev-atom "k"]'
+        left = f'[ev-map [[{key} [ev-int "1"]] [{key} [ev-int "9"]]]]'
+        right = f'[ev-map [[{key} [ev-int "2"]]]]'
+        out = self.eval(
+            f'[(st.builtin "Erlang.maps" "new" [] []) '
+            f'(st.builtin "Erlang.maps" "take" [{key} {left}] []) '
+            f'(st.builtin "Erlang.maps" "update" [{key} [ev-int "3"] [ev-map []]] []) '
+            f'(st.builtin "Erlang.maps" "take" [{key} [ev-map []]] []) '
+            f'(let Result (st.builtin "Erlang.maps" "merge" [{left} {right}] []) '
+            f'     (st.map-get {key} (hd (tl (hd (tl Result)))) [])) '
+            f'(let Result '
+            f'     (st.builtin "Erlang.maps" "update" [{key} [ev-int "3"] {left}] []) '
+            f'     (st.map-get {key} (hd (tl (hd (tl Result)))) []))]'
+        )
+        self.assertEqual(
+            out.strip(),
+            '[[ok [ev-map []]] [ok [ev-tuple [[ev-int 1] [ev-map []]]]] '
+            '[error error [ev-tuple [[ev-atom badkey] [ev-atom k]]]] '
+            '[ok [ev-atom error]] [ok [ev-int 2]] [ok [ev-int 3]]]',
+        )
+
     def test_unknown_symbolic_key_comparison_blocks_lookup(self):
         out = self.eval('(st.map-find [ev-var "key"] '
                         '[[[ev-int "1"] [ev-atom "value"]]] [])')

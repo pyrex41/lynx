@@ -487,6 +487,10 @@
   "Erlang.erlang" "length" 1 -> true
   "Erlang.erlang" "++" 2 -> true
   "Erlang.erlang" "--" 2 -> true
+  "Erlang.maps" "new" 0 -> true
+  "Erlang.maps" "update" 3 -> true
+  "Erlang.maps" "take" 2 -> true
+  "Erlang.maps" "merge" 2 -> true
   "Erlang.maps" "get" 2 -> true
   "Erlang.maps" "find" 2 -> true
   "Erlang.maps" "is_key" 2 -> true
@@ -596,6 +600,17 @@
   "Erlang.erlang" "setelement" [_ [ev-add _ _] _] _ -> [blocked "symbolic setelement tuple is undecided"]
   "Erlang.erlang" "setelement" _ _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "element" _ _ -> [error "error" [ev-atom "badarg"]]
+  "Erlang.maps" "new" [] _ -> [ok [ev-map []]]
+  "Erlang.maps" "update" [Key Value [ev-map Pairs]] Context ->
+    (st.map-update (st.map-find Key Pairs Context) Key Value Pairs)
+  "Erlang.maps" "update" [_ _ Input] Context -> (st.map-input-error Input Context)
+  "Erlang.maps" "take" [Key [ev-map Pairs]] Context ->
+    (st.map-take (st.map-find Key Pairs Context) Key Pairs Context)
+  "Erlang.maps" "take" [_ Input] Context -> (st.map-input-error Input Context)
+  "Erlang.maps" "merge" [[ev-map Left] [ev-map Right]] _ ->
+    [ok [ev-map (append Right Left)]]
+  "Erlang.maps" "merge" [[ev-map _] Right] Context -> (st.map-input-error Right Context)
+  "Erlang.maps" "merge" [Left _] Context -> (st.map-input-error Left Context)
   "Erlang.maps" "get" [Key [ev-map Pairs]] Context -> (st.map-get Key Pairs Context)
   "Erlang.maps" "get" [_ [ev-var _]] _ -> [blocked "symbolic map input is undecided"]
   "Erlang.maps" "get" [_ [ev-add _ _]] _ -> [blocked "symbolic map input is undecided"]
@@ -949,6 +964,27 @@
   [found V] _ -> [ok V]
   absent Key -> [error "error" [ev-tuple [[ev-atom "badkey"] Key]]]
   unknown _ -> [blocked "symbolic map key comparison is undecided"])
+(define st.map-input-error
+  Input Context ->
+    (if (st.undecided-shape? Input Context)
+      [blocked "symbolic map input is undecided"]
+      [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]))
+
+(define st.map-update
+  [found _] Key Value Pairs -> [ok [ev-map [[Key Value] | Pairs]]]
+  absent Key _ _ -> [error "error" [ev-tuple [[ev-atom "badkey"] Key]]]
+  _ _ _ _ -> [blocked "symbolic map key comparison is undecided"])
+
+(define st.map-take
+  [found Value] Key Pairs Context ->
+    (st.map-take-result Value (st.map-remove-result Key Pairs Context))
+  absent _ _ _ -> [ok [ev-atom "error"]]
+  _ _ _ _ -> [blocked "symbolic map key comparison is undecided"])
+
+(define st.map-take-result
+  Value [ok Map] -> [ok [ev-tuple [Value Map]]]
+  _ Result -> Result)
+
 (define st.map-find-result
   Key Pairs Context -> (st.map-find-result-status (st.map-find Key Pairs Context)))
 (define st.map-find-result-status

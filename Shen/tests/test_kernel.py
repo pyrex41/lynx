@@ -272,6 +272,36 @@ class KernelBoundaryTests(unittest.TestCase):
         comparison["args"][1] = integer(0)
         self.rejected(program)
 
+    def test_float_format_proofs_use_the_selected_rounding(self):
+        def binary(text):
+            return {"kind": "bitstring", "bytes": list(text.encode("ascii")),
+                    "last_bits": 0, "span": []}
+
+        for mode, correct, incorrect in (
+            ("scientific", "1.2e+00", "1.3e+00"),
+            ("decimals", "1.3", "1.2"),
+            ("short", "1.25", "1.250"),
+        ):
+            option = atom(mode) if mode == "short" else {
+                "kind": "tuple", "elements": [atom(mode), integer(1)], "span": [],
+            }
+            options = {"kind": "cons", "head": option, "tail": {"kind": "nil", "span": []},
+                       "span": []}
+            compare = remote("=:=", var("formatted"), binary(correct))
+            body = {
+                "kind": "bind", "vars": [var("input")], "span": [],
+                "computation": remote("binary_to_float", binary("1.25")),
+                "body": {
+                    "kind": "bind", "vars": [var("formatted")], "span": [],
+                    "computation": remote("float_to_binary", var("input"), options),
+                    "body": compare,
+                },
+            }
+            with self.subTest(mode=mode):
+                self.verified(fixture(body=body))
+                compare["args"][1] = binary(incorrect)
+                self.rejected(fixture(body=body))
+
     def test_apply_certificate_is_closed_exact_and_callback_targets_are_checked(self):
         program = apply_fixture()
         self.verified(program, node("apply-normalize"))

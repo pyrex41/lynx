@@ -483,6 +483,21 @@ defmodule Lynx.ShenTest do
       def requires_missing(), do: invoke_named(__MODULE__, :not_in_table, [8]) === :undefined
       def fresh_dictionary(), do: :erlang.get(:counter) === :undefined
       def false_expectation(), do: false
+
+      def order_independent_keys() do
+        keys = call_once(&write_and_read_keys/0)
+        length(keys) === 2 and :lists.member(:counter, keys) and :lists.member(:other, keys)
+      end
+
+      def fixed_keys_order(), do: call_once(&write_and_read_keys/0) === [:other, :counter]
+
+      defp write_and_read_keys() do
+        :erlang.put(:counter, 9)
+        :erlang.put(:other, 10)
+        :erlang.get_keys()
+      end
+
+      defp call_once(callback), do: callback.()
       defp invoke(callback, value), do: callback.(value)
       defp apply_once(callback, value), do: :erlang.apply(callback, [value])
       defp invoke_named(module, name, args), do: :erlang.apply(module, name, args)
@@ -513,6 +528,14 @@ defmodule Lynx.ShenTest do
 
     for requires <- [:requires_writer, :requires_missing] do
       invalid = %{vacuous | requires: requires}
+      assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
+    end
+
+    orders = %{conditional | ensures: :order_independent_keys, proof: "(all-dictionary-orders)"}
+    reports = Lynx.verify(beam, [orders], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for invalid <- [%{orders | ensures: :fixed_keys_order}, %{orders | proof: "(apply-normalize)"}] do
       assert Enum.any?(Lynx.verify(beam, [invalid], opts), &(&1.status == :error))
     end
   end

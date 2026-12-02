@@ -600,11 +600,18 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(quantified, node("apply-normalize"))
 
         precondition = copy.deepcopy(program)
-        precondition["files"][0]["contents"].append(
-            definition("requires", 0, returned(atom("true"))))
+        requirement = definition("requires", 0, returned(atom("true")))
+        precondition["files"][0]["contents"].append(requirement)
         precondition["files"][1]["contents"][0]["requires"] = {
             "name": "requires", "purity": "pure"}
+        self.verified(precondition, node("apply-normalize"))
+
+        ensured = next(item for item in precondition["files"][0]["contents"]
+                       if item.get("name") == "ensures")
+        ensured["body"] = returned(atom("false"))
         self.rejected(precondition, node("apply-normalize"))
+        requirement["body"] = returned(atom("false"))
+        self.verified(precondition, node("apply-normalize"))
 
     def test_parameterized_higher_order_law_uses_finite_member_cases_and_list_induction(self):
         program = json.loads((ROOT / "test/fixtures/translations/higher_order.json").read_text())

@@ -324,7 +324,10 @@
   Files [requires Helper _] Context -> (sk.order-helper Files Helper requires Context)
   Files [ensures Helper] Context -> (sk.order-helper Files Helper ensures Context))
 (define sk.order-helper
-  Files Helper Stage Context -> (ss.helper-orders Files Helper Stage Context)
+  Files Helper Stage Context ->
+    (let Dispatch (if (= (sk.helper-dispatches Files Helper []) jtrue)
+                       (sk.sequential-dispatch-context Files Helper) [])
+      (ss.helper-orders Files Helper Stage (append Dispatch Context)))
     where (element? [dictionary-orders] Context)
   Files [Module Name] _ Context -> (sr.eval-call Files Module Name [] Context 1000))
 (define sk.map-orders-charge

@@ -702,7 +702,7 @@ defmodule Lynx.ShenTest do
       name: {:finite_extrema_bound_every_float, [Lynx.var(:number)]},
       requires: :requires,
       ensures: :ensures,
-      proof: ~s|(cases-float "number" (normalize) (vacuous))|
+      proof: File.read!(Path.expand("../../Shen/proofs/float_finite_bounds.sexp", __DIR__))
     }
 
     opts = [backend: :shen, cache: false]

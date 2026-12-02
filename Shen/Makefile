@@ -33,6 +33,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/reverse.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/string.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
+	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && $(PYTHON) -m unittest discover -s Shen/tests -v
 
 test-native: native
@@ -41,5 +42,6 @@ test-native: native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/reverse.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/string.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_kernel.py -v
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_runner.py -v

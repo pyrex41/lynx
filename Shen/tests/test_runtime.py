@@ -226,18 +226,10 @@ class RuntimeBoundaryTests(unittest.TestCase):
                    [float_term_from_python(1.0), value("cons", value("atom", "not_an_option"),
                                                        value("nil"))],
                    expected=badarg)
-        unsupported_options = (
-            value("nil"),
-            value("cons", value("atom", "compact"), value("nil")),
-            value("cons", value("tuple", [value("atom", "decimals"), value("int", "4")]),
-                  value("nil")),
-            value("cons", value("tuple", [value("atom", "scientific"), value("int", "3")]),
-                  value("nil")),
-        )
-        for unsupported in unsupported_options:
-            self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
-                       [float_term_from_python(1.0), unsupported],
-                       expected=node("blocked", "float_to_binary option is not supported yet"))
+        fixed = value("tuple", [value("atom", "decimals"), value("int", "4")])
+        self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
+                   [float_term_from_python(1.0), value("cons", fixed, value("nil"))],
+                   expected=node("blocked", "float_to_binary option is not supported yet"))
         self.probe(fixture(2, remote("float_to_binary", var(0), var(1))),
                    [float_term_from_python(1.0), value("var", "symbolic_options")],
                    expected=node("blocked", "float_to_binary options are symbolic"))
@@ -308,8 +300,11 @@ class RuntimeBoundaryTests(unittest.TestCase):
                           value("nil"))
             invalid = value("cons", value("tuple", [value("atom", kind), value("int", str(invalid_edge))]),
                             value("nil"))
-            self.probe(call, [number, valid],
-                       expected=node("blocked", "float_to_binary option is not supported yet"))
+            expected = (ok(value("bitstring", [str(ord(char)) for char in
+                                               ("1." + "0" * 249 + "e+00")], "0"))
+                        if kind == "scientific"
+                        else node("blocked", "float_to_binary option is not supported yet"))
+            self.probe(call, [number, valid], expected=expected)
             self.probe(call, [number, invalid], expected=badarg)
 
     def test_float_to_binary_last_format_selector_matches_otp27(self):
@@ -328,7 +323,8 @@ class RuntimeBoundaryTests(unittest.TestCase):
             (precision("scientific", (1 << 59) - 1), short, short_text),
             (precision("scientific", 1 << 59), short, invalid),
             (short, precision("decimals", 254), invalid),
-            (short, precision("scientific", -1), unsupported),
+            (short, precision("scientific", -1),
+             ok(value("bitstring", [str(byte) for byte in b"1.250000e+00"], "0"))),
             (short, precision("decimals", 1 << 32), unsupported),
         ):
             options = value("cons", first, value("cons", last, value("nil")))
@@ -338,6 +334,26 @@ class RuntimeBoundaryTests(unittest.TestCase):
         options = value("cons", symbolic, value("cons", short, value("nil")))
         self.probe(call, [number, options], [["precision", Symbol("integer")]],
                    expected=node("blocked", "float_to_binary options are symbolic"))
+
+    def test_float_to_binary_scientific_matches_otp27(self):
+        call = fixture(2, remote("float_to_binary", var(0), var(1)))
+        for number, digits, text in (
+            (-0.0, 1, "-0.0e+00"),
+            (1.25, 1, "1.2e+00"),
+            (1.35, 1, "1.4e+00"),
+            (9.99, 1, "1.0e+01"),
+            (2.5, 0, "2e+00"),
+            (5e-324, 6, "4.940656e-324"),
+            (1.7976931348623157e308, 4, "1.7977e+308"),
+            (1.25, None, "1.25000000000000000000e+00"),
+        ):
+            options = value("nil")
+            if digits is not None:
+                precision = value("tuple", [value("atom", "scientific"), value("int", str(digits))])
+                options = value("cons", precision, options)
+            with self.subTest(number=number, digits=digits):
+                self.probe(call, [float_term_from_python(number), options],
+                           expected=ok(value("bitstring", [str(ord(char)) for char in text], "0")))
 
     def test_frontend_binary64_float_segments_match_otp(self):
         translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())

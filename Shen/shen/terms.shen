@@ -1259,11 +1259,8 @@
     (if (st.undecided-shape? Value Context) [blocked "symbolic binary conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "float_to_binary" [[ev-float Sign Exponent Fraction] Options] Context ->
-    (let OptionStatus (st.float-option-status Options valid Context)
-      (if (= OptionStatus short) (st.float-to-binary-short Sign Exponent Fraction)
-        (if (= OptionStatus valid) [blocked "float_to_binary option is not supported yet"]
-          (if (= OptionStatus invalid) [error "error" [ev-atom "badarg"]]
-            [blocked "float_to_binary options are symbolic"]))))
+    (st.float-binary-format (st.float-option-status Options [scientific 20] Context)
+                            Sign Exponent Fraction)
   "Erlang.erlang" "float_to_binary" [Value _] Context ->
     (if (st.undecided-shape? Value Context) [blocked "symbolic float conversion is undecided"]
       [error "error" [ev-atom "badarg"]])
@@ -1591,26 +1588,77 @@
   Options _ Context ->
     (if (st.undecided-shape? Options Context) unknown invalid))
 (define st.float-final-format
-  [precision Digits Minimum Limit] ->
-    (if (or (= (sn.compare-int Digits "-2147483648") lt)
-            (= (sn.compare-int Digits "2147483647") gt)) valid
-      (if (or (= (sn.compare-int Digits Minimum) lt)
-              (= (sn.compare-int Digits Limit) gt)) invalid valid))
+  [precision Mode Digits] ->
+    (st.float-precision-format Mode (st.float-precision-int Digits))
   Format -> Format)
+(define st.float-precision-int
+  Digits -> (st.float-precision-wrap (sn.divide Digits "4294967296" true)))
+(define st.float-precision-wrap
+  [ok [ev-int Digits]] ->
+    (if (= (sn.compare-int Digits "2147483647") gt)
+      (sn.add-signed Digits "-4294967296")
+      (if (= (sn.compare-int Digits "-2147483648") lt)
+        (sn.add-signed Digits "4294967296") Digits)))
+(define st.float-precision-format
+  fixed Digits ->
+    (if (or (= (sn.compare-int Digits "0") lt)
+            (= (sn.compare-int Digits "253") gt)) invalid valid)
+  scientific Digits ->
+    (if (= (sn.compare-int Digits "249") gt) invalid
+      [scientific (if (= (sn.compare-int Digits "0") lt) 6 (sn.small-from-mag Digits))]))
 (define st.float-precision
-  [ev-int Digits] Minimum Limit _ ->
+  [ev-int Digits] Mode _ ->
     (if (or (= (sn.compare-int Digits "-576460752303423488") lt)
             (= (sn.compare-int Digits "576460752303423487") gt)) invalid
-      [precision Digits Minimum Limit])
-  Value _ _ Context ->
+      [precision Mode Digits])
+  Value _ Context ->
     (if (= (sr.integer-status Value Context) no) invalid unknown))
 (define st.float-option-kind
   [ev-atom "short"] _ -> short
   [ev-atom "compact"] _ -> compact
-  [ev-tuple [[ev-atom "decimals"] Value]] Context -> (st.float-precision Value "0" "253" Context)
-  [ev-tuple [[ev-atom "scientific"] Value]] Context -> (st.float-precision Value "-2147483648" "249" Context)
+  [ev-tuple [[ev-atom "decimals"] Value]] Context -> (st.float-precision Value fixed Context)
+  [ev-tuple [[ev-atom "scientific"] Value]] Context -> (st.float-precision Value scientific Context)
   [ev-var _] _ -> unknown
   _ _ -> invalid)
+
+(define st.float-binary-format
+  short Sign Exponent Fraction -> (st.float-to-binary-short Sign Exponent Fraction)
+  [scientific Precision] Sign Exponent Fraction ->
+    (st.float-scientific Sign Exponent Fraction Precision)
+  valid _ _ _ -> [blocked "float_to_binary option is not supported yet"]
+  invalid _ _ _ -> [error "error" [ev-atom "badarg"]]
+  _ _ _ _ -> [blocked "float_to_binary options are symbolic"])
+
+(define st.float-scientific
+  Sign "0" "0" Precision ->
+    (st.float-scientific-text Sign (cn "0" (st.short-zeroes Precision)) 0 Precision)
+  Sign Exponent Fraction Precision ->
+    (let Exact (st.short-exact (sn.float-dyadic jfalse Exponent Fraction))
+         Digits (hd Exact)
+         Scale (hd (tl Exact))
+         DecimalExponent (+ (- (length (sn.chars Digits)) 1) Scale)
+         Shift (- DecimalExponent Precision)
+         Scaled (st.short-scaled Digits Scale Shift)
+         Lower (hd Scaled)
+         Remainder (hd (tl Scaled))
+         Divisor (hd (tl (tl Scaled)))
+         Nearest (hd (st.short-nearest Lower (sn.add-mag Lower "1")
+                                        Remainder Divisor Shift))
+         Carry (> (length (sn.chars Nearest)) (+ Precision 1))
+      (st.float-scientific-text Sign
+        (if Carry (st.short-take (+ Precision 1) Nearest) Nearest)
+        (if Carry (+ DecimalExponent 1) DecimalExponent) Precision)))
+(define st.float-scientific-text
+  Sign Digits Exponent Precision ->
+    (let SignText (if (= Sign jtrue) "-" "")
+         Fraction (if (= Precision 0) "" (cn "." (tlstr Digits)))
+         ExponentSign (if (< Exponent 0) "-" "+")
+         ExponentMagnitude (if (< Exponent 0) (- 0 Exponent) Exponent)
+         ExponentDigits (sn.small-decimal ExponentMagnitude)
+         PaddedExponent (if (< ExponentMagnitude 10) (cn "0" ExponentDigits) ExponentDigits)
+         Text (cn SignText (cn (pos Digits 0) (cn Fraction (cn "e" (cn ExponentSign PaddedExponent)))))
+      (if (< (length (sn.chars Text)) 256) (st.byte-string (st.string-codes Text))
+        [error "error" [ev-atom "badarg"]])))
 
 (define st.float-to-binary-short
   Sign "0" "0" -> (st.byte-string (st.string-codes (if (= Sign jtrue) "-0.0" "0.0")))

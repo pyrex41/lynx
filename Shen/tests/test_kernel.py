@@ -163,6 +163,19 @@ class KernelBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "rejected", result)
         return result
 
+    def test_binary_builtins_from_translated_remote_calls(self):
+        encoded = remote("encode_unsigned", integer(2**64 + 255), module="Erlang.binary")
+        last = remote("last", var("binary"), module="Erlang.binary")
+        comparison = remote("=:=", var("byte"), integer(255))
+        body = {"kind": "bind", "vars": [var("binary")], "computation": encoded,
+                "body": {"kind": "bind", "vars": [var("byte")], "computation": last,
+                         "body": comparison, "span": []}, "span": []}
+        program = fixture(body=body)
+        program["files"][0]["imports"].append("Erlang.binary")
+        self.verified(program)
+        comparison["args"][1] = integer(0)
+        self.rejected(program)
+
     def test_original_upstream_sum_fixture(self):
         program = json.loads((ROOT / "test/fixtures/translations/sum.json").read_text())
         table = [

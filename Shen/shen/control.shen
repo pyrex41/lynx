@@ -3,6 +3,12 @@
 \\ and environment representation.
 
 (define sc.comp-kind!
+  "bitstring_constructor" Node Env _ _ ->
+    (let Fields (sr.fields! Node ["kind" "segments" "span"])
+         Segments (sr.array (sr.get Node "segments"))
+         Width (sc.integer-segments! Segments Env)
+         WidthOK (sr.require (<= Width 4096) "bitstring constructor exceeds the supported width")
+      true)
   "try" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "handler" "exception_vars" "span"])
          Vars (sr.binders (sr.array (sr.get Node "vars")))
@@ -76,6 +82,53 @@
       (and (sr.require (element? (sr.get Node "class") ["error" "throw" "exit"]) "unsupported exception class")
            (sc.value! (sr.get Node "reason") Env)))
   _ _ _ _ _ -> (sr.fail "unsupported leanJ control computation"))
+
+(define sc.integer-segments!
+  [] _ -> 0
+  [Segment | More] Env ->
+    (let Fields (sr.fields! Segment ["endian" "signed" "size" "span" "type" "unit" "value"])
+         Type (sr.require (= (sr.get Segment "type") "integer")
+                          "only integer bitstring segments are supported")
+         Endian (sr.require (= (sr.get Segment "endian") "big")
+                            "only big endian bitstring segments are supported")
+         Signed (sr.require (element? (sr.get Segment "signed") [jtrue jfalse])
+                            "bitstring segment signed flag must be boolean")
+         Unit (sr.require (= (sr.integer (sr.get Segment "unit")) "1")
+                          "only unit-one bitstring segments are supported")
+         SizeNode (sr.get Segment "size")
+         SizeFields (sr.fields! SizeNode ["kind" "value" "span"])
+         SizeKind (sr.require (= (sr.get SizeNode "kind") "integer")
+                              "bitstring segment width must be a literal integer")
+         Size (sr.integer (sr.get SizeNode "value"))
+         WidthOK (sr.require (and (not (= (sn.compare-int Size "0") lt))
+                                  (not (= (sn.compare-int Size "4096") gt)))
+                            "bitstring segment width must be between 0 and 4096")
+         Width (sn.small-from-mag Size)
+         Value (sc.value! (sr.get Segment "value") Env)
+      (+ Width (sc.integer-segments! More Env)))
+  _ _ -> (sr.fail "bitstring segments must be an array"))
+
+(define sc.eval-bitstring-constructor
+  Segments Env ->
+    (sc.eval-bitstring-segments Segments Env []))
+(define sc.eval-bitstring-segments
+  [] _ Bits -> [ok (st.pack-bitstring Bits)]
+  [Segment | More] Env Bits ->
+    (let WidthText (sr.integer (sr.get (sr.get Segment "size") "value"))
+         Width (sn.small-from-mag WidthText)
+         Value (sc.integer-value (sr.eval-value (sr.get Segment "value") Env))
+      (sc.add-segment Value Width More Env Bits))
+  _ _ _ -> [blocked "malformed bitstring segments"])
+(define sc.add-segment
+  [integer Value] Width More Env Bits ->
+    (sc.eval-bitstring-segments More Env
+      (append Bits (st.integer-segment-bits Value Width)))
+  not-integer _ _ _ _ -> [error "error" [ev-atom "badarg"]]
+  unknown _ _ _ _ -> [blocked "bitstring segment value is symbolic"])
+(define sc.integer-value
+  [ev-int Value] -> [integer Value]
+  [ev-add _ _] -> unknown
+  Value -> (if (= (sr.shape Value) unknown) unknown not-integer))
 
 (define sc.exception!
   Node Env ->
@@ -225,6 +278,9 @@
   _ -> other)
 
 (define sc.eval-kind
+  "bitstring_constructor" Node Env _ _ _ Fuel ->
+    (if (<= Fuel 0) [blocked "fuel-exhausted"]
+      (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env))
   "return" Node Env _ _ _ _ -> (sc.eval-return (sr.eval-values (sr.array (sr.get Node "values")) Env))
   "andalso" Node Env Files Module Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]

@@ -153,6 +153,38 @@
       Entry
       (st.find-fun-in-entries Module Name Arity More)))
 
+\\ This evaluator subset accepts only integer segments validated as fixed
+\\ width big endian segments. Values are truncated to the requested width.
+(define st.integer-segment-bits
+  _ 0 -> []
+  Value Width ->
+    (let Modulus (sn.left-shift-mag "1" Width)
+         Pair (sn.div-mag (sn.mag Value) Modulus)
+         Remainder (hd (tl Pair))
+         BitsValue (if (= (sn.sign Value) "-")
+           (if (= Remainder "0") "0" (sn.sub-mag Modulus Remainder))
+           Remainder)
+         Bits (sn.pad-bits (sn.bits-mag BitsValue) Width)
+      (sn.rev Bits [])))
+(define st.bits-byte
+  [] -> 0
+  [Bit | More] -> (+ (* Bit (st.pow2 (- (length (cons Bit More)) 1)))
+                     (st.bits-byte More)))
+(define st.zeros
+  0 -> []
+  N -> [0 | (st.zeros (- N 1))])
+(define st.pack-bits
+  [] -> []
+  [A B C D E F G H | More] ->
+    [(sn.small-decimal (st.bits-byte [A B C D E F G H])) | (st.pack-bits More)]
+  Bits -> [(sn.small-decimal (st.bits-byte (append Bits (st.zeros (- 8 (length Bits))))))])
+(define st.bits-last-count
+  Bits ->
+    (let Pair (sn.div-mag (sn.small-decimal (length Bits)) "8")
+      (hd (tl Pair))))
+(define st.pack-bitstring
+  Bits -> [ev-bitstring (st.pack-bits Bits) (st.bits-last-count Bits)])
+
 (define st.json-pairs!
   [] _ -> true
   [Entry | More] Env ->

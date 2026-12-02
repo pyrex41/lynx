@@ -105,6 +105,50 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.assertIn("RAISED " if rejected else "PASS", result.stdout,
                       result.stdout + result.stderr)
 
+    def test_frontend_integer_bitstring_segments_construct_exact_bytes(self):
+        fixture_path = ROOT / "test/fixtures/translations/binary_construction.json"
+        translated = json.loads(fixture_path.read_text())
+        definitions = translated["files"][0]["contents"]
+        mixed = next(definition for definition in definitions if definition["name"] == "integer_mixed")
+        for segment_index, byte, last_bits in ((0, "32", "3"), (2, "248", "5")):
+            with self.subTest(segment_index=segment_index):
+                body = {"kind": "bitstring_constructor",
+                        "segments": [mixed["body"]["segments"][segment_index]],
+                        "span": mixed["body"]["span"]}
+                self.probe(fixture(0, body), expected=ok(value("bitstring", [byte], last_bits)))
+
+        default = next(definition for definition in definitions if definition["name"] == "integer_default")
+        self.probe(fixture(1, default["body"]), [value("int", "42")],
+                   expected=ok(value("bitstring", ["42"], "0")))
+
+        truncated = dict(mixed["body"]["segments"][0])
+        truncated["value"] = integer(9)
+        body = {"kind": "bitstring_constructor", "segments": [truncated], "span": []}
+        self.probe(fixture(0, body), expected=ok(value("bitstring", ["32"], "3")))
+
+    def test_large_integer_segment_uses_exact_twos_complement(self):
+        width = 129
+        payload = -(2**130 + 1)
+        segment = {"kind": "bitstring_constructor", "span": [], "segments": [
+            {"type": "integer", "endian": "big", "signed": True, "unit": 1,
+             "size": integer(width), "value": integer(payload), "span": []}
+        ]}
+        self.probe(fixture(body=segment),
+                   expected=ok(value("bitstring", ["255"] * 16 + ["128"], "1")))
+
+    def test_bitstring_constructor_rejects_unsupported_endian_and_dynamic_width(self):
+        translated = json.loads((ROOT / "test/fixtures/translations/binary_construction.json").read_text())
+        definitions = translated["files"][0]["contents"]
+        mixed = next(definition for definition in definitions if definition["name"] == "integer_mixed")
+        dynamic = next(definition for definition in definitions if definition["name"] == "integer_big")
+        invalid = next(definition for definition in definitions if definition["name"] == "integer_invalid_size")
+        for segment, arity in ((mixed["body"]["segments"][1], 1),
+                                (dynamic["body"]["segments"][0], 2),
+                                (invalid["body"]["segments"][0], 1)):
+            body = {"kind": "bitstring_constructor", "segments": [segment], "span": []}
+            with self.subTest(segment=segment):
+                self.probe(fixture(arity, body), rejected=True)
+
     def test_scoped_return_fact_unfolds_nested_helper(self):
         # A previously established helper(x) = x discharges a nested call.
         program = fixture(1, bind(local("helper", var(0)), "v",

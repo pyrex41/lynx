@@ -1,6 +1,8 @@
 module
 
 import Lynx.Shen.ApplyMapList
+import Lynx.Shen.ApplyMapListJson
+import LynxTest.Fixtures.HigherOrderJson
 import Erlang.higher_order
 import Erlang.program
 public meta import LynxTest.ProofAudit
@@ -8,11 +10,12 @@ public meta import LynxTest.ProofAudit
 /-! This is a test-only bridge over the generated fixture modules, which are
 kept unchanged. `FixtureSourceShape` records the exact generated Lean
 equations for the map clauses, requires helper, ensures helper, and the two
-pure dispatcher calls. The translation integration test checks that the
-fixture JSON and these generated Lean files come from the same source; the
-Shen kernel tests separately mutate the JSON AST and require shape rejection.
-The bridge therefore starts from the actual generated Lean AST, while JSON
-decoding/source matching remains tested at the Shen boundary. -/
+pure dispatcher calls. The translation integration test checks that the JSON and Lean outputs are
+regenerated from the same Erlang source, and the captured Lean Json value is
+regenerated from that exact JSON. The kernel JSON decoder checks the relevant
+map/callback/contract shape; this file proves the actual generated Lean source
+equations and joins the two checks explicitly. The decoder accepts only this
+normalized fixture slice, not alpha-renamed binders. -/
 
 namespace Erlang.higher_order.applyMapBridge
 
@@ -95,6 +98,21 @@ theorem fixtureSourceShape : FixtureSourceShape := by
     simp [fixtureCallbackEval, wrapFunction,
       Erlang.higher_order.«-map_returns_list_requires/2-fun-0-/1»]
 
+/-- Given acceptance of the captured input AST, its exact checked map and
+contract shape is paired with the independently proved equations of the actual
+generated Lean source. Fixture regeneration is the source-level bridge between
+the captured JSON and generated modules. -/
+theorem fixtureInputAndSourceShape
+    (accepted : Lynx.Shen.ApplyMapListJson.decode LynxTest.HigherOrderJson.fixture = some ()) :
+    Lynx.Shen.ApplyMapListJson.mapShape LynxTest.HigherOrderJson.fixture = true ∧
+      Lynx.Shen.ApplyMapListJson.contractsShape LynxTest.HigherOrderJson.fixture = true ∧
+      Lynx.Shen.ApplyMapListJson.tableShape LynxTest.HigherOrderJson.fixture = true ∧
+      Lynx.Shen.ApplyMapListJson.lawShape LynxTest.HigherOrderJson.fixture = true ∧
+      FixtureSourceShape := by
+  obtain ⟨mapChecked, rest⟩ :=
+    Lynx.Shen.ApplyMapListJson.decode_checked_shape accepted
+  exact ⟨mapChecked, ⟨rest.1, ⟨rest.2.1, ⟨rest.2.2, fixtureSourceShape⟩⟩⟩⟩
+
 private theorem proper_list_implies_structural (input : Term)
     (proper : Erlang.higher_order.«proper_list/1» input = .ok Term.true) :
     Lynx.Shen.ApplyMapList.IsList input := by
@@ -150,13 +168,12 @@ theorem generated_map_bridge (source : FixtureSourceShape) (depth : Nat) (input 
 /-- The actual translated input/requirement/expectation path. This uses the
 generated requires helper to obtain the finite callback cases, the concrete
 map bridge above, and the generated ensures helper through `Lynx.apply`. -/
-theorem generated_fixture_law (input callback : Term)
+theorem generated_fixture_law (source : FixtureSourceShape) (input callback : Term)
     (precondition :
       Erlang.higher_order.«map_returns_list_requires/2» input callback = .ok Term.true) :
     ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
       Lynx.apply Erlang.higher_order.«map_returns_list_ensures/2»
         Erlang.program.fun_table depth input callback = .ok Term.true := by
-  let source := fixtureSourceShape
   have valid :
       Erlang.higher_order.«proper_list/1» input = .ok Term.true ∧
         (callback = .function false "higher_order" "-map_returns_list_requires/2-fun-0-" 1 #[] ∨
@@ -192,6 +209,18 @@ theorem generated_fixture_law (input callback : Term)
   rw [Lynx.apply_eq, source.expectation depth input callback]
   simp [returned', isList]
 
+/-- The checked JSON source shape composes with the actual generated Lean
+shape before proving the original law. -/
+theorem generated_fixture_law_from_input (input callback : Term)
+    (accepted : Lynx.Shen.ApplyMapListJson.decode LynxTest.HigherOrderJson.fixture = some ())
+    (precondition :
+      Erlang.higher_order.«map_returns_list_requires/2» input callback = .ok Term.true) :
+    ∃ bound : Nat, ∀ depth : Nat, bound ≤ depth →
+      Lynx.apply Erlang.higher_order.«map_returns_list_ensures/2»
+        Erlang.program.fun_table depth input callback = .ok Term.true := by
+  obtain ⟨_, rest⟩ := fixtureInputAndSourceShape accepted
+  exact generated_fixture_law rest.2.2.2 input callback precondition
+
 end Erlang.higher_order.applyMapBridge
 
 run_cmd do
@@ -202,4 +231,10 @@ run_cmd do
     #[``propext, ``Classical.choice, ``Quot.sound]
   LynxTest.ProofAudit.checkDeclaration
     ``Erlang.higher_order.applyMapBridge.generated_fixture_law
+    #[``propext, ``Classical.choice, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration
+    ``Erlang.higher_order.applyMapBridge.fixtureInputAndSourceShape
+    #[``propext, ``Classical.choice, ``Quot.sound]
+  LynxTest.ProofAudit.checkDeclaration
+    ``Erlang.higher_order.applyMapBridge.generated_fixture_law_from_input
     #[``propext, ``Classical.choice, ``Quot.sound]

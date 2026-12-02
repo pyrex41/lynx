@@ -67,7 +67,9 @@ defmodule Lynx.Integration.TranslationTest do
     assert {0, _output} =
              Lynx.Commands.lake(@lean_dir, [
                "build",
+               "Lynx.Shen.ApplyMapListJson",
                "Lynx.Shen.ApplyMapList",
+               "LynxTest.ShenApplyMapListJson",
                "LynxTest.ProofAudit"
              ])
 

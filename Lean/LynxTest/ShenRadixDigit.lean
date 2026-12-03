@@ -26,3 +26,22 @@ theorem radixDigit (value : Int) :
     omega
 
 #print axioms radixDigit
+
+/-- The symbolic tuple update represents an ordinary one-based OTP write. -/
+theorem tupleWriteRead (entries : Array Term) (value : Term) (index : Int)
+    (valid : 1 ≤ index ∧ index ≤ entries.size) :
+    («setelement/3» (.integer index) (.tuple entries) value >>= «element/2» (.integer index))
+      = .ok value := by
+  simp [«setelement/3», valid, «element/2»]
+
+#print axioms tupleWriteRead
+
+theorem tupleWriteOther (entries : Array Term) (value : Term) (index other : Int)
+    (valid : 1 ≤ index ∧ index ≤ entries.size)
+    (otherValid : 1 ≤ other ∧ other ≤ entries.size) (different : index ≠ other) :
+    («setelement/3» (.integer index) (.tuple entries) value >>= «element/2» (.integer other))
+      = «element/2» (.integer other) (.tuple entries) := by
+  have ne : index.toNat - 1 ≠ other.toNat - 1 := by omega
+  simp [«setelement/3», valid, «element/2», otherValid.1, ne]
+
+#print axioms tupleWriteOther

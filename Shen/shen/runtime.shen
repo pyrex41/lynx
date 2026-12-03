@@ -637,6 +637,7 @@
         (if (and (= Lower at-least) (= Upper below)) yes unknown))))
 
 (define sr.shape
+  [ev-var [radix-tuple-update _ _ _]] -> tuple
   [ev-float _ _ _] -> float
   [ev-float-neg _] -> float
   [ev-int _] -> integer

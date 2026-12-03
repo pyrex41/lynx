@@ -54,7 +54,8 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     -module(shen_array_worker_symbolic).
     -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3,
              leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3,
-             step_guard/3, step/3, step_wrong/3, range_guard/3, range/3, range_wrong/3]).
+             step_guard/3, step/3, step_wrong/3, range_guard/3, range/3, range_wrong/3,
+             radix_get/3, radix_untouched/3, radix_wrong/3]).
     guard(I, S, _) -> I < (1 bsl (S + 4)).
     base(I, S, Tree) ->
       shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
@@ -79,6 +80,18 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     range_wrong(I, S, _) ->
       Digit = (I bsr S) band 15,
       Digit >= 0 andalso Digit < 15.
+    radix_get(I, S, Value) ->
+      Slot = ((I bsr S) band 15) + 1,
+      T = {a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,untouched},
+      element(Slot, setelement(Slot, T, Value)) =:= Value.
+    radix_untouched(I, S, Value) ->
+      Slot = ((I bsr S) band 15) + 1,
+      T = {a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,untouched},
+      element(17, setelement(Slot, T, Value)) =:= untouched.
+    radix_wrong(I, S, Value) ->
+      Slot = ((I bsr S) band 15) + 1,
+      T = {a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,a,untouched},
+      element(Slot, setelement(Slot, T, Value)) =:= untouched.
     step(I, S, Tree) ->
       Child = shen_otp_array_workers:set_leaf_1(I, S - 4, Tree),
       Digit = (I bsr S) band 15,
@@ -149,6 +162,25 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     range_wrong = %{range | name: {:range_wrong, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]}, ensures: :range_wrong}
     reports = Lynx.verify(beam, [range_wrong], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    for function <- [:radix_get, :radix_untouched] do
+      property = %{
+        name: {function, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+        requires: :range_guard,
+        ensures: function,
+        proof: range.proof
+      }
+      reports = Lynx.verify(beam, [property], backend: :shen, cache: false)
+      assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    end
+    wrong_slot = %{
+      name: {:radix_wrong, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+      requires: :range_guard,
+      ensures: :radix_wrong,
+      proof: range.proof
+    }
+    reports = Lynx.verify(beam, [wrong_slot], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
 
     for {name, requirement} <- [step: :step_guard, step_wrong: :step_guard] do

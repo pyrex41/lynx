@@ -144,3 +144,17 @@ them manually with the division work. The `bsr` node is an exact opaque
 expression, not a nonnegative-shift assumption. No algebraic identity is
 inferred for negative shifts. Only a known integer masked by exactly 15
 acquires the range; unknown operands remain blocked.
+
+The tuple interface now retains an exact symbolic radix-indexed `setelement`
+on tuples with at least 16 fields. Reading the selected index returns the new
+value, and a provably different concrete index reads the original field.
+Symbolic worker tests check readback and preservation of field 17 for arbitrary
+integer shift arguments, with a false readback mutation; low-level tests check
+that an unknown selected field and a 15-field input remain blocked. The
+kernel-checked `tupleWriteRead` theorem in `LynxTest/ShenRadixDigit.lean`
+checks the underlying one-based runtime operation.
+
+The original `set_leaf_1` positive-depth step is **still open**: the evaluator
+needs a checked scoped return fact for the actual recursive call at `S - 4`
+and must use it when unfolding the positive branch. The tests do not assume
+that fact or equate the separate tuple theorem with the worker theorem.

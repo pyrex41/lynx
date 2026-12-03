@@ -248,6 +248,23 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assert_int_result("bsr", (value, count), expected)
             self.assert_int_result("band", (expected, 15), expected & 15)
 
+    def test_radix_tuple_update_stays_exact_and_does_not_guess(self):
+        digit = '[ev-var [integer-band15 [ev-var "x"]]]'
+        slot = f'[ev-add {digit} [ev-int "1"]]'
+        items = ' '.join(['[ev-atom "old"]'] * 16 + ['[ev-atom "last"]'])
+        update = f'[ev-var [radix-tuple-update {slot} [{items}] [ev-atom "new"]]]'
+        self.assertEqual(
+            self.expr(f'(st.builtin "Erlang.erlang" "element" [{slot} {update}] [])').strip(),
+            '[ok [ev-atom new]]')
+        self.assertEqual(
+            self.expr(f'(st.builtin "Erlang.erlang" "element" [[ev-int "17"] {update}] [])').strip(),
+            '[ok [ev-atom last]]')
+        self.assertIn('[blocked', self.expr(
+            f'(st.builtin "Erlang.erlang" "element" [[ev-int "1"] {update}] [])'))
+        short = ' '.join(['[ev-atom "old"]'] * 15)
+        self.assertIn('[blocked', self.expr(
+            f'(st.builtin "Erlang.erlang" "setelement" [{slot} [ev-tuple [{short}]] [ev-atom "new"]] [])'))
+
     def test_explicit_integer_product_step(self):
         x, n = '[ev-var "x"]', '[ev-var "n"]'
         context = '[["x" integer] ["n" integer]]'

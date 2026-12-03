@@ -1306,6 +1306,8 @@
     (st.binary-part Bin Position Length Context)
   "Erlang.erlang" "size" [[ev-tuple Items]] _ ->
     [ok [ev-int (st.count-decimal (length Items) "0")]]
+  "Erlang.erlang" "size" [[ev-var [radix-tuple-update _ Items _]]] _ ->
+    [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "size" [[ev-bitstring Bytes LastBits]] _ ->
     (let Complete (if (= LastBits "0") (length Bytes) (- (length Bytes) 1))
       [ok [ev-int (st.count-decimal Complete "0")]])
@@ -1318,17 +1320,26 @@
       [blocked "symbolic size operand is undecided"]
       [error "error" [ev-atom "badarg"]])
   "Erlang.erlang" "tuple_size" [[ev-tuple Items]] _ -> [ok [ev-int (st.count-decimal (length Items) "0")]]
+  "Erlang.erlang" "tuple_size" [[ev-var [radix-tuple-update _ Items _]]] _ ->
+    [ok [ev-int (st.count-decimal (length Items) "0")]]
   "Erlang.erlang" "tuple_size" [[ev-var _]] _ -> [blocked "symbolic tuple size is undecided"]
   "Erlang.erlang" "tuple_size" [_] _ -> [error "error" [ev-atom "badarg"]]
   "Erlang.erlang" "map_size" [[ev-map Pairs]] _ -> (st.map-size-result Pairs)
   "Erlang.erlang" "map_size" [[ev-var _]] _ -> [blocked "symbolic map input is undecided"]
   "Erlang.erlang" "map_size" [Input] _ -> [error "error" [ev-tuple [[ev-atom "badmap"] Input]]]
   "Erlang.erlang" "element" [[ev-int Index] [ev-tuple Items]] _ -> (st.tuple-at Index Items)
+  "Erlang.erlang" "element" [Index [ev-var [radix-tuple-update Index _ Value]]] _ -> [ok Value]
+  "Erlang.erlang" "element" [[ev-int Index] [ev-var [radix-tuple-update Written Items _]]] Context ->
+    (st.tuple-at Index Items)
+    where (= (sr.equal [ev-int Index] Written Context true) no)
   "Erlang.erlang" "element" [[ev-var _] _] _ -> [blocked "symbolic element index is undecided"]
   "Erlang.erlang" "element" [[ev-add _ _] _] _ -> [blocked "symbolic element index is undecided"]
   "Erlang.erlang" "element" [[ev-int _] [ev-var _]] _ -> [blocked "symbolic element tuple is undecided"]
   "Erlang.erlang" "element" [[ev-int _] [ev-add _ _]] _ -> [blocked "symbolic element tuple is undecided"]
   "Erlang.erlang" "setelement" [[ev-int Index] [ev-tuple Items] Value] _ -> (st.tuple-set Index Value Items)
+  "Erlang.erlang" "setelement" [[ev-add [ev-var [integer-band15 Digit]] [ev-int "1"]] [ev-tuple Items] Value] _ ->
+    [ok [ev-var [radix-tuple-update [ev-add [ev-var [integer-band15 Digit]] [ev-int "1"]] Items Value]]]
+    where (not (< (length Items) 16))
   "Erlang.erlang" "setelement" [[ev-var _] _ _] _ -> [blocked "symbolic setelement index is undecided"]
   "Erlang.erlang" "setelement" [[ev-add _ _] _ _] _ -> [blocked "symbolic setelement index is undecided"]
   "Erlang.erlang" "setelement" [_ [ev-var _] _] _ -> [blocked "symbolic setelement tuple is undecided"]

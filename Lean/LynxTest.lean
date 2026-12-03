@@ -78,4 +78,5 @@ import LynxTest.ShenReplayTransportDriver
 import LynxTest.ShenReplayTransportTrace
 import LynxTest.ShenReplayDriverCoverage
 import LynxTest.ShenSchedulerCompleteness
+import LynxTest.ShenSchedulerWalk
 import LynxTest.SymbolicDictionaryKeysAudit

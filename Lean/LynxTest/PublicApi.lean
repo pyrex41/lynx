@@ -22,6 +22,7 @@ public import Lynx.Shen.GeneratedInvalidDriver
 public import Lynx.Shen.CoreValueArity
 public import Lynx.Shen.ReplayTransportTrace
 public import Lynx.Shen.SchedulerCompleteness
+public import Lynx.Shen.SchedulerWalk
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.SymbolicDictionaryKeys
 
@@ -1560,6 +1561,14 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SchedulerCompleteness.Run",
   "Lynx.Shen.SchedulerCompleteness.check",
   "Lynx.Shen.SchedulerCompleteness.good",
+  "Lynx.Shen.SchedulerWalk.Result",
+  "Lynx.Shen.SchedulerWalk.Result.blocked",
+  "Lynx.Shen.SchedulerWalk.Result.cutoff",
+  "Lynx.Shen.SchedulerWalk.Result.deadlock",
+  "Lynx.Shen.SchedulerWalk.Result.terminal",
+  "Lynx.Shen.SchedulerWalk.instReprResult",
+  "Lynx.Shen.SchedulerWalk.project",
+  "Lynx.Shen.SchedulerWalk.walk",
   "Lynx.Shen.ScopedReturnFacts.Call",
   "Lynx.Shen.ScopedReturnFacts.Call.arguments",
   "Lynx.Shen.ScopedReturnFacts.Call.functionName",

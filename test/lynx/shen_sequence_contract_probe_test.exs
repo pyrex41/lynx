@@ -6,6 +6,32 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "closed unbounded worker segmentation keeps one prefix for every tail", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    invariant = segment_invariant()
+    proof = ~s|(returns (with-aux #{invariant} #{segment_induction()} (evaluate)))|
+    law = %{name: {:segment_closed, []}, ensures: :segment_closed, proof: proof}
+    check = fn candidate, label ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+    end
+    reports = check.(law, "segment-closed")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | proof: String.replace(proof,
+      ~s|(returns "Erlang.erlang" "length" ((ev-var "segment_prefix")) (ev-var "segment_count"))|,
+      ~s|(returns "Erlang.erlang" "length" ((ev-var "segment_prefix")) (ev-add (ev-var "segment_count") (ev-int "1")))|)}
+    assert Enum.any?(check.(wrong, "segment-wrong-length"), &(&1.status == :error))
+    wrong_output = %{law | proof: String.replace(proof,
+      ~s|(returns "Erlang.erlang" "++" ((ev-var "segment_prefix") (ev-var "segment_tail")) (ev-var "segment_result"))|,
+      ~s|(returns "Erlang.erlang" "++" ((ev-var "segment_prefix") (ev-var "segment_tail")) (ev-nil))|)}
+    assert Enum.any?(check.(wrong_output, "segment-wrong-output"), &(&1.status == :error))
+    wrong_base = %{law | proof: String.replace(proof, segment_base(3), segment_base(2))}
+    assert Enum.any?(check.(wrong_base, "segment-wrong-base"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof, ~s|"seg_acc"|, ~s|"seg_prefix"|)}
+    assert Enum.any?(check.(captured, "segment-captured"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "the translated worker prefix composes with the same arbitrary accumulator", context do
     {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
@@ -663,6 +689,204 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   defp append_return(left, right, result),
     do: ~s|(returns "Erlang.erlang" "++" (#{left} #{right}) #{result})|
 
+  defp append_four(p, a, b, c, d, n) do
+    four = ~s|(ev-cons #{a} (ev-cons #{b} (ev-cons #{c} (ev-cons #{d} (ev-nil)))))|
+    result = ~s|(ev-var "joined")|
+    ~s|(exists "joined" (and #{append_return(p, four, result)}
+      #{length_return(result, ~s|(ev-add #{n} (ev-int "4"))|)}))|
+  end
+
+  defp append_four_invariant do
+    p = ~s|(ev-var "p")|
+    a = ~s|(ev-var "a")|
+    b = ~s|(ev-var "b")|
+    c = ~s|(ev-var "c")|
+    d = ~s|(ev-var "d")|
+    n = ~s|(ev-var "n")|
+    ~s|(forall "p" (forall "a" (forall "b" (forall "c" (forall "d"
+      (forall-nonnegative-integer "n" (implies #{length_return(p, n)}
+        #{append_four(p, a, b, c, d, n)})))))))|
+  end
+
+  defp append_four_induction do
+    h = ~s|(ev-var "four_head")|
+    t = ~s|(ev-var "four_tail")|
+    a = ~s|(ev-var "four_a")|
+    b = ~s|(ev-var "four_b")|
+    c = ~s|(ev-var "four_c")|
+    d = ~s|(ev-var "four_d")|
+    n = ~s|(ev-var "four_n")|
+    prev = ~s|(ev-add #{n} (ev-int "-1"))|
+    four = ~s|(ev-cons #{a} (ev-cons #{b} (ev-cons #{c} (ev-cons #{d} (ev-nil)))))|
+    joined = ~s|(ev-var "four_joined")|
+    rec = append_four(t, a, b, c, d, prev)
+    rec_append = append_return(t, four, joined)
+    rec_len = length_return(joined, ~s|(ev-add #{prev} (ev-int "4"))|)
+    ih_body = ~s|(forall "a" (forall "b" (forall "c" (forall "d"
+      (forall-nonnegative-integer "n" (implies #{length_return(t, ~s|(ev-var "n")|)}
+        #{append_four(t, ~s|(ev-var "a")|, ~s|(ev-var "b")|, ~s|(ev-var "c")|, ~s|(ev-var "d")|, ~s|(ev-var "n")|)}))))))|
+    ih = ~s|(forall-elim-many #{ih_body} (#{a} #{b} #{c} #{d} #{prev}) (hypothesis))|
+    base = ~s|(exists-intro #{four} (and-intro
+      (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))|
+    step = ~s|(exists-elim #{rec} "four_joined"
+      (apply #{length_return(t, prev)} #{ih}
+        (length-cons-tail #{h} (normalize-return (hypothesis))))
+      (with-fact #{rec_append} (and-left #{rec_len} (hypothesis))
+        (with-list-length "four_joined" (ev-add #{prev} (ev-int "4"))
+          (and-right #{rec_append} (hypothesis))
+          (exists-intro (ev-cons #{h} #{joined}) (and-intro
+            (normalize-return (evaluate-known)) (normalize-return (evaluate-known)))))))|
+    intro = fn body ->
+      ~s|(forall-intro "four_a" (forall-intro "four_b" (forall-intro "four_c"
+        (forall-intro "four_d" (forall-nonnegative-integer-intro "four_n" (intro #{body}))))))|
+    end
+    nil_case = intro.(~s|(cases-integer-bound "four_n" "1" #{base}
+      (length-empty-contradiction #{n} (hypothesis)))|)
+    cons_case = intro.(~s|(cases-integer-bound "four_n" "1"
+      (length-cons-below-one #{h} #{t} #{n} (hypothesis)) #{step})|)
+    nonlist = intro.(~s|(length-nonlist-contradiction "p" #{n} (hypothesis))|)
+    ~s|(induct-list "four_head" "four_tail" #{nil_case} #{cons_case} #{nonlist})|
+  end
+
+  defp segment_tail(n, x, step, prefix, tail) do
+    result = ~s|(ev-var "segment_result")|
+    ~s|(exists "segment_result" (and #{generic_loop(n, x, step, tail, result)}
+      #{append_return(prefix, tail, result)}))|
+  end
+
+  defp segment_observation(n, x, step) do
+    prefix = ~s|(ev-var "segment_prefix")|
+    tail = ~s|(ev-var "segment_tail")|
+    ~s|(exists "segment_prefix" (and #{generic_loop(n, x, step, "(ev-nil)", prefix)}
+      (and #{length_return(prefix, n)} (forall "segment_tail" #{segment_tail(n, x, step, prefix, tail)}))))|
+  end
+
+  defp segment_invariant do
+    ~s|(forall-nonnegative-integer "segment_count"
+      (forall-integer "segment_x" (forall-integer "segment_step"
+        #{segment_observation(~s|(ev-var "segment_count")|, ~s|(ev-var "segment_x")|, ~s|(ev-var "segment_step")|)})))|
+  end
+
+  defp segment_base(count) do
+    x = ~s|(ev-var "seg_x")|
+    step = ~s|(ev-var "seg_step")|
+    acc = ~s|(ev-var "seg_acc")|
+    build = fn tail ->
+      Enum.reduce(1..count//1, {tail, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+      |> elem(0)
+    end
+    prefix = build.("(ev-nil)")
+    full = build.(acc)
+    body = ~s|(exists-intro #{prefix} (and-intro (normalize-return (evaluate-known))
+      (and-intro (normalize-return (evaluate-known))
+        (forall-intro "seg_acc" (exists-intro #{full}
+          (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))))))|
+    body
+  end
+
+  defp segment_step do
+    n = ~s|(ev-var "seg_k")|
+    x = ~s|(ev-var "seg_x")|
+    s = ~s|(ev-var "seg_step")|
+    acc = ~s|(ev-var "seg_acc")|
+    prev = ~s|(ev-add #{n} (ev-int "-4"))|
+    {rev_heads, x4} =
+      Enum.reduce(1..4, {[], x}, fn _, {heads, current} ->
+        {[current | heads], ~s|(ev-add #{current} (ev-neg #{s}))|}
+      end)
+    [a, b, c, d] = rev_heads
+    mk_tail = fn tail ->
+      Enum.reduce(Enum.reverse(rev_heads), tail, fn head, rest -> ~s|(ev-cons #{head} #{rest})| end)
+    end
+    fixed = mk_tail.("(ev-nil)")
+    tailed = mk_tail.(acc)
+    base = ~s|(ev-var "seg_base")|
+    prefix = ~s|(ev-var "seg_prefix")|
+    full = ~s|(ev-var "seg_full")|
+    rec_base = generic_loop(prev, x4, s, "(ev-nil)", base)
+    rec_len = length_return(base, prev)
+    rec_tails = ~s|(forall "segment_tail" #{segment_tail(prev, x4, s, base, ~s|(ev-var "segment_tail")|)})|
+    rec_obs = segment_observation(prev, x4, s)
+    rec_body = ~s|(forall-integer "segment_x" (forall-integer "segment_step"
+      #{segment_observation(prev, ~s|(ev-var "segment_x")|, ~s|(ev-var "segment_step")|)}))|
+    rec_ih = ~s|(forall-elim-many #{rec_body} (#{x4} #{s})
+      (forall-nonnegative-integer-elim #{segment_invariant()} #{prev} (hypothesis)))|
+    four_inv = append_four_invariant()
+    four_obs = append_four(base, a, b, c, d, prev)
+    four_ih = ~s|(forall-elim-many #{four_inv} (#{base} #{a} #{b} #{c} #{d} #{prev}) (hypothesis))|
+    prefix_append = append_return(base, fixed, prefix)
+    prefix_len = length_return(prefix, ~s|(ev-add #{prev} (ev-int "4"))|)
+    first_ex = segment_tail(prev, x4, s, base, fixed)
+    first_fresh = ~s|(ev-var "seg_first_candidate")|
+    first_worker_fresh = generic_loop(prev, x4, s, fixed, first_fresh)
+    first_append_fresh = append_return(base, fixed, first_fresh)
+    first_worker = generic_loop(prev, x4, s, fixed, prefix)
+    first_ih = ~s|(forall-elim #{rec_tails} #{fixed} (and-right #{rec_len} (and-right #{rec_base} (hypothesis))))|
+    first_aligned = ~s|(exists-intrinsic-equal "Erlang.erlang" "++" #{first_ex} "seg_first_candidate"
+      #{prefix} (#{base} #{fixed}) #{first_worker_fresh} #{first_ih}
+      (and-left #{prefix_len} (hypothesis))
+      (and-right #{first_worker_fresh} (hypothesis))
+      (and-left #{first_append_fresh} (hypothesis)))|
+    tail_ex = segment_tail(prev, x4, s, base, tailed)
+    tail_worker = generic_loop(prev, x4, s, tailed, full)
+    tail_append = append_return(base, tailed, full)
+    tail_ih = ~s|(forall-elim #{rec_tails} #{tailed}
+      (and-right #{rec_len} (and-right #{rec_base} (hypothesis))))|
+    assoc_inv = append_association_invariant()
+    assoc_obs = append_association_observation(base, fixed, acc, tailed)
+    assoc_ih = ~s|(forall-elim-many #{assoc_inv} (#{base} #{fixed} #{acc} #{tailed} #{prev}) (hypothesis))|
+    assoc_proof = ~s|(apply #{append_return(fixed, acc, tailed)}
+      (apply #{rec_len} #{assoc_ih} (and-left #{rec_tails} (and-right #{rec_base} (hypothesis))))
+      (evaluate-known))|
+    other_prefix = ~s|(ev-var "seg_other_prefix")|
+    result_var = ~s|(ev-var "result")|
+    other_initial = append_return(base, fixed, other_prefix)
+    other_inner = ~s|(exists "result" (and #{append_return(other_prefix, acc, result_var)}
+      #{append_return(base, tailed, result_var)}))|
+    expected_inner = ~s|(exists "result" (and #{append_return(prefix, acc, result_var)}
+      #{append_return(base, tailed, result_var)}))|
+    assoc_prefix_aligned = ~s|(exists-intrinsic-equal "Erlang.erlang" "++" #{assoc_obs}
+      "seg_other_prefix" #{prefix} (#{base} #{fixed}) #{other_inner}
+      #{assoc_proof} (and-left #{prefix_len} (hypothesis))
+      (and-left #{other_inner} (hypothesis)) (and-right #{other_initial} (hypothesis)))|
+    other_full = ~s|(ev-var "seg_other_full")|
+    assoc_left_other = append_return(prefix, acc, other_full)
+    assoc_right_other = append_return(base, tailed, other_full)
+    assoc_full_aligned = ~s|(exists-intrinsic-equal "Erlang.erlang" "++" #{expected_inner}
+      "seg_other_full" #{full} (#{base} #{tailed}) #{assoc_left_other}
+      #{assoc_prefix_aligned} (and-right #{tail_worker} (hypothesis))
+      (and-right #{assoc_left_other} (hypothesis)) (and-left #{assoc_right_other} (hypothesis)))|
+    accumulator = ~s|(forall-intro "seg_acc" (exists-elim #{tail_ex} "seg_full" #{tail_ih}
+      (with-fact #{tail_worker} (and-left #{tail_append} (hypothesis))
+        (exists-intro #{full}
+          (and-intro (normalize-return (evaluate-known)) #{assoc_full_aligned})))))|
+    actual = ~s|(exists-elim #{rec_obs} "seg_base" #{rec_ih}
+      (exists-elim #{four_obs} "seg_prefix"
+        (apply #{rec_len} #{four_ih} (and-left #{rec_tails} (and-right #{rec_base} (hypothesis))))
+        (with-fact #{first_worker} #{first_aligned}
+          (with-list-length "seg_prefix" #{n}
+            (apply #{prefix_len} (intro (normalize-return (hypothesis))) (and-right #{prefix_append} (hypothesis)))
+            (exists-intro #{prefix}
+              (and-intro (normalize-return (evaluate-known))
+                (and-intro (evaluate-known) #{accumulator})))))))|
+    actual
+  end
+
+  defp segment_induction do
+    intro = fn proof ->
+      ~s|(forall-integer-intro "seg_x" (forall-integer-intro "seg_step" #{proof}))|
+    end
+    lower = ~s|(cases-integer-bound "seg_k" "3" #{segment_base(2)} #{segment_base(3)})|
+    upper = ~s|(cases-integer-bound "seg_k" "5" #{segment_base(4)} #{segment_step()})|
+    step = ~s|(cases-integer-bound "seg_k" "4" #{lower} #{upper})|
+    ~s|(with-aux #{append_four_invariant()} #{append_four_induction()}
+      (with-aux #{append_association_invariant()} #{append_association_induction()}
+        (induct-nonnegative-integer-from-two "seg_k" #{intro.(segment_base(0))}
+          #{intro.(segment_base(1))} #{intro.(step)})))|
+  end
+
   defp append_association_observation(prefix, left, right, merged) do
     joined = ~s|(ev-var "joined")|
     result = ~s|(ev-var "result")|
@@ -1299,7 +1523,9 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
                relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
                nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2,
-               suffix_requires/3, suffix_value/3, suffix_wrong/3, assoc_value/3, assoc_wrong/3]).
+               suffix_requires/3, suffix_value/3, suffix_wrong/3, assoc_value/3, assoc_wrong/3,
+               segment_closed/0]).
+      segment_closed() -> lists:seq(1, 1, 1) =:= [1].
       assoc_value(N, V, Tail) ->
         Prefix = lists:seq(1, N, 1),
         lists:append(lists:append(Prefix, [V]), Tail) =:=

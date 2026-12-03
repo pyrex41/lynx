@@ -32,7 +32,7 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
     assumes = Keyword.fetch!(original, :requires)
     expects = Keyword.fetch!(original, :expects)
 
-    [{_, beam}] =
+    [{fixture, beam}] =
       Code.compile_string("""
       defmodule LynxIntegerDivisionAdapterFixture do
         @compile :debug_info
@@ -155,6 +155,10 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
     assert Enum.any?(rejected_mismatch, &(&1.status == :error))
 
     if function_exported?(Code.ensure_loaded!(Integer), :ceil_div, 2) do
+      assert apply(fixture, :requires, [-5, 3])
+      assert apply(fixture, :original_ensures, [-5, 3])
+      refute apply(fixture, :false_division_contract, [-5, 3])
+
       contract = %{
         reconstruct
         | name: {:signed_division_contract, [Lynx.var(:dividend), Lynx.var(:divisor)]},

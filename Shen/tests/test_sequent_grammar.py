@@ -15,17 +15,35 @@ class SequentGrammarTest(unittest.TestCase):
     def test_parse_is_inert_and_rejects_malformed_or_trailing_input(self):
         command = [str(HOST), "eval", "-q",
                    "-l", str(ROOT / "Shen/evaluation/sequent/grammar.shen")]
-        valid = ("(do (set *hush* false) (pr (parse-sequent-proof "
-                 "[hypothesis h nat evaluate e intro x and-intro case-split x])))")
-        result = subprocess.run(command + ["-e", valid], text=True, capture_output=True, timeout=20)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.strip().splitlines()[-1],
-                         "[[hypothesis h nat] [evaluate e] [intro x] [and-intro] [case-split x]]")
+        valid = (
+            ("[hyp]", "[hyp]"),
+            ("[intro [hyp]]", "[intro [hyp]]"),
+            ("[both [hyp] [hyp]]", "[both [hyp] [hyp]]"),
+            ("[intro [both [hyp] [intro [hyp]]]]",
+             "[intro [both [hyp] [intro [hyp]]]]"),
+        )
+        for ast, expected in valid:
+            with self.subTest(ast=ast):
+                result = subprocess.run(
+                    command + ["-e", "(do (set *hush* false) (pr (parse-sequent-proof " + ast + ")))"],
+                    text=True, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
 
-        for malformed in ("[hypothesis h]", "[intro x unexpected]",
-                          "[intro x and-intro garbage]"):
-            with self.subTest(malformed=malformed):
-                failed = subprocess.run(command + ["-e", "(parse-sequent-proof " + malformed + ")"],
+        malformed = (
+            "[unknown]",
+            "[hyp extra]",
+            "[intro]",
+            "[intro [hyp] extra]",
+            "[both [hyp]]",
+            "[both [hyp] [hyp] extra]",
+            "(cons intro hyp)",
+            "[intro [unknown]]",
+            "[[hyp] [unknown]]",
+        )
+        for ast in malformed:
+            with self.subTest(malformed=ast):
+                failed = subprocess.run(command + ["-e", "(parse-sequent-proof " + ast + ")"],
                                         text=True, capture_output=True, timeout=20)
                 self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
                 diagnostic = (failed.stdout + failed.stderr).lower()

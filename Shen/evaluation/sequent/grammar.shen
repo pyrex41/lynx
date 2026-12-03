@@ -1,13 +1,12 @@
-\\ A deliberately small surface syntax for scoped return proofs.
-\\ The grammar produces inert data only; proof checking remains elsewhere.
+\\ Parse only the finite derivation constructors in seq.judgments.
+\\ The reader has already built an inert AST. Lists in the YACC input are
+\\ matched structurally, so constructor arity is part of the grammar.
 
 (defcc <sequent-proof>
-  hypothesis Name Type <sequent-proof> := [[hypothesis Name Type] | <sequent-proof>];
-  evaluate Expression <sequent-proof> := [[evaluate Expression] | <sequent-proof>];
-  intro Name <sequent-proof> := [[intro Name] | <sequent-proof>];
-  and-intro <sequent-proof> := [[and-intro] | <sequent-proof>];
-  case-split Name <sequent-proof> := [[case-split Name] | <sequent-proof>];
-  <e> := [];)
+  [hyp] := [hyp];
+  [intro <sequent-proof>] := [intro <sequent-proof>];
+  [both <sequent-proof> <sequent-proof>] :=
+    [both <sequent-proof> <sequent-proof>];)
 
 (define parse-sequent-proof
-  Tokens -> (compile (fn <sequent-proof>) Tokens))
+  Ast -> (do (compile (fn <sequent-proof>) [Ast]) Ast))

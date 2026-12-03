@@ -17,6 +17,14 @@ context = '''(let Files (sr.files (lj.decode-json (sd.read "@REQUEST@")))
         ["second" bound] ["rest" bound] ["head" bound] ["tail" bound]
         ["list" [value [ev-cons [ev-var "head"] [ev-var "tail"]]]]]
   Other [["list" nonlist]]
+  SeedRange [[integer-bound "x" "0" at-least]
+             [integer-bound "x" "288230376151711744" below] ["x" integer]]
+  SeedState [ev-tuple
+    [[ev-map [[[ev-atom "uniform_n"] [ev-function jfalse "rand" "dummy_uniform" "2" []]]
+              [[ev-atom "uniform"] [ev-function jfalse "rand" "dummy_uniform" "1" []]]
+              [[ev-atom "next"] [ev-function jfalse "rand" "dummy_next" "1" []]]
+              [[ev-atom "bits"] [ev-int "58"]] [[ev-atom "type"] [ev-atom "dummy"]]]]
+     [ev-var "x"]]]
   (do (output "law: ~S~%" Law)
       (output "dispatcher table valid: ~S~%" (sk.dispatch-table? Files))
       (output "args nil: ~S~%" (sk.arguments (sk.law-parameters Law) Nil))
@@ -65,6 +73,56 @@ context = '''(let Files (sr.files (lj.decode-json (sd.read "@REQUEST@")))
               [[ev-nil] [ev-nil] [ev-function jtrue "rand" "dummy_next" "1" []] [ev-var "s"]]
               [ev-tuple [[ev-nil] [ev-function jtrue "rand" "dummy_next" "1" []] [ev-var "s"]]]]]
           [forall-intro "S" [evaluate]]))
+      (output "dummy seed exact range: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Erlang.rand" "dummy_seed" [[ev-cons [ev-var "x"] [ev-nil]]] [ev-var "x"]]
+          [evaluate]))
+      (output "seed_s existential range: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [exists "state" [returns "Erlang.rand" "seed_s"
+            [[ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]] [ev-var "state"]]]
+          [exists-evaluate]))
+      (output "seed_s symbolic state: ~S~%"
+        (sr.eval-call Files "Erlang.rand" "seed_s"
+          [[ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]]
+          [[apply-dispatch] [nested-pure-dispatch] | SeedRange] 1000))
+      (output "seed_s explicit state: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Erlang.rand" "seed_s"
+            [[ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]] SeedState]
+          [evaluate]))
+      (output "seeded shuffle nil: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Erlang.rand" "shuffle_s" [[ev-nil] SeedState]
+            [ev-tuple [[ev-nil] SeedState]]]
+          [evaluate]))
+      (output "seeded shuffle singleton: ~S~%"
+        (sj.check-context Files [validated-calls] [["h" bound] | SeedRange] [[apply-dispatch]]
+          [returns "Erlang.rand" "shuffle_s" [[ev-cons [ev-var "h"] [ev-nil]] SeedState]
+            [ev-tuple [[ev-cons [ev-var "h"] [ev-nil]] SeedState]]]
+          [evaluate]))
+      (output "original ensure nil dummy: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:ensures"
+            [[ev-nil] [ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]]
+            [ev-atom "true"]]
+          [evaluate]))
+      (output "original ensure singleton dummy: ~S~%"
+        (sj.check-context Files [validated-calls] [["h" bound] | SeedRange] [[apply-dispatch]]
+          [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:ensures"
+            [[ev-cons [ev-var "h"] [ev-nil]] [ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]]
+            [ev-atom "true"]]
+          [evaluate]))
+      (output "original ensure false mutation: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:ensures"
+            [[ev-nil] [ev-atom "dummy"] [ev-cons [ev-var "x"] [ev-nil]]]
+            [ev-atom "false"]]
+          [evaluate]))
+      (output "dummy seed false target: ~S~%"
+        (sj.check-context Files [validated-calls] SeedRange [[apply-dispatch]]
+          [returns "Erlang.rand" "dummy_seed" [[ev-cons [ev-var "x"] [ev-nil]]] [ev-int "0"]]
+          [evaluate]))
       (pr (cn "nil: " (cn (str (sk.apply-rule Files Law Nil [apply-returns [intro [evaluate]]])) "\\n")))
       (pr (cn "one: " (cn (str (sk.apply-rule Files Law One [apply-returns [intro [evaluate]]])) "\\n")))
       (pr (cn "long-vacuous: " (cn (str (sk.apply-rule Files Law Long [apply-vacuous])) "\\n")))
@@ -83,6 +141,15 @@ expected = [
     "nil false-state mutation: false",
     "dispatcher identity mutation: false",
     "dispatcher identity exact: true",
+    "dummy seed exact range: true",
+    "seed_s existential range: true",
+    "seed_s explicit state: true",
+    "seeded shuffle nil: true",
+    "seeded shuffle singleton: true",
+    "original ensure nil dummy: true",
+    "original ensure singleton dummy: true",
+    "original ensure false mutation: false",
+    "dummy seed false target: false",
 ]
 if result.returncode or any(line not in result.stdout for line in expected):
     sys.exit(1)

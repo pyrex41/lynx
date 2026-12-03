@@ -120,6 +120,24 @@ class NumericPrimitiveTests(unittest.TestCase):
                 self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "{cut}" {ctx})').strip(), expected)
         unknown = '[["a" integer] ["b" integer] [integer-bound "a" "0" at-least]]'
         self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "0" {unknown})').strip(), "unknown")
+    def test_low_bit_mask_requires_integer_and_both_sound_range_cuts(self):
+        mask = 2**58 - 1
+        good = f'[[integer-bound "x" "0" at-least] [integer-bound "x" "{mask + 1}" below] ["x" integer]]'
+        for args in (f'[[ev-var "x"] [ev-int "{mask}"]]',
+                     f'[[ev-int "{mask}"] [ev-var "x"]]'):
+            self.assertEqual(self.expr(f'(sn.builtin "band" {args} {good})').strip(),
+                             "[ok [ev-var x]]")
+        cases = [
+            (mask, f'[[integer-bound "x" "{mask + 1}" below] ["x" integer]]'),
+            (mask, '[["x" nonnegative-integer]]'),
+            (mask, f'[[integer-bound "x" "0" at-least] [integer-bound "x" "{mask + 1}" below] ["x" bound]]'),
+            (mask - 1, good),
+            (-1, good),
+            (mask, f'[[integer-bound "x" "0" at-least] [integer-bound "x" "{mask + 2}" below] ["x" integer]]'),
+        ]
+        for candidate, context in cases:
+            with self.subTest(mask=candidate, context=context):
+                self.assertEqual(self.expr(f'(sn.mask-preserves? "x" "{candidate}" {context})').strip(), "false")
 
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)

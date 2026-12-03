@@ -34,3 +34,18 @@ host checker on the original translation, not the complete original law or
 its native checker. The main law remains blocked by symbolic `seed_s` before
 the relevant branch is reached. `shuffle_short_probe.shen` records an
 incomplete case split and is expected to fail.
+
+The same live request also checks the original seed path for the restricted
+case `alg = dummy`, `seed = [x]`, with independent integer refinements
+`0 <= x < 2^58`. The actual OTP `dummy_seed/1` returns `x`, and
+`seed_s(dummy, [x])` returns an explicitly checked state whose handler contains
+the original, distinct `dummy_next` and `dummy_uniform` closures. The checker
+also establishes the existential seeded-state return, both short
+`shuffle_s/2` returns, and the original expectation helper for `[]` and `[h]`;
+the false expectation is rejected. These are host-checked instances of the
+original translation, not a proof for other algorithms or seed values.
+
+The low-bit-mask simplification used here is guarded by integer-ness and both
+range cuts; tests also reject missing bounds, non-integers, non-contiguous
+masks and off-by-one upper bounds. Map witnesses are limited to distinct
+literal atom keys, avoiding ambiguous duplicate-key representations.

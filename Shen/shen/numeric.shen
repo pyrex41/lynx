@@ -111,6 +111,17 @@
   Name [_ | More] -> (sn.integer-parity Name More)
   _ [] -> unknown)
 
+\\ A nonnegative run of low one-bits preserves exactly the integers below
+\\ its successor. Both range cuts and integer-ness must come from the context.
+(define sn.mask-preserves?
+  Name Mask Context ->
+    (let Limit (sn.add-signed Mask "1")
+      (and (not (= (sn.compare-int Mask "0") lt))
+        (and (= (sn.bitwise Mask Limit "and") "0")
+          (and (= (sr.integer-status [ev-var Name] Context) yes)
+            (and (= (sn.integer-expression-cut [ev-var Name] "0" Context) at-least)
+                 (= (sn.integer-expression-cut [ev-var Name] Limit Context) below)))))))
+
 \\ An integer cut partitions values into x < Cut and Cut <= x.
 \\ A fact at a stronger cut also resolves an oriented comparison.
 (define sn.integer-cut
@@ -399,6 +410,10 @@
   "band" [[ev-int "1"] [ev-var Name]] Context ->
     [ok [ev-int (sn.integer-parity Name Context)]]
     where (not (= (sn.integer-parity Name Context) unknown))
+  "band" [[ev-var Name] [ev-int Mask]] Context -> [ok [ev-var Name]]
+    where (sn.mask-preserves? Name Mask Context)
+  "band" [[ev-int Mask] [ev-var Name]] Context -> [ok [ev-var Name]]
+    where (sn.mask-preserves? Name Mask Context)
   "band" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "and")]]
   "bor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "or")]]
   "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]

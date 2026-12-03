@@ -448,12 +448,24 @@
   [ev-nil] _ -> true
   [ev-cons Head Tail] Scope -> (and (sj.valid-value? Head Scope) (sj.valid-value? Tail Scope))
   [ev-tuple Values] Scope -> (sj.valid-values? Values Scope)
+  [ev-map Entries] Scope -> (sj.valid-atom-map? Entries Scope [])
   [ev-function External Module Name Arity Captures] Scope ->
     (and (element? External [jtrue jfalse])
       (and (string? Module) (and (string? Name)
         (and (sr.digits? Arity) (= Arity (sr.strip-zeroes Arity))
              (sj.valid-values? Captures Scope)))))
   _ _ -> false)
+
+\\ Certificates may describe maps with distinct literal atom keys. Keeping
+\\ keys concrete rules out duplicate-key ambiguity in constructed witnesses.
+(define sj.valid-atom-map?
+  [] _ _ -> true
+  [[[ev-atom Key] Value] | More] Scope Seen ->
+    (and (string? Key)
+      (and (not (element? Key Seen))
+        (and (sj.valid-value? Value Scope)
+             (sj.valid-atom-map? More Scope [Key | Seen]))))
+  _ _ _ -> false)
 
 (define sj.valid-value-in-scope?
   [ev-add Left Right] Refinements ->

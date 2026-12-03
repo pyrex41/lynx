@@ -20,6 +20,14 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
 
+    def test_map_witnesses_have_distinct_literal_keys_and_scoped_values(self):
+        self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]'
+                   ' [[ev-atom "b"] [ev-int "1"]]]] ["x"])', 'true')
+        self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]'
+                   ' [[ev-atom "a"] [ev-int "1"]]]] ["x"])', 'false')
+        self.check('(sj.valid-value? [ev-map [[[ev-var "x"] [ev-int "1"]]]] ["x"])', 'false')
+        self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]]] [])', 'false')
+
     def test_implication_scopes_hypotheses_and_composes(self):
         a = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
         b = '[returns "Erlang.erlang" "is_integer" [[ev-var "y"]] [ev-atom "true"]]'

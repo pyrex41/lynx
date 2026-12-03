@@ -47,3 +47,21 @@ and their higher-order continuations are Lean functions. The captured-node
 checks are executable provenance checks, not a kernel-verified JSON parser.
 Shen's native evaluator, dispatcher, concurrent scheduler and checker are
 separate correspondence obligations. No production checker imports this audit.
+
+`ShenSelfKillComplete` adds a pure, deliberately exact shape checker over the
+**entire** modeled transport value, including both closures and all other
+captured files and options. Lean proves that any accepted value is equal to the
+whole span-free snapshot, so every differing modeled field is rejected. It also
+proves projections of the accepted value recover both modeled calls and the
+full two closure entries, and that successful selection of the typed
+reconstruction has the all-runs property. The snapshot itself is reified from
+the captured fixture at elaboration time; JSON byte parsing, span normalization
+and reification are not kernel-verified by this theorem. Object ordering and
+integer lexemes in the modeled transport are checked exactly.
+
+This is an exact-shape selector, not a general semantic Core decoder: its
+typed program is selected for that one complete shape, rather than recursively
+translated from every Core node. A future native implementation needs a
+separate proof that its parser and checker accept exactly the same modeled
+values and that its evaluator, dispatch and all-runs search correspond. Until
+then the complete modeled proof does not authorize production admission.

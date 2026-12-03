@@ -27,6 +27,7 @@ public import Lynx.Shen.KnownComparison
 public import Lynx.Shen.ShenBitstringInduction
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.ReplayAdapter
+public import Lynx.Shen.SourceStepInversion
 public import Lynx.Shen.ClosedReachesBinding
 public import Lynx.Shen.DictionaryRoundtrip
 public import Lynx.Shen.ShenSingleRootAllRuns

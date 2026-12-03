@@ -79,6 +79,7 @@ import LynxTest.ShenReplayTransportDriver
 import LynxTest.ShenReplayTransportTrace
 import LynxTest.ShenReplayDriverCoverage
 import LynxTest.ShenReplayAdapter
+import LynxTest.SourceStepInversionAudit
 import LynxTest.ClosedReachesBinding
 import LynxTest.GuardedClosedReaches
 import LynxTest.ClosedTrueGeneratedAudit

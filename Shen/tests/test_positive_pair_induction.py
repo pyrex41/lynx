@@ -47,6 +47,21 @@ class PositivePairInductionTests(unittest.TestCase):
         self.check(f'(sj.check [] [] {goal} '
                    '[induct-positive-pair "x" "x" [intro [hypothesis]]])', "false")
 
+    def test_substitution_respects_both_motive_binders(self):
+        body = '[returns "M" "f" [[ev-var "a"] [ev-var "b"] [ev-var "outer"]] [ev-int "1"]]'
+        hypothesis = f'[positive-pair-hypothesis "x" "y" "a" "b" {body}]'
+        for binder in ("a", "b"):
+            self.check(
+                f'(= (sj.substitute "{binder}" [ev-nil] {hypothesis}) {hypothesis})',
+                "true",
+            )
+            self.check(
+                f'(sj.capture-free? "outer" [ev-var "{binder}"] {hypothesis})',
+                "false",
+            )
+        substituted = hypothesis.replace('[ev-var "outer"]', '[ev-nil]')
+        self.check(f'(= (sj.substitute "outer" [ev-nil] {hypothesis}) {substituted})', "true")
+
     def test_trichotomy_checks_all_three_and_needs_integer_types(self):
         goal = '[returns "Erlang.erlang" "is_atom" [[ev-atom "ok"]] [ev-atom "true"]]'
         proof = '[cases-integer-order "x" "y" [evaluate] [evaluate] [evaluate]]'

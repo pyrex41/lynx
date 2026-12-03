@@ -16,6 +16,7 @@ inductive Formula where
 
 inductive Certificate where
   | assumption
+  | there : Certificate → Certificate
   | impIntro : Certificate → Certificate
   | conjIntro : Certificate → Certificate → Certificate
   | sealed : Nat → Certificate
@@ -26,7 +27,10 @@ abbrev Validator := Nat → Context → Formula → Bool
 abbrev Admissible := Nat → Context → Formula → Prop
 
 def check (validate : Validator) : Context → Formula → Certificate → Bool
-  | Γ, A, .assumption => decide (A ∈ Γ)
+  | B :: _, A, .assumption => decide (A = B)
+  | [], _, .assumption => false
+  | _ :: Γ, A, .there p => check validate Γ A p
+  | [], _, .there _ => false
   | Γ, .imp A B, .impIntro p => check validate (A :: Γ) B p
   | _, _, .impIntro _ => false
   | Γ, .conj A B, .conjIntro p q =>
@@ -35,7 +39,8 @@ def check (validate : Validator) : Context → Formula → Certificate → Bool
   | Γ, A, .sealed s => validate s Γ A
 
 inductive Derivation (admissible : Admissible) : Context → Formula → Certificate → Prop where
-  | assumption (h : A ∈ Γ) : Derivation admissible Γ A .assumption
+  | assumption : Derivation admissible (A :: Γ) A .assumption
+  | there (h : Derivation admissible Γ A p) : Derivation admissible (B :: Γ) A (.there p)
   | impIntro (h : Derivation admissible (A :: Γ) B p) :
       Derivation admissible Γ (.imp A B) (.impIntro p)
   | conjIntro (h₁ : Derivation admissible Γ A p)
@@ -49,12 +54,32 @@ theorem check_iff_derivation (validate : Validator) (admissible : Admissible)
     check validate Γ A p = true ↔ Derivation admissible Γ A p := by
   induction p generalizing Γ A with
   | assumption =>
-      simp only [check, decide_eq_true_eq]
-      constructor
-      · exact Derivation.assumption
-      · intro h
-        cases h with
-        | assumption h => exact h
+      cases Γ with
+      | nil =>
+          simp only [check, Bool.false_eq_true, false_iff]
+          intro h
+          cases h
+      | cons B Γ =>
+          simp only [check, decide_eq_true_eq]
+          constructor
+          · rintro rfl
+            exact Derivation.assumption
+          · intro h
+            cases h
+            rfl
+  | there p ih =>
+      cases Γ with
+      | nil =>
+          simp only [check, Bool.false_eq_true, false_iff]
+          intro h
+          cases h
+      | cons B Γ =>
+          simp only [check, ih]
+          constructor
+          · exact Derivation.there
+          · intro h
+            cases h with
+            | there h => exact h
   | impIntro p ih =>
       cases A with
       | atom n =>
@@ -102,6 +127,12 @@ def rejectSeals : Validator := fun _ _ _ => false
 
 example : check rejectSeals [] (.imp (.atom 0) (.conj (.atom 0) (.atom 0)))
     (.impIntro (.conjIntro .assumption .assumption)) = true := by decide
+
+example : check rejectSeals [] (.imp (.atom 0) (.imp (.atom 1) (.atom 0)))
+    (.impIntro (.impIntro (.there .assumption))) = true := by decide
+
+example : check rejectSeals [] (.imp (.atom 0) (.imp (.atom 1) (.atom 0)))
+    (.impIntro (.impIntro .assumption)) = false := by decide
 
 example : check rejectSeals [] (.imp (.atom 0) (.atom 1))
     (.impIntro .assumption) = false := by decide

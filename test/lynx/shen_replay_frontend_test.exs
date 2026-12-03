@@ -71,6 +71,11 @@ defmodule Lynx.ShenReplayFrontendTest do
     {:ok, :shen_self_roundtrip, beam} =
       :compile.file(String.to_charlist(source), [:binary, :debug_info, :return_errors])
 
+    {:module, :shen_self_roundtrip} =
+      :code.load_binary(:shen_self_roundtrip, String.to_charlist(source), beam)
+
+    assert Task.await(Task.async(fn -> apply(:shen_self_roundtrip, :run, []) end)) === true
+
     certificate = self_roundtrip_certificate()
     law = %{name: {:self_roundtrip, []}, reaches: :run, proof: certificate}
     debug_dir = Path.join(context.tmp_dir, "self-roundtrip")
@@ -114,14 +119,19 @@ defmodule Lynx.ShenReplayFrontendTest do
     -export([run/0]).
 
     run() ->
-        self() ! goodbye,
-        receive goodbye -> false end.
+        self() ! hello,
+        receive hello -> false end.
     """)
 
     {:ok, :shen_mismatched_source, mismatched_beam} =
       :compile.file(String.to_charlist(mismatched_source), [:binary, :debug_info, :return_errors])
 
     reject.(mismatched_beam, certificate, "mismatched-source")
+    reject.(
+      mismatched_beam,
+      self_roundtrip_certificate(false_terminal: true),
+      "false-otp-outcome"
+    )
   end
 
   defp self_roundtrip_certificate(opts \\ []) do

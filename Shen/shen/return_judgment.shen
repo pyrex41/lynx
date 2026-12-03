@@ -579,6 +579,35 @@
     (and (sj.proposition? Antecedent)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts [implies Antecedent Goal] Function)
            (sj.derive-scoped Files Allowed Refinements Context Facts Antecedent Argument)))
+  \\ Integer equality is substitutive; the equality and rewritten goal are
+  \\ checked, and the replacement must be scoped and capture-free.
+  Files Allowed Refinements Context Facts Goal [rewrite-integer Name Value Equality Proof] ->
+    (and (sj.name? Name)
+      (and (sj.integer-witness? [ev-var Name] Refinements)
+        (and (sj.integer-witness? Value Refinements)
+          (and (sj.valid-value-in-scope? Value Refinements)
+            (and (not (sj.occurs? Name Value))
+              (and (sj.capture-free? Name Value Goal)
+                (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                       [returns "Erlang.erlang" "=:=" [[ev-var Name] Value] [ev-atom "true"]] Equality)
+                     (sj.derive-scoped Files Allowed Refinements Context Facts
+                       (sj.substitute Name Value Goal) Proof))))))))
+  \\ If K = D*Q and T-K = D*R, distributivity gives T = D*(Q+R).
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "=:=" [Target [ev-mul Factor [ev-add Q R]]] [ev-atom "true"]]
+    [factor-sum Known KnownProof DifferenceProof] ->
+    (and (sj.valid-values-in-scope? [Target Factor Q R Known] Refinements)
+      (and (sj.integer-witness? Target Refinements)
+        (and (sj.integer-witness? Factor Refinements)
+          (and (sj.integer-witness? Q Refinements)
+            (and (sj.integer-witness? R Refinements)
+              (and (sj.integer-witness? Known Refinements)
+                (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                       [returns "Erlang.erlang" "=:=" [Known [ev-mul Factor Q]] [ev-atom "true"]] KnownProof)
+                     (sj.derive-scoped Files Allowed Refinements Context Facts
+                       [returns "Erlang.erlang" "=:="
+                        [[ev-add Target [ev-var [integer-negation Known]]] [ev-mul Factor R]]
+                        [ev-atom "true"]] DifferenceProof))))))))
   Files Allowed Refinements Context Facts Goal
     [andalso-part Side [returns Module Name Args [ev-atom "true"]] Proof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts

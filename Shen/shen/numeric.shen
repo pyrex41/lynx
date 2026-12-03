@@ -478,6 +478,18 @@
   Op [[ev-float jfalse "2046" "4503599627370495"] Right] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Right Context) yes) (element? Op [">=" "<"]))
+  Op [Factor [ev-var [integer-product Factor Count]]] Context ->
+    [ok [ev-atom (if (= Op "=<") "true" "false")]]
+    where (and (element? Op ["=<" ">"]) (sn.factor-product-lower? Factor Count Context))
+  Op [Factor [ev-var [integer-product Count Factor]]] Context ->
+    [ok [ev-atom (if (= Op "=<") "true" "false")]]
+    where (and (element? Op ["=<" ">"]) (sn.factor-product-lower? Factor Count Context))
+  Op [[ev-var [integer-product Factor Count]] Factor] Context ->
+    [ok [ev-atom (if (= Op ">=") "true" "false")]]
+    where (and (element? Op [">=" "<"]) (sn.factor-product-lower? Factor Count Context))
+  Op [[ev-var [integer-product Count Factor]] Factor] Context ->
+    [ok [ev-atom (if (= Op ">=") "true" "false")]]
+    where (and (element? Op [">=" "<"]) (sn.factor-product-lower? Factor Count Context))
   Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
@@ -770,6 +782,23 @@
   _ _ -> [ok [ev-atom "false"]])
 
 \\ Relations are created only by a checked, exhaustive integer case split.
+(define sn.factor-product-lower?
+  Factor Count Context ->
+    (and (sn.exact-integer? Factor Context)
+      (and (sn.exact-integer? Count Context)
+        (and (= (sn.integer-expression-cut Factor "0" Context) at-least)
+             (= (sn.integer-expression-cut Count "1" Context) at-least)))))
+
+(define sn.exact-integer?
+  [ev-int Text] _ ->
+    (and (string? Text) (and (sr.decimal? Text) (= Text (sr.canonical-int Text))))
+  [ev-var [integer-product Left Right]] Context ->
+    (and (sn.exact-integer? Left Context) (sn.exact-integer? Right Context))
+  [ev-var [integer-negation Value]] Context -> (sn.exact-integer? Value Context)
+  [ev-add Left Right] Context ->
+    (and (sn.exact-integer? Left Context) (sn.exact-integer? Right Context))
+  Value Context -> (= (sr.integer-status Value Context) yes))
+
 (define sn.integer-relation
   Left Right [[integer-relation Left Right Sign] | _] -> Sign
   Left Right [[integer-relation Right Left below] | _] -> above

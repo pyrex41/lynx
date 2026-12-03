@@ -263,6 +263,12 @@ The same spawn shape sending literal `hello` supports `reaches:` with
 `(spawn-send-replay ((0 spawn) (0 send) (0 handle) (0 receive) (0 parent-exit) (0 child-exit)))`.
 The indices and events select the exact schedule audited in Lean.
 
+`(zero-timer-roundtrip)` checks a closed `expects:` or `reaches:` law
+whose helper calls `send_after(0, self(), tick)`, discards the reference,
+and receives `tick` indefinitely before returning `true`. The generated
+helper is covered by the Lean audit. Cancellation and positive delays
+are outside this certificate.
+
 A closed law may name a pure zero-argument `requires:` helper in the same
 module that returns a literal atom. The witness and all-runs certificates
 require that atom to be `true`. Use `(closed-root-vacuous)` when it is another

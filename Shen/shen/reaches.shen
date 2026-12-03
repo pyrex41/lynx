@@ -28,6 +28,8 @@
                 "reachability replay rejected")
   "ensures" [single-root-all-runs] Code ->
     (sk.require (sk.root-all-runs? Code) "the closed root does not return true in every run")
+  "ensures" [zero-timer-roundtrip] zero-timer -> true
+  "reaches" [zero-timer-roundtrip] zero-timer -> true
   _ _ _ -> (simple-error "invalid closed single-root certificate"))
 
 (define sk.root-law-guard
@@ -138,7 +140,9 @@
                               "invalid reachability helper")
          Definition (sk.root-definition Definitions HelperName)
          Locations (sk.require (sk.root-spans? Definition) "invalid closed root source span")
-         Decoded (sd.definition Definition HelperName)
+         Decoded (if (sd.zero-timer-definition? Definition HelperName)
+                    [ok zero-timer]
+                    (sd.definition Definition HelperName))
          Guard (sk.root-law-guard (sr.get-or Law "requires" missing) Definition Definitions)
       (sk.root-law-result Field Certificates [LawModule Name 0] Decoded Guard))
    Field Certificates [Source Program LawFile] ->

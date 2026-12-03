@@ -39,6 +39,39 @@ def trace():
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the pinned Shen/JIT executable")
 class ReachesRuleTests(unittest.TestCase):
+    def test_zero_timer_requires_fixed_relative_delay_and_matching_receive(self):
+        program = request()
+        captured = ROOT / "Shen/tests/fixtures/zero_timer_roundtrip.json"
+        source = json.loads(captured.read_text())["files"][0]
+        law_file = program["files"][1]
+        law_file["module"] = source["module"] + ".laws"
+        law_file["imports"] = [source["module"]]
+        law = law_file["contents"][0]
+        program["files"][0] = source
+        proof = "(zero-timer-roundtrip)"
+        self.assertTrue(self.check(program, [], proof=proof))
+        self.assertFalse(self.check(program, []))
+        law["ensures"] = law.pop("reaches")
+        self.assertTrue(self.check(program, [], proof=proof))
+
+        for mutation in ("positive delay", "different destination", "different payload",
+                         "finite receive", "false result"):
+            modified = copy.deepcopy(program)
+            self_bind = modified["files"][0]["contents"][0]["body"]
+            send = self_bind["body"]["computation"]
+            receive = self_bind["body"]["body"]
+            if mutation == "positive delay":
+                send["args"][0]["value"] = 1
+            elif mutation == "different destination":
+                send["args"][1]["name"] = "Other"
+            elif mutation == "different payload":
+                send["args"][2]["value"] = "other"
+            elif mutation == "finite receive":
+                receive["timeout"] = {"kind": "integer", "span": [], "value": 0}
+            else:
+                receive["cases"][0]["body"]["values"][0]["value"] = "false"
+            self.assertFalse(self.check(modified, [], proof=proof), mutation)
+
     def check(self, program, steps, key=None, proof=None):
         module = program["files"][0]["module"] + ".laws"
         key = key or [module, "roundtrip", 0]

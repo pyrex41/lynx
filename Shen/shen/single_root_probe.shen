@@ -73,6 +73,53 @@
   Binder Send Body ->
     (if (sd.remote? Send "send" "concurrent")
       (sd.send-args Binder (sd.get Send "args") Body) unsupported))
+
+\\ This matches the relative, zero-delay self timer audited by
+\\ ShenZeroTimerRoundtrip. The timer reference is deliberately discarded.
+(define sd.zero-timer-definition?
+  Def Function ->
+    (and (sd.tag? Def "def" ["name" "params" "purity" "body"])
+      (and (= (sd.get Def "name") Function)
+        (and (= (sd.get Def "purity") "concurrent")
+          (and (sd.empty? (sd.get Def "params")) (sd.zero-timer-self? (sd.get Def "body")))))))
+
+(define sd.zero-timer-self?
+  Body ->
+    (and (sd.tag? Body "bind" ["vars" "computation" "body"])
+      (let Self (sd.get Body "computation")
+           Binder (sd.zero-timer-var (sd.single (sd.get Body "vars")))
+        (and (sd.remote? Self "self" "sequential")
+          (and (sd.empty? (sd.get Self "args"))
+               (sd.zero-timer-bind? Binder (sd.get Body "body")))))))
+
+(define sd.zero-timer-bind?
+  [found Binder] Body ->
+    (and (sd.tag? Body "bind" ["vars" "computation" "body"])
+      (and (sd.tag? (sd.single (sd.get Body "vars")) "wildcard" [])
+        (let Timer (sd.get Body "computation")
+          (and (sd.remote? Timer "send_after" "concurrent")
+               (sd.zero-timer-args? Binder (sd.get Timer "args") (sd.get Body "body"))))))
+  _ _ -> false)
+
+(define sd.zero-timer-args?
+  Binder [ja [Delay Target Payload]] Body ->
+    (and (sd.tag? Delay "integer" ["value"])
+      (and (= (sd.get Delay "value") [ji "0"])
+        (and (= (sd.zero-timer-var Target) [found Binder])
+          (and (= (sd.atom Payload) [found "tick"])
+            (= (sd.receive "tick" Body) (sd.lower "tick" [found "tick"] [found "true"]))))))
+  _ _ _ -> false)
+
+(define sd.zero-timer-var
+  Object ->
+    (if (sd.tag? Object "var" ["name"])
+        (sd.zero-timer-id (sr.var-id (sd.get Object "name")))
+        invalid))
+
+(define sd.zero-timer-id
+  [num Text] -> [found [num Text]]
+  [str Text] -> [found [str Text]]
+  _ -> invalid)
 (define sd.send-args
   Binder [ja [Target Payload]] Body -> (sd.send-values Binder (sd.var Target) (sd.atom Payload) Body)
   _ _ _ -> unsupported)

@@ -69,6 +69,7 @@ import LynxTest.ShenPureReturnUniqueness
 import LynxTest.ShenSignedAddition
 import LynxTest.ShenAffineBounds
 import LynxTest.ShenOtpZip
+import LynxTest.ShenZipCoordinated
 import LynxTest.ShenFloatBounds
 import LynxTest.ShenBitstringCases
 import LynxTest.ShenTupleCases
@@ -105,6 +106,7 @@ import LynxTest.ShenTimerDomain
 import LynxTest.ShenTimerLifetime
 import LynxTest.ShenBoundedPositiveTimers
 import LynxTest.ShenZeroTimerRoundtrip
+import LynxTest.ZeroTimerGenerated
 import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral

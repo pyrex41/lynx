@@ -72,3 +72,21 @@ tree, and depths are still fixed. A proof by induction over arbitrary worker
 depth and the admissible trees is still missing. In particular, do not infer
 that a successful miss implies the old cache is a 16-tuple; at a cache hit,
 success requires only enough tuple elements for the selected `setelement`.
+
+## Unbounded first-child carry
+
+`test/lynx/shen_array_path_symbolic_test.exs` checks an actual induction over
+arbitrary (including improper) list terms. At every cons, its Erlang model calls
+the translated OTP `array:set` sparse-miss path, confirms that the first child
+of the returned tree is the old cache, and recurses using the **new tree** as
+the next cache. The induction hypothesis universally quantifies the cache and
+value, so it applies to this changed recursive argument. A mutation inspecting
+the second child instead is rejected using the same induction structure.
+
+This is an unbounded theorem about repeated OTP sparse misses and supplies a
+first-child wrapping witness, not a theorem about an arbitrary single
+`grow_1` invocation. The list head is deliberately ignored; it represents
+depth, not arbitrary radix digits. Establishing conformance of this repeated
+operation with `grow_1` at arbitrary bit depths, then tracking arbitrary
+`set_leaf_1` branches and successful malformed inputs, is still required
+before deriving the prepared-array judgment.

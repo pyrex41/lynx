@@ -1,52 +1,56 @@
-# Original parity: generated conjunction cut
+# Original parity: recursive generated logical bridge
 
-From repository root, using the exact pinned Shen/JIT host executable:
+Base `d5589c5`, with compiler-interface commit `f66c2da` cherry-picked
+(local equivalent `b030727`). From the repository root:
 
 ```sh
 LYNX_SHEN_HOST=/absolute/path/to/shen-jit/build/shen-jit \
   python3 Shen/evaluation/sequent/parity_bridge_probe.py
 ```
 
-The script checks the host version against `Shen/toolchains.json`, generates
-the ordinary sequent source from the current restricted rule table, and uses
-an ephemeral host wrapper and an ephemeral modified return-judgment source.
-The wrapper only substitutes the exact `return_judgment.shen` module path
-in the standard runner and loads generated code; neither production modules
-nor checker caches are copied or edited. It disables the Lynx result cache.
+The script validates the host version against `Shen/toolchains.json`, generates
+the compiler's rule table, and wraps the exact standard host invocation. It
+uses an ephemeral modified copy of the return judgment and a generated file,
+without changing production sources, copying checker caches, or enabling the
+Lynx result cache. It modifies only the generated scratch output to thread
+checker parameters and add the scoped callback rule; there is no runtime eval.
 
-On Shen/JIT 0.13 / kernel 43.7 and OTP 28 the original unchanged SV-COMP
-law and certificate pass, the test's actual emitted mutated worker is
-rejected and its concrete OTP counterexample holds, and a control that
-disables generated `seq.check` makes the original law fail with the original
-theorem diagnostic. Thus the real positive derivation actually crosses the
-cut. The original predicates, certificate and emitted mutual workers are not
-replaced. This is a host run only; no native image was built for this bridge.
+On Shen/JIT 0.13 / kernel 43.7 and OTP 28, the unchanged original parity law
+and certificate pass. The test compiles the mutated emitted worker, confirms
+its concrete OTP counterexample, and confirms the original law is rejected.
+Disabling generated checking makes the original law fail with the theorem
+diagnostic. Direct negative checks reject a missing hypothesis, altered
+context, altered goal, and a possible opaque/compound collision. These runs
+exercise the original predicates and mutual workers, not substitutes.
 
-The exact cut is **only** `sj.derive-scoped`'s `and-intro` clause. It
-checks the original two subproofs against their exact goals with the same
-files, allowed calls, refinements, context and scoped facts; only then does
-it invoke generated `seq.check` on an abstract conjunction with two opaque
-atoms. Each atom is a locally sealed representation of its already-checked
-premise, not a certificate-supplied claim. The generated checker validates
-conjunction introduction over those two assumptions. No seal persists across
-invocations. It is important that the premises are checked *before* the
-abstract check and without altered context: the two atom labels alone do not
-encode the original propositions or scope.
+## Boundary and trust
 
-This is deliberately **not** a general logical adapter: intro and hypothesis,
-induction, evaluator and other clauses remain in `sj`. The generated checker
-only sees the structural envelope, not the real formula, and its assumptions
-are supplied by the adapter. It is not an independent proof of evaluator,
-induction, translation, OTP parity, or compiler correctness. The real trust
-boundary still includes the temporary source transformation and checked
-premises; an unsound `sj`, mapping, generator or runtime invalidates the
-result.
+The scratch `sj.derive-scoped` clauses for hypothesis, implication intro and
+conjunction intro call `sb.check`. `sb.proof` recursively translates their
+proofs into generated `hyp`, `there`, `intro`, and `both`. `sb.formula`
+preserves `implies` and `and` structurally; every other full original
+proposition is wrapped as `[opaque Original]`. This is an injective structural
+embedding, not a constant tautology or a hash. Original context order is
+preserved and hypotheses are selected by exact original proposition equality.
 
-Coordination needed with the compiler-interface lane: agree on a generated
-checker interface that accepts checker-created, context-bound sealed leaves,
-without granting arbitrary certificate-supplied assumptions, and on a stable
-encoding of exact `sj` formulas and scoped context. Then replace this
-conjunction-only abstraction with a recursive logical translation and test
-scope escape, false leaves and swapped/mismatched seals before claiming a
-full bridge. The currently available communication surface does not provide
-a direct message to the lead; this note is the handoff request.
+At any other proof node, the adapter embeds `[sealed Context Goal Proof]` in
+the generated derivation. Its scratch generated callback compares the current
+encoded goal and entire ordered context to the encodings of the leaf's exact
+original goal and context, then invokes `sj.derive-scoped` on that exact
+original leaf, with the same files, allowed calls, refinements and scoped
+facts. A certificate cannot introduce a sealed node directly through
+`sb.proof`: non-logical syntax is wrapped and checked by `sj`. For intros
+and conjunctions inside the fallback, `sj` re-enters the adapter. The raw
+leaf carries no independent authority; the ordinary `sj` check is mandatory.
+
+The sequent implementation, its parameter-threading transformation, encoding,
+scoping checks, `sj` evaluator and induction rules, frontend/worker emission,
+and Shen/JIT remain trusted. There is no soundness metatheorem. In particular
+the direct adversarial tests do not prove correctness of all encodings or
+fallback rules. This is an experiment, not a production checker interface.
+
+Native build was not attempted: the available `/Users/reuben/projects/yggdrasil`
+is at `d83f591`, not the pinned `32bb216`, and does not contain the required
+`builders/jit/build.sh`; no pinned local builder was found. A native run needs
+the pinned checkout and a scratch image containing the modified judgment plus
+generated code, with the usual `needs-eval=false` and `cannot-reach=eval` checks.

@@ -587,6 +587,12 @@
           (let EvalContext (sj.eval-context Refinements Context)
             (sj.exact-return? (sr.eval-call-with-facts Files Module Name Args EvalContext 1000 Facts)
                               Value EvalContext)))))
+  Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate-integer-normalized] ->
+    (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
+      (let EvalContext (sj.eval-context Refinements Context)
+        (sj.normalized-integer-return?
+          (sr.eval-call-with-facts Files Module Name Args EvalContext 1000 Facts)
+          Value Refinements EvalContext)))
   Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate] ->
     (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
       (= (sr.eval-call-with-facts Files Module Name Args
@@ -604,6 +610,14 @@
 (define sj.exact-return?
   [ok Actual] Expected Context -> (sj.same-return-value? Actual Expected Context)
   _ _ _ -> false)
+
+(define sj.normalized-integer-return?
+  [ok Actual] Expected Refinements _ ->
+    (and (sj.integer-witness? Actual Refinements)
+      (and (sj.integer-witness? Expected Refinements)
+        (= (sj.normalize-value Actual Refinements)
+           (sj.normalize-value Expected Refinements))))
+  _ _ _ _ -> false)
 
 \\ Return facts preserve representation, including any map ordering.
 \\ Integer literal equality follows only from checked adjacent cuts.

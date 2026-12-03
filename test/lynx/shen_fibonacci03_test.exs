@@ -5,28 +5,31 @@ defmodule Lynx.ShenFibonacci03Test do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
 
-  test "the original threshold law verifies and a false threshold is rejected" do
+  test "the original Fibonacci laws verify and false bounds are rejected" do
     path = Path.expand("../../examples/svbench/recursive/fibonacci.exs", __DIR__)
     source = File.read!(path)
     {output, status} = run_example(path)
     assert status == 0, output
 
-    original = "expects: x < 9 or fibonacci(x) >= 34"
-    falsehood = "expects: x < 9 or fibonacci(x) > 34"
-    assert length(:binary.matches(source, original)) == 1
+    for {original, falsehood} <- [
+          {"expects: fibonacci(x) >= x - 1", "expects: fibonacci(x) >= x"},
+          {"expects: x < 9 or fibonacci(x) >= 34", "expects: x < 9 or fibonacci(x) > 34"}
+        ] do
+      assert length(:binary.matches(source, original)) == 1
 
-    # Preserve the original __DIR__ so its certificate paths remain unchanged.
-    copy =
-      Path.join(
-        Path.dirname(path),
-        ".fibonacci03-mutation-#{System.pid()}-#{System.unique_integer([:positive])}.exs"
-      )
+      # Preserve the original __DIR__ so its certificate paths remain unchanged.
+      copy =
+        Path.join(
+          Path.dirname(path),
+          ".fibonacci-mutation-#{System.pid()}-#{System.unique_integer([:positive])}.exs"
+        )
 
-    on_exit(fn -> File.rm(copy) end)
-    File.write!(copy, String.replace(source, original, falsehood))
-    {output, status} = run_example(copy)
-    assert status != 0, output
-    assert output =~ "certificate does not prove the original Lynx theorem", output
+      on_exit(fn -> File.rm(copy) end)
+      File.write!(copy, String.replace(source, original, falsehood))
+      {output, status} = run_example(copy)
+      assert status != 0, output
+      assert output =~ "certificate does not prove the original Lynx theorem", output
+    end
   end
 
   defp run_example(path) do

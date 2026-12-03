@@ -361,6 +361,12 @@
         (sn.numeric-order-result Op Value [ev-int Bound] unknown)
         [ok [ev-atom (if (= (= Status below) (element? Op ["<" "=<"])) "true" "false")]])))
 
+(define sn.checked-integer-expression?
+  [ev-add Left Right] Context ->
+    (and (sn.checked-integer-expression? Left Context)
+         (sn.checked-integer-expression? Right Context))
+  Value Context -> (= (sr.integer-status Value Context) yes))
+
 (define sn.numeric
   Op Args Context -> (sn.bad)
     where (and (element? Op ["+" "-" "*" "/" "div" "rem" "bnot" "band" "bor" "bxor" "bsl" "bsr"])
@@ -439,6 +445,11 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value Context))
     where (element? Op ["floor" "ceil" "round" "trunc"])
+  ">=" [[ev-add Base Left] [ev-add Base Right]] Context ->
+    (sn.numeric ">=" [Left Right] Context)
+    where (and (sn.checked-integer-expression? Base Context)
+      (and (sn.checked-integer-expression? Left Context)
+           (sn.checked-integer-expression? Right Context)))
   ">=" [[ev-add Base Offset] Base] Context -> [ok [ev-atom "true"]]
     where (and (= (sr.integer-status Base Context) yes)
       (and (= (sr.integer-status Offset Context) yes)

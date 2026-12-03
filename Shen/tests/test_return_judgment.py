@@ -213,6 +213,26 @@ class ReturnJudgmentTests(unittest.TestCase):
                                   (untyped, 'false'), (untyped_base, 'false')]:
             self.check(f'(= {comparison.format(context=context)} [ok [ev-atom "true"]])', expected)
 
+    def test_normalized_integer_return_checks_coefficients_and_types(self):
+        actual = '[ev-add [ev-add [ev-var "p"] [ev-var "w"]] [ev-int "1"]]'
+        same = '[ev-add [ev-var "p"] [ev-add [ev-var "w"] [ev-int "1"]]]'
+        different = '[ev-add [ev-var "p"] [ev-add [ev-var "w"] [ev-int "2"]]]'
+        typed = '[["p" integer] ["w" integer]]'
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} {typed} {typed})', 'true')
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {different} {typed} {typed})', 'false')
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} [] [])', 'false')
+        self.check(f'(sj.normalized-integer-return? [blocked "x"] {same} {typed} {typed})', 'false')
+
+    def test_integer_order_cancellation_checks_types_and_offset(self):
+        comparison = ('(sn.numeric ">=" [[ev-add [ev-var "x"] [ev-add [ev-var "z"] [ev-int "-1"]]] '
+                      '[ev-add [ev-var "x"] [ev-int "-1"]]] {context})')
+        positive = '[["x" integer] ["z" integer] [integer-bound "z" "0" at-least]]'
+        negative = '[["x" integer] ["z" integer] [integer-bound "z" "0" below]]'
+        untyped = '[["z" integer] [integer-bound "z" "0" at-least]]'
+        self.check(f'(= {comparison.format(context=positive)} [ok [ev-atom "true"]])', 'true')
+        self.check(f'(= {comparison.format(context=negative)} [ok [ev-atom "false"]])', 'true')
+        self.check(f'(= {comparison.format(context=untyped)} [ok [ev-atom "true"]])', 'false')
+
     def test_integer_witness_literal_must_be_canonical(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
         goal = f'[exists-integer "n" [implies {claim} {claim}]]'

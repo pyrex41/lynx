@@ -56,7 +56,7 @@ defmodule Lynx.Shen do
       "command" => "verify",
       "version" => @protocol_version,
       "options" => %{},
-      "files" => files
+      "files" => inline_literals(files)
     }
 
     request =
@@ -82,6 +82,20 @@ defmodule Lynx.Shen do
     end
 
     reports
+  end
+
+  # The translator keeps the complete literal inline. Pool names are for the
+  # Lean renderer, which emits separate definitions for large constants.
+  defp inline_literals(%{"kind" => kind} = node) when kind in ~w(cons tuple map bitstring) do
+    node |> Map.delete("pooled") |> inline_literal_fields()
+  end
+
+  defp inline_literals(node) when is_map(node), do: inline_literal_fields(node)
+  defp inline_literals(nodes) when is_list(nodes), do: Enum.map(nodes, &inline_literals/1)
+  defp inline_literals(value), do: value
+
+  defp inline_literal_fields(node) do
+    Map.new(node, fn {key, value} -> {key, inline_literals(value)} end)
   end
 
   @doc false

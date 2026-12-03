@@ -10,7 +10,8 @@ ExUnit.start()
 
 defmodule SVBench.EvenOddTest do
   use ExUnit.Case, async: true
-  use Lynx.Case
+  @backend if System.get_env("LYNX_BACKEND") == "shen", do: :shen, else: :lean
+  use Lynx.Case, backend: @backend
 
   def odd?(0), do: 0
   def odd?(1), do: 1
@@ -21,13 +22,17 @@ defmodule SVBench.EvenOddTest do
   def even?(n), do: odd?(n - 1)
 
   laws "EvenOdd" do
-    termination_suffix &__MODULE__.odd?/1, ~LEAN"partial_fixpoint"
-    termination_suffix &__MODULE__.even?/1, ~LEAN"partial_fixpoint"
+    if @backend != :shen do
+      termination_suffix &__MODULE__.odd?/1, ~LEAN"partial_fixpoint"
+      termination_suffix &__MODULE__.even?/1, ~LEAN"partial_fixpoint"
+    end
 
     law evenodd01_1(n),
       requires: is_integer(n) and n >= 0,
       expects: odd?(n) == rem(n, 2),
-      proof: ~LEAN"""
+      proof: if(@backend == :shen,
+        do: File.read!(Path.expand("../../../Shen/proofs/svbench_even_odd.sexp", __DIR__)),
+        else: ~LEAN"""
       have parity (k : Nat) :
           «odd?/1» (.integer k) = .ok (.integer (k % 2)) ∧
             «even?/1» (.integer k) = .ok (.integer (1 - k % 2)) := by
@@ -47,5 +52,6 @@ defmodule SVBench.EvenOddTest do
       simp [«evenodd01_1:ensures/1», returned, Erlang.erlang.«rem/2»,
         Int.tmod_eq_emod_of_nonneg n0]
       """
+      )
   end
 end

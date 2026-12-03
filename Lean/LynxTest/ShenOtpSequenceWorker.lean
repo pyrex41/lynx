@@ -65,8 +65,24 @@ theorem worker_length (n : Nat) (a d : Int) :
   refine ⟨series n a d, by simp [series], ?_⟩
   simpa [encode] using worker n a d []
 
+theorem seq1_length_and_first (n : Nat) (positive : 1 ≤ n) :
+    (series n 1 1).length = n ∧
+    Erlang.lists.«seq_loop/4» (.integer n) (.integer n) (.integer 1) .nil =
+      .ok (encode (series n 1 1)) ∧
+    (series n 1 1).head? = some 1 := by
+  constructor
+  · simp [series]
+  constructor
+  · have h := worker n 1 1 []
+    have last : (1 : Int) + ((n : Int) - 1) = n := by omega
+    simpa [encode, last] using h
+  · obtain ⟨k, rfl⟩ : ∃ k, n = k + 1 := ⟨n - 1, by omega⟩
+    rw [series, List.range_succ_eq_map]
+    simp
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``worker
   LynxTest.ProofAudit.checkDeclaration ``worker_length
+  LynxTest.ProofAudit.checkDeclaration ``seq1_length_and_first
 
 end LynxTest.ShenOtpSequenceWorker

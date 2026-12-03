@@ -6,6 +6,102 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
   end
 
   @tag :tmp_dir
+  test "count's exact equality split checks both symbolic branches", context do
+    [{module, beam}] =
+      Code.compile_string("""
+      defmodule Lynx.ShenCountEqualityProbe do
+        @compile :debug_info
+        def count([], _value), do: 0
+        def count([head | tail], value),
+          do: if(head === value, do: 1, else: 0) + count(tail, value)
+        def singleton(head, value), do: count([head], value) === if(head === value, do: 1, else: 0)
+        def dropped(head, value), do: count([head], value) === 0
+      end
+      """)
+
+    params = [Lynx.var(:head), Lynx.var(:value)]
+    proof = ~s|(returns (cases-erlang-exact-equality "head" "value" (evaluate) (evaluate)))|
+    law = %{name: {:singleton_count, params}, ensures: :singleton, proof: proof}
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "count-split")]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    bad =
+      Lynx.verify(
+        beam,
+        [%{law | name: {:dropped_count, params}, ensures: :dropped}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "count-drop"))
+      )
+
+    assert Enum.any?(bad, &(&1.status == :error)), inspect(bad, pretty: true)
+    assert apply(module, :count, [[:x], :x]) == 1
+    assert apply(module, :count, [[:x], :y]) == 0
+    refute apply(module, :dropped, [:x, :x])
+  end
+
+  @tag :tmp_dir
+  test "reverse is total on proper lists for any accumulator", context do
+    [{module, beam}] =
+      Code.compile_string("""
+      defmodule Lynx.ShenReverseTotalProbe do
+        @compile :debug_info
+        def proper([]), do: true
+        def proper([_ | tail]), do: proper(tail)
+        def proper(_), do: false
+        def yes, do: {proper([]), :lists.reverse([], [])} === {true, []}
+      end
+      """)
+
+    v = fn name -> ~s|(ev-var "#{name}")| end
+
+    proper = fn x ->
+      ~s|(returns "Elixir.Lynx.ShenReverseTotalProbe" "proper" (#{x}) (ev-atom "true"))|
+    end
+
+    reverse = fn x, acc, result ->
+      ~s|(returns "Erlang.lists" "reverse" (#{x} #{acc}) #{result})|
+    end
+
+    quantified = fn x ->
+      ~s|(forall "acc" (exists "out" #{reverse.(x, v.("acc"), v.("out"))}))|
+    end
+
+    goal = ~s|(forall "xs" (implies #{proper.(v.("xs"))} #{quantified.(v.("xs"))}))|
+    new_acc = ~s|(ev-cons #{v.("head")} #{v.("acc0")})|
+    tail = v.("tail")
+    recursive = ~s|(exists "out" #{reverse.(tail, new_acc, v.("out"))})|
+    tail_hyp = ~s|(apply #{proper.(tail)} (hypothesis) (list-predicate-tail))|
+    recursive_proof = ~s|(forall-elim #{quantified.(tail)} #{new_acc} #{tail_hyp})|
+    fact = reverse.(tail, new_acc, v.("answer"))
+    base = ~s|(intro (forall-intro "acc0" (exists-evaluate)))|
+
+    step =
+      ~s|(intro (forall-intro "acc0" (exists-elim #{recursive} "answer" #{recursive_proof} (exists-intro #{v.("answer")} (with-fact #{fact} (hypothesis) (evaluate-known))))))|
+
+    induction = ~s|(induct-list "head" "tail" #{base} #{step} (vacuous))|
+    proof = ~s|(returns (with-aux #{goal} #{induction} (evaluate)))|
+    law = %{name: {:reverse_totality, []}, ensures: :yes, proof: proof}
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "reverse-total")]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    bad_goal = String.replace(goal, v.("out"), v.("acc"))
+    bad_proof = String.replace(proof, goal, bad_goal)
+
+    bad =
+      Lynx.verify(
+        beam,
+        [%{law | proof: bad_proof}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "reverse-total-mutated"))
+      )
+
+    assert Enum.any?(bad, &(&1.status == :error)), inspect(bad, pretty: true)
+    assert apply(module, :proper, [[1, 2, 3]])
+    assert :lists.reverse([1, 2, 3], [:a]) == [3, 2, 1, :a]
+    refute :lists.reverse([1, 2, 3], [:a]) == [:a]
+  end
+
+  @tag :tmp_dir
   test "both translated merge worker base returns preserve symbolic accumulator length",
        context do
     [{_, beam}] =

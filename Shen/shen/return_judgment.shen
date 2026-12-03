@@ -492,6 +492,18 @@
                [[returns "Erlang.erlang" "/=" Args [ev-atom "false"]] | Facts] Goal ProofEqual)
              (sj.derive-scoped Files Allowed Refinements Context
                [[returns "Erlang.erlang" "/=" Args [ev-atom "true"]] | Facts] Goal ProofUnequal))))
+  \\ Exact equality is total on Erlang terms. Both branches must be checked;
+  \\ the facts give only the BIF result, not a substitution or disequality rule.
+  Files Allowed Refinements Context Facts Goal
+    [cases-erlang-exact-equality Left Right EqualProof UnequalProof] ->
+    (let Args [[ev-var Left] [ev-var Right]]
+         Equal [returns "Erlang.erlang" "=:=" Args [ev-atom "true"]]
+         Unequal [returns "Erlang.erlang" "=:=" Args [ev-atom "false"]]
+      (and (sj.valid-values-in-scope? Args Refinements)
+        (and (sj.derive-scoped Files Allowed Refinements Context
+                [Equal | Facts] Goal EqualProof)
+          (sj.derive-scoped Files Allowed Refinements Context
+            [Unequal | Facts] Goal UnequalProof))))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-atom "true"]] _] [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
       (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)

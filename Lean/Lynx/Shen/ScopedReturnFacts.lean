@@ -407,6 +407,7 @@ this excerpt; the theorem below kernel-checks its line-list identity. -/
   "  [found Value] _ \"Erlang.erlang\" \"=<\" [_ _] _ _ -> [ok Value]",
   "  \\ Both outcomes are checked by cases-erlang-inequality.",
   "  [found Value] _ \"Erlang.erlang\" \"/=\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] _ \"Erlang.erlang\" \"=:=\" [_ _] _ _ -> [ok Value]",
   "  [found Value] Files Module Name Args Context Fuel ->",
   "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
   "             (sr.has-def? Files Module Name (length Args)))",
@@ -448,6 +449,7 @@ the kernel. Its bytes are also compared with the current production source by
   "  [found Value] _ \"Erlang.erlang\" \"=<\" [_ _] _ _ -> [ok Value]",
   "  \\ Both outcomes are checked by cases-erlang-inequality.",
   "  [found Value] _ \"Erlang.erlang\" \"/=\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] _ \"Erlang.erlang\" \"=:=\" [_ _] _ _ -> [ok Value]",
   "  [found Value] Files Module Name Args Context Fuel ->",
   "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
   "             (sr.has-def? Files Module Name (length Args)))",
@@ -496,6 +498,7 @@ public theorem runtimeScopedLookupSource_identity :
   "  [found Value] _ \"Erlang.erlang\" \"=<\" [_ _] _ _ -> [ok Value]",
   "  \\ Both outcomes are checked by cases-erlang-inequality.",
   "  [found Value] _ \"Erlang.erlang\" \"/=\" [_ _] _ _ -> [ok Value]",
+  "  [found Value] _ \"Erlang.erlang\" \"=:=\" [_ _] _ _ -> [ok Value]",
   "  [found Value] Files Module Name Args Context Fuel ->",
   "    (if (and (not (sr.runtime-builtin? Module Name (length Args)))",
   "             (sr.has-def? Files Module Name (length Args)))",
@@ -511,7 +514,7 @@ public theorem runtimeScopedLookupSource_rejects_mutation :
 
 /-- `eval-call-fact` may replace a source-defined call with its authenticated
 fact. The Boolean says that runtime classification has already established a
-non-builtin source definition. Erlang list append, term order, and loose inequality are
+non-builtin source definition. Erlang list append, term order, and equality tests are
 the builtin special cases. -/
 @[expose] public def factOverrideAllowed (key : Call) (isSourceDefinition : Bool) : Bool :=
   if isSourceDefinition then true else
@@ -519,6 +522,7 @@ the builtin special cases. -/
     | "Erlang.erlang", "++", [_, _] => true
     | "Erlang.erlang", "=<", [_, _] => true
     | "Erlang.erlang", "/=", [_, _] => true
+    | "Erlang.erlang", "=:=", [_, _] => true
     | _, _, _ => false
 
 /-- The exact authentication test in `sr.eval-call-fact`: a found fact is

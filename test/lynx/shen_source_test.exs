@@ -33,6 +33,7 @@ defmodule Lynx.Shen.SourceTest do
                             [found Value] _ "Erlang.erlang" "=<" [_ _] _ _ -> [ok Value]
                             \\\\ Both outcomes are checked by cases-erlang-inequality.
                             [found Value] _ "Erlang.erlang" "/=" [_ _] _ _ -> [ok Value]
+                            [found Value] _ "Erlang.erlang" "=:=" [_ _] _ _ -> [ok Value]
                             [found Value] Files Module Name Args Context Fuel ->
                               (if (and (not (sr.runtime-builtin? Module Name (length Args)))
                                        (sr.has-def? Files Module Name (length Args)))

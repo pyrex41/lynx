@@ -58,6 +58,9 @@
          Values (sr.array (sr.get Node "values"))
          Width (sr.require (= (length Values) (sc.result-width Env)) "return arity mismatch")
       (sc.values! Values Env))
+  "cutoff" Node _ _ _ ->
+    (let F (sr.fields! Node ["kind" "span"])
+      true)
   "bind" Node Env Files Module ->
     (let F (sr.fields! Node ["kind" "vars" "computation" "body" "span"])
          Variables (sr.array (sr.get Node "vars"))
@@ -94,7 +97,7 @@
     (let F (sr.fields! Node ["kind" "class" "reason" "span"])
       (and (sr.require (element? (sr.get Node "class") ["error" "throw" "exit"]) "unsupported exception class")
            (sc.value! (sr.get Node "reason") Env)))
-  _ _ _ _ _ -> (sr.fail "unsupported leanJ control computation"))
+  Kind _ _ _ _ -> (sr.fail (cn "unsupported leanJ control computation: " Kind)))
 
 (define sc.integer-segments!
   [] _ -> 0

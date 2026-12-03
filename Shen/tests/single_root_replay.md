@@ -61,6 +61,7 @@ The host and native verifiers share the replay interpreter. A closed law for
 The certificate supplies only the trace. The verifier selects the helper named
 in the original `reaches` field, checks that the translated body has the
 supported self/send/receive/return shape, and uses atom `true` as the fixed
-terminal goal. The verifier has a fuel cap of 64 for this rule. Parameters,
-preconditions, dispatch tables, and additional definitions or laws are
-outside this fragment.
+terminal goal. The verifier has a fuel cap of 64 for this rule. It also
+supports one separately defined pure zero-argument premise returning a
+literal atom. Parameters, dispatch tables, and additional definitions or
+laws are outside this single-root fragment.

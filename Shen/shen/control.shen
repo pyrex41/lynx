@@ -658,9 +658,13 @@
          Nonempty (sr.require (not (= Defs [])) "mutual requires at least one definition")
          Purity (sr.get Node "purity")
          Pure (sr.require (= Purity "pure") "only pure mutual groups are supported")
-         NoDispatch (sr.require (= (sr.get-or Node "dispatches" jfalse) jfalse)
-                                "dispatching mutual groups are unsupported")
-      (sc.mutual-defs! Defs Purity Files Module)))
+         Dispatch (sr.get-or Node "dispatches" jfalse)
+         Boolean (sr.require (element? Dispatch [jtrue jfalse]) "mutual dispatch marker must be boolean")
+         Members (sc.mutual-defs! Defs Purity Files Module)
+         Agreement (sr.require (= Dispatch (sc.mutual-dispatches Defs))
+                               "mutual dispatch marker disagrees with its members")
+         Gate (if (= Dispatch jtrue) (sc.mutual-apply! Defs Files Module) true)
+      true))
 
 (define sc.mutual-defs!
   [] _ _ _ -> true
@@ -669,6 +673,40 @@
       (and (sr.require (= (sr.get Def "purity") Purity) "mutual definitions must share purity")
         (and (sr.content! "def" Def Files Module)
              (sc.mutual-defs! More Purity Files Module)))))
+
+(define sc.mutual-dispatches
+  [] -> jfalse
+  [Def | More] ->
+    (if (= (sr.get-or Def "dispatches" jfalse) jtrue) jtrue
+      (sc.mutual-dispatches More)))
+
+(define sc.mutual-apply!
+  Defs Files Module ->
+    (let Source (st.module-file Files Module)
+         Program (st.module-file Files "Erlang.program")
+         SourceApply (sr.require (= (sr.get-or Source "dispatcher_purity" "pure") "apply")
+                                 "dispatching mutual group requires an apply dispatcher")
+         ProgramApply (sr.require (= (sr.get-or Program "dispatcher_purity" "pure") "apply")
+                                  "dispatching mutual group requires an apply program dispatcher")
+         Count (sr.require (= (st.fun-table-count Files) 1) "dispatching mutual group requires one table")
+         Table (sc.mutual-table! (sr.array (sr.get Program "contents")) Files)
+         Keys (sr.require (not (= (st.fun-keys Files) [])) "dispatching mutual group requires a nonempty table")
+      (sc.mutual-closures! Defs Files Module)))
+
+(define sc.mutual-table!
+  [] _ -> (sr.fail "dispatching mutual group requires a program table")
+  [Node | More] Files ->
+    (if (= (sr.get Node "kind") "fun_table") (st.fun-table! Node Files "Erlang.program")
+      (sc.mutual-table! More Files)))
+
+(define sc.mutual-closures!
+  [] _ _ -> true
+  [Def | More] Files Module ->
+    (and (if (= (sr.get-or Def "dispatches" jfalse) jtrue)
+           (st.pure-closure! Files Module (sr.get Def "name")
+             (length (sr.array (sr.get Def "params"))) [] true)
+           true)
+         (sc.mutual-closures! More Files Module)))
 
 (define sc.short-valid
   Node Env Files Module ->

@@ -274,6 +274,49 @@ class KernelBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "rejected", result)
         return result
 
+    def test_dispatching_mutual_closed_nested_apply(self):
+        program = apply_fixture()
+        source, laws, table = program["files"]
+        table["dispatcher_purity"] = "apply"
+        callback = {"kind": "function", "external": False, "module": "subject",
+                    "name": "callback", "arity": 1, "captures": [], "span": []}
+        invoke = bind(returned(callback), 1,
+                      {"kind": "fun_call", "function": var(1),
+                       "args": [integer(0)], "span": []})
+        first = definition("first", 1, {"kind": "match", "expressions": [var(0)],
+            "cases": [{"patterns": [integer(0)], "body": returned(atom("true")), "span": []},
+                      {"patterns": [integer(1)], "body": invoke, "span": []}], "span": []})
+        second = definition("second", 1, local("first", var(0)))
+        first["dispatches"] = second["dispatches"] = True
+        source["contents"] = [source["contents"][0], {"kind": "mutual", "purity": "pure",
+            "dispatches": True, "defs": [first, second], "span": []}]
+        source["contents"][0]["body"] = local("first", integer(1))
+        entry = table["contents"][0]["entries"][0]
+        entry["args"] = [var(0)]
+        entry["dispatches"] = True
+        entry["body"] = dict(remote("second", var(0), module="Erlang.subject"), dispatches=True)
+        proof = node("apply-normalize")
+        self.verified(program, proof)
+
+        for change in ("group", "member", "missing_table", "source_dispatcher",
+                       "program_dispatcher", "effectful_callback"):
+            with self.subTest(change=change):
+                bad = copy.deepcopy(program)
+                group = bad["files"][0]["contents"][1]
+                if change == "group":
+                    group["dispatches"] = False
+                elif change == "member":
+                    group["defs"][0]["dispatches"] = False
+                elif change == "missing_table":
+                    bad["files"][2]["contents"] = []
+                elif change == "source_dispatcher":
+                    bad["files"][0]["dispatcher_purity"] = "sequential"
+                elif change == "program_dispatcher":
+                    bad["files"][2]["dispatcher_purity"] = "sequential"
+                else:
+                    group["defs"][1]["body"] = dict(remote("put", atom("key"), integer(1)), purity="sequential")
+                self.rejected(bad, proof)
+
     def test_binary64_constants_preserve_exact_and_loose_equality(self):
         def float_literal(negative, exponent, fraction):
             return {"kind": "float", "negative": negative, "exponent": exponent,

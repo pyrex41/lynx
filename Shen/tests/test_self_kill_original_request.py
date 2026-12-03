@@ -44,6 +44,29 @@ class OriginalSelfKillRequestTest(unittest.TestCase):
             )
         )
 
+    def test_transported_exit_node_matches_capture(self):
+        # Mirrors exitCall in ShenSelfKillSyntax. This checks capture
+        # provenance; the Lean transport theorem checks the modeled value.
+        request = json.loads(FIXTURE.read_text())
+        source = next(f for f in request["files"] if f["module"] == "Elixir.SelfKillProofsTest")
+        child = next(d for d in source["contents"] if d.get("name") == "-self_kill/0-fun-0-")
+        call = child["body"]["body"]["computation"]
+
+        def without_spans(value):
+            if isinstance(value, dict):
+                return {k: without_spans(v) for k, v in value.items() if k != "span"}
+            if isinstance(value, list):
+                return [without_spans(v) for v in value]
+            return value
+
+        self.assertEqual(without_spans(call), {
+            "args": [{"kind": "var", "name": 1}, {"kind": "atom", "value": "alma"}],
+            "kind": "remote_call",
+            "module": "Erlang.erlang",
+            "name": "exit",
+            "purity": "concurrent",
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -63,6 +63,7 @@ import LynxTest.ShenClosedWitness
 import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenOtpSequenceWorker
+import LynxTest.ShenSequenceWrapper
 import LynxTest.ShenReturnListLength
 import LynxTest.ShenSignedAddition
 import LynxTest.ShenAffineBounds
@@ -84,6 +85,7 @@ import LynxTest.ShenReplayTransportTrace
 import LynxTest.ShenReplayDriverCoverage
 import LynxTest.ShenReplayAdapter
 import LynxTest.SourceStepInversionAudit
+import LynxTest.ShenRawReplayProof
 import LynxTest.ClosedReachesBinding
 import LynxTest.GuardedClosedReaches
 import LynxTest.ClosedTrueGeneratedAudit
@@ -98,6 +100,7 @@ import LynxTest.ShenKnownComparison
 import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
 import LynxTest.ShenTimerLifetime
+import LynxTest.ShenBoundedPositiveTimers
 import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral

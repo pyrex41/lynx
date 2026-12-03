@@ -10,14 +10,21 @@ Production law verification still uses the existing checker.
 - [Generated checker reproduction](compile_rules_notes.md) runs the combined
   Shen-YACC parser and derivation checker on host and native, and compares the
   overlapping rules with the host typechecker on 234 closed goal/proof pairs.
+  The same rule table now generates both the host `datatype` and the runtime
+  checker; those outputs also agree on nine explicit-context cases.
 - [Lean model](../../../Lean/LynxTest/ShenSequentFragment.lean) proves that a
   finite checker accepts exactly the derivations of its modeled rules. It
   does not verify the Shen generator or the compiled executable.
 - [Live even/odd bridge](parity_bridge_notes.md) routes implication and
   conjunction introduction and hypothesis lookup through generated rules.
-  The unchanged example passes on the pinned host and its false base-case
-  mutation is rejected. Induction and evaluation still use the existing
+  The unchanged example passes on the pinned host and eval-free native
+  image; both reject its false base-case mutation. Disabling the generated
+  checker makes the original proof fail. Induction and evaluation still use the existing
   return checker for the exact goal and context of each leaf.
+- [Certificate size experiment](../../proofs/svbench_even_odd_surface.md)
+  compresses the original certificate from 13,137 minified bytes to 3,453
+  bytes and expands to the exact original AST. This is a separate offline
+  experiment, not a change to the proof rules.
 
 ## Parser diagnostics
 

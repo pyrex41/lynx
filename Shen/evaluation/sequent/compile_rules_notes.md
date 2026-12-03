@@ -65,3 +65,17 @@ on all 234 generated closed pairs (5 accepted). This bounded sample does
 not establish full parity, and does not compare open contexts against the
 host's closed-only `seq.check` interface. It also does not establish
 correspondence with the Lean model.
+
+To compare the two outputs of the same rule table, from the repository root:
+
+```sh
+probe=$(mktemp -d)
+python3 Shen/evaluation/sequent/compile_rules.py > "$probe/runtime.shen"
+python3 Shen/evaluation/sequent/compile_rules.py --datatype > "$probe/host.shen"
+python3 Shen/evaluation/sequent/compile_rules_differential.py --generated-host > "$probe/diff.shen"
+Shen/.tools/shen-jit/build/shen-jit eval \
+  -l "$probe/runtime.shen" -l "$probe/host.shen" -l "$probe/diff.shen"
+```
+
+On the pinned host the generated `datatype` and runtime checker agree on
+all 234 closed pairs and all nine explicit-context cases.

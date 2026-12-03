@@ -21,8 +21,8 @@ class NegativeInductionTests(unittest.TestCase):
                                 ('"1"', "false"), ('"-0"', "false")]:
             self.check(f'(sj.nonpositive-integer-witness? [ev-int {value}] [])', expected)
         for bound, amount, expected in [("0", "1", "true"), ("0", "2", "false"),
-                                        ("-1", "2", "true"), ("0", "0", "false"),
-                                        ("0", "-1", "false")]:
+                                        ("-1", "2", "true"), ("0", "0", "true"),
+                                        ("0", "-1", "true")]:
             self.check(f'(sj.nonpositive-integer-witness? [ev-add [ev-var "x"] [ev-int "{amount}"]] '
                        f'[[integer-bound "x" "{bound}" below] ["x" integer]])', expected)
 

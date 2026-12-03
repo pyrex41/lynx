@@ -947,7 +947,7 @@
     (and (= (sr.integer-status [ev-var Name] Refinements) yes)
       (= (sn.integer-cut Name "1" Refinements) below))
   [ev-add [ev-var Name] [ev-int Amount]] Refinements ->
-    (and (sj.positive-decimal? Amount)
+    (and (sj.integer-witness? [ev-int Amount] [])
       (and (sj.integer-witness? [ev-var Name] Refinements)
         (= (sn.integer-cut Name (sn.add-signed "1" (sn.negate Amount)) Refinements) below)))
   [ev-add Left Right] Refinements ->

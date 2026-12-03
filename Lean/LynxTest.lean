@@ -84,6 +84,7 @@ import LynxTest.ClosedReachesBinding
 import LynxTest.GuardedClosedReaches
 import LynxTest.ClosedTrueGeneratedAudit
 import LynxTest.ShenDictionaryRoundtrip
+import LynxTest.ShenDictionaryGenerated
 import Lynx.Shen.ShenSingleRootAllRuns
 import LynxTest.ShenRootElapsed
 import LynxTest.ShenSchedulerCompleteness

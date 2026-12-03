@@ -1,12 +1,48 @@
 # LYNX_DEBUG=lean LYNX_CACHE=0 mix run examples/otp/calendar.exs
+# LYNX_BACKEND=shen mix run examples/otp/calendar.exs  # leap-year cycle
 # Prove the installed OTP calendar module, translated from BEAM debug information.
 # Checked against Erlang/OTP 29.1.2 (stdlib 8.1.1, ERTS 17.1.1).
 # These proofs depend on implementation details; rerun them after OTP upgrades.
 ExUnit.start()
 
+defmodule CalendarLeapYearProofsTest do
+  use ExUnit.Case, async: true
+  @backend if System.get_env("LYNX_BACKEND") == "shen", do: :shen, else: :lean
+  use Lynx.Case, backend: @backend
+
+  def valid_year(year), do: is_integer(year) and year >= 0
+
+  laws "Gregorian leap-year cycle" do
+    law is_leap_year_cycle(year),
+      requires: valid_year(year),
+      expects: :calendar.is_leap_year(year + 400) === :calendar.is_leap_year(year),
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../Shen/proofs/otp_leap_year_cycle.sexp", __DIR__)),
+          else: ~LEAN"""
+          cases year <;> simp [«is_leap_year_cycle:requires/1», «valid_year/1»,
+            Erlang.erlang.«is_integer/1»] at requires
+          rename_i n
+          have nonnegative : 0 ≤ n := by
+            by_cases h : 0 ≤ n <;> simp [h] at requires <;> omega
+          have shifted : 0 ≤ n + 400 := by omega
+          by_cases four : n % 4 = 0 <;>
+            by_cases century : n % 100 = 0 <;>
+            by_cases fourHundred : n % 400 = 0 <;>
+            simp [«is_leap_year_cycle:ensures/1», Erlang.calendar.«is_leap_year/1»,
+              Erlang.calendar.«is_leap_year1/1»,
+              Erlang.erlang.«rem/2», Int.tmod_eq_emod_of_nonneg nonnegative,
+              Int.tmod_eq_emod_of_nonneg shifted, Int.add_emod, four, century,
+              fourHundred, Erlang.erlang.«and/2», Erlang.erlang.«=:=/2», Erlang.erlang.«=/=/2»]
+          """
+        )
+  end
+end
+
 defmodule CalendarProofsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
+  @moduletag skip: System.get_env("LYNX_BACKEND") == "shen"
 
   def valid_time({h, m, s}) do
     is_integer(h) and h >= 0 and h < 24 and
@@ -112,26 +148,6 @@ defmodule CalendarProofsTest do
         Int.tdiv_eq_ediv_of_nonneg lo, remainder, hRecovered,
         Int.tdiv_eq_ediv_of_nonneg remLo, Int.tmod_eq_emod_of_nonneg remLo,
         mRecovered, sRecovered, Erlang.erlang.«=:=/2»]
-      """
-
-    law is_leap_year_cycle(year),
-      requires: valid_year(year),
-      expects: :calendar.is_leap_year(year + 400) === :calendar.is_leap_year(year),
-      proof: ~LEAN"""
-      cases year <;> simp [«is_leap_year_cycle:requires/1», «valid_year/1»,
-        Erlang.erlang.«is_integer/1»] at requires
-      rename_i n
-      have nonnegative : 0 ≤ n := by
-        by_cases h : 0 ≤ n <;> simp [h] at requires <;> omega
-      have shifted : 0 ≤ n + 400 := by omega
-      by_cases four : n % 4 = 0 <;>
-        by_cases century : n % 100 = 0 <;>
-        by_cases fourHundred : n % 400 = 0 <;>
-        simp [«is_leap_year_cycle:ensures/1», Erlang.calendar.«is_leap_year/1»,
-        Erlang.calendar.«is_leap_year1/1»,
-        Erlang.erlang.«rem/2», Int.tmod_eq_emod_of_nonneg nonnegative,
-        Int.tmod_eq_emod_of_nonneg shifted, Int.add_emod, four, century,
-        fourHundred, Erlang.erlang.«and/2», Erlang.erlang.«=:=/2», Erlang.erlang.«=/=/2»]
       """
 
     law date_to_gregorian_days_cycle(year),

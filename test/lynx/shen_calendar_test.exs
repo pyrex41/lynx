@@ -36,15 +36,6 @@ defmodule Lynx.ShenCalendarTest do
   defp verify(beam, debug_dir) do
     variable = Lynx.var(:year)
 
-    remainder_400_cases =
-      "(cases-remainder-bound \"year\" \"400\" (normalize) (normalize))"
-
-    remainder_100_cases =
-      "(cases-remainder-bound \"year\" \"100\" #{remainder_400_cases} #{remainder_400_cases})"
-
-    remainder_cases =
-      "(cases-remainder-bound \"year\" \"4\" #{remainder_100_cases} #{remainder_100_cases})"
-
     laws = [
       %{
         name: {:calendar_leap_year_400, []},
@@ -80,8 +71,7 @@ defmodule Lynx.ShenCalendarTest do
         name: {:calendar_is_leap_year_cycle, [variable]},
         requires: :calendar_is_leap_year_cycle_requires,
         ensures: :calendar_is_leap_year_cycle,
-        proof:
-          "(cases-integer \"year\" (cases-integer-sign \"year\" (vacuous) #{remainder_cases}) (vacuous))"
+        proof: File.read!(Path.expand("../../Shen/proofs/otp_leap_year_cycle.sexp", __DIR__))
       }
     ]
 

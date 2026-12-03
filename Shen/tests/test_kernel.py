@@ -1030,6 +1030,30 @@ class KernelBoundaryTests(unittest.TestCase):
                          node("vacuous"))
             self.verified(program, proof)
 
+    def test_a_symbolic_sum_uses_both_proved_lower_bounds(self):
+        x, y = var(0), var(1)
+
+        def andalso(left, right):
+            return {"kind": "andalso", "left": left, "right": right, "span": []}
+
+        def with_sum_at_least(bound):
+            return {"kind": "bind", "vars": [var("sum")], "computation": remote("+", x, y),
+                    "body": remote(">=", var("sum"), integer(bound)), "span": []}
+
+        requires = andalso(remote("is_integer", x),
+                           andalso(remote("is_integer", y),
+                                   andalso(remote(">=", x, integer(100)),
+                                           remote(">=", y, integer(100)))))
+        proof = node("cases-integer", "x0",
+                     node("cases-integer", "x1",
+                          node("cases-integer-bound", "x0", "100", node("vacuous"),
+                               node("cases-integer-bound", "x1", "100",
+                                    node("vacuous"), node("normalize"))),
+                          node("vacuous")),
+                     node("vacuous"))
+        self.verified(fixture(arity=2, body=with_sum_at_least(200), requires=requires), proof)
+        self.rejected(fixture(arity=2, body=with_sum_at_least(201), requires=requires), proof)
+
     def test_integer_negation_reverses_bounds_and_preserves_abs(self):
         def requires(operator, bound):
             return {

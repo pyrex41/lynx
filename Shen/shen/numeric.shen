@@ -161,7 +161,24 @@
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
   [ev-add [ev-int Offset] Value] Cut Context ->
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
+  [ev-add Left Right] Cut Context ->
+    (if (and (= (sn.integer-expression-cut Left "0" Context) at-least)
+             (= (sn.integer-expression-cut Right Cut Context) at-least))
+      at-least
+      (sn.sum-cut-from-bounds Left Right Cut Context Context))
   _ _ _ -> unknown)
+
+\\ An established lower bound l on the left reduces the right-hand
+\\ obligation to Cut - l. Try only bounds supplied by checked branches.
+(define sn.sum-cut-from-bounds
+  _ _ _ _ [] -> unknown
+  Left Right Cut Context [[integer-bound _ Lower at-least] | More] ->
+    (if (and (= (sn.integer-expression-cut Left Lower Context) at-least)
+             (= (sn.integer-expression-cut Right (sn.add-signed Cut (sn.negate Lower)) Context) at-least))
+      at-least
+      (sn.sum-cut-from-bounds Left Right Cut Context More))
+  Left Right Cut Context [_ | More] ->
+    (sn.sum-cut-from-bounds Left Right Cut Context More))
 
 \\ Two integer expressions are ordered when a checked cut separates them.
 (define sn.refined-integer-order

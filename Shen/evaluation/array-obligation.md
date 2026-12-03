@@ -126,3 +126,12 @@ Once these are available, use the direct-worker bridge to prove the recursive
 growth relation and its tracked-path lookup, with an independent wrong-child
 mutation. Then connect that checked relation to `set/3` and the original law;
 the scratch module by itself does not supply this connection.
+
+The direct-worker probe now also states the generic positive-depth
+`set_leaf_1` step using the exact expression `(I bsr S) band 15`, the recursive
+call at `S - 4`, and the corresponding one-based `setelement`. It separately
+states `0 <= digit < 16` for arbitrary integer `I` and `S`, and includes a
+wrong-child mutation. **All three currently reject normalization**. In
+particular, the recursive call in that statement is not yet a checked
+induction premise and the range has not been proven. This keeps the intended
+interface executable without presenting a failed certificate as progress.

@@ -53,7 +53,8 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     source = """
     -module(shen_array_worker_symbolic).
     -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3,
-             leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3]).
+             leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3,
+             step_guard/3, step/3, step_wrong/3, range_guard/3, range/3]).
     guard(I, S, _) -> I < (1 bsl (S + 4)).
     base(I, S, Tree) ->
       shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
@@ -70,6 +71,23 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= Tree.
     leaf_direct_wrong(I, S, Tree) ->
       shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= {Tree}.
+    step_guard(I, S, _) -> is_integer(I) andalso is_integer(S) andalso S > 0.
+    range_guard(I, S, _) -> is_integer(I) andalso is_integer(S).
+    range(I, S, _) ->
+      Digit = (I bsr S) band 15,
+      Digit >= 0 andalso Digit < 16.
+    step(I, S, Tree) ->
+      Child = shen_otp_array_workers:set_leaf_1(I, S - 4, Tree),
+      Digit = (I bsr S) band 15,
+      Expected = setelement(Digit + 1,
+        {[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]}, Child),
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= Expected.
+    step_wrong(I, S, Tree) ->
+      Child = shen_otp_array_workers:set_leaf_1(I, S - 4, Tree),
+      Digit = (I bsr S) band 15,
+      Expected = setelement(Digit + 2,
+        {[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]}, Child),
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= Expected.
     """
     path = Path.join(context.tmp_dir, "shen_array_worker_symbolic.erl")
     File.write!(path, source)
@@ -117,5 +135,16 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     }
     reports = Lynx.verify(beam, [direct_wrong], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    for {name, requirement} <- [range: :range_guard, step: :step_guard, step_wrong: :step_guard] do
+      obligation = %{
+        name: {name, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+        requires: requirement,
+        ensures: name,
+        proof: "(normalize)"
+      }
+      reports = Lynx.verify(beam, [obligation], backend: :shen, cache: false)
+      assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    end
   end
 end

@@ -365,14 +365,12 @@ version upgrade alone did not establish a material speed improvement.
 
 ## Remaining work
 
-An engineering estimate is **about 80% remaining**, with a **75–90% range**,
-for full Lynx functionality and comparable proof assurance. This is a judgment
-by work package, not a measured fraction derived from 42 runtime entrypoints.
-The original frontend integration and current pure runtime slice are working.
-The remaining gaps include broader recursive proofs, higher-order and term
-coverage, state and concurrency, remaining runtime libraries, and executable
-refinement for the Shen checker. The 42-entrypoint estimate and
-`evaluation/audit/coverage-v2.json` describe the earlier port milestone.
+Shen can check the supported fragments without Lean, but does not yet cover
+all original Lynx laws. Open milestones include the general OTP sequence,
+zip/unzip, queue split, array update, and symbolic codec laws. The concurrency
+certificates cover specific closed programs. General process races, positive
+timer semantics, and an end-to-end proof linking the shipped checker to the
+runtime model remain open.
 
 ## Trust boundary
 

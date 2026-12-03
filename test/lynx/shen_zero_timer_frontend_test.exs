@@ -12,7 +12,7 @@ defmodule Lynx.ShenZeroTimerFrontendTest do
   test "OTP Core frontend preserves the captured zero-delay timer shape", context do
     {module, beam} = compile_fixture(@fixture)
     {:module, ^module} = :code.load_binary(module, String.to_charlist(@fixture), beam)
-    assert apply(module, :run, []) === true
+    assert Task.await(Task.async(fn -> apply(module, :run, []) end)) === true
 
     request_dir = Path.join(context.tmp_dir, "zero-timer-request")
 
@@ -29,7 +29,15 @@ defmodule Lynx.ShenZeroTimerFrontendTest do
     expected = @captured |> File.read!() |> JSON.decode!()
 
     assert comparable_files(request["files"]) == comparable_files(expected["files"])
-    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+           inspect(reports, pretty: true)
+
+    ensures = %{name: {:timer_roundtrip, []}, ensures: :run, proof: "(zero-timer-roundtrip)"}
+    all_runs = Lynx.verify(beam, [ensures], backend: :shen, cache: false)
+
+    assert all_runs != [] and Enum.all?(all_runs, &(&1.status == :ok)),
+           inspect(all_runs, pretty: true)
 
     changed_source = Path.join(context.tmp_dir, "zero_timer_changed.erl")
 

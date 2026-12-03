@@ -315,11 +315,10 @@ its source modules and failed at its theorem; parser/setup rejection was not
 counted as semantic agreement. Four true arithmetic laws rejected by the
 original four-primitive backend now pass.
 
-The clean Debian arm64 build at `b3bbd6e` ran without Lean or Lake using the
+The clean Debian arm64 build at `6414e51` ran without Lean or Lake using the
 default pins (OTP 27.3.4.1 and Elixir 1.18.4). The host verification suite
-passed 331 Python tests; the native suite passed 81 kernel tests, four
-protocol tests, four closed-root law tests, and three tuple-field induction
-tests, along with their live frontend runs. Example skips identify laws or
+passed 349 Python tests; the native suite passed 99 Python tests, along with
+the live frontend runs. Example skips identify laws or
 OTP/Elixir functions that the selected backend or runtime does not yet support.
 
 The tests include exact large integers, large source identifiers, lexical

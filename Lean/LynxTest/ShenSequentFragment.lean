@@ -160,6 +160,54 @@ theorem check_sound (validate : Validator) (interpret : Nat → Prop)
   | conjIntro _ _ ih₁ ih₂ => exact ⟨ih₁ assumptions, ih₂ assumptions⟩
   | sealed accepted => exact seal_sound _ _ _ accepted assumptions
 
+/-- The source proof uses membership rather than positional hypotheses. Each
+    leaf token stands for an exact source goal and the proof for that goal. -/
+inductive SourceProof where
+  | hypothesis
+  | intro : SourceProof → SourceProof
+  | both : SourceProof → SourceProof → SourceProof
+  | leaf : Nat → SourceProof
+
+def checkSource (validate : Validator) : Context → Formula → SourceProof → Bool
+  | Γ, A, .hypothesis => decide (A ∈ Γ)
+  | Γ, .imp A B, .intro p => checkSource validate (A :: Γ) B p
+  | _, _, .intro _ => false
+  | Γ, .conj A B, .both p q => checkSource validate Γ A p && checkSource validate Γ B q
+  | _, _, .both _ _ => false
+  | Γ, A, .leaf token => validate token Γ A
+
+private def findHypothesis (goal : Formula) : Context → Certificate
+  | [] => .assumption
+  | head :: tail =>
+      if goal = head then .assumption else .there (findHypothesis goal tail)
+
+private theorem check_findHypothesis (validate : Validator) (A : Formula) (Γ : Context) :
+    check validate Γ A (findHypothesis A Γ) = decide (A ∈ Γ) := by
+  induction Γ with
+  | nil => rfl
+  | cons head tail ih =>
+    by_cases h : A = head
+    · simp [h, findHypothesis, check]
+    · simp [h, findHypothesis, check, ih]
+
+def elaborate : Context → Formula → SourceProof → Certificate
+  | Γ, A, .hypothesis => findHypothesis A Γ
+  | Γ, .imp A B, .intro p => .impIntro (elaborate (A :: Γ) B p)
+  | _, _, .intro _ => .impIntro .assumption
+  | Γ, .conj A B, .both p q => .conjIntro (elaborate Γ A p) (elaborate Γ B q)
+  | _, _, .both _ _ => .conjIntro .assumption .assumption
+  | _, _, .leaf token => .sealed token
+
+/-- Positional lookup and logical elaboration preserve the decision, using
+    the identical ordered context and goal every time a leaf is checked. -/
+theorem check_elaborate (validate : Validator) (Γ : Context) (A : Formula) (p : SourceProof) :
+    check validate Γ A (elaborate Γ A p) = checkSource validate Γ A p := by
+  induction p generalizing Γ A with
+  | hypothesis => simpa only [elaborate, checkSource] using check_findHypothesis validate A Γ
+  | intro p ih => cases A <;> simp [elaborate, check, checkSource, ih]
+  | both p q ihp ihq => cases A <;> simp [elaborate, check, checkSource, ihp, ihq]
+  | leaf => simp [elaborate, check, checkSource]
+
 example : check rejectSeals [] (.imp (.atom 0) (.conj (.atom 0) (.atom 0)))
     (.impIntro (.conjIntro .assumption .assumption)) = true := by decide
 
@@ -192,5 +240,6 @@ example : Derivation (fun s Γ A => s = 7 ∧ Γ = [] ∧ A = .atom 3)
 
 #print axioms check_iff_derivation
 #print axioms check_sound
+#print axioms check_elaborate
 
 end ShenSequentFragment

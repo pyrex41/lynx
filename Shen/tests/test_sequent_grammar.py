@@ -1,6 +1,7 @@
 """Focused Shen-YACC smoke test for the inert sequent surface grammar."""
 
 import os
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -49,6 +50,30 @@ class SequentGrammarTest(unittest.TestCase):
                 diagnostic = (failed.stdout + failed.stderr).lower()
                 self.assertTrue("syntax error" in diagnostic or "parse failure" in diagnostic,
                                 diagnostic)
+
+    @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
+    def test_unprocessed_reader_keeps_certificate_source_inert(self):
+        source = ROOT / "Shen/evaluation/sequent/grammar.shen"
+        command = [str(HOST), "eval", "-q", "-l", str(source)]
+        for text, accepted in (
+            ("(intro (hyp))", True),
+            ("(hyp) (hyp)", False),
+            ("(both (hyp)", False),
+            ("(set sequent.sentinel true)", False),
+            ("'((hyp))", False),
+        ):
+            with self.subTest(text=text):
+                expression = (
+                    "(do (set sequent.sentinel false) "
+                    f"(let Result (trap-error (do (parse-sequent-source {json.dumps(text)}) accepted) "
+                    "                        (/. Error rejected)) "
+                    "  (do (set *hush* false) (pr [Result (value sequent.sentinel)]))))"
+                )
+                result = subprocess.run(command + ["-e", expression],
+                                        text=True, capture_output=True, timeout=20)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                verdict = "accepted" if accepted else "rejected"
+                self.assertEqual(result.stdout.strip().splitlines()[-1], f"[{verdict} false]")
 
 
 if __name__ == "__main__":

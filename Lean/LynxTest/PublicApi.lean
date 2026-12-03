@@ -28,6 +28,8 @@ public import Lynx.Shen.ShenBitstringInduction
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.ReplayAdapter
 public import Lynx.Shen.ClosedReachesBinding
+public import Lynx.Shen.DictionaryRoundtrip
+public import Lynx.Shen.ShenSingleRootAllRuns
 public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1154,6 +1156,9 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.DictionaryOrders.Projection.keysMatching",
   "Lynx.Shen.DictionaryOrders.encode",
   "Lynx.Shen.DictionaryOrders.project",
+  "Lynx.Shen.DictionaryRoundtrip.eraseGet",
+  "Lynx.Shen.DictionaryRoundtrip.observe",
+  "Lynx.Shen.DictionaryRoundtrip.putGet",
   "Lynx.Shen.Evaluation",
   "Lynx.Shen.Evaluation.blocked",
   "Lynx.Shen.Evaluation.didReturn",
@@ -1699,6 +1704,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SendRuleSpec.instReprPlan",
   "Lynx.Shen.SendRuleSpec.instReprQueueExpr",
   "Lynx.Shen.ShenBitstringInduction.Aligned",
+  "Lynx.Shen.ShenSingleRootAllRuns.acceptsTrue",
   "Lynx.Shen.SingleRootCore.Core",
   "Lynx.Shen.SingleRootCore.Core.atom",
   "Lynx.Shen.SingleRootCore.Core.bind",

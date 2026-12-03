@@ -79,6 +79,9 @@ import LynxTest.ShenReplayTransportTrace
 import LynxTest.ShenReplayDriverCoverage
 import LynxTest.ShenReplayAdapter
 import LynxTest.ClosedReachesBinding
+import LynxTest.ClosedTrueGeneratedAudit
+import LynxTest.ShenDictionaryRoundtrip
+import Lynx.Shen.ShenSingleRootAllRuns
 import LynxTest.ShenSchedulerCompleteness
 import LynxTest.ShenSchedulerWalk
 import LynxTest.ShenKnownComparison

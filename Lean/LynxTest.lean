@@ -76,3 +76,4 @@ import LynxTest.ShenReplayTransport
 import LynxTest.ShenReplayTransportUtf8
 import LynxTest.ShenReplayTransportDriver
 import LynxTest.ShenReplayTransportTrace
+import LynxTest.ShenSchedulerCompleteness

@@ -21,6 +21,7 @@ public import Lynx.Shen.GeneratedSourceReplay
 public import Lynx.Shen.GeneratedInvalidDriver
 public import Lynx.Shen.CoreValueArity
 public import Lynx.Shen.ReplayTransportTrace
+public import Lynx.Shen.SchedulerCompleteness
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1553,6 +1554,9 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.RootStepSpec.instDecidableEqRule",
   "Lynx.Shen.RootStepSpec.instReprRule",
   "Lynx.Shen.RootStepSpec.run",
+  "Lynx.Shen.SchedulerCompleteness.Run",
+  "Lynx.Shen.SchedulerCompleteness.check",
+  "Lynx.Shen.SchedulerCompleteness.good",
   "Lynx.Shen.ScopedReturnFacts.Call",
   "Lynx.Shen.ScopedReturnFacts.Call.arguments",
   "Lynx.Shen.ScopedReturnFacts.Call.functionName",

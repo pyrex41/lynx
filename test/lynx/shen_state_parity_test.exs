@@ -35,6 +35,7 @@ defmodule Lynx.ShenStateParityTest do
       """)
 
     otp = isolated_apply(module, :observe, [])
+
     assert otp == {
              :undefined,
              [:key],
@@ -50,11 +51,12 @@ defmodule Lynx.ShenStateParityTest do
 
     law = %{name: {:state_semantics, []}, ensures: :ensures, proof: "(normalize)"}
     opts = [backend: :shen, cache: false]
-    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert [%{status: :ok} | _] = reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok))
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
   end
 
-  test "a conditional dictionary law keeps its predicate and rejects a false certificate" do
+  test "a conditional state example agrees with OTP and proves its input bound" do
     {module, beam} =
       compile_elixir("""
       def requires(value), do: is_integer(value) and value >= 0
@@ -79,13 +81,19 @@ defmodule Lynx.ShenStateParityTest do
       name: {:dictionary_roundtrip, [Lynx.var(:value)]},
       requires: :requires,
       ensures: :law,
-      proof: ~s|(cases-integer "value" (cases-integer-bound "value" "0" (vacuous) (normalize)) (vacuous))|
+      proof:
+        ~s|(cases-integer "value" (cases-integer-bound "value" "0" (vacuous) (normalize)) (vacuous))|
     }
 
     opts = [backend: :shen, cache: false]
-    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert [%{status: :ok} | _] = reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok))
     assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
-    assert Enum.any?(Lynx.verify(beam, [Map.delete(law, :requires)], opts), &(&1.status == :error))
+
+    assert Enum.any?(
+             Lynx.verify(beam, [Map.delete(law, :requires)], opts),
+             &(&1.status == :error)
+           )
   end
 
   defp isolated_apply(module, function, args) do

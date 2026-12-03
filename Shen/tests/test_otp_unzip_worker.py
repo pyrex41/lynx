@@ -335,6 +335,105 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_original_reverse_one_total_on_proper_lists(self):
         self.reverse_one_certificate()
 
+    def test_first_projection_independent_of_second_accumulator(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        fs = '[' + ' '.join(map(data, files)) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        tup = lambda x, y: f'[ev-tuple [{x} {y}]]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], '[ev-atom "true"]')
+        pairs = lambda x: call("Elixir.ListsProofsTest", "pair_list", [x], '[ev-atom "true"]')
+        rev = lambda x, y: call("Erlang.lists", "reverse", [x], y)
+        unzip = lambda xs, a, b, out: call("Erlang.lists", "unzip", [xs, a, b], out)
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        implies = lambda p, q: f'[implies {p} {q}]'
+        conj = lambda p, q: f'[and {p} {q}]'
+        rev_total = all_("z", implies(proper(v("z")), ex("r", rev(v("z"), v("r")))))
+        relation = lambda xs, a, b, c: ex("l", ex("r", ex("s", conj(
+            unzip(xs, a, b, tup(v("l"), v("r"))),
+            unzip(xs, a, c, tup(v("l"), v("s")))))))
+        accumulators = lambda xs: all_("a", all_("b", all_("c",
+            implies(proper(v("a")), implies(proper(v("b")), implies(proper(v("c")),
+                    relation(xs, v("a"), v("b"), v("c"))))))))
+        motive = lambda xs: implies(pairs(xs), accumulators(xs))
+        general = all_("xs", motive(v("xs")))
+
+        def get_reverse(arg):
+            e = ex("r", rev(arg, v("r")))
+            p = (f'[apply {proper(arg)} [forall-elim {rev_total} {arg} [hypothesis]] '
+                 f'[hypothesis]]')
+            return e, p
+
+        ra, pa = get_reverse(v("aa"))
+        rb, pb = get_reverse(v("bb"))
+        rc, pc = get_reverse(v("cc"))
+        fa, fb, fc = rev(v("aa"), v("va")), rev(v("bb"), v("vb")), rev(v("cc"), v("vc"))
+        build_base = (f'[exists-intro {v("va")} [exists-intro {v("vb")} [exists-intro {v("vc")} '
+                      f'[with-fact {fa} [hypothesis] [with-fact {fb} [hypothesis] '
+                      f'[with-fact {fc} [hypothesis] [and-intro [evaluate-known] [evaluate-known]]]]]]]]')
+        nil = (f'[intro [forall-intro "aa" [forall-intro "bb" [forall-intro "cc" [intro [intro [intro '
+               f'[exists-elim {ra} "va" {pa} [exists-elim {rb} "vb" {pb} '
+               f'[exists-elim {rc} "vc" {pc} {build_base}]]]]]]]]]]')
+
+        tail = v("tail")
+        ca, cb, cc = cons(v("x"), v("aa")), cons(v("y"), v("bb")), cons(v("y"), v("cc"))
+        ih = (f'[forall-elim-many {accumulators(tail)} [{ca} {cb} {cc}] '
+              f'[apply {pairs(tail)} [hypothesis] [pair-list-predicate-tail]]]')
+        present = lambda name: f'[with-fact {proper(v(name))} [hypothesis] [evaluate-known]]'
+        rec = (f'[apply {proper(cc)} [apply {proper(cb)} [apply {proper(ca)} {ih} '
+               f'{present("aa")}] {present("bb")}] {present("cc")}]')
+        e1 = relation(tail, ca, cb, cc)
+        e2 = ex("r", ex("s", conj(
+            unzip(tail, ca, cb, tup(v("vl"), v("r"))),
+            unzip(tail, ca, cc, tup(v("vl"), v("s"))))))
+        e3 = ex("s", conj(unzip(tail, ca, cb, tup(v("vl"), v("vr"))),
+                           unzip(tail, ca, cc, tup(v("vl"), v("s")))))
+        f1 = unzip(tail, ca, cb, tup(v("vl"), v("vr")))
+        f2 = unzip(tail, ca, cc, tup(v("vl"), v("vs")))
+        build = (f'[exists-intro {v("vl")} [exists-intro {v("vr")} [exists-intro {v("vs")} '
+                 f'[with-fact {f1} [and-left {f2} [hypothesis]] '
+                 f'[with-fact {f2} [and-right {f1} [hypothesis]] '
+                 f'[and-intro [evaluate-known] [evaluate-known]]]]]]]')
+        pair_case = (f'[intro [forall-intro "aa" [forall-intro "bb" [forall-intro "cc" [intro [intro [intro '
+                     f'[exists-elim {e1} "vl" {rec} [exists-elim {e2} "vr" [hypothesis] '
+                     f'[exists-elim {e3} "vs" [hypothesis] {build}]]]]]]]]]]')
+        step = f'[cases-pair "head" "x" "y" {pair_case} [vacuous]]'
+        induction = f'[induct-list "head" "tail" {nil} {step} [vacuous]]'
+        conditional = implies(rev_total, general)
+        self.check(f'(sj.check-context {fs} [validated-calls] [] [{rev_total}] '
+                   f'{motive("[ev-nil]")} {nil})', 'true')
+        pair_head = tup(v("x"), v("y"))
+        self.check(f'(sj.check-context {fs} [validated-calls] '
+                   f'[["x" bound] ["y" bound] ["tail" bound]] [{motive(tail)} {rev_total}] '
+                   f'{motive(cons(pair_head, tail))} {pair_case})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["head" bound] ["tail" bound]] '
+                   f'[{motive(tail)} {rev_total}] {motive(cons(v("head"), tail))} {step})', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] {conditional} [intro {induction}])', 'true')
+
+        _, reverse_one, reverse_one_proof = self.reverse_one_certificate()
+        source = ex("out", rev(v("z1"), v("out")))
+        obtain = (f'[apply {proper(v("z1"))} [forall-elim {reverse_one} {v("z1")} '
+                  f'[hypothesis]] [hypothesis]]')
+        discharge = (f'[forall-intro "z1" [intro [exists-elim {source} "r1" {obtain} '
+                     f'[exists-intro {v("r1")} [hypothesis]]]]]')
+        proof = (f'[with-aux {reverse_one} {reverse_one_proof} '
+                 f'[apply {rev_total} [intro {induction}] {discharge}]]')
+        self.check(f'(sj.check {fs} [validated-calls] {general} {proof})', 'true')
+        mutated = general.replace(tup(v("l"), v("s")), tup(v("s"), v("l")))
+        self.assertNotEqual(general, mutated)
+        self.check(f'(sj.check {fs} [validated-calls] {mutated} {proof})', 'false')
+
+        # Concrete counterexample to that mutation: one pair has unequal fields.
+        example = cons(tup('[ev-atom "first"]', '[ev-atom "second"]'), '[ev-nil]')
+        first_list = cons('[ev-atom "first"]', '[ev-nil]')
+        second_list = cons('[ev-atom "second"]', '[ev-nil]')
+        expected = unzip(example, '[ev-nil]', '[ev-nil]', tup(first_list, second_list))
+        wrong = unzip(example, '[ev-nil]', '[ev-nil]', tup(second_list, first_list))
+        self.check(f'(sj.check {fs} [validated-calls] {expected} [evaluate-known])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] {wrong} [evaluate-known])', 'false')
+
 
 if __name__ == "__main__":
     unittest.main()

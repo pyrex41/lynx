@@ -92,6 +92,17 @@ to any exact symbolic tail; it retains the same checked predicate control
 flow and requires the whole cons to have a checked true return. Direct tests
 also reject an incorrect tail and a false whole-cons premise.
 
+`test_first_projection_independent_of_second_accumulator` proves a further
+unconditional relational theorem by induction over the original `pair_list`
+guard: for arbitrary proper-list accumulators, changing only the second
+accumulator leaves the worker's first output field unchanged. Both worker
+calls are checked against the actual OTP translation and produce scoped tuple
+witnesses; the proof discharges reverse totality. A mutation requiring the
+first field of one result to equal the second field of the other is false:
+a singleton pair of distinct atoms with empty accumulators is a concrete
+counterexample. This independence result does not characterize the first
+field as append/reverse of a projection, and neither roundtrip law is proved.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

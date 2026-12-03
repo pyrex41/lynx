@@ -7,30 +7,40 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
 
   @tag :tmp_dir
   test "exported signed division contract and false sign mutation", context do
+    source = Path.expand("../../examples/elixir/integer.exs", __DIR__)
+    {:__block__, _, declarations} = Code.string_to_quoted!(File.read!(source), file: source)
+
+    {:defmodule, _, [_, [do: {:__block__, _, body}]]} =
+      Enum.find(
+        declarations,
+        &match?({:defmodule, _, [{:__aliases__, _, [:IntegerSignedDivisionProofsTest]}, _]}, &1)
+      )
+
+    helpers =
+      for {:def, _, [{name, _, _}, _]} = helper <- body,
+          name in [
+            :division_contract,
+            :division_reconstructs,
+            :ceil_is_dual,
+            :remainder_in_bounds
+          ],
+          do: helper
+
+    {:laws, _, ["Integer division", [do: {:law, _, [_, original]}]]} =
+      Enum.find(body, &match?({:laws, _, ["Integer division", _]}, &1))
+
+    assumes = Keyword.fetch!(original, :requires)
+    expects = Keyword.fetch!(original, :expects)
+
     [{_, beam}] =
       Code.compile_string("""
       defmodule LynxIntegerDivisionAdapterFixture do
         @compile :debug_info
-        def requires(dividend, divisor),
-          do: is_integer(dividend) and is_integer(divisor) and divisor !== 0
-        def division_reconstructs(dividend, divisor),
-          do: Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend
+        def requires(dividend, divisor), do: #{Macro.to_string(assumes)}
+        def original_ensures(dividend, divisor), do: #{Macro.to_string(expects)}
+        #{Macro.to_string({:__block__, [], helpers})}
         def false_reconstruction(dividend, divisor),
           do: Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend + 1
-        def division_contract(dividend, divisor) do
-          division_reconstructs(dividend, divisor) and
-            ceil_is_dual(dividend, divisor) and
-            remainder_in_bounds(Integer.mod(dividend, divisor), divisor)
-        end
-        def ceil_is_dual(dividend, divisor),
-          do: Integer.ceil_div(dividend, divisor) === -Integer.floor_div(-dividend, divisor)
-        def remainder_in_bounds(remainder, divisor) do
-          if divisor > 0 do
-            remainder >= 0 and remainder < divisor
-          else
-            remainder > divisor and remainder <= 0
-          end
-        end
         def false_division_contract(dividend, divisor) do
           division_reconstructs(dividend, divisor) and
             ceil_is_dual(dividend, divisor) and
@@ -94,16 +104,11 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
 
     assert Enum.any?(rejected, &(&1.status == :error)), inspect(rejected, pretty: true)
 
-    negative = ~s|(cases-remainder-bound "dividend" "divisor" "0" (normalize) (normalize))|
-    nonnegative = ~s|(cases-integer-bound "dividend" "1" (normalize) (cases-remainder-bound "dividend" "divisor" "1" (normalize) (normalize)))|
-    split = ~s|(cases-integer-sign "dividend" #{negative} #{nonnegative})|
-
     reconstruct = %{
       law
       | name: {:division_reconstructs, [Lynx.var(:dividend), Lynx.var(:divisor)]},
         ensures: :division_reconstructs,
-        proof:
-          ~s|(cases-integer "dividend" (cases-integer "divisor" (cases-integer-bound "divisor" "0" #{split} (cases-integer-bound "divisor" "1" (vacuous) #{split})) (vacuous)) (vacuous))|
+        proof: File.read!(Path.expand("../../Shen/proofs/integer_signed_division.sexp", __DIR__))
     }
 
     reconstruction =
@@ -148,17 +153,39 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
       )
 
     assert Enum.any?(rejected_mismatch, &(&1.status == :error))
-    contract = %{reconstruct |
-      name: {:signed_division_contract, [Lynx.var(:dividend), Lynx.var(:divisor)]},
-      ensures: :division_contract}
-    contract_result = Lynx.verify(beam, [contract], backend: :shen, cache: false,
-      debug_dir: Path.join(context.tmp_dir, "contract"))
-    assert Enum.all?(contract_result, &(&1.status == :ok)), inspect(contract_result, pretty: true)
-    false_contract = %{contract |
-      name: {:false_sign_contract, [Lynx.var(:dividend), Lynx.var(:divisor)]},
-      ensures: :false_division_contract}
-    rejected_sign = Lynx.verify(beam, [false_contract], backend: :shen, cache: false,
-      debug_dir: Path.join(context.tmp_dir, "false-sign"))
-    assert Enum.any?(rejected_sign, &(&1.status == :error)), inspect(rejected_sign, pretty: true)
+
+    if function_exported?(Code.ensure_loaded!(Integer), :ceil_div, 2) do
+      contract = %{
+        reconstruct
+        | name: {:signed_division_contract, [Lynx.var(:dividend), Lynx.var(:divisor)]},
+          ensures: :original_ensures
+      }
+
+      contract_result =
+        Lynx.verify(beam, [contract],
+          backend: :shen,
+          cache: false,
+          debug_dir: Path.join(context.tmp_dir, "contract")
+        )
+
+      assert contract_result != [] and Enum.all?(contract_result, &(&1.status == :ok)),
+             inspect(contract_result, pretty: true)
+
+      false_contract = %{
+        contract
+        | name: {:false_sign_contract, [Lynx.var(:dividend), Lynx.var(:divisor)]},
+          ensures: :false_division_contract
+      }
+
+      rejected_sign =
+        Lynx.verify(beam, [false_contract],
+          backend: :shen,
+          cache: false,
+          debug_dir: Path.join(context.tmp_dir, "false-sign")
+        )
+
+      assert Enum.any?(rejected_sign, &(&1.status == :error)),
+             inspect(rejected_sign, pretty: true)
+    end
   end
 end

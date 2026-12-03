@@ -1,37 +1,15 @@
 # LYNX_DEBUG=lean LYNX_CACHE=0 mix run examples/elixir/integer.exs
-# LYNX_BACKEND=shen mix run examples/elixir/integer.exs  # zero-divisor law
+# LYNX_BACKEND=shen mix run examples/elixir/integer.exs  # signed and zero-divisor laws
 # Prove the installed Integer module, translated from BEAM debug information.
 # Checked against Elixir 1.21.0-dev (f6478e5), Erlang/OTP 29.1.2.
 # Source reference: ../elixir/lib/elixir/lib/integer.ex.
 # These proofs depend on implementation details; rerun after Elixir upgrades.
 ExUnit.start()
 
-defmodule IntegerProofsTest do
+defmodule IntegerDigitsProofsTest do
   use ExUnit.Case, async: true
   use Lynx.Case
   @moduletag skip: System.get_env("LYNX_BACKEND") == "shen"
-  require Integer
-
-  def division_contract(dividend, divisor) do
-    division_reconstructs(dividend, divisor) and
-      ceil_is_dual(dividend, divisor) and
-      remainder_in_bounds(Integer.mod(dividend, divisor), divisor)
-  end
-
-  def division_reconstructs(dividend, divisor),
-    do:
-      Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend
-
-  def ceil_is_dual(dividend, divisor),
-    do: Integer.ceil_div(dividend, divisor) === -Integer.floor_div(-dividend, divisor)
-
-  def remainder_in_bounds(remainder, divisor) do
-    if divisor > 0 do
-      remainder >= 0 and remainder < divisor
-    else
-      remainder > divisor and remainder <= 0
-    end
-  end
 
   laws "Integer digits" do
     cutoff &ArgumentError.exception/1
@@ -109,94 +87,136 @@ defmodule IntegerProofsTest do
           baseValid, zero, returned, proper, result, Erlang.erlang.«=:=/2»]
       """
   end
+end
+
+defmodule IntegerSignedDivisionProofsTest do
+  use ExUnit.Case, async: true
+  @backend if System.get_env("LYNX_BACKEND") == "shen", do: :shen, else: :lean
+  use Lynx.Case, backend: @backend
+
+  @moduletag skip:
+               @backend == :shen and
+                 not function_exported?(Code.ensure_loaded!(Integer), :ceil_div, 2)
+
+  def division_contract(dividend, divisor) do
+    division_reconstructs(dividend, divisor) and
+      ceil_is_dual(dividend, divisor) and
+      remainder_in_bounds(Integer.mod(dividend, divisor), divisor)
+  end
+
+  def division_reconstructs(dividend, divisor),
+    do:
+      Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend
+
+  def ceil_is_dual(dividend, divisor),
+    do: Integer.ceil_div(dividend, divisor) === -Integer.floor_div(-dividend, divisor)
+
+  def remainder_in_bounds(remainder, divisor) do
+    if divisor > 0 do
+      remainder >= 0 and remainder < divisor
+    else
+      remainder > divisor and remainder <= 0
+    end
+  end
 
   laws "Integer division" do
     law signed_division_contract(dividend, divisor),
       requires: is_integer(dividend) and is_integer(divisor) and divisor !== 0,
       expects: division_contract(dividend, divisor),
-      proof: ~LEAN"""
-      cases dividend <;> simp [«signed_division_contract:requires/2»,
-        Erlang.erlang.«is_integer/1»] at requires
-      rename_i a
-      cases divisor <;> simp [Erlang.erlang.«=/=/2»] at requires
-      rename_i b
-      have nonzero : b ≠ 0 := by simpa using requires
-      have sign : b.sign = if b < 0 then -1 else 1 := by
-        by_cases negative : b < 0
-        · simp [negative, Int.sign_eq_neg_one_of_neg negative]
-        · simp [negative, Int.sign_eq_one_of_pos (show 0 < b by omega)]
-      have floor (a : Int) : Elixir.Integer.«floor_div/2» (.integer a) (.integer b) =
-          .ok (.integer (a.fdiv b)) := by
-        have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
-        by_cases aNeg : a < 0 <;> by_cases bNeg : b < 0 <;> by_cases zero : a.tmod b = 0 <;>
-          simp [Elixir.Integer.«floor_div/2», Erlang.erlang.«xor/2»,
-            Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«/=/2»,
-            nonzero, aNeg, bNeg, zero, Int.fdiv_eq_tdiv, divisible,
-            show (0 ≤ a) ↔ ¬ a < 0 by omega, show (0 ≤ b) ↔ ¬ b < 0 by omega,
-            sign]
-      have modulo : Elixir.Integer.«mod/2» (.integer a) (.integer b) =
-          .ok (.integer (a.fmod b)) := by
-        have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
-        by_cases aSign : 0 ≤ a
-        · have remSign := Int.tmod_nonneg b aSign
-          by_cases bSign : 0 ≤ b
-          · have product : ¬ a.tmod b * b < 0 := by
-              have := Int.mul_nonneg remSign bSign
-              omega
-            simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-              Int.fmod_eq_tmod, aSign, bSign, product]
-          · have bNeg : b < 0 := by omega
-            by_cases zero : a.tmod b = 0
-            · simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-                Int.fmod_eq_tmod, zero, divisible]
-            · have product : a.tmod b * b < 0 := Int.mul_neg_of_pos_of_neg (by omega) bNeg
-              simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-                Int.fmod_eq_tmod, aSign, bSign, zero, divisible, product]
-        · have remSign : a.tmod b ≤ 0 := by
-            have := Int.tmod_nonneg b (show 0 ≤ -a by omega)
-            simpa using this
-          by_cases bSign : 0 ≤ b
-          · have bPos : 0 < b := by omega
-            by_cases zero : a.tmod b = 0
-            · simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-                Int.fmod_eq_tmod, zero, divisible]
-            · have product : a.tmod b * b < 0 := Int.mul_neg_of_neg_of_pos (by omega) bPos
-              simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-                Int.fmod_eq_tmod, aSign, bSign, zero, divisible, product,
-                Int.natAbs_of_nonneg bSign]
-          · have product : ¬ a.tmod b * b < 0 := by
-              have := Int.mul_nonneg_of_nonpos_of_nonpos remSign (show b ≤ 0 by omega)
-              omega
-            simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
-              Int.fmod_eq_tmod, aSign, bSign, product, Int.toNat_eq_zero.mpr (by omega : b ≤ 0)]
-      have ceil : Elixir.Integer.«ceil_div/2» (.integer a) (.integer b) =
-          .ok (.integer (-(-a).fdiv b)) := by
-        rw [Int.neg_fdiv, Int.fdiv_eq_tdiv]
-        have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
-        by_cases aNeg : a < 0 <;> by_cases bNeg : b < 0 <;> by_cases zero : a.tmod b = 0 <;>
-          simp [Elixir.Integer.«ceil_div/2», Erlang.erlang.«xor/2»,
-            Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«/=/2»,
-            nonzero, aNeg, bNeg, zero, divisible, sign,
-            show (0 ≤ a) ↔ ¬ a < 0 by omega, show (0 ≤ b) ↔ ¬ b < 0 by omega] <;> omega
-      have reconstruction := Int.fdiv_mul_add_fmod a b
-      by_cases positive : 0 < b
-      · have lo := Int.fmod_nonneg_of_pos a positive
-        have hi := Int.fmod_lt_of_pos a positive
-        simp [«signed_division_contract:ensures/2», «division_contract/2», «division_reconstructs/2»,
-          «ceil_is_dual/2», «remainder_in_bounds/2», Erlang.erlang.«-/1»,
-          Erlang.erlang.«>/2», Ordering.isGT_iff_eq_gt, Int.compare_eq_gt, floor,
-          modulo, ceil, reconstruction, positive, lo, hi, Erlang.erlang.«=:=/2»]
-      · have negative : b < 0 := by omega
-        have lo := Int.fmod_nonneg_of_pos (-a) (show 0 < -b by omega)
-        have hi := Int.fmod_lt_of_pos (-a) (show 0 < -b by omega)
-        rw [Int.neg_fmod_neg] at lo hi
-        simp [«signed_division_contract:ensures/2», «division_contract/2», «division_reconstructs/2»,
-          «ceil_is_dual/2», «remainder_in_bounds/2», Erlang.erlang.«-/1»,
-          Erlang.erlang.«>/2», Ordering.isGT_iff_eq_gt, Int.compare_eq_gt, floor,
-          modulo, ceil, reconstruction, positive, show b < a.fmod b by omega,
-          show a.fmod b ≤ 0 by omega, Erlang.erlang.«=:=/2»]
-      """
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../Shen/proofs/integer_signed_division.sexp", __DIR__)),
+          else: ~LEAN"""
+          cases dividend <;> simp [«signed_division_contract:requires/2»,
+            Erlang.erlang.«is_integer/1»] at requires
+          rename_i a
+          cases divisor <;> simp [Erlang.erlang.«=/=/2»] at requires
+          rename_i b
+          have nonzero : b ≠ 0 := by simpa using requires
+          have sign : b.sign = if b < 0 then -1 else 1 := by
+            by_cases negative : b < 0
+            · simp [negative, Int.sign_eq_neg_one_of_neg negative]
+            · simp [negative, Int.sign_eq_one_of_pos (show 0 < b by omega)]
+          have floor (a : Int) : Elixir.Integer.«floor_div/2» (.integer a) (.integer b) =
+              .ok (.integer (a.fdiv b)) := by
+            have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
+            by_cases aNeg : a < 0 <;> by_cases bNeg : b < 0 <;> by_cases zero : a.tmod b = 0 <;>
+              simp [Elixir.Integer.«floor_div/2», Erlang.erlang.«xor/2»,
+                Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«/=/2»,
+                nonzero, aNeg, bNeg, zero, Int.fdiv_eq_tdiv, divisible,
+                show (0 ≤ a) ↔ ¬ a < 0 by omega, show (0 ≤ b) ↔ ¬ b < 0 by omega,
+                sign]
+          have modulo : Elixir.Integer.«mod/2» (.integer a) (.integer b) =
+              .ok (.integer (a.fmod b)) := by
+            have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
+            by_cases aSign : 0 ≤ a
+            · have remSign := Int.tmod_nonneg b aSign
+              by_cases bSign : 0 ≤ b
+              · have product : ¬ a.tmod b * b < 0 := by
+                  have := Int.mul_nonneg remSign bSign
+                  omega
+                simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                  Int.fmod_eq_tmod, aSign, bSign, product]
+              · have bNeg : b < 0 := by omega
+                by_cases zero : a.tmod b = 0
+                · simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                    Int.fmod_eq_tmod, zero, divisible]
+                · have product : a.tmod b * b < 0 := Int.mul_neg_of_pos_of_neg (by omega) bNeg
+                  simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                    Int.fmod_eq_tmod, aSign, bSign, zero, divisible, product]
+            · have remSign : a.tmod b ≤ 0 := by
+                have := Int.tmod_nonneg b (show 0 ≤ -a by omega)
+                simpa using this
+              by_cases bSign : 0 ≤ b
+              · have bPos : 0 < b := by omega
+                by_cases zero : a.tmod b = 0
+                · simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                    Int.fmod_eq_tmod, zero, divisible]
+                · have product : a.tmod b * b < 0 := Int.mul_neg_of_neg_of_pos (by omega) bPos
+                  simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                    Int.fmod_eq_tmod, aSign, bSign, zero, divisible, product,
+                    Int.natAbs_of_nonneg bSign]
+              · have product : ¬ a.tmod b * b < 0 := by
+                  have := Int.mul_nonneg_of_nonpos_of_nonpos remSign (show b ≤ 0 by omega)
+                  omega
+                simp [Elixir.Integer.«mod/2», Erlang.erlang.«rem/2», nonzero,
+                  Int.fmod_eq_tmod, aSign, bSign, product, Int.toNat_eq_zero.mpr (by omega : b ≤ 0)]
+          have ceil : Elixir.Integer.«ceil_div/2» (.integer a) (.integer b) =
+              .ok (.integer (-(-a).fdiv b)) := by
+            rw [Int.neg_fdiv, Int.fdiv_eq_tdiv]
+            have divisible : b ∣ a ↔ a.tmod b = 0 := Int.dvd_iff_tmod_eq_zero
+            by_cases aNeg : a < 0 <;> by_cases bNeg : b < 0 <;> by_cases zero : a.tmod b = 0 <;>
+              simp [Elixir.Integer.«ceil_div/2», Erlang.erlang.«xor/2»,
+                Erlang.erlang.«rem/2», Erlang.erlang.«div/2», Erlang.erlang.«/=/2»,
+                nonzero, aNeg, bNeg, zero, divisible, sign,
+                show (0 ≤ a) ↔ ¬ a < 0 by omega, show (0 ≤ b) ↔ ¬ b < 0 by omega] <;> omega
+          have reconstruction := Int.fdiv_mul_add_fmod a b
+          by_cases positive : 0 < b
+          · have lo := Int.fmod_nonneg_of_pos a positive
+            have hi := Int.fmod_lt_of_pos a positive
+            simp [«signed_division_contract:ensures/2», «division_contract/2», «division_reconstructs/2»,
+              «ceil_is_dual/2», «remainder_in_bounds/2», Erlang.erlang.«-/1»,
+              Erlang.erlang.«>/2», Ordering.isGT_iff_eq_gt, Int.compare_eq_gt, floor,
+              modulo, ceil, reconstruction, positive, lo, hi, Erlang.erlang.«=:=/2»]
+          · have negative : b < 0 := by omega
+            have lo := Int.fmod_nonneg_of_pos (-a) (show 0 < -b by omega)
+            have hi := Int.fmod_lt_of_pos (-a) (show 0 < -b by omega)
+            rw [Int.neg_fmod_neg] at lo hi
+            simp [«signed_division_contract:ensures/2», «division_contract/2», «division_reconstructs/2»,
+              «ceil_is_dual/2», «remainder_in_bounds/2», Erlang.erlang.«-/1»,
+              Erlang.erlang.«>/2», Ordering.isGT_iff_eq_gt, Int.compare_eq_gt, floor,
+              modulo, ceil, reconstruction, positive, show b < a.fmod b by omega,
+              show a.fmod b ≤ 0 by omega, Erlang.erlang.«=:=/2»]
+          """
+        )
   end
+end
+
+defmodule IntegerProofsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+  @moduletag skip: System.get_env("LYNX_BACKEND") == "shen"
+  require Integer
 
   def divides(divisor, integer) do
     if divisor === 0, do: integer === 0, else: rem(integer, divisor) === 0

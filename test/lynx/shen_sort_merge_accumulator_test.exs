@@ -6,6 +6,61 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
   end
 
   @tag :tmp_dir
+  test "both translated merge worker base returns preserve symbolic accumulator length",
+       context do
+    [{_, beam}] =
+      Code.compile_string("""
+      defmodule Lynx.ShenMergeWorkerBaseProbe do
+        @compile :debug_info
+        def yes(x), do: :lists.merge([x], [x]) === [x, x]
+      end
+      """)
+
+    h = ~s|(ev-var "head")|
+    pending = ~s|(ev-var "pending")|
+    acc = ~s|(ev-var "acc")|
+    size = ~s|(ev-var "size")|
+    r1 = ~s|(ev-cons #{h} #{acc})|
+    r2 = ~s|(ev-cons #{h} (ev-cons #{pending} #{acc}))|
+    len = ~s|(returns "Erlang.erlang" "length" (#{acc}) #{size})|
+
+    one =
+      ~s|(and (returns "Erlang.lists" "merge2_1" ((ev-nil) #{h} (ev-nil) #{acc}) #{r1}) (returns "Erlang.erlang" "length" (#{r1}) (ev-add #{size} (ev-int "1"))))|
+
+    two =
+      ~s|(and (returns "Erlang.lists" "merge2_2" ((ev-nil) #{pending} (ev-nil) #{acc} #{h}) #{r2}) (returns "Erlang.erlang" "length" (#{r2}) (ev-add #{size} (ev-int "2"))))|
+
+    body =
+      ~s|(forall "head" (forall "pending" (forall "acc" (forall-integer "size" (implies #{len} (and #{one} #{two}))))))|
+
+    base_proof =
+      ~s|(forall-intro "head1" (forall-intro "pending1" (forall-intro "acc1" (forall-integer-intro "size1" (intro (with-list-length "acc1" (ev-var "size1") (hypothesis) (and-intro (and-intro (evaluate-known) (evaluate-known)) (and-intro (evaluate-known) (evaluate-known)))))))))|
+
+    proof = ~s|(returns (with-aux #{body} #{base_proof} (evaluate)))|
+    law = %{name: {:worker_bases, [Lynx.var(:x)]}, ensures: :yes, proof: proof}
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "worker-bases")]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    mutated =
+      String.replace(proof, ~s|(ev-add #{size} (ev-int "2"))|, ~s|(ev-add #{size} (ev-int "1"))|)
+
+    bad_reports =
+      Lynx.verify(
+        beam,
+        [%{law | proof: mutated}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "worker-bases-mutated"))
+      )
+
+    assert Enum.any?(bad_reports, &(&1.status == :error)), inspect(bad_reports, pretty: true)
+
+    host_acc = [:kept, :kept, 17]
+    assert length(:lists.reverse([], [:head | host_acc])) == length(host_acc) + 1
+    assert length(:lists.reverse([], [:head, :pending | host_acc])) == length(host_acc) + 2
+    refute length(:lists.reverse([], [:head, :pending | host_acc])) == length(host_acc) + 1
+  end
+
+  @tag :tmp_dir
   test "translated merge worker left branch follows its checked recursive return", context do
     [{_, beam}] =
       Code.compile_string("""

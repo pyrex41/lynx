@@ -146,6 +146,19 @@
                 (sj.derive-scoped Files Allowed
                   [[integer-bound Fresh "1" at-least] [Fresh integer] | Refinements]
                   [[induction-hypothesis Fresh Name Body] | Context] Facts
+                   (sj.substitute Name [ev-var Fresh] Body) Step)))))))
+  Files Allowed Refinements Context Facts
+    [forall-nonnegative-integer Name Body] [induct-nonnegative-integer-strong Fresh Base Step] ->
+    (and (sj.valid-proposition? Files [forall-nonnegative-integer Name Body] [])
+      (and (sj.name? Fresh)
+        (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
+          (and (sj.capture-free? Name [ev-int "0"] Body)
+            (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                   (sj.substitute Name [ev-int "0"] Body) Base)
+              (and (sj.capture-free? Name [ev-var Fresh] Body)
+                (sj.derive-scoped Files Allowed
+                  [[integer-bound Fresh "1" at-least] [Fresh integer] | Refinements]
+                  [[strong-induction-hypothesis Fresh Name Body] | Context] Facts
                   (sj.substitute Name [ev-var Fresh] Body) Step)))))))
   Files Allowed Refinements Context Facts
     [forall-nonnegative-integer Name Body]
@@ -162,11 +175,31 @@
                   (and (sj.capture-free? Name [ev-var Fresh] Body)
                     (sj.derive-scoped Files Allowed
                       [[integer-bound Fresh "2" at-least] [Fresh integer] | Refinements]
-                      [[induction-hypothesis Fresh Name Body] | Context] Facts
+                       [[induction-hypothesis Fresh Name Body] | Context] Facts
+                       (sj.substitute Name [ev-var Fresh] Body) Step)))))))))
+  Files Allowed Refinements Context Facts
+    [forall-nonnegative-integer Name Body]
+    [induct-nonnegative-integer-from-two-strong Fresh Zero One Step] ->
+    (and (sj.valid-proposition? Files [forall-nonnegative-integer Name Body] [])
+      (and (sj.name? Fresh)
+        (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
+          (and (sj.capture-free? Name [ev-int "0"] Body)
+            (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                   (sj.substitute Name [ev-int "0"] Body) Zero)
+              (and (sj.capture-free? Name [ev-int "1"] Body)
+                (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                       (sj.substitute Name [ev-int "1"] Body) One)
+                  (and (sj.capture-free? Name [ev-var Fresh] Body)
+                    (sj.derive-scoped Files Allowed
+                      [[integer-bound Fresh "2" at-least] [Fresh integer] | Refinements]
+                      [[strong-induction-hypothesis Fresh Name Body] | Context] Facts
                       (sj.substitute Name [ev-var Fresh] Body) Step)))))))))
   Files Allowed Refinements Context Facts Goal [use-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (or (sj.induction-hypothesis? Fresh Negative Goal Refinements Context)
         (sj.negative-induction-hypothesis? Fresh Negative Goal Refinements Context))
+  Files Allowed Refinements Context Facts Goal
+    [use-strong-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
+    (sj.strong-induction-hypothesis? Fresh Negative Goal Refinements Context)
   Files Allowed Refinements Context Facts Goal
     [cases-integer-parity Variable Even Odd] ->
     (and (sj.integer-witness? [ev-var Variable] Refinements)
@@ -657,6 +690,22 @@
   Name Body Value Refinements [_ | More] ->
     (sj.induction-hypothesis-index? Name Body Value Refinements More)
   _ _ _ _ [] -> false)
+
+(define sj.strong-induction-hypothesis?
+  Fresh Negative Goal Refinements Context ->
+    (and (sj.negative-decimal? Negative)
+      (let Amount (sn.negate Negative)
+        (and (sj.nonnegative-integer-witness? [ev-add [ev-var Fresh] [ev-int Negative]] Refinements)
+          (sj.strong-induction-hypothesis-context? Fresh Amount Goal Context)))))
+
+(define sj.strong-induction-hypothesis-context?
+  Fresh Amount Goal [[strong-induction-hypothesis Fresh Name Body] | _] ->
+    (let Value [ev-add [ev-var Fresh] [ev-int (sn.negate Amount)]]
+      (and (sj.capture-free? Name Value Body)
+        (= Goal (sj.substitute Name Value Body))))
+  Fresh Amount Goal [_ | More] ->
+    (sj.strong-induction-hypothesis-context? Fresh Amount Goal More)
+  _ _ _ [] -> false)
 
 (define sj.negative-induction-hypothesis?
   Fresh Amount Goal Refinements Context ->

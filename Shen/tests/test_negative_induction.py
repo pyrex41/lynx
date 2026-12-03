@@ -60,6 +60,30 @@ class NegativeInductionTests(unittest.TestCase):
             self.check(f'(sj.check-context [] [] {refs} {context} {goal} '
                        f'[forall-nonpositive-integer-elim {quant} {value} [hypothesis]])', expected)
 
+    def test_strong_induction_hypothesis_is_scoped_and_can_skip_predecessors(self):
+        body = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        prop = f'[forall-nonnegative-integer "n" {body}]'
+        proof = ('[induct-nonnegative-integer-strong "k" '
+                 '[normalize-return [evaluate-known]] '
+                 '[normalize-return [evaluate-known]]]')
+        self.check(f'(sj.check [] [] {prop} {proof})', "true")
+        from_two = ('[induct-nonnegative-integer-from-two-strong "k" '
+                    '[normalize-return [evaluate-known]] '
+                    '[normalize-return [evaluate-known]] '
+                    '[normalize-return [evaluate-known]]]')
+        self.check(f'(sj.check [] [] {prop} {from_two})', "true")
+
+        refs = '[[integer-bound "k" "3" at-least] ["k" integer]]'
+        context = f'[[strong-induction-hypothesis "k" "n" {body}]]'
+        for amount, expected in [("-1", "true"), ("-2", "true"), ("-3", "true"),
+                                 ("-4", "false"), ("0", "false"), ("1", "false")]:
+            value = f'[ev-add [ev-var "k"] [ev-int "{amount}"]]'
+            goal = body.replace('[ev-var "n"]', value)
+            self.check(f'(sj.check-context [] [] {refs} {context} {goal} '
+                       f'[use-strong-induction-hypothesis {value}])', expected)
+            self.check(f'(sj.check-context [] [] {refs} [] {goal} '
+                       f'[use-strong-induction-hypothesis {value}])', "false")
+
     def test_capture_and_shadowing(self):
         body = '[forall-nonpositive-integer "y" [returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]]'
         self.check(f'(sj.capture-free? "n" [ev-var "y"] {body})', "false")

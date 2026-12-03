@@ -1,24 +1,37 @@
 defmodule Lynx.CoreToLeanjTest do
   use ExUnit.Case, async: true
 
-  test "literal zero-width generators retain the width check around the modeled exception" do
-    source = Path.expand("../fixtures/translations/named_locals.erl", __DIR__)
+  test "literal zero-width generators preserve the modeled exception" do
+    source =
+      Path.join(
+        System.tmp_dir!(),
+        "lynx_zero_generator_#{System.unique_integer([:positive])}.erl"
+      )
 
-    assert {:ok, :named_locals, beam} =
+    File.write!(source, """
+    -module(zero_generator).
+    -export([zero_generator/1]).
+
+    zero_generator(Bin) -> [X || <<X:0>> <= Bin].
+    """)
+
+    on_exit(fn -> File.rm(source) end)
+
+    assert {:ok, :zero_generator, beam} =
              :compile.file(String.to_charlist(source), [:binary, :debug_info])
 
     callback = fn calls, _, _, _, _, funs -> {{:pure, false}, funs, calls} end
 
     assert {:ok, functions, _, _, _} =
              core_translate(
-               :named_locals,
+               :zero_generator,
                protocol_definitions(beam),
                [{:zero_generator, 1}],
                callback
              )
 
     assert Enum.any?(functions, fn
-             {_,
+             {{:"-zero_generator/1-lc$^0/1-", 1},
               %{
                 translation: %{
                   "body" => %{
@@ -28,6 +41,14 @@ defmodule Lynx.CoreToLeanjTest do
                   }
                 }
               }} ->
+               true
+
+             {{:"-zero_generator/1-lc$^0/1-", 1},
+              %{
+                translation: %{"body" => %{"kind" => "raise", "reason" => %{"value" => "badarg"}}}
+              }} ->
+               # OTP 29 lowers the zero-width case directly to its modeled
+               # exception instead of emitting a width-check annotation.
                true
 
              _ ->

@@ -25,10 +25,9 @@ make -C Shen test-native
 Bootstrap requires Python 3.10+, `git`, a C compiler, `make`, `tar` and
 `bash`. It installs pinned Shen/JIT, Yggdrasil and Elixir tools locally.
 It reuses an OTP 27 installation with compiler sources/debug information;
-on Debian 13 amd64 it can extract the pinned OTP packages locally, including
+on Debian 13 amd64 and arm64 it can extract the pinned OTP packages locally, including
 `erlang-src`, without changing system packages. Other platforms require a
-compatible OTP 27 installation first. The current tested platform is
-Debian 13 amd64.
+compatible OTP 27 installation first.
 
 The commands do the following:
 
@@ -262,6 +261,12 @@ A closed law may name a pure zero-argument `requires:` helper in the same
 module that returns a literal atom. The witness and all-runs certificates
 require that atom to be `true`. Use `(closed-root-vacuous)` when it is another
 atom.
+
+The sequential checker accepts `(dictionary-roundtrip put_get)` and
+`(dictionary-roundtrip erase_get)` for helpers that use the same argument as
+the process-dictionary key. The recognized checks are strict equality of
+`get(Key)` with the value just inserted or with `undefined` after erasure,
+respectively. The proof applies to arbitrary Erlang keys and values.
 
 ## Validation
 

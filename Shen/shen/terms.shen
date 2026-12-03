@@ -2175,9 +2175,18 @@
         [blocked Reason]))
 (define st.reverse-list
   [ev-nil] Tail _ -> [ok Tail]
-  [ev-cons Head Rest] Tail Context -> (st.reverse-list Rest [ev-cons Head Tail] Context)
+  [ev-cons Head Rest] Tail Context -> (st.reverse-list-tail Rest [ev-cons Head Tail] Context)
   [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list reverse is undecided")
   _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+\\ Only a checked, exact recursive call may rewrite the reverse step.
+(define st.reverse-list-tail
+  List Tail Context ->
+    (st.reverse-list-tail-fact (sr.scoped-fact "Erlang.lists" "reverse" [List Tail] Context)
+      List Tail Context))
+(define st.reverse-list-tail-fact
+  [found Value] _ _ _ -> [ok Value]
+  _ List Tail Context -> (st.reverse-list List Tail Context))
 
 (define st.list-member
   Item List Context -> (st.list-member-search Item List Context no))

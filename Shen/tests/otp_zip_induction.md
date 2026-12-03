@@ -20,3 +20,9 @@ induction body. The step can then instantiate the hypothesis with both
 consed accumulators. The certificate still needs checked tuple
 destructuring, reverse and append identities, and worker return and length
 facts; the combined original law has no Shen certificate yet.
+
+The symbolic `lists:reverse/2` primitive now consumes an already checked,
+exactly matching recursive return fact after unfolding a cons. Its accumulator
+must match the consed head, and the initial call is not replaced by a fact.
+`test_return_judgment.py` checks these restrictions; this is an inference
+building block, not a proof of either original roundtrip law.

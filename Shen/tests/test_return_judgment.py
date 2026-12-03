@@ -240,6 +240,19 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong} {whole}] [intro [with-fact {wrong} [hypothesis] [evaluate-known]]])', 'false')
         self.check(f'(sj.check-context [] [] {refs} [] [implies {whole} {whole}] [intro [with-fact {whole} [hypothesis] [evaluate-known]]])', 'false')
 
+    def test_reverse_uses_only_checked_exact_recursive_facts(self):
+        tail = '[returns "Erlang.lists" "reverse" [[ev-var "tail"] [ev-cons [ev-var "head"] [ev-var "acc"]]] [ev-var "result"]]'
+        whole = '[returns "Erlang.lists" "reverse" [[ev-cons [ev-var "head"] [ev-var "tail"]] [ev-var "acc"]] [ev-var "result"]]'
+        refs = '[["head" bound] ["tail" bound] ["acc" bound] ["result" bound]]'
+        proof = f'[intro [with-fact {tail} [hypothesis] [evaluate-known]]]'
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {tail} {whole}] {proof})', 'true')
+        self.check(f'(sj.check-context [] [] {refs} [] {whole} [with-fact {tail} [hypothesis] [evaluate-known]])', 'false')
+        wrong_acc = tail.replace('[ev-var "acc"]', '[ev-var "tail"]')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong_acc} {whole}] [intro [with-fact {wrong_acc} [hypothesis] [evaluate-known]]])', 'false')
+        wrong_module = tail.replace('"Erlang.lists"', '"Erlang.erlang"')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong_module} {whole}] [intro [with-fact {wrong_module} [hypothesis] [evaluate-known]]])', 'false')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {whole} {whole}] [intro [with-fact {whole} [hypothesis] [evaluate-known]]])', 'false')
+
     def test_return_normalization_requires_integer_evidence(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-int "0"] [ev-var "x"]]] [ev-atom "true"]]'
         hypothesis = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'

@@ -6,6 +6,7 @@ Formulae are integers, [implies Formula Formula], [and Formula Formula].
 The generated checker takes an explicit list of formulae, a goal and a proof.
 The compiler is an experimental untrusted frontend, not a soundness proof.
 """
+import argparse
 import json
 import re
 import sys
@@ -129,12 +130,92 @@ def compile_rules(rules):
 """
 
 
+def compile_datatype(rules):
+    """Emit the same table as host datatype rules, after ordinary validation.
+
+    Load the ordinary output first. Use only in a trusted, fresh Shen image:
+    shen.typecheck consults ambient rules in addition to this datatype.
+    """
+    compile_rules(rules)
+    declarations, certificate_clauses = [], []
+    for rule in rules:
+        proofs, guard = rule["proofs"], rule["guard"]
+
+        def term(value):
+            if isinstance(value, str):
+                return value[1:] if value.startswith("$") else value
+            return "(" + " ".join(term(part) for part in value) + ")"
+
+        goal = term(rule["goal"])
+        names = set(re.findall(r"\b[A-Z][A-Za-z0-9]*\b", goal))
+        names.update(p[1:] for p in proofs)
+        ignored = "SeqgenIgnored"
+        while ignored in names or ignored == "Context":
+            ignored += "X"
+        if guard is None:
+            whole_context = "Context"
+        elif guard == ["nonempty"]:
+            whole_context = f"[{ignored} | Context]"
+        else:
+            whole_context = f"[{term(guard[1])} | Context]"
+
+        premise_lines = []
+        for context, target, proof in rule["premises"]:
+            if context == "same":
+                ctx = whole_context
+            elif context == "tail":
+                ctx = "Context"
+            else:
+                ctx = f"[{term(context[1])} | {whole_context}]"
+            premise_lines.append(f"  {term(proof)} : (seqgenhost.proves {ctx} {term(target)});")
+        constructor = ("(" + " ".join([rule["tag"]] + [term(p) for p in proofs]) + ")"
+                       if proofs else rule["tag"])
+        declarations.append("\n".join(premise_lines + [
+            "  ________________________________________",
+            f"  {constructor} : (seqgenhost.proves {whole_context} {goal});"]))
+
+        pattern = ("[" + " ".join([rule["tag"]] + [term(p) for p in proofs]) + "]"
+                   if proofs else rule["tag"])
+        body = "true"
+        for proof in reversed(proofs):
+            body = f"(and (seqgenhost.certificate {term(proof)}) {body})"
+        certificate_clauses.append(f"  {pattern} -> {body}")
+    return """\\\\ Generated host datatype; load only in a trusted Shen image.
+(datatype seqgenhost.judgments
+""" + "\n\n".join(declarations) + """)
+
+(define seqgenhost.certificate
+""" + "\n".join(certificate_clauses) + """
+  _ -> false)
+
+\\\\ Typechecker types represent lists as nested cons terms, not data lists.
+(define seqgenhost.context-type
+  [] -> []
+  [A | Rest] -> (cons cons (cons A (cons (seqgenhost.context-type Rest) []))))
+
+\\\\ seqgen.formula and seqgen.context come from the ordinary output.
+(define seqgenhost.check
+  Context Goal Proof ->
+    (and (seqgen.context Context)
+      (and (seqgen.formula Goal)
+        (and (seqgenhost.certificate Proof)
+          (let Type (cons seqgenhost.proves (cons (seqgenhost.context-type Context) [Goal]))
+            (= (shen.typecheck Proof Type) Type))))))
+"""
+
+
 if __name__ == "__main__":
     try:
-        table = json.load(open(sys.argv[1], encoding="utf-8")) if len(sys.argv) == 2 else RULES
-        if len(sys.argv) > 2:
-            raise ValueError("usage: compile_rules.py [table.json]")
-        sys.stdout.write(compile_rules(table))
+        parser = argparse.ArgumentParser(description=__doc__)
+        parser.add_argument("--datatype", action="store_true", help="emit host datatype instead")
+        parser.add_argument("table", nargs="?", help="JSON rule table (default: built-in table)")
+        args = parser.parse_args()
+        if args.table:
+            with open(args.table, encoding="utf-8") as source:
+                table = json.load(source)
+        else:
+            table = RULES
+        sys.stdout.write(compile_datatype(table) if args.datatype else compile_rules(table))
     except (ValueError, OSError, json.JSONDecodeError) as error:
         print(f"rule compiler: {error}", file=sys.stderr)
         sys.exit(1)

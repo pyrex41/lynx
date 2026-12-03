@@ -15,6 +15,16 @@ class RuleCompilerTest(unittest.TestCase):
         self.assertNotIn("(eval", code)
         self.assertIn("(seqgen.derives [A | Context] B P)", code)
 
+    def test_host_and_ordinary_are_both_driven_by_the_table(self):
+        rules = copy.deepcopy(compiler.RULES)
+        rules[0]["tag"] = "given"
+        ordinary = compiler.compile_rules(rules)
+        host = compiler.compile_datatype(rules)
+        self.assertIn("Context G given", ordinary)
+        self.assertIn("given : (seqgenhost.proves [G | Context] G)", host)
+        self.assertIn("P : (seqgenhost.proves [A | Context] B)", host)
+        self.assertNotIn("(eval", host)
+
     def test_bad_tables_rejected(self):
         variants = []
         rules = copy.deepcopy(compiler.RULES)
@@ -41,6 +51,8 @@ class RuleCompilerTest(unittest.TestCase):
         for rules in variants:
             with self.subTest(rules=rules), self.assertRaises(ValueError):
                 compiler.compile_rules(rules)
+            with self.subTest(host_rules=rules), self.assertRaises(ValueError):
+                compiler.compile_datatype(rules)
 
 
 if __name__ == "__main__":

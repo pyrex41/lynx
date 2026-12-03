@@ -6,7 +6,7 @@ import test_kernel as tk
 from test_kernel import HOST, atom, fixture, local, node, returned, var
 
 
-def program():
+def program(requires=None):
     nil = {"kind": "nil", "span": []}
     def cons(h, t):
         return {"kind": "cons", "head": var(h), "tail": var(t), "span": []}
@@ -25,7 +25,7 @@ def program():
         {"patterns": [cons("lh", "lt")], "body": split_right(True), "span": []},
         {"patterns": [var("lo")], "body": returned(atom("true")), "span": []},
     ]}
-    return fixture(2, body)
+    return fixture(2, body, requires=requires)
 
 
 def proof(cc=None, **changes):
@@ -37,8 +37,8 @@ def proof(cc=None, **changes):
     return node("induct-paired-list", "x0", "x1", "lh", "lt", "rh", "rt", *branches)
 
 
-def fact(left, right):
-    return node("returns", "Erlang.subject", "ensures",
+def fact(left, right, helper="ensures"):
+    return node("returns", "Erlang.subject", helper,
                 [node("ev-var", left), node("ev-var", right)], node("ev-atom", "true"))
 
 
@@ -60,6 +60,19 @@ class PairedInductionTests(unittest.TestCase):
         for index in range(7):
             self.rejected(program(), proof(**{str(index): node("hypothesis")}))
         self.rejected(program(), proof()[:-1])
+
+    def test_conditional_hypothesis_requires_the_exact_tails(self):
+        premise = fact("lt", "rt", "requires")
+        conclusion = fact("lt", "rt")
+        implication = node("apply", premise, node("hypothesis"), node("evaluate-known"))
+        cc = node("returns", node("intro", node("evaluate-with", conclusion, implication)))
+        guarded = program(returned(atom("true")))
+        self.verified(guarded, proof(cc))
+
+        wrong_premise = fact("lh", "rt", "requires")
+        bogus = node("apply", wrong_premise, node("hypothesis"), node("evaluate-known"))
+        self.rejected(guarded, proof(node("returns", node("intro",
+            node("evaluate-with", conclusion, bogus)))))
 
     def test_original_distinct_parameters_and_fresh_names(self):
         for position, value in ((1, "x1"), (2, "x0"), (2, "missing"),

@@ -54,7 +54,7 @@ class ReachesRuleTests(unittest.TestCase):
         law["ensures"] = law.pop("reaches")
         self.assertTrue(self.check(program, [], proof=proof))
 
-        for mutation in ("positive delay", "different destination", "different payload",
+        for mutation in ("positive delay", "different destination", "negative binder", "different payload",
                          "finite receive", "false result"):
             modified = copy.deepcopy(program)
             self_bind = modified["files"][0]["contents"][0]["body"]
@@ -64,6 +64,9 @@ class ReachesRuleTests(unittest.TestCase):
                 send["args"][0]["value"] = 1
             elif mutation == "different destination":
                 send["args"][1]["name"] = "Other"
+            elif mutation == "negative binder":
+                self_bind["vars"][0]["name"] = -1
+                send["args"][1]["name"] = -1
             elif mutation == "different payload":
                 send["args"][2]["value"] = "other"
             elif mutation == "finite receive":

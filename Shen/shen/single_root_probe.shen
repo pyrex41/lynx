@@ -117,7 +117,7 @@
         invalid))
 
 (define sd.zero-timer-id
-  [num Text] -> [found [num Text]]
+  [num Text] -> (if (sd.digits? Text) [found [num Text]] invalid)
   [str Text] -> [found [str Text]]
   _ -> invalid)
 (define sd.send-args

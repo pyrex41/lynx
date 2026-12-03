@@ -36,6 +36,15 @@
     (if (sr.apply-dispatch? Context) [[apply-dispatch] | Refinements] Refinements))
 
 (define sj.derive-scoped
+  \\ Unlike with-aux, this lemma may mention current parameters and depend on
+  \\ current hypotheses. It is checked in precisely that context and is never
+  \\ exported out of the continuation.
+  Files Allowed Refinements Context Facts Goal [with-scoped-aux Proposition Proof Next] ->
+    (and (sj.valid-proposition-typed? Files Proposition
+           (sj.refinement-names Refinements)
+           (sj.refinement-integers (sj.refinement-names Refinements) Refinements))
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts Proposition Proof)
+           (sj.derive-scoped Files Allowed Refinements [Proposition | Context] Facts Goal Next)))
   Files Allowed Refinements Context Facts Goal [with-aux [forall Name Body] Proof Next] ->
     (and (sj.valid-proposition? Files [forall Name Body] [])
       (and (sj.derive-scoped Files [validated-calls] [] [] [] [forall Name Body] Proof)
@@ -424,6 +433,13 @@
   [] -> []
   [[Name _] | More] -> [Name | (sj.refinement-names More)]
   [_ | More] -> (sj.refinement-names More))
+
+(define sj.refinement-integers
+  [] _ -> []
+  [Name | More] Refinements ->
+    (if (= (sr.refinement Name Refinements) integer)
+      [Name | (sj.refinement-integers More Refinements)]
+      (sj.refinement-integers More Refinements)))
 
 (define sj.valid-value?
   [ev-var Name] Scope -> (element? Name Scope)

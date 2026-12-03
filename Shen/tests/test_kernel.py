@@ -610,6 +610,23 @@ class KernelBoundaryTests(unittest.TestCase):
         program = apply_fixture()
         self.verified(program, node("apply-normalize"))
 
+        # Return proofs use the same validated dispatcher, not a supplied
+        # dispatcher fact. A false target must not become a true return.
+        returns = node("apply-returns", node("evaluate"))
+        self.verified(program, returns)
+        exact = node("returns", "Erlang.subject", "ensures", [], node("ev-atom", "true"))
+        quantified = node("forall", "x", exact)
+        scoped = node("apply-returns", node("with-scoped-aux", quantified,
+                      node("forall-intro", "fresh", node("evaluate")),
+                      node("forall-elim", quantified, node("ev-nil"), node("hypothesis"))))
+        self.verified(program, scoped)
+        false_target = copy.deepcopy(program)
+        target = next(item for item in false_target["files"][0]["contents"]
+                      if item.get("name") == "target_helper")
+        target["body"] = returned(atom("false"))
+        self.rejected(false_target, returns)
+        self.rejected(false_target, scoped)
+
         for certificate in (node("normalize"), node("vacuous"),
                             node("returns", node("refl"))):
             with self.subTest(certificate=certificate):

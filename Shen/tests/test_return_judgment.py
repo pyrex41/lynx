@@ -145,6 +145,22 @@ class ReturnJudgmentTests(unittest.TestCase):
         invalid = '[forall "x" [returns "Untrusted" "bogus" [[ev-var "x"]] [ev-atom "true"]]]'
         self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} [with-aux {invalid} [hypothesis] {use}])', 'false')
 
+    def test_scoped_auxiliary_is_checked_in_the_current_context(self):
+        premise = '[returns "Erlang.erlang" "is_integer" [[ev-var "z"]] [ev-atom "true"]]'
+        auxiliary = f'[forall "x" [implies {premise} {premise}]]'
+        intro = '[forall-intro "fresh" [intro [hypothesis]]]'
+        use = f'[forall-elim {auxiliary} [ev-nil] [hypothesis]]'
+        goal = f'[implies {premise} {premise}]'
+        proof = f'[with-scoped-aux {auxiliary} {intro} {use}]'
+        self.check(f'(sj.check-context [] [] [["z" bound]] [[apply-dispatch]] {goal} {proof})', 'true')
+        self.check(f'(sj.check-context [] [] [] [[apply-dispatch]] {goal} {proof})', 'false')
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} '
+                   f'[with-scoped-aux {auxiliary} [hypothesis] {use}])', 'false')
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} {use})', 'false')
+        forged = auxiliary.replace('"is_integer"', '"unknown"')
+        self.check(f'(sj.check-context [] [] [["z" bound]] [] {goal} '
+                   f'[with-scoped-aux {forged} {intro} {use}])', 'false')
+
     def test_forall_substitution_cannot_capture_nested_witness(self):
         body = '[exists "captured" [returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]]'
         quantified = f'[forall "x" {body}]'

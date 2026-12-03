@@ -427,6 +427,16 @@
         (sk.pure-rule Files Law Checked Refinements Context Proof))))
 
 (define sk.apply-rule
+  Files [law _ Params Requirement Expectation] Refinements [apply-returns Proof] ->
+    (let Args (sk.arguments Params Refinements)
+         Conclusion (sk.return-proposition Expectation Args)
+         Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+      (and (sk.dispatch-table? Files)
+        (and (sk.apply-return-helper? Files Requirement Params)
+          (and (sk.apply-return-helper? Files Expectation Params)
+            (sj.check-context Files (sk.return-allowed Premise Conclusion)
+              (append Refinements (sk.bound-parameters Params)) [[apply-dispatch]]
+              (sk.return-goal Premise Conclusion) Proof)))))
   Files [law [_ _ 0] [] Requirement Expectation] [] [all-map-orders] ->
     (and (sk.dispatch-table? Files)
       (sk.map-orders-verified? (sk.map-orders Files Requirement Expectation
@@ -451,6 +461,12 @@
                       (sk.bound-parameters [Callback]) [[apply-dispatch]]
                       (sk.apply-map-goal Law MapName) Proof)))))))))
   _ _ _ _ -> false)
+
+(define sk.apply-return-helper?
+  _ none _ -> true
+  Files [Module Name] Params ->
+    (or (= (sk.helper-dispatches Files [Module Name] Params) jfalse)
+        (sk.apply-helper? Files Module)))
 
 (define sk.sequential-rule
   Files [law _ [Key Value] _ Expectation] _ [dictionary-roundtrip put_get] ->

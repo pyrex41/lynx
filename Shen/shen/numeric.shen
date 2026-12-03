@@ -285,9 +285,9 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "-" [Value Value] Context -> [ok [ev-int "0"]]
     where (= (sr.integer-status Value Context) yes)
-  "-" [Left Right] Context -> (sn.product-step Left Right "-1" Context)
-    where (not (= (sn.product-step Left Right "-1" Context) no-fold))
-  "-" [Left Right] Context -> [ok (sn.add-normal Left (sn.negated-integer Right))]
+  "-" [Left Right] Context ->
+    (let Fold (sn.product-step Left Right "-1" Context)
+      (if (= Fold no-fold) [ok (sn.add-normal Left (sn.negated-integer Right))] Fold))
     where (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
   "*" [Value [ev-int Unit]] Context -> (sn.multiply-unit Value Unit)

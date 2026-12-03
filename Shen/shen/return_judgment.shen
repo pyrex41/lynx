@@ -615,13 +615,15 @@
             [Unequal | Facts] Goal UnequalProof))))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-atom "true"]] _] [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
-      (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)
+      (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args
+        (sj.eval-context Refinements Context) 1000 Facts)
         Refinements))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-int Expected]] _]
     [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-int Expected] Allowed Refinements)
       (sj.different-integer-return?
-        (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts) Expected))
+        (sr.eval-call-with-facts Files Module Call Args
+          (sj.eval-context Refinements Context) 1000 Facts) Expected))
   Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
     (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
   Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
@@ -629,10 +631,11 @@
       (and (sj.capture-free? Name Value Body)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           (sj.substitute Name Value Body) Proof)))
-  Files Allowed Refinements _ Facts [exists Name [returns Module Call Args [ev-var Name]]] [exists-evaluate] ->
+  Files Allowed Refinements Context Facts [exists Name [returns Module Call Args [ev-var Name]]] [exists-evaluate] ->
     (and (not (sj.occurs? Name Args))
       (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
-        (sj.success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts))))
+        (sj.success? (sr.eval-call-with-facts Files Module Call Args
+          (sj.eval-context Refinements Context) 1000 Facts))))
   Files Allowed Refinements Context Facts [exists-integer Name Body] [exists-integer-intro Value Proof] ->
     (and (sj.integer-witness? Value Refinements)
       (and (sj.capture-free? Name Value Body)
@@ -644,10 +647,11 @@
       (and (sj.capture-free? Name Value Body)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           (sj.substitute Name Value Body) Proof)))
-  Files Allowed Refinements _ Facts [exists-integer Name [returns Module Call Args [ev-var Name]]] [exists-integer-evaluate] ->
+  Files Allowed Refinements Context Facts [exists-integer Name [returns Module Call Args [ev-var Name]]] [exists-integer-evaluate] ->
     (and (not (sj.occurs? Name Args))
       (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
-        (sj.integer-success? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts) Refinements)))
+        (sj.integer-success? (sr.eval-call-with-facts Files Module Call Args
+          (sj.eval-context Refinements Context) 1000 Facts) Refinements)))
   Files Allowed Refinements Context Facts Goal [exists-integer-elim [exists-integer Name Body] Fresh Proof Next] ->
     (and (string? Fresh)
       (and (sj.proposition? [exists-integer Name Body])
@@ -704,7 +708,8 @@
                               (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
                                 [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
                                 Proposition Next))))))))))))))
-  \\ Two checked successful returns of the same pure call have the same value.
+  \\ Two successful returns may be identified only for an explicitly audited
+  \\ constructor. The closure check also bars state and implicit dispatch.
   \\ Only the requested proposition is substituted: assumptions, refinements,
   \\ and scoped evaluator facts are not rewritten.
   Files Allowed Refinements Context Facts Goal
@@ -714,7 +719,9 @@
       (and (element? [Name bound] Refinements)
         (and (sj.list? Args)
           (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
-            (and (st.pure-call! Files Module Call (length Args) [] false)
+            (and (and (= Call "set_leaf_1") (= (length Args) 3)
+                       (element? Module ["Erlang.array" "Erlang.shen_otp_array_workers"])
+                       (st.pure-call! Files Module Call 3 [] false))
               (and (sj.valid-value-in-scope? Value Refinements)
                 (and (not (sj.occurs? Name [Args Value]))
                   (and (sj.proposition? Proposition)
@@ -821,9 +828,11 @@
       (and (sj.valid-value-in-scope? Value Refinements)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)] Proof)))
-  Files _ Refinements Context Facts [returns Module Name Args Value] [evaluate-known] ->
+  Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate-known] ->
     (and (sj.known-call? Files Module Name Args)
-      (and (sj.valid-values-in-scope? Args Refinements)
+      (and (if (sr.apply-dispatch? Context)
+             (sj.allowed-call-checked? Files Module Name Args Allowed Refinements)
+             (sj.valid-values-in-scope? Args Refinements))
         (and (sj.valid-value-in-scope? Value Refinements)
           (let EvalContext (sj.eval-context Refinements Context)
             (sj.exact-return? (sr.eval-call-with-facts Files Module Name Args EvalContext 1000 Facts)

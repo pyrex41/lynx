@@ -198,9 +198,15 @@
   Files Module Name Arity Seen Nested ->
     (if (sr.runtime-builtin? Module Name Arity)
       (sr.require (and (not (ss.primitive? Module Name Arity))
-                       (or Nested (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity)))))
-                  "pure callback closure reaches a sequential or dispatching primitive")
-      (st.pure-closure! Files Module Name Arity Seen Nested)))
+                        (or Nested (not (st.callback-builtin? Module Name Arity))))
+                   "pure callback closure reaches a sequential or dispatching primitive")
+       (st.pure-closure! Files Module Name Arity Seen Nested)))
+
+(define st.callback-builtin?
+  "Erlang.erlang" Name Arity -> (sr.named-dispatch? Name Arity)
+  "Erlang.maps" "filter" 2 -> true
+  "Erlang.maps" Name 3 -> (element? Name ["fold" "intersect_with" "merge_with"])
+  _ _ _ -> false)
 
 (define st.apply-fun-entry!
   Entry Files Context ->

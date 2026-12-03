@@ -215,6 +215,18 @@
 (define sk.dispatch-table?
   Files -> (and (= (st.fun-table-count Files) 1) (not (= (st.fun-keys Files) []))))
 
+(define sk.scoped-apply-table?
+  Files -> (and (sk.dispatch-table? Files) (sk.scoped-apply-entries? Files (st.fun-keys Files))))
+
+(define sk.scoped-apply-entries?
+  _ [] -> true
+  Files [[Module Name Arity] | More] ->
+    (let Entry (st.find-fun-entry Module Name (st.count-decimal Arity "0") Files)
+      (and (not (= Entry missing))
+        (and (trap-error (st.apply-fun-entry! Entry Files [[nested-pure-dispatch]])
+                        (/. Error false))
+             (sk.scoped-apply-entries? Files More)))))
+
 (define sk.eval-apply-helper
   Files [Module Name] ->
     (sr.eval-call Files Module Name [] [[apply-dispatch] [nested-pure-dispatch]] 1000))
@@ -432,7 +444,7 @@
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (and (sk.dispatch-table? Files)
+       (and (sk.scoped-apply-table? Files)
         (and (sk.apply-return-helper? Files Requirement Params)
           (and (sk.apply-return-helper? Files Expectation Params)
             (and (sk.checked-pure-specs? Files PureSpecs)
@@ -447,7 +459,7 @@
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (and (sk.dispatch-table? Files)
+       (and (sk.scoped-apply-table? Files)
         (and (sk.apply-return-helper? Files Requirement Params)
           (and (sk.apply-return-helper? Files Expectation Params)
             (and (sk.checked-pure-specs? Files Specs)
@@ -459,7 +471,7 @@
     (sk.list-branches Files Law (sk.law-parameters Law) [] Refinements [] []
       Variable Head Tail NilProof ConsProof OtherProof)
   Files [law _ Params Requirement _] Refinements [apply-vacuous] ->
-    (and (sk.dispatch-table? Files)
+     (and (sk.scoped-apply-table? Files)
       (and (not (= Requirement none))
         (and (sk.apply-return-helper? Files Requirement Params)
           (sr.definitely-not-true?
@@ -471,7 +483,7 @@
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
          Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-      (and (sk.dispatch-table? Files)
+       (and (sk.scoped-apply-table? Files)
         (and (sk.apply-return-helper? Files Requirement Params)
           (and (sk.apply-return-helper? Files Expectation Params)
             (sj.check-context Files (sk.return-allowed Premise Conclusion)
@@ -529,7 +541,7 @@
   Files Module Name Arity ->
     (if (sr.runtime-builtin? Module Name Arity)
       (and (not (ss.primitive? Module Name Arity))
-           (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity))))
+         (not (st.callback-builtin? Module Name Arity)))
       (st.pure-closure! Files Module Name Arity [] false)))
 
 (define sk.checked-pure-markers

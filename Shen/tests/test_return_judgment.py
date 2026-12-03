@@ -157,6 +157,14 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check [] [] [implies {a} {b}] [intro [hypothesis]])', 'false')
         self.check(f'(sj.check [] [] {b} [apply {a} [hypothesis] [hypothesis]])', 'false')
 
+    def test_checked_pure_helpers_exclude_implicit_map_callbacks(self):
+        for name, arity in (("filter", 2), ("fold", 3), ("intersect_with", 3), ("merge_with", 3)):
+            self.check(
+                f'(trap-error (st.pure-call! [] "Erlang.maps" "{name}" {arity} [] false) (/. Error false))',
+                'false',
+            )
+        self.check('(st.pure-call! [] "Erlang.erlang" "band" 2 [] false)', 'true')
+
     def test_conjunction_projection_does_not_follow_a_builtin_shadow(self):
         program = fixture()
         source = program["files"][0]

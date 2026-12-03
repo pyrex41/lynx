@@ -127,11 +127,20 @@ growth relation and its tracked-path lookup, with an independent wrong-child
 mutation. Then connect that checked relation to `set/3` and the original law;
 the scratch module by itself does not supply this connection.
 
-The direct-worker probe now also states the generic positive-depth
+The direct-worker probe also states the generic positive-depth
 `set_leaf_1` step using the exact expression `(I bsr S) band 15`, the recursive
 call at `S - 4`, and the corresponding one-based `setelement`. It separately
 states `0 <= digit < 16` for arbitrary integer `I` and `S`, and includes a
-wrong-child mutation. **All three currently reject normalization**. In
-particular, the recursive call in that statement is not yet a checked
-induction premise and the range has not been proven. This keeps the intended
-interface executable without presenting a failed certificate as progress.
+wrong-child mutation. The radix range now checks symbolically, with its false
+`digit < 15` mutation rejected. `LynxTest/ShenRadixDigit.lean` proves the
+underlying signed mask bound against the runtime `band/2`. Both the generic
+worker step and its wrong-child mutation still reject normalization: the
+recursive call is not yet a checked induction premise.
+
+The draft arithmetic change adds `integer-bsr` and `integer-band15` symbolic
+values in `Shen/shen/numeric.shen` and their integer classifications in
+`Shen/shen/runtime.shen`. These overlap the numeric lane's shared files; merge
+them manually with the division work. The `bsr` node is an exact opaque
+expression, not a nonnegative-shift assumption. No algebraic identity is
+inferred for negative shifts. Only a known integer masked by exactly 15
+acquires the range; unknown operands remain blocked.

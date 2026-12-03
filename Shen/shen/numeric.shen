@@ -157,6 +157,11 @@
             (= (sn.integer-expression-cut Dividend "1" Context) below)) below)
       (true unknown))
       unknown)
+  [integer-band15 _] Cut _ ->
+    (cond
+      ((not (= (sn.compare-int Cut "0") gt)) at-least)
+      ((not (= (sn.compare-int Cut "16") lt)) below)
+      (true unknown))
   [integer-negation Value] Cut Context ->
     (sn.reverse-integer-cut (sn.integer-expression-cut Value (sn.add-signed "1" (sn.negate Cut)) Context))
   [integer-product Value Value] Cut Context ->
@@ -419,6 +424,13 @@
   "bxor" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.bitwise A B "xor")]]
   "bsl" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsl" A B)
   "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
+  "bsr" [Value Shift] Context -> [ok [ev-var [integer-bsr Value Shift]]]
+    where (and (= (sr.integer-status Value Context) yes)
+               (= (sr.integer-status Shift Context) yes))
+  "band" [Value [ev-int "15"]] Context -> [ok [ev-var [integer-band15 Value]]]
+    where (= (sr.integer-status Value Context) yes)
+  "band" [[ev-int "15"] Value] Context -> [ok [ev-var [integer-band15 Value]]]
+    where (= (sr.integer-status Value Context) yes)
   Op [_ [ev-int "0"]] _ -> (sn.bad)
     where (element? Op ["div" "rem"])
   "div" [Dividend [ev-int "1"]] Context -> [ok Dividend]

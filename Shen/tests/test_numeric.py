@@ -213,6 +213,27 @@ class NumericPrimitiveTests(unittest.TestCase):
         unknown = self.expr('(sn.builtin "<" [[ev-var "x"] [ev-atom "a"]] [])')
         self.assertIn('[blocked term comparison requires the complete term order]', unknown, unknown)
 
+    def test_symbolic_signed_shift_and_radix_mask(self):
+        i, s = '[ev-var "i"]', '[ev-var "s"]'
+        ctx = '[["i" integer] ["s" integer]]'
+        shift = f'[ev-var [integer-bsr {i} {s}]]'
+        digit = f'[ev-var [integer-band15 {shift}]]'
+        self.assertEqual(self.expr(f'(sn.builtin "bsr" [{i} {s}] {ctx})').strip(),
+                         '[ok [ev-var [integer-bsr [ev-var i] [ev-var s]]]]')
+        self.assertEqual(self.expr(f'(sn.builtin "band" [{shift} [ev-int "15"]] {ctx})').strip(),
+                         '[ok [ev-var [integer-band15 [ev-var [integer-bsr [ev-var i] [ev-var s]]]]]]')
+        for op, bound, expected in ((">=", "0", "true"), ("<", "16", "true"),
+                                    ("<", "0", "false"), (">=", "16", "false")):
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{digit} [ev-int "{bound}"]] {ctx})').strip(),
+                             f'[ok [ev-atom {expected}]]')
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "<" [{digit} [ev-int "15"]] {ctx})'))
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "bsr" [{i} {s}] [["i" integer]])'))
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "band" [{i} [ev-int "15"]] [])'))
+        for value, count in ((-17, 2), (-17, -2), (17, 2), (17, -2)):
+            expected = value >> count if count >= 0 else value << -count
+            self.assert_int_result("bsr", (value, count), expected)
+            self.assert_int_result("band", (expected, 15), expected & 15)
+
     def test_explicit_integer_product_step(self):
         x, n = '[ev-var "x"]', '[ev-var "n"]'
         context = '[["x" integer] ["n" integer]]'

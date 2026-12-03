@@ -107,6 +107,7 @@ import LynxTest.ShenRootElapsed
 import LynxTest.ShenSchedulerCompleteness
 import LynxTest.ShenSchedulerWalk
 import LynxTest.ShenKnownComparison
+import LynxTest.ShenRadixDigit
 import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
 import LynxTest.ShenTimerLifetime

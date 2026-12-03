@@ -490,6 +490,8 @@
   [ev-var [integer-product _ _]] _ -> yes
   [ev-var [integer-tdiv _ _]] _ -> yes
   [ev-var [integer-trem _ _]] _ -> yes
+  [ev-var [integer-bsr _ _]] _ -> yes
+  [ev-var [integer-band15 _]] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
@@ -523,6 +525,8 @@
   [ev-var [integer-product _ _]] _ -> no
   [ev-var [integer-tdiv _ _]] _ -> no
   [ev-var [integer-trem _ _]] _ -> no
+  [ev-var [integer-bsr _ _]] _ -> no
+  [ev-var [integer-band15 _]] _ -> no
   [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
   Value _ -> (if (= (sr.shape Value) unknown) unknown no))
 
@@ -642,6 +646,8 @@
   [ev-var [integer-product _ _]] -> integer
   [ev-var [integer-tdiv _ _]] -> integer
   [ev-var [integer-trem _ _]] -> integer
+  [ev-var [integer-bsr _ _]] -> integer
+  [ev-var [integer-band15 _]] -> integer
   [ev-atom _] -> atom
   [ev-nil] -> nil
   [ev-cons _ _] -> cons
@@ -742,6 +748,8 @@
   [ev-var [bitstring-measure _ _]] _ _ -> no
   [ev-var [integer-negation _]] _ _ -> no
   [ev-var [integer-product _ _]] _ _ -> no
+  [ev-var [integer-bsr _ _]] _ _ -> no
+  [ev-var [integer-band15 _]] _ _ -> no
   [ev-bitstring _ LastBits] _ true -> (if (= LastBits "0") yes no)
   [ev-bitstring _ _] _ false -> yes
   [ev-var Name] Context Aligned -> (sr.refined-bitstring-status (sr.refinement Name Context) Aligned)

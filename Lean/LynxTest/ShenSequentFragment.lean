@@ -125,6 +125,41 @@ theorem check_iff_derivation (validate : Validator) (admissible : Admissible)
 
 def rejectSeals : Validator := fun _ _ _ => false
 
+def Formula.holds (interpret : Nat → Prop) : Formula → Prop
+  | .atom n => interpret n
+  | .imp a b => a.holds interpret → b.holds interpret
+  | .conj a b => a.holds interpret ∧ b.holds interpret
+
+def Context.holds (interpret : Nat → Prop) (Γ : Context) : Prop :=
+  ∀ A ∈ Γ, A.holds interpret
+
+private theorem Context.holds_cons {interpret : Nat → Prop} {Γ : Context} {A : Formula} :
+    Context.holds interpret (A :: Γ) ↔ A.holds interpret ∧ Γ.holds interpret := by
+  constructor
+  · intro h
+    exact ⟨h A (by simp), fun B member => h B (List.mem_cons_of_mem _ member)⟩
+  · rintro ⟨head, tail⟩ B member
+    rcases List.mem_cons.mp member with rfl | member
+    · exact head
+    · exact tail B member
+
+/-- Semantic soundness only requires accepted leaves to be sound. A leaf checker
+    can reject valid entailments without compromising the logical fragment. -/
+theorem check_sound (validate : Validator) (interpret : Nat → Prop)
+    (seal_sound : ∀ s Γ A, validate s Γ A = true → Γ.holds interpret → A.holds interpret)
+    (accepted : check validate Γ A p = true) (assumptions : Γ.holds interpret) :
+    A.holds interpret := by
+  have derives := (check_iff_derivation validate
+    (fun s Γ A => validate s Γ A = true) (by intros; rfl) Γ A p).mp accepted
+  clear accepted
+  induction derives with
+  | assumption => exact (Context.holds_cons.mp assumptions).1
+  | there _ ih => exact ih (Context.holds_cons.mp assumptions).2
+  | impIntro _ ih =>
+      exact fun antecedent => ih (Context.holds_cons.mpr ⟨antecedent, assumptions⟩)
+  | conjIntro _ _ ih₁ ih₂ => exact ⟨ih₁ assumptions, ih₂ assumptions⟩
+  | sealed accepted => exact seal_sound _ _ _ accepted assumptions
+
 example : check rejectSeals [] (.imp (.atom 0) (.conj (.atom 0) (.atom 0)))
     (.impIntro (.conjIntro .assumption .assumption)) = true := by decide
 
@@ -156,5 +191,6 @@ example : Derivation (fun s Γ A => s = 7 ∧ Γ = [] ∧ A = .atom 3)
   decide
 
 #print axioms check_iff_derivation
+#print axioms check_sound
 
 end ShenSequentFragment

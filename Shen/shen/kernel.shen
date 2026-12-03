@@ -1,8 +1,8 @@
-\\ A fixed certificate checker for the pure fragment of Lynx's actual leanJ.
+\\ A fixed certificate checker for Lynx's supported leanJ fragments.
 \\ Certificates are inert data. No eval, datatype rule, supplied axiom, or
 \\ successful comparison of suspended computations is a proof rule.
-\\ The theorem remains forall original dynamic Term parameters,
-\\ requires = ok true -> ensures = ok true.
+\\ Pure and sequential rules preserve the theorem's original parameters and
+\\ implication. Closed concurrency rules check the requested law separately.
 
 (define sk.require
   true _ -> true

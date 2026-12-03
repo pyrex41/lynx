@@ -6,6 +6,70 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "the translated worker prefix composes with the same arbitrary accumulator", context do
+    {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
+    refute apply(module, :assoc_wrong, [2, :value, []])
+    n = ~s|(ev-var "n")|
+    v = ~s|(ev-var "v")|
+    tail = ~s|(ev-var "tail")|
+    nil_term = "(ev-nil)"
+    zero = ~s|(ev-int "0")|
+    first = ~s|(ev-cons #{v} (ev-nil))|
+    merged = ~s|(ev-cons #{v} #{tail})|
+    prefix = ~s|(ev-var "prefix_result")|
+    joined = ~s|(ev-var "joined_result")|
+    result = ~s|(ev-var "associated")|
+    sinv = seq_length_invariant()
+    seq_ex = seq_length_exists(n, nil_term, zero)
+    seq_ih = ~s|(forall-elim-many #{sinv} (#{n} #{nil_term} #{zero}) (hypothesis))|
+    loop = seq_loop_returns(n, n, nil_term, prefix)
+    len = length_return(prefix, ~s|(ev-add #{n} #{zero})|)
+    inv = append_association_invariant()
+    obs = append_association_observation(prefix, first, tail, merged)
+    ih = ~s|(forall-elim-many #{inv} (#{prefix} #{first} #{tail} #{merged} #{n}) (hypothesis))|
+    merge = append_return(first, tail, merged)
+    initial = append_return(prefix, first, joined)
+    left = append_return(joined, tail, result)
+    right = append_return(prefix, merged, result)
+    inner = ~s|(exists "result" (and
+      #{append_return(joined, tail, ~s|(ev-var "result")|)}
+      #{append_return(prefix, merged, ~s|(ev-var "result")|)}))|
+    body = ~s|(returns (intro (with-aux #{sinv} #{seq_length_induction(sinv)}
+      (with-aux #{inv} #{append_association_induction()}
+        (exists-elim #{seq_ex} "prefix_result"
+          (apply #{length_return(nil_term, zero)} #{seq_ih} (evaluate-known))
+          (with-fact #{loop} (and-left #{len} (hypothesis))
+            (with-list-length "prefix_result" #{n}
+              (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+              (exists-elim #{obs} "joined_result"
+                (apply #{merge} (apply #{length_return(prefix, n)} #{ih} (evaluate-known)) (evaluate-known))
+                (exists-elim #{inner} "associated"
+                  (and-right #{initial} (hypothesis))
+                  (with-fact #{initial} (and-left #{inner} (hypothesis))
+                    (with-fact #{left} (and-left #{right} (hypothesis))
+                      (with-fact #{right} (and-right #{left} (hypothesis)) (evaluate)))))))))))))|
+    proof = ~s|(cases-integer "n" (cases-integer-bound "n" "1" (vacuous) #{body}) (vacuous))|
+    law = %{name: {:assoc_value, [Lynx.var(:n), Lynx.var(:v), Lynx.var(:tail)]},
+      requires: :suffix_requires, ensures: :assoc_value, proof: proof}
+    check = fn candidate, name ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, name))
+    end
+    reports = check.(law, "worker-append-association")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | name: {:assoc_wrong, [Lynx.var(:n), Lynx.var(:v), Lynx.var(:tail)]},
+      ensures: :assoc_wrong}
+    assert Enum.any?(check.(wrong, "worker-append-wrong"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof, ~s|"joined_result"|, ~s|"prefix_result"|)}
+    assert Enum.any?(check.(captured, "worker-append-captured"), &(&1.status == :error))
+    bad_tail = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "m") (ev-int "-1"))|,
+      ~s|(ev-add (ev-var "m") (ev-int "1"))|)}
+    assert Enum.any?(check.(bad_tail, "worker-append-wrong-shift"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "unbounded sequence prefix carries the exact following nth value", context do
     {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
@@ -573,6 +637,73 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp length_return(value, size),
     do: ~s|(returns "Erlang.erlang" "length" (#{value}) #{size})|
+
+  defp append_return(left, right, result),
+    do: ~s|(returns "Erlang.erlang" "++" (#{left} #{right}) #{result})|
+
+  defp append_association_observation(prefix, left, right, merged) do
+    joined = ~s|(ev-var "joined")|
+    result = ~s|(ev-var "result")|
+    ~s|(exists "joined" (and #{append_return(prefix, left, joined)}
+      (exists "result" (and #{append_return(joined, right, result)}
+        #{append_return(prefix, merged, result)}))))|
+  end
+
+  defp append_association_invariant do
+    p = ~s|(ev-var "prefix")|
+    l = ~s|(ev-var "left")|
+    r = ~s|(ev-var "right")|
+    m = ~s|(ev-var "merged")|
+    size = ~s|(ev-var "size")|
+    ~s|(forall "prefix" (forall "left" (forall "right" (forall "merged" (forall-integer "size"
+      (implies #{length_return(p, size)}
+        (implies #{append_return(l, r, m)} #{append_association_observation(p, l, r, m)})))))))|
+  end
+
+  defp append_association_induction do
+    h = ~s|(ev-var "h")|
+    t = ~s|(ev-var "t")|
+    l = ~s|(ev-var "l")|
+    r = ~s|(ev-var "r")|
+    merged = ~s|(ev-var "merged_value")|
+    size = ~s|(ev-var "m")|
+    prev = ~s|(ev-add #{size} (ev-int "-1"))|
+    joined = ~s|(ev-var "joined_tail")|
+    result = ~s|(ev-var "associated_tail")|
+    premise = append_return(l, r, merged)
+    rec_initial = append_return(t, l, joined)
+    rec_left = append_return(joined, r, result)
+    rec_right = append_return(t, merged, result)
+    rec_inner = ~s|(exists "result" (and
+      #{append_return(joined, r, ~s|(ev-var "result")|)}
+      #{append_return(t, merged, ~s|(ev-var "result")|)}))|
+    rec_observation = append_association_observation(t, l, r, merged)
+    ih_body = ~s|(forall "left" (forall "right" (forall "merged" (forall-integer "size"
+      (implies #{length_return(t, ~s|(ev-var "size")|)}
+        (implies #{append_return(~s|(ev-var "left")|, ~s|(ev-var "right")|, ~s|(ev-var "merged")|)}
+          #{append_association_observation(t, ~s|(ev-var "left")|, ~s|(ev-var "right")|, ~s|(ev-var "merged")|)}))))))|
+    ih = ~s|(forall-elim-many #{ih_body} (#{l} #{r} #{merged} #{prev}) (hypothesis))|
+    premise_len = length_return(t, prev)
+    step = ~s|(exists-elim #{rec_observation} "joined_tail"
+      (apply #{premise} (apply #{premise_len} #{ih}
+        (length-cons-tail #{h} (normalize-return (hypothesis)))) (hypothesis))
+      (exists-elim #{rec_inner} "associated_tail" (and-right #{rec_initial} (hypothesis))
+        (with-fact #{rec_initial} (and-left #{rec_inner} (hypothesis))
+          (with-fact #{rec_left} (and-left #{rec_right} (hypothesis))
+            (with-fact #{rec_right} (and-right #{rec_left} (hypothesis))
+              (exists-intro (ev-cons #{h} #{joined})
+                (and-intro (evaluate-known)
+                  (exists-intro (ev-cons #{h} #{result})
+                    (and-intro (evaluate-known) (evaluate-known))))))))))|
+    nil_case = ~s|(exists-intro #{l} (and-intro (evaluate-known)
+      (exists-intro #{merged} (and-intro (hypothesis) (evaluate-known)))))|
+    intro = fn body ->
+      ~s|(forall-intro "l" (forall-intro "r" (forall-intro "merged_value"
+        (forall-integer-intro "m" (intro (intro #{body}))))))|
+    end
+    nonlist = intro.(~s|(length-nonlist-contradiction "prefix" #{size} (hypothesis))|)
+    ~s|(induct-list "h" "t" #{intro.(nil_case)} #{intro.(step)} #{nonlist})|
+  end
 
   defp suffix_observation(prefix, value, suffix, size) do
     result = ~s|(ev-var "result")|
@@ -1146,7 +1277,15 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
                relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
                nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2,
-               suffix_requires/3, suffix_value/3, suffix_wrong/3]).
+               suffix_requires/3, suffix_value/3, suffix_wrong/3, assoc_value/3, assoc_wrong/3]).
+      assoc_value(N, V, Tail) ->
+        Prefix = lists:seq(1, N, 1),
+        lists:append(lists:append(Prefix, [V]), Tail) =:=
+          lists:append(Prefix, lists:append([V], Tail)).
+      assoc_wrong(N, V, Tail) ->
+        Prefix = lists:seq(1, N, 1),
+        lists:append(lists:append(Prefix, [V]), Tail) =:=
+          lists:append(Prefix, Tail).
       suffix_requires(N, _, _) -> is_integer(N) andalso N >= 1.
       suffix_value(N, V, Tail) ->
         Prefix = lists:seq(1, N, 1),

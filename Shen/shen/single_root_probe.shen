@@ -1,6 +1,5 @@
-\\ Experimental exact counterpart of Lean's SingleRootJson.decode.
-\\ It consumes the already-decoded [jo ...]/[ja ...] transport, never grants
-\\ certificate acceptance, and is not a proved implementation refinement.
+\\ The closed-root decoder consumes already-decoded [jo ...]/[ja ...] data.
+\\ Its result describes a source fragment, independently of any certificate.
 
 (define sd.tag?
   Object Kind Allowed ->

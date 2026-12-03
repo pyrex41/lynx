@@ -1,4 +1,4 @@
-\\ Diagnostic single-root transition replay, not a certificate checker.
+\\ Single-root transition replay shared by the diagnostic and law checkers.
 \\ Each portable step supplies the zero-based choice and expected event.
 \\ Only indices 0 and 1 and the root-only atom events of the verified slice
 \\ are accepted. Bounds, terminal status and return value are checked.

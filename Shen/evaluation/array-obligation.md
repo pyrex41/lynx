@@ -39,3 +39,20 @@ growth, overwrite, and boundary cases against the real installed OTP module;
 its false readback mutation is rejected. These tests are evidence about those
 instances only. `shen_array_parity_test.exs` additionally checks a closed true
 and false OTP program through the Shen backend.
+
+## Checked cache-hit milestone
+
+`test/lynx/shen_array_symbolic_test.exs` checks three symbolic theorems through
+the translated installed OTP module: the exact prepared tuple, readback, and
+last-write-wins. The first value, final value, default, replaced old value, and
+tree are independent arbitrary terms. The index (1), size (2), offset (0),
+fixed flag (`true`), cached index (0), cache shape, and bits (0) are fixed.
+The unchanged remaining cache slots equal the default. A wrong result and a
+short malformed cache are rejected. These certificates use the existing
+normalizer, not an assumed array axiom. They establish one cache-hit instance
+of the invariant, not the general successful-set judgment.
+
+`Shen/evaluation/array_original_probe.py` selects Shen in a scratch copy of the
+original example, removes Lean-only termination options, and replaces its Lean
+proof with normalization. It preserves the original law and assumptions and
+expects the verifier to reject it until a general certificate is available.

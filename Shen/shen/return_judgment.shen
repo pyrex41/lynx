@@ -429,6 +429,23 @@
                  (and (not (sj.occurs? invalid-integer-expression Length))
                    (sj.derive-scoped Files Allowed [[list-length Name Length] | Refinements]
                      Context Facts Goal Next)))))))
+  \\ The checked append of two proper lists has their summed length.
+  Files Allowed Refinements Context Facts Goal
+    [with-append-length Left Right Name LeftSize RightSize LeftProof RightProof AppendProof Next] ->
+    (and (= (sr.refinement Name Refinements) bound)
+      (and (sj.valid-value-in-scope? Left Refinements)
+        (and (sj.valid-value-in-scope? Right Refinements)
+          (and (sj.integer-witness? LeftSize Refinements)
+            (and (sj.integer-witness? RightSize Refinements)
+              (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                     [returns "Erlang.erlang" "length" [Left] LeftSize] LeftProof)
+                (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                       [returns "Erlang.erlang" "length" [Right] RightSize] RightProof)
+                  (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                         [returns "Erlang.erlang" "++" [Left Right] [ev-var Name]] AppendProof)
+                    (sj.derive-scoped Files Allowed
+                      [[list-length Name [ev-add LeftSize RightSize]] | Refinements]
+                      Context Facts Goal Next)))))))))
   \\ A successful Erlang length of a cons proves its tail is proper and has
   \\ exactly one fewer element. The premise is itself checked, not supplied by
   \\ the certificate as an unchecked runtime assumption.

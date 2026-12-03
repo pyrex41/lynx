@@ -43,3 +43,18 @@ length witnesses from `valid_queue`, proves append and reverse total from
 `proper_list`, and evaluates the actual `queue:to_list` with those checked
 return facts. It rejects a mutation swapping the two split results.
 This covers only the zero-index branch, not the full law.
+
+The same test also checks the full-length boundary with a nonempty rear,
+using the actual `split/2` and original `ensures`. That check still assumes
+the two half lengths, the `to_list` result, and its proper-list length; it is
+not yet a branch certificate under the original guard alone. It rejects a
+mutation that swaps the boundary's left and right queue outputs.
+
+`test_queue_ordered_to_list.py` checks an ordered decomposition using the
+actual translated `queue:to_list/1`: for proper prefix, suffix and rear, and
+checked reverse/append facts for the rear and right queue, it constructs a
+front equal to prefix ++ suffix and a whole-list result equal to
+prefix ++ `to_list({rear, suffix})`. It derives the necessary front-list
+length from checked append and input lengths and rejects the opposite
+concatenation order. The worker's reversed accumulator still has to be related
+to the prefix for the original split law.

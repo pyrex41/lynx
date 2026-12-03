@@ -1,0 +1,143 @@
+"""Checked ordered queue-to-list decomposition using append association."""
+import json
+from pathlib import Path
+import unittest
+
+import test_otp_unzip_worker as fixture
+import test_return_judgment as judgment
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+@unittest.skipUnless(judgment.HOST.is_file(), "set LYNX_SHEN_HOST to Shen/JIT")
+class QueueOrderedToList(unittest.TestCase):
+    check = judgment.ReturnJudgmentTests.check
+
+    def test_append_length_requires_all_three_matching_facts(self):
+        p, s, out, n, m = [f'[ev-var "{x}"]' for x in ("p", "s", "out", "n", "m")]
+        lp = f'[returns "Erlang.erlang" "length" [{p}] {n}]'
+        ls = f'[returns "Erlang.erlang" "length" [{s}] {m}]'
+        ap = f'[returns "Erlang.erlang" "++" [{p} {s}] {out}]'
+        result = f'[returns "Erlang.erlang" "length" [{out}] [ev-add {n} {m}]]'
+        proof = (f'[with-append-length {p} {s} "out" {n} {m} '
+                 '[hypothesis] [hypothesis] [hypothesis] [evaluate-known]]')
+        refs = '[["p" bound] ["s" bound] ["out" bound] ["n" integer] ["m" integer]]'
+        facts = [lp, ls, ap]
+        self.check(f'(sj.check-context [] [validated-calls] {refs} [{" ".join(facts)}] {result} {proof})', 'true')
+        for index in range(3):
+            missing = facts[:index] + facts[index + 1:]
+            self.check(f'(sj.check-context [] [validated-calls] {refs} [{" ".join(missing)}] {result} {proof})', 'false')
+
+    def test_to_list_concatenates_front_prefix_and_right_queue(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
+        fs = '[' + ' '.join(map(fixture.data, files)) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        length = lambda xs, n: f'[returns "Erlang.erlang" "length" [{xs}] {n}]'
+        append = lambda x, y, z: f'[returns "Erlang.erlang" "++" [{x} {y}] {z}]'
+        reverse = lambda x, y, z: f'[returns "Erlang.lists" "reverse" [{x} {y}] {z}]'
+        queue = lambda r, f: f'[ev-tuple [{r} {f}]]'
+        to_list = lambda q, out: f'[returns "Erlang.queue" "to_list" [{q}] {out}]'
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        and_ = lambda p, q: f'[and {p} {q}]'
+        impl = lambda p, q: f'[implies {p} {q}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        def observation(p, l, r, m):
+            return ex("joined", and_(append(p, l, v("joined")),
+                ex("result", and_(append(v("joined"), r, v("result")),
+                                  append(p, m, v("result"))))))
+        def tail_body(p):
+            a = impl(length(p, v("size")),
+                     impl(append(v("left"), v("right"), v("merged")),
+                          observation(p, v("left"), v("right"), v("merged"))))
+            a = f'[forall-integer "size" {a}]'
+            for n in reversed(["left", "right", "merged"]):
+                a = all_(n, a)
+            return a
+        assoc = all_("prefix", tail_body(v("prefix")))
+        h, t, l, r, m, size = map(v, ("h", "t", "l", "r", "merged_value", "m"))
+        prev = f'[ev-add {size} [ev-int "-1"]]'
+        joined, result = v("joined_tail"), v("associated_tail")
+        premise = append(l, r, m)
+        rec_initial = append(t, l, joined)
+        rec_left, rec_right = append(joined, r, result), append(t, m, result)
+        rec_inner = ex("result", and_(append(joined, r, v("result")), append(t, m, v("result"))))
+        rec_obs = observation(t, l, r, m)
+        ih = f'[forall-elim-many {tail_body(t)} [{l} {r} {m} {prev}] [hypothesis]]'
+        len_prev = length(t, prev)
+        step = (f'[exists-elim {rec_obs} "joined_tail" '
+                f'[apply {premise} [apply {len_prev} {ih} '
+                f'[length-cons-tail {h} [normalize-return [hypothesis]]]] [hypothesis]] '
+                f'[exists-elim {rec_inner} "associated_tail" [and-right {rec_initial} [hypothesis]] '
+                f'[with-fact {rec_initial} [and-left {rec_inner} [hypothesis]] '
+                f'[with-fact {rec_left} [and-left {rec_right} [hypothesis]] '
+                f'[with-fact {rec_right} [and-right {rec_left} [hypothesis]] '
+                f'[exists-intro {cons(h, joined)} [and-intro [evaluate-known] '
+                f'[exists-intro {cons(h, result)} [and-intro [evaluate-known] [evaluate-known]]]]]]]]]]')
+        nil_case = (f'[exists-intro {l} [and-intro [evaluate-known] '
+                    f'[exists-intro {m} [and-intro [hypothesis] [evaluate-known]]]]]')
+        intro = lambda p: ('[forall-intro "l" [forall-intro "r" [forall-intro "merged_value" '
+                           f'[forall-integer-intro "m" [intro [intro {p}]]]]]]')
+        assoc_proof = (f'[induct-list "h" "t" {intro(nil_case)} {intro(step)} '
+                       f'{intro(f"[length-nonlist-contradiction {chr(34)}prefix{chr(34)} {size} [hypothesis]]")}]')
+        self.assertEqual(assoc_proof.count('['), assoc_proof.count(']'), assoc_proof)
+        self.check(f'(sj.check {fs} [validated-calls] {assoc} {assoc_proof})', 'true')
+
+        # Given checked lengths and reverse/append facts, construct the front
+        # and prove both actual queue:to_list calls and their ordered append.
+        p, suffix, back, right, rear, n = map(v, ("p", "suffix", "back", "right", "rear", "n"))
+        len_p = length(p, n)
+        len_rear = length(rear, v("nr"))
+        len_suffix = length(suffix, v("ns"))
+        rev_back = reverse(rear, '[ev-nil]', back)
+        right_append = append(suffix, back, right)
+        obs = observation(p, suffix, back, right)
+        # The integer binder is inside four ordinary binders; specialize them
+        # in order before instantiating the size.
+        inner_integer = f'[forall-integer "size" {impl(length(p, v("size")), impl(right_append, obs))}]'
+        assoc_at_p = (f'[forall-elim-many {assoc} [{p} {suffix} {back} {right}] [hypothesis]]')
+        specialize = f'[forall-integer-elim {inner_integer} {n} {assoc_at_p}]'
+        obtain = f'[apply {right_append} [apply {len_p} {specialize} [hypothesis]] [hypothesis]]'
+        full, whole = v("full"), v("whole")
+        first_append = append(p, suffix, full)
+        full_append = append(full, back, whole)
+        ordered = append(p, right, whole)
+        rest = ex("result", and_(append(full, back, v("result")), append(p, right, v("result"))))
+        target_ordered = append(p, right, v("output_whole"))
+        target = ex("output_front", ex("output_whole", and_(
+                    append(p, suffix, v("output_front")),
+                    and_(to_list(queue(rear, v("output_front")), v("output_whole")),
+                         and_(to_list(queue(rear, suffix), right), target_ordered)))))
+        # Facts about the actual operations are derived from the association
+        # witness and used only in their lexical scope.
+        body = (f'[exists-intro {full} [exists-intro {whole} '
+                f'[and-intro [and-left {rest} [hypothesis]] [and-intro [evaluate-known] '
+                f'[and-intro [evaluate-known] [and-right {full_append} [hypothesis]]]]]]]')
+        deepest = body
+        body = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
+                f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {body}]]]')
+        body = (f'[with-list-length "rear" {v("nr")} [hypothesis] '
+                f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+                f'[with-append-length {p} {suffix} "full" {n} {v("ns")} '
+                f'[hypothesis] [hypothesis] [and-left {rest} [hypothesis]] {body}]]]')
+        before_elim = body
+        body = (f'[exists-elim {obs} "full" {obtain} '
+                f'[exists-elim {rest} "whole" [and-right {first_append} [hypothesis]] {body}]]')
+        proof = f'[with-aux {assoc} {assoc_proof} [intro [intro [intro [intro [intro {body}]]]]]]'
+        theorem = impl(len_p, impl(len_rear, impl(len_suffix, impl(rev_back, impl(right_append, target)))))
+        refs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer]]'
+        ctx = f'[{assoc} {len_p} {rev_back} {right_append}]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} {ctx} {inner_integer} {assoc_at_p})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} {ctx} {obs} {obtain})', 'true')
+        deeprefs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound] [list-length "rear" [ev-var "nr"]] [list-length "suffix" [ev-var "ns"]] [list-length "full" [ev-add [ev-var "n"] [ev-var "ns"]]]]'
+        deepctx = f'[{assoc} {len_p} {len_rear} {len_suffix} {rev_back} {right_append} [and {first_append} {rest}] [and {full_append} {ordered}]]'
+        deep_proof = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
+                      f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {deepest}]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {deeprefs} {deepctx} {target} {deep_proof})', 'true')
+        before_ctx = f'[{assoc} {len_p} {len_rear} {len_suffix} {rev_back} {right_append} [and {first_append} {rest}] [and {full_append} {ordered}]]'
+        before_refs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {before_refs} {before_ctx} {target} {before_elim})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {theorem} {proof})', 'true')
+        wrong = theorem.replace(target_ordered, append(right, p, v("output_whole")))
+        self.assertNotEqual(wrong, theorem)
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {wrong} {proof})', 'false')

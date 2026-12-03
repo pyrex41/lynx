@@ -44,10 +44,11 @@
                                    (and (not (= Name (sd.get Root "name")))
                                         (= (sr.get Helper "purity") "pure")))
                               "closed root requires a pure premise")
-      (if (and (sd.tag? Definition "def" ["name" "params" "purity" "body"])
+      (if (and (sk.root-spans? Definition)
+           (and (sd.tag? Definition "def" ["name" "params" "purity" "body"])
                (and (= (sd.get Definition "name") Name)
                     (and (= (sd.get Definition "purity") "pure")
-                         (sd.empty? (sd.get Definition "params")))))
+                         (sd.empty? (sd.get Definition "params"))))))
         (sd.ret-atom (sd.get Definition "body"))
         unsupported)))
 
@@ -78,6 +79,21 @@
   [ja [Line]] -> (sk.reaches-position? Line)
   [ja [Line Column]] -> (and (sk.reaches-position? Line) (sk.reaches-position? Column))
   _ -> false)
+
+(define sk.root-span-entries?
+  [] -> true
+  [[_ Value] | Rest] -> (and (sk.root-spans? Value) (sk.root-span-entries? Rest)))
+
+(define sk.root-span-elements?
+  [] -> true
+  [Value | Rest] -> (and (sk.root-spans? Value) (sk.root-span-elements? Rest)))
+
+(define sk.root-spans?
+  [jo Entries] ->
+    (and (sk.reaches-span? (sd.get-list "span" Entries))
+         (sk.root-span-entries? Entries))
+  [ja Values] -> (sk.root-span-elements? Values)
+  _ -> true)
 
 (define sk.reaches-proof-metadata!
   Proof ->
@@ -120,6 +136,7 @@
                                    (= (sr.get Helper "purity") "concurrent"))
                               "invalid reachability helper")
          Definition (sk.root-definition Definitions HelperName)
+         Locations (sk.require (sk.root-spans? Definition) "invalid closed root source span")
          Decoded (sd.definition Definition HelperName)
          Guard (sk.root-law-guard (sr.get-or Law "requires" missing) Definition Definitions)
       (sk.root-law-result Field Certificates [LawModule Name 0] Decoded Guard))

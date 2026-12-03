@@ -1,7 +1,7 @@
 """Focused Shen-YACC smoke test for the inert sequent surface grammar."""
 
-import os
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
@@ -17,11 +17,12 @@ class SequentGrammarTest(unittest.TestCase):
         command = [str(HOST), "eval", "-q",
                    "-l", str(ROOT / "Shen/evaluation/sequent/grammar.shen")]
         valid = (
-            ("[hyp]", "[hyp]"),
-            ("[intro [hyp]]", "[intro [hyp]]"),
-            ("[both [hyp] [hyp]]", "[both [hyp] [hyp]]"),
+            ("[hyp]", "hyp"),
+            ("[intro [hyp]]", "[intro hyp]"),
+            ("[there [hyp]]", "[there hyp]"),
+            ("[both [hyp] [hyp]]", "[both hyp hyp]"),
             ("[intro [both [hyp] [intro [hyp]]]]",
-             "[intro [both [hyp] [intro [hyp]]]]"),
+             "[intro [both hyp [intro hyp]]]"),
         )
         for ast, expected in valid:
             with self.subTest(ast=ast):

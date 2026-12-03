@@ -42,6 +42,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/fibonacci.exs
+	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/gcd.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/hanoi.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/mccarthy91.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/mult_commutative.exs
@@ -59,6 +60,7 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/fibonacci.exs
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/gcd.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/hanoi.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/mccarthy91.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/mult_commutative.exs

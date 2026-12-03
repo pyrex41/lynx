@@ -3,8 +3,8 @@
 `Shen/proofs/svbench_gcd01.sexp` proves the first unchanged law in
 `examples/svbench/recursive/gcd.exs`. Regenerate it with
 `python3 Shen/proofs/elaborate_gcd01.py > Shen/proofs/svbench_gcd01.sexp`.
-The probe installs the certificate with `backend: :shen`, removes only the
-Lean termination suffixes, and isolates this law from the other gcd laws.
+The example uses this certificate under `LYNX_BACKEND=shen`. The other
+original gcd law still runs only under Lean.
 
 This source's `gcd` does **not** recurse on a remainder: it returns zero for
 nonpositive arguments, returns either argument when they are equal, and
@@ -29,12 +29,8 @@ then confirms with OTP that changing `gcd(m, n) >= 1` to `>= 2` is false at
 `(1, 1)` and requires the checker to reject that mutation.
 
 ```sh
-bash ../lynx-shen-team python3 Shen/evaluation/gcd01_original_probe.py \
-  --certificate Shen/proofs/svbench_gcd01.sexp
-bash ../lynx-shen-team Shen/bin/lynx-shen build-checker
-bash ../lynx-shen-team python3 Shen/evaluation/gcd01_original_probe.py \
-  --certificate Shen/proofs/svbench_gcd01.sexp \
-  --checker /tmp/teams-shen-resume-mccarthy/Shen/build/checker/lynx-shen-checker
+bash ../lynx-shen-team python3 Shen/evaluation/gcd01_original_probe.py
+bash ../lynx-shen-team make -C Shen native
+bash ../lynx-shen-team sh -ec 'python3 Shen/evaluation/gcd01_original_probe.py \
+  --checker "$PWD/Shen/build/checker/lynx-shen-checker"'
 ```
-
-The native checker path depends on the worktree name.

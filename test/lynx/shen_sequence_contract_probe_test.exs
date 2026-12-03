@@ -7,7 +7,8 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   @tag :tmp_dir
   test "unbounded symbolic index has a checked OTP nth witness", context do
-    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
     i = ~s|(ev-var "i")|
     spare = ~s|(ev-var "spare")|
     n = ~s|(ev-add (ev-add #{i} #{spare}) (ev-int "1"))|
@@ -49,6 +50,13 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     wrong_reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false,
       debug_dir: Path.join(context.tmp_dir, "nth-witness-wrong"))
     assert Enum.any?(wrong_reports, &(&1.status == :error))
+
+    different = %{law | name: {:nth_witness_different, [Lynx.var(:i), Lynx.var(:spare)]},
+      ensures: :nth_witness_different}
+    refute apply(module, :nth_witness_different, [0, 1])
+    different_reports = Lynx.verify(beam, [different], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness-different"))
+    assert Enum.any?(different_reports, &(&1.status == :error))
 
     captured = %{law | proof: String.replace(proof, ~s|(forall-nonnegative-integer-intro "index"|,
       ~s|(forall-nonnegative-integer-intro "head"|)}
@@ -1018,7 +1026,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                empty_negative_requires/2, opposite_empty/2, opposite_wrong/2,
                relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
                relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
-               nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2]).
+               nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2]).
       nth_witness_requires(I, Spare) ->
         is_integer(I) andalso I >= 0 andalso is_integer(Spare) andalso Spare >= 0.
       nth_witness(I, Spare) ->
@@ -1027,6 +1035,9 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       nth_witness_wrong(I, Spare) ->
         Values = lists:seq(1, I + Spare + 1, 1),
         lists:nth(I + 1, Values) =/= lists:nth(I + 1, Values).
+      nth_witness_different(I, Spare) ->
+        Values = lists:seq(1, I + Spare + 1, 1),
+        lists:nth(I + 1, Values) =:= lists:nth(I + 2, Values).
       relation_nth_requires(I, Step) ->
         is_integer(I) andalso I >= 1 andalso I =< 2 andalso is_integer(Step) andalso Step > 1.
       relation_nth(I, Step) -> lists:nth(I, lists:seq(Step, 2 * Step, Step)) =:= I * Step.

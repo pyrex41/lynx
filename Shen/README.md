@@ -369,10 +369,9 @@ Shen can check the supported fragments without Lean, but does not yet cover
 all original Lynx laws. Open milestones include the general OTP sequence,
 unzip after zip, queue split, sort, array update, symbolic codecs,
 Gregorian and ISO conversion, and additional quantified SVBench laws.
-The original Gregorian leap-year cycle, all three Hanoi laws, and both
-McCarthy 91 laws verify on both Shen checkers. The original Fibonacci
-assertion at 9 and threshold law verify; the general `fibonacci(x) >= x - 1`
-law remains open. The original `zip_unzip/1` law verifies on OTP 29 using
+The original Gregorian leap-year cycle, multiplication commutativity, all
+three Fibonacci and Hanoi laws, and both McCarthy 91 laws verify on both Shen
+checkers. The original `zip_unzip/1` law verifies on OTP 29 using
 the [fresh translation check](scripts/verify_original_zip_unzip.exs) with
 its explicit `proper_list/1` proof dependency. The signed division
 example uses `Integer.ceil_div/2`, absent in Elixir 1.18.4. The original

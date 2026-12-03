@@ -120,6 +120,7 @@ class NumericPrimitiveTests(unittest.TestCase):
                 self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "{cut}" {ctx})').strip(), expected)
         unknown = '[["a" integer] ["b" integer] [integer-bound "a" "0" at-least]]'
         self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "0" {unknown})').strip(), "unknown")
+
     def test_low_bit_mask_requires_integer_and_both_sound_range_cuts(self):
         mask = 2**58 - 1
         good = f'[[integer-bound "x" "0" at-least] [integer-bound "x" "{mask + 1}" below] ["x" integer]]'

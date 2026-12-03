@@ -131,6 +131,37 @@ private theorem positivePairInduction (P : Int → Int → Prop)
       obtain ⟨positive, decrease⟩ := subtractSmallerDecreasesSum x y yPositive smaller
       exact ih _ (by simpa only [measure] using decrease) (x - y) y positive yPositive rfl
 
+private theorem lengthWitness (input value : Term)
+    (ok : Erlang.erlang.«length/1» input = .ok value) :
+    ∃ n : Nat, value = .integer n := by
+  induction input generalizing value with
+  | nil => exact ⟨0, Except.ok.inj ok.symm⟩
+  | cons head tail headIH tailIH =>
+    rw [Erlang.erlang.«length/1»] at ok
+    generalize error : Erlang.erlang.«length/1» tail = result at ok
+    cases result with
+    | error e => simp at ok
+    | ok result =>
+      obtain ⟨n, rfl⟩ := tailIH result error
+      exact ⟨n + 1, Except.ok.inj ok.symm⟩
+  | _ => simp [Erlang.erlang.«length/1»] at ok
+
+private theorem equalListLengths (left right : Term)
+    (checked : (do
+      let leftLength ← Erlang.erlang.«length/1» left
+      let rightLength ← Erlang.erlang.«length/1» right
+      Erlang.erlang.«=:=/2» leftLength rightLength) = .ok Term.true) :
+    ∃ length, Erlang.erlang.«length/1» left = .ok length ∧
+      Erlang.erlang.«length/1» right = .ok length := by
+  generalize eLeft : Erlang.erlang.«length/1» left = l at checked ⊢
+  generalize eRight : Erlang.erlang.«length/1» right = r at checked ⊢
+  cases l <;> cases r <;> simp at checked
+  rename_i a b
+  obtain ⟨x, rfl⟩ := lengthWitness left a eLeft
+  obtain ⟨y, rfl⟩ := lengthWitness right b eRight
+  rw [Erlang.erlang.«=:=/2_integers»] at checked
+  split at checked <;> simp_all
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
@@ -138,6 +169,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``intNonnegativeWitness
   LynxTest.ProofAudit.checkDeclaration ``subtractSmallerDecreasesSum
   LynxTest.ProofAudit.checkDeclaration ``positivePairInduction
+  LynxTest.ProofAudit.checkDeclaration ``equalListLengths
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

@@ -33,6 +33,7 @@ public import Lynx.Shen.DictionaryRoundtrip
 public import Lynx.Shen.ShenSingleRootAllRuns
 public import Lynx.Shen.ShenSubtermInduction
 public import Lynx.Shen.RootElapsed
+public import Lynx.Shen.ReturnListLength
 public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1580,6 +1581,8 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReturnGoal.someInteger",
   "Lynx.Shen.ReturnGoal.someTerm",
   "Lynx.Shen.ReturnProof",
+  "Lynx.Shen.ReturnListLength.Known",
+  "Lynx.Shen.ReturnListLength.encode",
   "Lynx.Shen.RootStepSpec.LiteralCode",
   "Lynx.Shen.RootStepSpec.Rule",
   "Lynx.Shen.RootStepSpec.Rule.handle",

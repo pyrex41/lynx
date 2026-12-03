@@ -2,10 +2,9 @@ defmodule Lynx.Shen do
   @moduledoc """
   Runs the experimental Shen backend on Lynx's assembled translation data.
 
-  The frontend and the `requires`/`ensures` predicate functions are shared with
-  the Lean backend. Proof binaries contain inert certificate data. This backend
-  checks its supported fragment, rejects unsupported features, and does not
-  execute Lean or evaluate a certificate as Shen source.
+  The frontend and law predicate functions are shared with the Lean backend.
+  The verifier supports pure and sequential expectations and closed single-root
+  reachability without starting Lean. It reads certificates as inert data.
   """
 
   @protocol_version "1.0"

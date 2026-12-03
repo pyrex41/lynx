@@ -130,7 +130,7 @@ the scratch module by itself does not supply this connection.
 The direct-worker probe also states the generic positive-depth
 `set_leaf_1` step using the exact expression `(I bsr S) band 15`, the recursive
 call at `S - 4`, and the corresponding one-based `setelement`. It separately
-states `0 <= digit < 16` for arbitrary integer `I` and `S`, and includes a
+states `0 <= digit < 16` for integer `I` and positive integer `S`, and includes a
 wrong-child mutation. The radix range now checks symbolically, with its false
 `digit < 15` mutation rejected. `LynxTest/ShenRadixDigit.lean` proves the
 underlying signed mask bound against the runtime `band/2`. Both the generic
@@ -141,20 +141,35 @@ The draft arithmetic change adds `integer-bsr` and `integer-band15` symbolic
 values in `Shen/shen/numeric.shen` and their integer classifications in
 `Shen/shen/runtime.shen`. These overlap the numeric lane's shared files; merge
 them manually with the division work. The `bsr` node is an exact opaque
-expression, not a nonnegative-shift assumption. No algebraic identity is
-inferred for negative shifts. Only a known integer masked by exactly 15
-acquires the range; unknown operands remain blocked.
+expression introduced only for a provably nonnegative integer count: negative
+counts are left shifts and may hit OTP resource limits. Concrete negative
+shifts use the existing bounded implementation. Only a known integer masked
+by exactly 15 acquires the range; unknown operands remain blocked.
 
 The tuple interface now retains an exact symbolic radix-indexed `setelement`
 on tuples with at least 16 fields. Reading the selected index returns the new
 value, and a provably different concrete index reads the original field.
 Symbolic worker tests check readback and preservation of field 17 for arbitrary
-integer shift arguments, with a false readback mutation; low-level tests check
+integer indices and positive integer shift arguments, with a false readback
+mutation; low-level tests check
 that an unknown selected field and a 15-field input remain blocked. The
 kernel-checked `tupleWriteRead` theorem in `LynxTest/ShenRadixDigit.lean`
 checks the underlying one-based runtime operation.
 
-The original `set_leaf_1` positive-depth step is **still open**: the evaluator
-needs a checked scoped return fact for the actual recursive call at `S - 4`
-and must use it when unfolding the positive branch. The tests do not assume
-that fact or equate the separate tuple theorem with the worker theorem.
+The direct-worker probe now checks the following closed auxiliary implication:
+for every integer `I` and `S`, and arbitrary `C` and `R`, if the actual
+translated `set_leaf_1(I,S-4,C)` returns `R`, then the actual translated
+`set_leaf_1(I,S,C)` has a successful return. The proof introduces the
+antecedent locally, checks it as a scoped fact, splits on `S < 1`, and unfolds
+the worker; replacing the scoped premise with the return at `S - 8` is
+rejected. This is partial correctness, not an axiom asserting that the
+recursive call terminates.
+
+For integer inputs and finite `S`, the OTP worker recurses by `S - 4` until
+the base branch, and each selected tuple position is in `1..16`. However,
+the candidate checked strong-induction certificate for that termination
+argument is currently rejected. The successful scoped implication does not
+establish that its antecedent holds, nor does it yet prove the full output
+shape or the original `set` law. The probe also measures and checks the actual
+OTP worker's selected path and untouched siblings at depths 0 through 256
+bits; these finite native runs do not replace the missing induction.

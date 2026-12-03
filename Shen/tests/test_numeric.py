@@ -272,6 +272,12 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assert_int_result("bsr", (value, count), expected)
             self.assert_int_result("band", (expected, 15), expected & 15)
 
+    def test_shifted_induction_boundary(self):
+        value = '[ev-add [ev-var "n"] [ev-int "-4"]]'
+        ctx = '[["n" integer] ["n" positive-integer] [integer-bound "n" "4" below]]'
+        self.assertEqual(self.expr(f'(sn.builtin ">" [{value} [ev-int "0"]] {ctx})').strip(),
+                         '[ok [ev-atom false]]')
+
     def test_radix_tuple_update_stays_exact_and_does_not_guess(self):
         digit = '[ev-var [integer-band15 [ev-var "x"]]]'
         slot = f'[ev-add {digit} [ev-int "1"]]'

@@ -1,5 +1,6 @@
 defmodule Lynx.ShenArrayWorkerSymbolicTest do
   use ExUnit.Case, async: false
+  import Bitwise
 
   if System.get_env("LYNX_BACKEND") != "shen" do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
@@ -7,6 +8,14 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
   if System.otp_release() != "29" do
     @moduletag skip: "scratch worker bridge targets OTP 29 private functions"
   end
+
+  defp check_path(_index, depth, current, cache) when depth <= 0, do: current === cache
+  defp check_path(index, depth, current, cache) when is_tuple(current) and tuple_size(current) == 16 do
+    slot = (index >>> depth &&& 15) + 1
+    Enum.all?(1..16, fn i -> i == slot or elem(current, i - 1) === [] end) and
+      check_path(index, depth - 4, elem(current, slot - 1), cache)
+  end
+  defp check_path(_, _, _, _), do: false
 
   @tag :tmp_dir
   test "actual OTP workers retain their bodies and symbolic guards remain open", context do
@@ -50,12 +59,24 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       :code.delete(:shen_otp_array_workers)
     end)
 
+    for depth <- [0, 4, 8, 16, 32, 64, 128, 256] do
+      index = -12_345_678
+      cache = {:arbitrary, depth}
+      {microseconds, tree} =
+        :timer.tc(fn -> apply(:shen_otp_array_workers, :set_leaf_1, [index, depth, cache]) end)
+      assert check_path(index, depth, tree, cache)
+      if System.get_env("LYNX_ARRAY_BENCH") == "1" do
+        IO.puts("set_leaf_1 bits=#{depth} elapsed_us=#{microseconds}")
+      end
+    end
+
     source = """
     -module(shen_array_worker_symbolic).
     -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3,
              leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3,
              step_guard/3, step/3, step_wrong/3, range_guard/3, range/3, range_wrong/3,
-             radix_get/3, radix_untouched/3, radix_wrong/3]).
+             radix_get/3, radix_untouched/3, radix_wrong/3, witness/0]).
+    witness() -> shen_otp_array_workers:set_leaf_1(0, 0, true) =:= true.
     guard(I, S, _) -> I < (1 bsl (S + 4)).
     base(I, S, Tree) ->
       shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
@@ -193,5 +214,59 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       reports = Lynx.verify(beam, [obligation], backend: :shen, cache: false)
       assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
     end
+
+    prior = ~s|(returns "Erlang.shen_otp_array_workers" "set_leaf_1" ((ev-var "i0") (ev-add (ev-var "s0") (ev-int "-4")) (ev-var "c0")) (ev-var "r0"))|
+    generic_prior = ~s|(returns "Erlang.shen_otp_array_workers" "set_leaf_1" ((ev-var "I") (ev-add (ev-var "S") (ev-int "-4")) (ev-var "C")) (ev-var "R"))|
+    generic_result = ~s|(exists "out" (returns "Erlang.shen_otp_array_workers" "set_leaf_1" ((ev-var "I") (ev-var "S") (ev-var "C")) (ev-var "out")))|
+    prop = ~s|(forall-integer "I" (forall-integer "S" (forall "C" (forall "R" (implies #{generic_prior} #{generic_result})))))|
+    proof = """
+    (returns
+      (with-aux #{prop}
+        (forall-integer-intro "i0" (forall-integer-intro "s0"
+          (forall-intro "c0" (forall-intro "r0" (intro
+            (cases-integer-bound "s0" "1"
+              (exists-evaluate)
+              (with-fact #{prior} (hypothesis) (exists-evaluate))))))))
+        (evaluate)))
+    """
+    witness = %{name: {:witness, []}, ensures: :witness, proof: proof}
+    reports = Lynx.verify(beam, [witness], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    false_fact = String.replace(prior, ~s|(ev-int "-4")|, ~s|(ev-int "-8")|)
+    false_proof = String.replace(proof, "(with-fact #{prior}", "(with-fact #{false_fact}")
+    reports = Lynx.verify(beam, [%{witness | proof: false_proof}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    worker = "Erlang.shen_otp_array_workers"
+    ret = fn i, s, c, r ->
+      ~s|(returns "#{worker}" "set_leaf_1" (#{i} #{s} #{c}) #{r})|
+    end
+    v = fn name -> ~s|(ev-var "#{name}")| end
+    shifted = ~s|(ev-add #{v.("n")} (ev-int "-4"))|
+    child = ret.(v.("i0"), shifted, v.("c0"), v.("child"))
+    child_exists = ~s|(exists "child" #{child})|
+    ih_body = ~s|(forall "C" (exists "child" #{ret.(v.("i0"), shifted, v.("C"), v.("child"))}))|
+    all = ~s|(forall-integer "I" (forall-nonnegative-integer "S" (forall "C" (exists "out" #{ret.(v.("I"), v.("S"), v.("C"), v.("out"))}))))|
+    induction = """
+    (returns
+      (with-aux #{all}
+        (forall-integer-intro "i0"
+          (induct-nonnegative-integer "n"
+            (forall-intro "c0" (exists-evaluate))
+            (forall-intro "c0"
+              (cases-integer-bound "n" "4"
+                (exists-evaluate)
+                (exists-elim #{child_exists} "r0"
+                  (forall-elim #{ih_body} #{v.("c0")}
+                    (use-induction-hypothesis #{shifted}))
+                  (with-fact #{ret.(v.("i0"), shifted, v.("c0"), v.("r0"))}
+                    (hypothesis) (exists-evaluate)))))))
+        (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: induction}], backend: :shen, cache: false)
+    # The generic induction is not discharged yet; do not mistake a valid
+    # conditional step for a termination proof at arbitrary depth.
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 end

@@ -373,12 +373,12 @@
     where (= (sr.integer-status Dividend Context) yes)
   "rem" [Dividend [ev-int Unit]] Context -> [ok [ev-int "0"]]
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
+  "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
+  "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "rem" [Dividend [ev-int "2"]] Context ->
     (sn.parity-remainder (sn.expression-parity Dividend Context))
     where (and (= (sr.integer-status Dividend Context) yes)
                (= (sn.integer-expression-cut Dividend "0" Context) at-least))
-  "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
-  "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   _ _ _ -> [blocked "integer operation requires concrete integers"])
 
 (define sn.expression-parity

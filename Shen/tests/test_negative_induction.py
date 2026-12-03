@@ -7,6 +7,15 @@ import test_return_judgment
 class NegativeInductionTests(unittest.TestCase):
     check = test_return_judgment.ReturnJudgmentTests.check
 
+    def test_integer_vacuity_requires_a_distinct_successful_return(self):
+        for dividend, claimed, expected in (("3", "0", "true"), ("3", "1", "false"),
+                                            ("2", "1", "true"), ("z", "1", "false")):
+            value = '[ev-var "z"]' if dividend == "z" else f'[ev-int "{dividend}"]'
+            premise = f'[returns "Erlang.erlang" "rem" [{value} [ev-int "2"]] [ev-int "{claimed}"]]'
+            result = '[returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "false"]]'
+            self.check(f'(sj.check-context [] [validated-calls] [["z" integer]] [] '
+                       f'[implies {premise} {result}] [vacuous])', expected)
+
     def test_nonpositive_witnesses_and_bounds(self):
         for value, expected in [('"0"', "true"), ('"-2"', "true"),
                                 ('"1"', "false"), ('"-0"', "false")]:

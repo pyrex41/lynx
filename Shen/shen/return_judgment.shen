@@ -232,6 +232,11 @@
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
       (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)
         Refinements))
+  Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-int Expected]] _]
+    [vacuous] ->
+    (and (sj.allowed-return? Files Module Call Args [ev-int Expected] Allowed Refinements)
+      (sj.different-integer-return?
+        (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts) Expected))
   Files Allowed Refinements Context Facts [implies Antecedent Consequent] [intro Proof] ->
     (sj.derive-scoped Files Allowed Refinements [Antecedent | Context] Facts Consequent Proof)
   Files Allowed Refinements Context Facts [exists Name Body] [exists-intro Value Proof] ->
@@ -385,6 +390,10 @@
 (define sj.normalize-singleton
   _ [integer-value Value] -> [ev-int Value]
   Name _ -> [ev-var Name])
+
+(define sj.different-integer-return?
+  [ok [ev-int Actual]] Expected -> (not (= (sn.compare-int Actual Expected) eq))
+  _ _ -> false)
 
 (define sj.normalize-values
   [] _ -> []

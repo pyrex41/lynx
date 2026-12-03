@@ -37,6 +37,8 @@ probe=$(mktemp -d)
 mkdir "$probe/slice"
 python3 Shen/evaluation/sequent/compile_rules.py > "$probe/probe.shen"
 cat Shen/evaluation/sequent/compile_rules_cases.shen >> "$probe/probe.shen"
+cat Shen/evaluation/sequent/grammar.shen \
+    Shen/evaluation/sequent/grammar_checker_cases.shen >> "$probe/probe.shen"
 "$jit/build/shen-jit" eval -e "(load \"$probe/probe.shen\")"
 (
   cd "$ygg"
@@ -50,7 +52,9 @@ cat Shen/evaluation/sequent/compile_rules_cases.shen >> "$probe/probe.shen"
 ```
 
 The cases cover explicit contexts, introduction, failed assumptions and
-malformed formulas or proofs. `compile_rules_differential.py` emits a
+malformed formulas or proofs. They also exercise the combined path from
+certificate text through Shen-YACC to the generated checker.
+`compile_rules_differential.py` emits a
 finite cross-product of closed ground goals and overlapping certificates.
 Load the host `judgments.shen` and generated rules first, then the emitted
 program; it compares each result and aborts at the first mismatch. Host

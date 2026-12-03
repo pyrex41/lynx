@@ -4,6 +4,7 @@ Unlike the finite message-step corpus, this checks the actual captured Core
 request and retains concrete scheduler traces for each distinct root result.
 The adapter is diagnostic only: it must never accept a proof verdict.
 """
+import copy
 import json
 import os
 from pathlib import Path
@@ -24,6 +25,38 @@ WORKERS_SOURCE = ROOT / "examples/concurrency/workers.exs"
 
 @unittest.skipUnless(Path(HOST).is_file(), "set LYNX_SHEN_HOST to the pinned Shen/JIT host")
 class OriginalWorkersScheduleTests(unittest.TestCase):
+    def test_changed_second_send_exposes_false_original_workers_law(self):
+        # The source law still expects three. Changing the second worker's
+        # message from 2 to 3 makes the actual sum four; the diagnostic should
+        # report the false law outcome, not silently treat it as accepted.
+        request = json.loads(FIXTURE.read_text())
+        changed = copy.deepcopy(request)
+        definition = next(
+            item for file in changed["files"] for item in file["contents"]
+            if item.get("kind") == "def" and item.get("name") == "-sum_workers/0-fun-1-"
+        )
+        definition["body"]["args"][1]["value"] = 3
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "changed_workers_request.json"
+            fixture.write_text(json.dumps(changed))
+            result = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT), str(fixture),
+                    "--module", "Elixir.WorkersProofsTest",
+                    "--law", "sum_workers_is_three",
+                    "--host", HOST, "--fuel", "32",
+                ],
+                cwd=ROOT, text=True, capture_output=True, timeout=60,
+            )
+
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["status"], "explored")
+        self.assertFalse(report["accepted"])
+        self.assertGreater(report["terminal_runs"], 0)
+        self.assertEqual((report["deadlocks"], report["cutoffs"], report["blocked"]), (0, 0, 0))
+        self.assertEqual(report["root_values_shen"], "[[atom false]]")
+
     def test_all_terminal_values_have_representative_original_schedules(self):
         result = subprocess.run(
             [

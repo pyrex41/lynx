@@ -21,6 +21,7 @@
   [and Left Right] -> (and (sj.proposition? Left) (sj.proposition? Right))
   [exists Name Body] -> (and (string? Name) (sj.proposition? Body))
   [exists-integer Name Body] -> (and (string? Name) (sj.proposition? Body))
+  [exists-nonnegative-integer Name Body] -> (and (string? Name) (sj.proposition? Body))
   [implies Antecedent Consequent] ->
     (and (sj.proposition? Antecedent) (sj.proposition? Consequent))
   _ -> false)
@@ -443,6 +444,12 @@
       (and (sj.capture-free? Name Value Body)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           (sj.substitute Name Value Body) Proof)))
+  Files Allowed Refinements Context Facts [exists-nonnegative-integer Name Body]
+    [exists-nonnegative-integer-intro Value Proof] ->
+    (and (sj.nonnegative-integer-witness? Value Refinements)
+      (and (sj.capture-free? Name Value Body)
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          (sj.substitute Name Value Body) Proof)))
   Files Allowed Refinements _ Facts [exists-integer Name [returns Module Call Args [ev-var Name]]] [exists-integer-evaluate] ->
     (and (not (sj.occurs? Name Args))
       (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
@@ -453,6 +460,16 @@
         (and (not (sj.occurs? Fresh [Goal Allowed Refinements Context Facts [exists-integer Name Body]]))
           (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists-integer Name Body] Proof)
             (sj.derive-scoped Files Allowed [[Fresh integer] | Refinements]
+              [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
+  Files Allowed Refinements Context Facts Goal
+    [exists-nonnegative-integer-elim [exists-nonnegative-integer Name Body] Fresh Proof Next] ->
+    (and (sj.name? Fresh)
+      (and (sj.proposition? [exists-nonnegative-integer Name Body])
+        (and (not (sj.occurs? Fresh [Goal Allowed Refinements Context Facts [exists-nonnegative-integer Name Body]]))
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [exists-nonnegative-integer Name Body] Proof)
+            (sj.derive-scoped Files Allowed
+              [[integer-bound Fresh "0" at-least] [Fresh integer] | Refinements]
               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
   Files Allowed Refinements Context Facts Goal [exists-elim [exists Name Body] Fresh Proof Next] ->
     (and (sj.name? Fresh)
@@ -785,6 +802,8 @@
     (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] Integers)))
   Files [exists-integer Name Body] Scope Integers ->
     (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] [Name | Integers])))
+  Files [exists-nonnegative-integer Name Body] Scope Integers ->
+    (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] [Name | Integers])))
   Files [forall-nonnegative-integer Name Body] Scope Integers ->
     (and (sj.name? Name) (and (not (element? Name Scope)) (sj.valid-proposition-typed? Files Body [Name | Scope] [Name | Integers])))
   Files [forall-nonpositive-integer Name Body] Scope Integers ->
@@ -861,8 +880,13 @@
     (if (and (sj.nonnegative-integer-witness? Left Refinements)
              (sj.nonnegative-integer-witness? Right Refinements)) true
       (let Value (sn.add-normal Left Right)
-        (if (= Value [ev-add Left Right]) false
+        (if (= Value [ev-add Left Right])
+          (and (sj.integer-witness? Value Refinements)
+            (= (sn.integer-expression-cut (sj.normalize-value Value Refinements) "0" Refinements) at-least))
           (sj.nonnegative-integer-witness? Value Refinements))))
+  [ev-mul Left Right] Refinements ->
+    (and (sj.integer-witness? [ev-mul Left Right] Refinements)
+      (= (sn.integer-expression-cut (sj.normalize-value [ev-mul Left Right] Refinements) "0" Refinements) at-least))
   _ _ -> false)
 
 (define sj.positive-decimal?
@@ -1025,6 +1049,9 @@
   Name _ [exists-integer Name _] -> true
   Name Value [exists-integer Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
+  Name _ [exists-nonnegative-integer Name _] -> true
+  Name Value [exists-nonnegative-integer Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
   Name _ [exists Name _] -> true
   Name Value [exists Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
@@ -1060,6 +1087,9 @@
   Name _ [exists-integer Name Body] -> [exists-integer Name Body]
   Name Value [exists-integer Binder Body] ->
     [exists-integer Binder (sj.substitute Name Value Body)]
+  Name _ [exists-nonnegative-integer Name Body] -> [exists-nonnegative-integer Name Body]
+  Name Value [exists-nonnegative-integer Binder Body] ->
+    [exists-nonnegative-integer Binder (sj.substitute Name Value Body)]
   Name _ [exists Name Body] -> [exists Name Body]
   Name Value [exists Binder Body] ->
     [exists Binder (sj.substitute Name Value Body)]
@@ -1076,6 +1106,7 @@
   Name [forall Name _] -> true
   Name [exists Name _] -> true
   Name [exists-integer Name _] -> true
+  Name [exists-nonnegative-integer Name _] -> true
   Name [First | Rest] -> (or (sj.occurs? Name First) (sj.occurs? Name Rest))
   _ _ -> false)
 

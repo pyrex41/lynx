@@ -187,6 +187,22 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [{allowed}] [["x" integer]] [] {escaped} '
                    f'[exists-integer-elim {integer} "fresh" [exists-integer-evaluate] [hypothesis]])', 'false')
 
+    def test_nonnegative_integer_existentials_check_witness_and_scope(self):
+        self.check('(sj.nonnegative-integer-witness? [ev-add [ev-mul [ev-int "2"] [ev-var "w"]] [ev-int "1"]] [[integer-bound "w" "0" at-least] ["w" integer]])', 'true')
+        body = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        claim = f'[exists-nonnegative-integer "n" {body}]'
+        allowed = '[returns "Erlang.erlang" "is_integer" [[ev-int "1"]] [ev-atom "true"]]'
+        self.check(f'(sj.check [] [{allowed}] {claim} '
+                   '[exists-nonnegative-integer-intro [ev-int "1"] [evaluate]])', 'true')
+        self.check(f'(sj.check [] [{allowed}] {claim} '
+                   '[exists-nonnegative-integer-intro [ev-int "-1"] [evaluate]])', 'false')
+        opened = (f'[exists-nonnegative-integer-elim {claim} "fresh" [hypothesis] '
+                  '[exists-nonnegative-integer-intro [ev-var "fresh"] [hypothesis]]]')
+        self.check(f'(sj.check-context [] [] [] [{claim}] {claim} {opened})', 'true')
+        self.check(f'(sj.check-context [] [] [["fresh" integer]] [{claim}] {claim} {opened})', 'false')
+        escaped = '[returns "Erlang.erlang" "is_integer" [[ev-var "fresh"]] [ev-atom "true"]]'
+        self.check(f'(sj.check-context [] [] [] [{claim}] {escaped} {opened})', 'false')
+
     def test_integer_witness_literal_must_be_canonical(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
         goal = f'[exists-integer "n" [implies {claim} {claim}]]'

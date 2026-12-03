@@ -1,5 +1,30 @@
 # Original parity: recursive generated logical bridge
 
+## Production versus bridge timing
+
+Run the probe with `--benchmark-rounds 7`, and repeat with `--native` for
+the isolated native images. It warms both variants once, alternates their
+order, disables the result cache, and reports each sample and the median.
+Both variants exercise the same original law and certificate; the mutation
+workload also checks the concrete OTP counterexample and rejection by Lynx.
+Timings include a fresh Mix process, translation, and verification. Native
+build time is outside the measurement.
+
+On pinned Shen/JIT 0.13 with OTP 29.1.2 / Elixir 1.20.4:
+
+| Verifier | Original law (ms) | Original + false mutation (ms) |
+| --- | ---: | ---: |
+| Production host | 808.5 | 1247.0 |
+| Bridge host | 823.7 | 1274.6 |
+| Production native | 599.3 | 843.0 |
+| Bridge native | 603.1 | 832.2 |
+
+These end-to-end samples show no clear speed advantage for this fragment.
+The host bridge also loads generated code on startup. Both native variants
+and the disabled-checker control satisfy the eval-free manifest checks.
+
+## Bridge controls
+
 Base `d5589c5`, with compiler-interface commit `f66c2da` cherry-picked
 (local equivalent `b030727`). From the repository root:
 

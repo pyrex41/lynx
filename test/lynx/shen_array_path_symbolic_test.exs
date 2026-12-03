@@ -4,6 +4,9 @@ defmodule Lynx.ShenArrayPathSymbolicTest do
   if System.get_env("LYNX_BACKEND") != "shen" do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
+  if System.otp_release() != "29" do
+    @moduletag skip: "certificate targets the OTP 29 cached array representation"
+  end
 
   @tag :tmp_dir
   test "every cache on an arbitrary path is preserved by the OTP sparse miss", context do

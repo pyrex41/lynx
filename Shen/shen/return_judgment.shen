@@ -358,10 +358,21 @@
 \\ Arithmetic normalization applies only to established integer expressions.
 (define sj.normalize-value
   [ev-add Left Right] Refinements ->
-    (sn.add-normal (sj.normalize-value Left Refinements) (sj.normalize-value Right Refinements))
+    (sn.add-normal (sj.normalize-summand Left Refinements)
+                   (sj.normalize-summand Right Refinements))
   [ev-cons Head Tail] Refinements ->
     [ev-cons (sj.normalize-value Head Refinements) (sj.normalize-value Tail Refinements)]
   Value _ -> Value)
+
+(define sj.normalize-summand
+  [ev-var Name] Refinements ->
+    (sj.normalize-singleton Name (sn.integer-singleton Name Refinements))
+  Value Refinements -> (sj.normalize-value Value Refinements))
+
+(define sj.normalize-singleton
+  _ [integer-value Value] -> [ev-int Value]
+  Name _ -> [ev-var Name])
+
 (define sj.normalize-values
   [] _ -> []
   [Value | More] Refinements ->

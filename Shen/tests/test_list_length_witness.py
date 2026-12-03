@@ -34,3 +34,14 @@ class ListLengthWitnessTests(unittest.TestCase):
         goal = '[returns "Erlang.erlang" "is_list" [[ev-var "tail"]] [ev-atom "true"]]'
         proof = '[with-list-length "tail" [ev-int "1"] [hypothesis] [evaluate-known]]'
         self.check(f'(sj.check-context [] [] [["tail" bound] ["other" bound]] [{fact}] {goal} {proof})', 'false')
+
+    def test_length_normalization_uses_both_bounds_on_nested_summand(self):
+        fact = '[returns "Erlang.erlang" "length" [[ev-var "tail"]] [ev-var "n"]]'
+        prefix = '[ev-cons [ev-int "7"] [ev-cons [ev-int "8"] [ev-var "tail"]]]'
+        goal = f'[returns "Erlang.erlang" "length" [{prefix}] [ev-add [ev-var "k"] [ev-var "n"]]]'
+        proof = '[with-list-length "tail" [ev-var "n"] [hypothesis] [normalize-return [evaluate-known]]]'
+        for upper, expected in (('[integer-bound "k" "3" below]', 'true'),
+                                ('[integer-bound "k" "4" below]', 'false'),
+                                ('', 'false')):
+            refs = f'[["tail" bound] ["n" integer] ["k" integer] [integer-bound "k" "2" at-least] {upper}]'
+            self.check(f'(sj.check-context [] [] {refs} [{fact}] {goal} {proof})', expected)

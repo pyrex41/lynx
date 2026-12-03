@@ -92,6 +92,7 @@
   [ev-int A] [ev-add Value [ev-int B]] ->
     (sn.add-normal Value [ev-int (sn.add-signed A B)])
   [ev-int A] [ev-int B] -> [ev-int (sn.add-signed A B)]
+  [ev-int Offset] Value -> [ev-add Value [ev-int Offset]]
   Left Right -> [ev-add Left Right])
 (define sn.builtin?
   "+" 1 -> true "+" 2 -> true "-" 1 -> true "-" 2 -> true

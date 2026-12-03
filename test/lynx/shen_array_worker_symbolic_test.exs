@@ -4,6 +4,9 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
   if System.get_env("LYNX_BACKEND") != "shen" do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
+  if System.otp_release() != "29" do
+    @moduletag skip: "scratch worker bridge targets OTP 29 private functions"
+  end
 
   @tag :tmp_dir
   test "actual OTP workers retain their bodies and symbolic guards remain open", context do
@@ -49,7 +52,8 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
 
     source = """
     -module(shen_array_worker_symbolic).
-    -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3]).
+    -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3,
+             leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3]).
     guard(I, S, _) -> I < (1 bsl (S + 4)).
     base(I, S, Tree) ->
       shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
@@ -61,6 +65,11 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     leaf_wrong(I, S, Tree) when is_integer(S), S =< 0 ->
       shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= {Tree};
     leaf_wrong(_, _, _) -> true.
+    leaf_guard(_, S, _) -> is_integer(S) andalso S =< 0.
+    leaf_direct(I, S, Tree) ->
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= Tree.
+    leaf_direct_wrong(I, S, Tree) ->
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= {Tree}.
     """
     path = Path.join(context.tmp_dir, "shen_array_worker_symbolic.erl")
     File.write!(path, source)
@@ -90,6 +99,23 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     reports = Lynx.verify(beam, [leaf.(:leaf_base)], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
     reports = Lynx.verify(beam, [leaf.(:leaf_wrong)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    direct = %{
+      name: {:leaf_direct, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+      requires: :leaf_guard,
+      ensures: :leaf_direct,
+      proof: ~s|(cases-integer "s" (cases-integer-bound "s" "1" (normalize) (vacuous)) (vacuous))|
+    }
+    reports = Lynx.verify(beam, [direct], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    direct_wrong = %{
+      direct
+      | name: {:leaf_direct_wrong, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+        ensures: :leaf_direct_wrong
+    }
+    reports = Lynx.verify(beam, [direct_wrong], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 end

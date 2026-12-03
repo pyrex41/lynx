@@ -103,9 +103,11 @@ following are deliberately **expected rejections**, not proven laws:
 * With the exact assumption `I < (1 bsl (S + 4))`, normalization does not
   prove `grow_1(I, Tree, S) =:= {Tree, S}`. Its false `S + 4` mutation is
   also rejected, so rejection is not evidence for either proposition.
-* A candidate integer-bound split does not yet prove the `set_leaf_1`
-  base branch `is_integer(S), S =< 0 -> set_leaf_1(I,S,C) =:= C`.
-  Its false tuple-wrapping mutation is rejected too.
+* Normalization of an inline conditional does not prove the `set_leaf_1`
+  base branch. Separating the same assumption into `requires` and splitting
+  integer bounds **does** prove `is_integer(S), S =< 0 ->
+  set_leaf_1(I,S,C) =:= C` for arbitrary `I` and `C`. The corresponding false
+  tuple-wrapping mutation is rejected using the same proof structure.
 
 For the integer-value lane, the needed checked interface is:
 

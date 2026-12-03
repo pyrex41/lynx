@@ -3,7 +3,6 @@
 import argparse
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -15,21 +14,13 @@ FUNCTION = "def mult(n, m), do: n + mult(n, m - 1)"
 MUTANT_FUNCTION = "def mult(n, m), do: n + 1 + mult(n, m - 1)"
 
 
-def source_for(certificate, mutation):
+def source_for(mutation):
     source = SOURCE.read_text()
-    assert source.count("  use Lynx.Case\n") == 1
-    source = source.replace("  use Lynx.Case\n", "  use Lynx.Case, backend: :shen\n")
-    source, count = re.subn(r'^    termination_suffix .*?\n', '', source, flags=re.M)
-    assert count == 1 and source.count("expects: " + EXPECT) == 1 and source.count(FUNCTION) == 1
+    assert source.count("expects: " + EXPECT) == 1 and source.count(FUNCTION) == 1
     if mutation == "expectation":
         source = source.replace("expects: " + EXPECT, "expects: " + MUTANT)
     elif mutation == "implementation":
         source = source.replace(FUNCTION, MUTANT_FUNCTION)
-    import json
-    source, count = re.subn(r'proof: ~LEAN""".*?"""',
-                            lambda _: "proof: " + json.dumps(certificate),
-                            source, flags=re.S)
-    assert count == 1
     return source
 
 
@@ -58,20 +49,21 @@ IO.puts("OTP: mutation false at (2, 3)")
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--certificate", type=Path, required=True)
     parser.add_argument("--checker")
     args = parser.parse_args()
-    env = dict(os.environ, LYNX_CACHE="0", LYNX_DEBUG="shen")
+    env = dict(os.environ, LYNX_BACKEND="shen", LYNX_CACHE="0", LYNX_DEBUG="shen")
     env.pop("LYNX_SHEN_CHECKER", None)
     if args.checker:
         env["LYNX_SHEN_CHECKER"] = args.checker
-    with tempfile.TemporaryDirectory(prefix="mult-original-") as tmp:
-        path = Path(tmp) / "mult_commutative.exs"
+    with tempfile.NamedTemporaryFile(
+        dir=SOURCE.parent, prefix=".mult-mutation-", suffix=".exs"
+    ) as scratch:
+        path = Path(scratch.name)
         for mutation in (None, "expectation", "implementation"):
             if mutation:
                 check_otp(path, env, mutation)
-            path.write_text(source_for(args.certificate.read_text(), mutation))
-            result = subprocess.run(["mix", "run", str(path)], cwd=ROOT, env=env,
+                path.write_text(source_for(mutation))
+            result = subprocess.run(["mix", "run", str(path if mutation else SOURCE)], cwd=ROOT, env=env,
                                     text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             print(f"{mutation} mutation" if mutation else "original",
                   "rejected" if result.returncode else "accepted", flush=True)

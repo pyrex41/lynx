@@ -23,20 +23,14 @@ Shared checker changes for lead review:
   values. The runtime consumes those checked `/=` facts, as it already does
   for ordering facts. The rule does not assert which outcome holds.
 
-The scratch driver preserves the original law and function, selects
-`backend: :shen`, and substitutes only its proof and Lean-only termination
-suffix. After the original is accepted, it checks both an expectation
+The probe runs the original example with `LYNX_BACKEND=shen`. After the
+original is accepted, it checks both an expectation
 mutation and a recursive-function mutation. OTP demonstrates each is false at
 `(2, 3)` before the checker is required to reject it.
 
 ```sh
-bash ../lynx-shen-team python3 Shen/evaluation/mult_commutative_probe.py \
-  --certificate Shen/proofs/svbench_mult_commutative.sexp
-bash ../lynx-shen-team Shen/bin/lynx-shen build-checker
-bash ../lynx-shen-team python3 Shen/evaluation/mult_commutative_probe.py \
-  --certificate Shen/proofs/svbench_mult_commutative.sexp \
-  --checker /tmp/teams-shen-resume-mccarthy/Shen/build/checker/lynx-shen-checker
+bash ../lynx-shen-team python3 Shen/evaluation/mult_commutative_probe.py
+bash ../lynx-shen-team make -C Shen native
+bash ../lynx-shen-team sh -ec 'python3 Shen/evaluation/mult_commutative_probe.py \
+  --checker "$PWD/Shen/build/checker/lynx-shen-checker"'
 ```
-
-The native path depends on the worktree name; use the path printed by the
-build command.

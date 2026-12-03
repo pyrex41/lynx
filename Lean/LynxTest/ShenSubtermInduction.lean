@@ -107,11 +107,17 @@ private theorem intNonnegativeWitness (P : Int → Prop) :
   · rintro ⟨n, h⟩
     exact ⟨n, by omega, h⟩
 
+private theorem subtractSmallerDecreasesSum (larger smaller : Int)
+    (positive : 0 < smaller) (ordered : smaller < larger) :
+    0 < larger - smaller ∧ ((larger - smaller) + smaller).toNat < (larger + smaller).toNat := by
+  omega
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
   LynxTest.ProofAudit.checkDeclaration ``andAlso_true_inv
   LynxTest.ProofAudit.checkDeclaration ``intNonnegativeWitness
+  LynxTest.ProofAudit.checkDeclaration ``subtractSmallerDecreasesSum
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

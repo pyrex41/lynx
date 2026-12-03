@@ -28,14 +28,16 @@ def recursive_tuple_field_program():
         {"patterns": [pair_pattern], "body": list_match, "span": []},
         {"patterns": [var("not_pair")], "body": returned(atom("true")), "span": []},
     ]}
-    return fixture(1, body)
+    program = fixture(1, body)
+    program["files"][1]["contents"][0]["params"] = ["pair"]
+    return program
 
 
 def field_induction(cons_proof, other_proof=None):
     if other_proof is None:
         other_proof = node("normalize")
-    return node("cases-tuple", "x0", ["items", "sibling"],
-                node("induct-list-field", "pair", "items", "head", "tail",
+    return node("cases-tuple", "pair", ["items", "sibling"],
+                node("induct-list-field", "pair", "items", "h", "t",
                      node("normalize"), cons_proof, node("normalize")),
                 other_proof)
 
@@ -50,7 +52,7 @@ class TupleFieldInductionTests(unittest.TestCase):
     rejected = tk.KernelBoundaryTests.rejected
 
     def test_induction_unfolds_recursive_call_with_exact_tuple_field_ih(self):
-        recursive_call = ev_tuple(node("ev-var", "tail"), node("ev-var", "sibling"))
+        recursive_call = ev_tuple(node("ev-var", "t"), node("ev-var", "sibling"))
         ih = node("returns", "Erlang.subject", "ensures", [recursive_call],
                   node("ev-atom", "true"))
         cons_proof = node("returns", node("evaluate-with", ih, node("hypothesis")))
@@ -58,12 +60,12 @@ class TupleFieldInductionTests(unittest.TestCase):
         self.verified(recursive_tuple_field_program(), field_induction(cons_proof))
 
     def test_induction_rejects_wrong_field_and_changed_frozen_sibling(self):
-        recursive_call = ev_tuple(node("ev-var", "tail"), node("ev-var", "sibling"))
+        recursive_call = ev_tuple(node("ev-var", "t"), node("ev-var", "sibling"))
         false_sibling_fact = node("returns", "Erlang.subject", "ensures",
-                                  [ev_tuple(node("ev-var", "tail"), node("ev-var", "head"))],
+                                  [ev_tuple(node("ev-var", "t"), node("ev-var", "h"))],
                                   node("ev-atom", "false"))
-        wrong_field_proof = node("cases-tuple", "x0", ["items", "sibling"],
-            node("induct-list-field", "pair", "sibling", "head", "tail",
+        wrong_field_proof = node("cases-tuple", "pair", ["items", "sibling"],
+            node("induct-list-field", "pair", "sibling", "h", "t",
                  node("normalize"),
                  node("returns", node("evaluate-with", node("returns",
                      "Erlang.subject", "ensures", [recursive_call],
@@ -76,7 +78,7 @@ class TupleFieldInductionTests(unittest.TestCase):
                                                            node("hypothesis")))))
 
     def test_induction_hypothesis_does_not_escape_the_tuple_branch(self):
-        recursive_call = ev_tuple(node("ev-var", "tail"), node("ev-var", "sibling"))
+        recursive_call = ev_tuple(node("ev-var", "t"), node("ev-var", "sibling"))
         ih = node("returns", "Erlang.subject", "ensures", [recursive_call],
                   node("ev-atom", "true"))
         in_scope = node("returns", node("evaluate-with", ih, node("hypothesis")))

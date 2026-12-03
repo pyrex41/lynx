@@ -162,23 +162,39 @@
   [ev-add [ev-int Offset] Value] Cut Context ->
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
   [ev-add Left Right] Cut Context ->
-    (if (and (= (sn.integer-expression-cut Left "0" Context) at-least)
-             (= (sn.integer-expression-cut Right Cut Context) at-least))
-      at-least
-      (sn.sum-cut-from-bounds Left Right Cut Context Context))
+    (sn.lower-bound-cut (sn.integer-lower-bound [ev-add Left Right] Context) Cut)
   _ _ _ -> unknown)
 
-\\ An established lower bound l on the left reduces the right-hand
-\\ obligation to Cut - l. Try only bounds supplied by checked branches.
-(define sn.sum-cut-from-bounds
-  _ _ _ _ [] -> unknown
-  Left Right Cut Context [[integer-bound _ Lower at-least] | More] ->
-    (if (and (= (sn.integer-expression-cut Left Lower Context) at-least)
-             (= (sn.integer-expression-cut Right (sn.add-signed Cut (sn.negate Lower)) Context) at-least))
-      at-least
-      (sn.sum-cut-from-bounds Left Right Cut Context More))
-  Left Right Cut Context [_ | More] ->
-    (sn.sum-cut-from-bounds Left Right Cut Context More))
+\\ Compute each summand's lower bound once. An unknown term does not
+\\ contribute a bound, even when its sibling's bound is known.
+(define sn.integer-lower-bound
+  [ev-int Text] _ -> [lower Text]
+  [ev-add Left Right] Context ->
+    (sn.add-lower-bounds (sn.integer-lower-bound Left Context)
+                        (sn.integer-lower-bound Right Context))
+  [ev-var Name] Context ->
+    (let Default (if (= (sn.known-integer-cut Name "0" Context) at-least)
+                    [lower "0"] unknown)
+      (sn.strongest-lower-bound Name Context Default))
+  _ _ -> unknown)
+
+(define sn.strongest-lower-bound
+  _ [] Best -> Best
+  Name [[integer-bound Name Lower at-least] | More] Best ->
+    (sn.strongest-lower-bound Name More (sn.better-lower-bound Lower Best))
+  Name [_ | More] Best -> (sn.strongest-lower-bound Name More Best))
+
+(define sn.better-lower-bound
+  Lower [lower Best] -> [lower (if (= (sn.compare-int Lower Best) gt) Lower Best)]
+  Lower unknown -> [lower Lower])
+
+(define sn.add-lower-bounds
+  [lower Left] [lower Right] -> [lower (sn.add-signed Left Right)]
+  _ _ -> unknown)
+
+(define sn.lower-bound-cut
+  [lower Bound] Cut -> (if (= (sn.compare-int Bound Cut) lt) unknown at-least)
+  unknown _ -> unknown)
 
 \\ Two integer expressions are ordered when a checked cut separates them.
 (define sn.refined-integer-order

@@ -6,6 +6,57 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "closed worker decomposition peels its exact last element for every count", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    invariant = worker_peel_invariant()
+    proof = ~s|(returns (with-aux #{invariant} #{worker_peel_induction()} (evaluate)))|
+    law = %{name: {:segment_closed, []}, ensures: :segment_closed, proof: proof}
+    check = fn candidate, label ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+    end
+    reports = check.(law, "worker-peel")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | proof: String.replace(proof,
+      ~s|(ev-cons (ev-var "peel_last") (ev-var "peel_tail"))|,
+      ~s|(ev-cons (ev-add (ev-var "peel_last") (ev-int "1")) (ev-var "peel_tail"))|)}
+    assert Enum.any?(check.(wrong, "worker-peel-wrong"), &(&1.status == :error))
+    wrong_sign = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "peel_last") (ev-neg (ev-var "peel_step")))|,
+      ~s|(ev-add (ev-var "peel_last") (ev-var "peel_step"))|)}
+    assert Enum.any?(check.(wrong_sign, "worker-peel-wrong-sign"), &(&1.status == :error))
+    wrong_base = %{law | proof: String.replace(proof, worker_peel_base(3), worker_peel_base(2))}
+    assert Enum.any?(check.(wrong_base, "worker-peel-wrong-base"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof, ~s|"peel_found"|, ~s|"peel_x"|)}
+    assert Enum.any?(check.(captured, "worker-peel-captured"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
+  test "closed unbounded nth shift across a checked prefix", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    invariant = shifted_nth_invariant()
+    proof = ~s|(returns (with-aux #{invariant} #{shifted_nth_induction()} (evaluate)))|
+    law = %{name: {:nth_shift_closed, []}, ensures: :nth_shift_closed, proof: proof}
+    check = fn candidate, label ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+    end
+    reports = check.(law, "nth-shift")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-add (ev-var "shift_size") (ev-var "shift_index")) (ev-int "1"))|,
+      ~s|(ev-add (ev-add (ev-var "shift_size") (ev-var "shift_index")) (ev-int "2"))|)}
+    assert Enum.any?(check.(wrong, "nth-shift-wrong-index"), &(&1.status == :error))
+    wrong_step = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "shift_n") (ev-int "-1"))|,
+      ~s|(ev-add (ev-var "shift_n") (ev-int "1"))|)}
+    assert Enum.any?(check.(wrong_step, "nth-shift-wrong-step"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof, ~s|(forall-intro "shift_v"|,
+      ~s|(forall-intro "shift_h"|)}
+    assert Enum.any?(check.(captured, "nth-shift-captured"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "closed unbounded worker segmentation keeps one prefix for every tail", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     invariant = segment_invariant()
@@ -688,6 +739,145 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp append_return(left, right, result),
     do: ~s|(returns "Erlang.erlang" "++" (#{left} #{right}) #{result})|
+
+  defp shifted_nth_result(prefix, tail, index, value, size) do
+    result = ~s|(ev-var "shift_result")|
+    position = ~s|(ev-add (ev-add #{size} #{index}) (ev-int "1"))|
+    ~s|(exists "shift_result" (and #{append_return(prefix, tail, result)}
+      (and (returns "Erlang.lists" "nth" (#{position} #{result}) #{value})
+           (returns "Erlang.lists" "nth_1" (#{position} #{result}) #{value}))))|
+  end
+
+  defp shifted_nth_invariant do
+    p = ~s|(ev-var "shift_prefix")|
+    tail = ~s|(ev-var "shift_tail")|
+    index = ~s|(ev-var "shift_index")|
+    value = ~s|(ev-var "shift_value")|
+    size = ~s|(ev-var "shift_size")|
+    one_based = ~s|(ev-add #{index} (ev-int "1"))|
+    nth = ~s|(returns "Erlang.lists" "nth" (#{one_based} #{tail}) #{value})|
+    nth1 = ~s|(returns "Erlang.lists" "nth_1" (#{one_based} #{tail}) #{value})|
+    ~s|(forall "shift_prefix" (forall "shift_tail" (forall "shift_value"
+      (forall-nonnegative-integer "shift_index" (forall-nonnegative-integer "shift_size"
+        (implies #{length_return(p, size)} (implies #{nth} (implies #{nth1}
+          #{shifted_nth_result(p, tail, index, value, size)}))))))))|
+  end
+
+  defp shifted_nth_induction do
+    h = ~s|(ev-var "shift_h")|
+    t = ~s|(ev-var "shift_t")|
+    tail = ~s|(ev-var "shift_r")|
+    value = ~s|(ev-var "shift_v")|
+    index = ~s|(ev-var "shift_j")|
+    size = ~s|(ev-var "shift_n")|
+    prev = ~s|(ev-add #{size} (ev-int "-1"))|
+    result = ~s|(ev-var "shift_found")|
+    one = ~s|(ev-int "1")|
+    suffix_pos = ~s|(ev-add #{index} #{one})|
+    suffix_nth = ~s|(returns "Erlang.lists" "nth" (#{suffix_pos} #{tail}) #{value})|
+    suffix_worker = ~s|(returns "Erlang.lists" "nth_1" (#{suffix_pos} #{tail}) #{value})|
+    rec_pos = ~s|(ev-add (ev-add #{prev} #{index}) #{one})|
+    rec_append = append_return(t, tail, result)
+    rec_nth = ~s|(returns "Erlang.lists" "nth" (#{rec_pos} #{result}) #{value})|
+    rec_worker = ~s|(returns "Erlang.lists" "nth_1" (#{rec_pos} #{result}) #{value})|
+    rec_pair = ~s|(and #{rec_nth} #{rec_worker})|
+    rec = shifted_nth_result(t, tail, index, value, prev)
+    ih_body = ~s|(forall "shift_tail" (forall "shift_value"
+      (forall-nonnegative-integer "shift_index" (forall-nonnegative-integer "shift_size"
+        (implies #{length_return(t, ~s|(ev-var "shift_size")|)}
+          (implies (returns "Erlang.lists" "nth" ((ev-add (ev-var "shift_index") #{one}) (ev-var "shift_tail")) (ev-var "shift_value"))
+            (implies (returns "Erlang.lists" "nth_1" ((ev-add (ev-var "shift_index") #{one}) (ev-var "shift_tail")) (ev-var "shift_value"))
+              #{shifted_nth_result(t, ~s|(ev-var "shift_tail")|, ~s|(ev-var "shift_index")|, ~s|(ev-var "shift_value")|, ~s|(ev-var "shift_size")|)})))))))|
+    ih = ~s|(forall-elim-many #{ih_body} (#{tail} #{value} #{index} #{prev}) (hypothesis))|
+    rec_proof = ~s|(apply #{suffix_worker}
+      (apply #{suffix_nth}
+        (apply #{length_return(t, prev)} #{ih}
+          (length-cons-tail #{h} (normalize-return (hypothesis))))
+        (hypothesis)) (hypothesis))|
+    cons = ~s|(exists-elim #{rec} "shift_found" #{rec_proof}
+      (with-fact #{rec_append} (and-left #{rec_pair} (hypothesis))
+        (with-fact #{rec_worker} (and-right #{rec_nth} (and-right #{rec_append} (hypothesis)))
+          (exists-intro (ev-cons #{h} #{result}) (and-intro
+            (normalize-return (evaluate-known))
+            (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))))))|
+    nil_case = ~s|(exists-intro #{tail} (and-intro (normalize-return (evaluate-known))
+      (and-intro (normalize-return (hypothesis)) (normalize-return (hypothesis)))))|
+    intro = fn body ->
+      ~s|(forall-intro "shift_r" (forall-intro "shift_v"
+        (forall-nonnegative-integer-intro "shift_j" (forall-nonnegative-integer-intro "shift_n"
+          (intro (intro (intro #{body})))))))|
+    end
+    nil_proof = intro.(~s|(cases-integer-bound "shift_n" "1" #{nil_case}
+      (length-empty-contradiction #{size} (hypothesis)))|)
+    cons_proof = intro.(~s|(cases-integer-bound "shift_n" "1"
+      (length-cons-below-one #{h} #{t} #{size} (hypothesis)) #{cons})|)
+    other = intro.(~s|(length-nonlist-contradiction "shift_prefix" #{size} (hypothesis))|)
+    ~s|(induct-list "shift_h" "shift_t" #{nil_proof} #{cons_proof} #{other})|
+  end
+
+  defp worker_peel_observation(n, x, step, tail) do
+    result = ~s|(ev-var "peel_result")|
+    next = ~s|(ev-add #{x} (ev-neg #{step}))|
+    ~s|(exists "peel_result" (and
+      #{generic_loop(~s|(ev-add #{n} (ev-int "1"))|, x, step, tail, result)}
+      #{generic_loop(n, next, step, ~s|(ev-cons #{x} #{tail})|, result)}))|
+  end
+
+  defp worker_peel_invariant do
+    ~s|(forall-nonnegative-integer "peel_count"
+      (forall-integer "peel_last" (forall-integer "peel_step" (forall "peel_tail"
+        #{worker_peel_observation(~s|(ev-var "peel_count")|, ~s|(ev-var "peel_last")|, ~s|(ev-var "peel_step")|, ~s|(ev-var "peel_tail")|)}))))|
+  end
+
+  defp worker_peel_base(count) do
+    x = ~s|(ev-var "peel_x")|
+    step = ~s|(ev-var "peel_stride")|
+    tail = ~s|(ev-var "peel_acc")|
+    {result, _} =
+      Enum.reduce(0..count//1, {tail, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    ~s|(exists-intro #{result} (and-intro
+      (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))|
+  end
+
+  defp worker_peel_step do
+    n = ~s|(ev-var "peel_k")|
+    x = ~s|(ev-var "peel_x")|
+    step = ~s|(ev-var "peel_stride")|
+    tail = ~s|(ev-var "peel_acc")|
+    prev = ~s|(ev-add #{n} (ev-int "-4"))|
+    {tail4, x4} =
+      Enum.reduce(1..4, {tail, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    x5 = ~s|(ev-add #{x4} (ev-neg #{step}))|
+    result = ~s|(ev-var "peel_found")|
+    obs = worker_peel_observation(prev, x4, step, tail4)
+    ih_body = ~s|(forall-integer "peel_last" (forall-integer "peel_step" (forall "peel_tail"
+      #{worker_peel_observation(prev, ~s|(ev-var "peel_last")|, ~s|(ev-var "peel_step")|, ~s|(ev-var "peel_tail")|)})))|
+    ih = ~s|(forall-elim-many #{ih_body} (#{x4} #{step} #{tail4})
+      (forall-nonnegative-integer-elim #{worker_peel_invariant()} #{prev} (hypothesis)))|
+    left = generic_loop(~s|(ev-add #{prev} (ev-int "1"))|, x4, step, tail4, result)
+    right = generic_loop(prev, x5, step, ~s|(ev-cons #{x4} #{tail4})|, result)
+    ~s|(exists-elim #{obs} "peel_found" #{ih}
+      (with-fact #{left} (and-left #{right} (hypothesis))
+        (with-fact #{right} (and-right #{left} (hypothesis))
+          (exists-intro #{result} (and-intro
+            (normalize-return (evaluate-known)) (normalize-return (evaluate-known)))))))|
+  end
+
+  defp worker_peel_induction do
+    intro = fn body ->
+      ~s|(forall-integer-intro "peel_x" (forall-integer-intro "peel_stride"
+        (forall-intro "peel_acc" #{body})))|
+    end
+    lower = ~s|(cases-integer-bound "peel_k" "3" #{worker_peel_base(2)} #{worker_peel_base(3)})|
+    upper = ~s|(cases-integer-bound "peel_k" "5" #{worker_peel_base(4)} #{worker_peel_step()})|
+    step = ~s|(cases-integer-bound "peel_k" "4" #{lower} #{upper})|
+    ~s|(induct-nonnegative-integer-from-two "peel_k" #{intro.(worker_peel_base(0))}
+      #{intro.(worker_peel_base(1))} #{intro.(step)})|
+  end
 
   defp append_four(p, a, b, c, d, n) do
     four = ~s|(ev-cons #{a} (ev-cons #{b} (ev-cons #{c} (ev-cons #{d} (ev-nil)))))|
@@ -1524,7 +1714,8 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
                nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2,
                suffix_requires/3, suffix_value/3, suffix_wrong/3, assoc_value/3, assoc_wrong/3,
-               segment_closed/0]).
+               segment_closed/0, nth_shift_closed/0]).
+      nth_shift_closed() -> lists:nth(1, lists:seq(1, 1, 1)) =:= 1.
       segment_closed() -> lists:seq(1, 1, 1) =:= [1].
       assoc_value(N, V, Tail) ->
         Prefix = lists:seq(1, N, 1),

@@ -112,6 +112,7 @@ import LynxTest.ZeroTimerGenerated
 import LynxTest.ShenTwoProcess
 import LynxTest.ShenSelfKillSchedule
 import LynxTest.ShenGeneratedSelfKill
+import LynxTest.ShenWorkersOriginal
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding

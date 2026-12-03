@@ -207,7 +207,23 @@ defmodule Lynx.ShenSequenceContractProbeTest do
         debug_dir: Path.join(context.tmp_dir, "sequence-combined")
       )
 
-    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+           inspect(reports, pretty: true)
+
+    wrong_law = %{
+      law
+      | name: {:sequence_wrong_length, [Lynx.var(:n)]},
+        ensures: :sequence_wrong_length
+    }
+
+    wrong_reports =
+      Lynx.verify(beam, [wrong_law],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "sequence-combined-wrong")
+      )
+
+    assert Enum.any?(wrong_reports, &(&1.status == :error)), inspect(wrong_reports, pretty: true)
   end
 
   defp seq_combined_exists(n, tail, m) do
@@ -445,7 +461,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       -module(shen_otp_sequence_content_probe).
       -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0,
                sequence_first/1, sequence_first_wrong/1, sequence_requires/1,
-               sequence_length_and_first/1, sequence_length/1]).
+               sequence_length_and_first/1, sequence_length/1, sequence_wrong_length/1]).
       sequence_nth_matches() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 1.
       sequence_nth_mismatch() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 2.
       sequence_first(N) -> lists:nth(1, lists:seq(1, N, 1)) =:= 1.
@@ -453,6 +469,9 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       sequence_length_and_first(N) ->
         Values = lists:seq(1, N, 1),
         length(Values) =:= N andalso lists:nth(1, Values) =:= 1.
+      sequence_wrong_length(N) ->
+        Values = lists:seq(1, N, 1),
+        length(Values) =:= N + 1 andalso lists:nth(1, Values) =:= 1.
       sequence_first_wrong(N) -> lists:nth(1, lists:seq(1, N, 1)) =:= 2.
       sequence_requires(N) -> is_integer(N) andalso N >= 1.
       sequence_out_of_bounds() ->

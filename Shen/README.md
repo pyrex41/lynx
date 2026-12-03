@@ -367,12 +367,21 @@ version upgrade alone did not establish a material speed improvement.
 
 Shen can check the supported fragments without Lean, but does not yet cover
 all original Lynx laws. Open milestones include the general OTP sequence,
-zip/unzip, queue split, array update, and symbolic codec laws. The concurrency
+zip/unzip, queue split, sort, array update, symbolic codecs, signed division,
+calendar, and quantified SVBench laws. The closed original Fibonacci assertion
+at 9 is checked separately from its quantified neighbors. The signed division
+example uses `Integer.ceil_div/2`, absent in Elixir 1.18.4 and available in
+Elixir 1.20.4; the symbolic contract is still open on the latter.
+
+The concurrency
 certificates cover specific closed programs. General process races, positive
 timer semantics, and an end-to-end proof linking the shipped checker to the
 runtime model remain open. The generated two-worker example has a Lean
 all-schedules proof and a separate Shen schedule audit; the Shen checker
-does not yet admit that law. On OTP 29, the original shuffle laws translate
+does not yet admit that law. The synchronous self-exit audits cover the
+captured request shape and individual scheduler obligations; they do not
+establish complete JSON-to-runtime correspondence or admit the original law.
+On OTP 29, the original shuffle laws translate
 with their large literals intact; the parameterized shuffle laws still
 need certificates for their dispatcher-dependent return judgments.
 

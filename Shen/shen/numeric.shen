@@ -504,6 +504,14 @@
       (and (= (sr.integer-status [ev-var Left] Context) yes)
         (and (= (sr.integer-status [ev-var Right] Context) yes)
           (not (= (sn.relation-comparison Op (sn.integer-relation Left Right Context)) unknown)))))
+  ">=" [[ev-add Base Delta] Base] Context -> [ok [ev-atom "true"]]
+    where (and (= (sr.integer-status Base Context) yes)
+      (and (= (sr.integer-status Delta Context) yes)
+        (= (sn.integer-expression-cut Delta "0" Context) at-least)))
+  "<" [[ev-add Base Delta] Base] Context -> [ok [ev-atom "false"]]
+    where (and (= (sr.integer-status Base Context) yes)
+      (and (= (sr.integer-status Delta Context) yes)
+        (= (sn.integer-expression-cut Delta "0" Context) at-least)))
   Op [[ev-add Base Left] [ev-add Base Right]] Context ->
     (sn.numeric-order-result Op [ev-add Base Left] [ev-add Base Right] lt)
     where (and (element? Op ["<" "=<" ">" ">="])

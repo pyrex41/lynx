@@ -1109,6 +1109,30 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(arity=1, requires=requires, body=twice), proof)
         self.rejected(fixture(arity=1, body=twice), proof)
 
+    def test_integer_sum_with_nonnegative_delta_is_not_smaller(self):
+        x, delta = var(0), var(1)
+        both_integers = {
+            "kind": "andalso", "left": remote("is_integer", x),
+            "right": remote("is_integer", delta), "span": [],
+        }
+        requires = {
+            "kind": "andalso", "left": both_integers,
+            "right": remote(">=", delta, integer(0)), "span": [],
+        }
+        proof = node("cases-integer", "x0",
+                     node("cases-integer", "x1",
+                          node("cases-integer-bound", "x1", "0", node("vacuous"), node("normalize")),
+                          node("vacuous")),
+                     node("vacuous"))
+        for op, expected in ((">=", "true"), ("<", "false")):
+            body = bind(remote("+", x, delta), "sum",
+                        bind(remote(op, var("sum"), x), "answer",
+                             remote("=:=", var("answer"), atom(expected))))
+            with self.subTest(operator=op):
+                self.verified(fixture(arity=2, requires=requires, body=body), proof)
+                self.rejected(fixture(arity=2, requires=both_integers, body=body), proof)
+                self.rejected(fixture(arity=2, body=body), proof)
+
     def test_symbolic_integer_offsets_cancel_across_a_sum(self):
         def bind(computation, name, continuation):
             return {"kind": "bind", "vars": [var(name)], "computation": computation,

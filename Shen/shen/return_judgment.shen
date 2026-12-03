@@ -359,7 +359,7 @@
            (sj.derive-scoped Files Allowed Refinements Context [Fact | Facts] Goal Body)))
   Files Allowed Refinements Context Facts Goal [member-cases Callback Proofs] ->
     (sj.member-cases Files Allowed Refinements Context Facts Goal Callback Proofs)
-  Files _ _ Context Facts [returns Module Name [[ev-var Tail]] [ev-atom "true"]]
+  Files _ _ Context Facts [returns Module Name [Tail] [ev-atom "true"]]
     [list-predicate-tail] ->
     (and (sj.simple-list-predicate? Files Module Name)
          (sj.has-list-cons-true? Module Name Tail (append Context Facts)))
@@ -950,7 +950,7 @@
         (and (= (sr.get (hd Patterns) "kind") "var")
              (sj.return-atom? (sr.get Case "body") "false"))))))
 (define sj.has-list-cons-true?
-  Module Name Tail [[returns Module Name [[ev-cons _ [ev-var Tail]]] [ev-atom "true"]] | _] -> true
+  Module Name Tail [[returns Module Name [[ev-cons _ Tail]] [ev-atom "true"]] | _] -> true
   Module Name Tail [_ | More] -> (sj.has-list-cons-true? Module Name Tail More)
   _ _ _ [] -> false)
 

@@ -81,6 +81,17 @@ tuple is rejected. This result remains conditional on reverse totality and
 does not relate the output fields to append/reverse; it is not a certificate
 for either original roundtrip law.
 
+The reverse premise is now discharged in the independent return judgment:
+`reverse/2` is total on a proper first list with an arbitrary accumulator by
+list induction, and the actual OTP `reverse/1` wrapper is total on proper
+lists by checking its short and longer clauses against that result. Composing
+these certificates yields an unconditional guarded tuple-totality theorem for
+`unzip/3`. This is still not the field-by-field accumulator equation.
+The existing `list-predicate-tail` rule was generalized from a variable tail
+to any exact symbolic tail; it retains the same checked predicate control
+flow and requires the whole cons to have a checked true return. Direct tests
+also reject an incorrect tail and a false whole-cons premise.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

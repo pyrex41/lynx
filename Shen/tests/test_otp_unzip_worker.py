@@ -215,6 +215,125 @@ class OtpUnzipWorker(unittest.TestCase):
                        f'[forall-intro "input1" [intro '
                        f'{apply_empty.replace(chr(34) + "input" + chr(34), chr(34) + "input1" + chr(34))}]]]]')
         self.check(f'(sj.check {shen_files} [validated-calls] {application_goal} {application})', 'true')
+        _, reverse_one, reverse_one_proof = self.reverse_one_certificate()
+        existing_reverse = exists("out", rev(v("z1"), v("out")))
+        get_existing = (f'[apply {proper(v("z1"))} '
+                        f'[forall-elim {reverse_one} {v("z1")} [hypothesis]] [hypothesis]]')
+        discharge = (f'[forall-intro "z1" [intro [exists-elim {existing_reverse} "r1" '
+                     f'{get_existing} [exists-intro {v("r1")} [hypothesis]]]]]')
+        closed_proof = f'[with-aux {reverse_one} {reverse_one_proof} [apply {total_reverse} {proof} {discharge}]]'
+        self.check(f'(sj.check-context {shen_files} [validated-calls] [] [{reverse_one}] {total_reverse} {discharge})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] [] [{reverse_one}] {goal} {proof})', 'true')
+        self.check(f'(sj.check {shen_files} [validated-calls] {general} {closed_proof})', 'true')
+
+    def reverse_two_certificate(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        shen_files = '[' + ' '.join(map(data, files)) + ']'
+        var = lambda name: f'[ev-var "{name}"]'
+        proper = lambda x: (f'[returns "Elixir.ListsProofsTest" "proper_list" '
+                            f'[{x}] [ev-atom "true"]]')
+        reverse = lambda xs, acc, result: (f'[returns "Erlang.lists" "reverse" '
+                                           f'[{xs} {acc}] {result}]')
+        exists = lambda n, p: f'[exists "{n}" {p}]'
+        quantified = lambda xs: (f'[forall "acc" [exists "out" '
+                                 f'{reverse(xs, var("acc"), var("out"))}]]')
+        goal = f'[forall "xs" [implies {proper(var("xs"))} {quantified(var("xs"))}]]'
+        base = '[intro [forall-intro "acc0" [exists-evaluate]]]'
+        new_acc = f'[ev-cons {var("head")} {var("acc0")}]'
+        tail = var("tail")
+        recursive = exists("out", reverse(tail, new_acc, var("out")))
+        tail_hyp = f'[apply {proper(tail)} [hypothesis] [list-predicate-tail]]'
+        recursive_proof = f'[forall-elim {quantified(tail)} {new_acc} {tail_hyp}]'
+        fact = reverse(tail, new_acc, var("answer"))
+        step = (f'[intro [forall-intro "acc0" [exists-elim {recursive} "answer" '
+                f'{recursive_proof} [exists-intro {var("answer")} '
+                f'[with-fact {fact} [hypothesis] [evaluate-known]]]]]]')
+        proof = f'[induct-list "head" "tail" {base} {step} [vacuous]]'
+        return shen_files, goal, proof
+
+    def test_reverse_two_total_on_proper_lists_with_arbitrary_accumulator(self):
+        shen_files, goal, proof = self.reverse_two_certificate()
+        self.check(f'(sj.check {shen_files} [validated-calls] {goal} {proof})', 'true')
+        # The result is not generally equal to the original accumulator.
+        false_goal = goal.replace('[ev-var "out"]', '[ev-var "acc"]')
+        self.assertNotEqual(goal, false_goal)
+        self.check(f'(sj.check {shen_files} [validated-calls] {false_goal} {proof})', 'false')
+
+    def reverse_one_certificate(self):
+        shen_files, reverse_two, reverse_two_proof = self.reverse_two_certificate()
+        v = lambda name: f'[ev-var "{name}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        proper = lambda x: (f'[returns "Elixir.ListsProofsTest" "proper_list" '
+                            f'[{x}] [ev-atom "true"]]')
+        reverse1 = lambda xs, out: f'[returns "Erlang.lists" "reverse" [{xs}] {out}]'
+        reverse2 = lambda xs, acc, out: f'[returns "Erlang.lists" "reverse" [{xs} {acc}] {out}]'
+        exists = lambda n, p: f'[exists "{n}" {p}]'
+        goal_for = lambda xs: f'[implies {proper(xs)} {exists("out", reverse1(xs, v("out")))}]'
+        goal = f'[forall "items" {goal_for(v("items"))}]'
+        tail1 = cons(v("b"), cons(v("c"), v("rest")))
+        tail2 = cons(v("c"), v("rest"))
+        acc = cons(v("c"), cons(v("b"), cons(v("a"), '[ev-nil]')))
+        rest = v("rest")
+        reverse2_result = exists("out", reverse2(rest, acc, v("out")))
+        reverse2_quantified = (f'[forall "acc" [exists "out" '
+                               f'{reverse2(rest, v("acc"), v("out"))}]]')
+        reverse2_tail = (f'[apply {proper(rest)} '
+                         f'[forall-elim {reverse_two} {rest} [hypothesis]] [list-predicate-tail]]')
+        obtain_reverse2 = f'[forall-elim {reverse2_quantified} {acc} {reverse2_tail}]'
+        recursive_fact = reverse2(rest, acc, v("answer"))
+        longer = (f'[intro [with-fact {proper(tail1)} [list-predicate-tail] '
+                  f'[with-fact {proper(tail2)} [list-predicate-tail] '
+                  f'[exists-elim {reverse2_result} "answer" {obtain_reverse2} '
+                  f'[exists-intro {v("answer")} [with-fact {recursive_fact} '
+                  f'[hypothesis] [evaluate-known]]]]]]]')
+        short = '[intro [exists-evaluate]]'
+        second = (f'[forall-elim [forall "tail2" {goal_for(cons(v("a"), cons(v("b"), v("tail2"))))}] '
+                  f'{v("tail_b")} [induct-list "c" "rest" {short} {longer} [vacuous]]]')
+        first = (f'[forall-elim [forall "tail1" {goal_for(cons(v("a"), v("tail1")))}] '
+                 f'{v("tail_a")} [induct-list "b" "tail_b" {short} {second} [vacuous]]]')
+        proof = f'[with-aux {reverse_two} {reverse_two_proof} [induct-list "a" "tail_a" {short} {first} [vacuous]]]'
+        long_goal = goal_for(cons(v("a"), tail1))
+        refs = '[["a" bound] ["b" bound] ["c" bound] ["rest" bound]]'
+        whole_guard = proper(cons(v("a"), tail1))
+        self.check(f'(sj.check-context {shen_files} [validated-calls] {refs} '
+                   f'[{whole_guard}] {proper(tail1)} [list-predicate-tail])', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] {refs} '
+                   f'[{whole_guard}] {proper(cons(v("a"), tail1))} [list-predicate-tail])', 'false')
+        false_guard = whole_guard.replace('"true"', '"false"')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] {refs} '
+                   f'[{false_guard}] {proper(tail1)} [list-predicate-tail])', 'false')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] {refs} '
+                   f'[{proper(tail2)} {proper(tail1)} {whole_guard} {reverse_two}] {reverse2_result} {obtain_reverse2})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] '
+                   f'[["answer" bound] ["a" bound] ["b" bound] ["c" bound] ["rest" bound]] '
+                   f'[{recursive_fact}] {reverse1(cons(v("a"), tail1), v("answer"))} '
+                   f'[with-fact {recursive_fact} [hypothesis] [evaluate-known]])', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] {refs} '
+                   f'[{reverse_two}] {long_goal} {longer})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] '
+                   f'[["a" bound] ["b" bound]] [] '
+                   f'{goal_for(cons(v("a"), cons(v("b"), "[ev-nil]")))} {short})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] '
+                   f'[["a" bound] ["b" bound] ["tail_b" bound]] [{reverse_two}] '
+                   f'{goal_for(cons(v("a"), cons(v("b"), v("tail_b"))))} {second})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] '
+                   f'[["a" bound] ["tail_a" bound]] [{reverse_two}] '
+                   f'{goal_for(cons(v("a"), v("tail_a")))} {first})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] '
+                   f'[["a" bound] ["tail_a" bound]] '
+                   f'[{goal_for(v("tail_a"))} {reverse_two}] '
+                   f'{goal_for(cons(v("a"), v("tail_a")))} {first})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] [] [{reverse_two}] '
+                   f'{goal_for("[ev-nil]")} {short})', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] [["items" nonlist]] [{reverse_two}] '
+                   f'{goal_for(v("items"))} [vacuous])', 'true')
+        self.check(f'(sj.check-context {shen_files} [validated-calls] [] [{reverse_two}] '
+                   f'{goal} [induct-list "a" "tail_a" {short} {first} [vacuous]])', 'true')
+        self.check(f'(sj.check {shen_files} [validated-calls] {goal} {proof})', 'true')
+        return shen_files, goal, proof
+
+    def test_original_reverse_one_total_on_proper_lists(self):
+        self.reverse_one_certificate()
 
 
 if __name__ == "__main__":

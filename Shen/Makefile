@@ -41,6 +41,8 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
+	cd .. && release=$$(elixir -e 'IO.write(System.otp_release())') && if [ "$$release" = 29 ]; then \
+		MIX_ENV=test mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle; fi
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/ackermann.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs
@@ -62,6 +64,8 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
+	cd .. && release=$$(elixir -e 'IO.write(System.otp_release())') && if [ "$$release" = 29 ]; then \
+		LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle-native; fi
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/ackermann.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs

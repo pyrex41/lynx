@@ -23,6 +23,19 @@ theorem reverse_onto (xs : List Term) (tail : Term) :
     rw [ih]
     simp [onto, List.foldr_append]
 
+/-- A scoped return fact after consuming a known prefix preserves the exact
+    result, for arbitrary Erlang terms in the remaining input and accumulator. -/
+theorem reverse_of_return (heads : List Term) (rest accumulator result : Term)
+    (tailReturn : Erlang.lists.«reverse/2» rest
+      (onto heads.reverse accumulator) = .ok result) :
+    Erlang.lists.«reverse/2» (onto heads rest) accumulator = .ok result := by
+  induction heads generalizing accumulator with
+  | nil => exact tailReturn
+  | cons head remaining ih =>
+    change Erlang.lists.«reverse/2» (onto remaining rest) (.cons head accumulator) = .ok result
+    apply ih
+    simpa [onto, List.foldr_append] using tailReturn
+
 /-- In particular this is the correspondence used locally by the zip proof. -/
 theorem reverse_proper (xs acc : List Term) :
     Erlang.lists.«reverse/2» (Term.list xs) (Term.list acc) =

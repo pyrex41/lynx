@@ -253,6 +253,19 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong_module} {whole}] [intro [with-fact {wrong_module} [hypothesis] [evaluate-known]]])', 'false')
         self.check(f'(sj.check-context [] [] {refs} [] [implies {whole} {whole}] [intro [with-fact {whole} [hypothesis] [evaluate-known]]])', 'false')
 
+    def test_reverse_recursive_fact_preserves_closure_identity(self):
+        closure = '[ev-function jfalse "M" "f" "0" [[ev-int "1"]]]'
+        tail_args = f'[[ev-var "tail"] [ev-cons {closure} [ev-cons [ev-atom "a"] [ev-var "acc"]]]]'
+        whole_args = f'[[ev-cons [ev-atom "a"] [ev-cons {closure} [ev-var "tail"]]] [ev-var "acc"]]'
+        tail = f'[returns "Erlang.lists" "reverse" {tail_args} [ev-var "result"]]'
+        whole = f'[returns "Erlang.lists" "reverse" {whole_args} [ev-var "result"]]'
+        refs = '[["tail" bound] ["acc" bound] ["result" bound]]'
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {tail} {whole}] [intro [with-fact {tail} [hypothesis] [evaluate-known]]])', 'true')
+        self.check(f'(sj.check-context [] [] {refs} [] [implies {tail} {whole}] [intro [evaluate-known]])', 'false')
+        for wrong in [tail.replace('[ev-int "1"]', '[ev-int "2"]'),
+                      tail.replace('jfalse', 'jtrue')]:
+            self.check(f'(sj.check-context [] [] {refs} [] [implies {wrong} {whole}] [intro [with-fact {wrong} [hypothesis] [evaluate-known]]])', 'false')
+
     def test_return_normalization_requires_integer_evidence(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-add [ev-int "0"] [ev-var "x"]]] [ev-atom "true"]]'
         hypothesis = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'

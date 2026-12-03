@@ -612,6 +612,28 @@
                               (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
                                 [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
                                 Proposition Next))))))))))))))
+  \\ Two checked successful returns of the same pure call have the same value.
+  \\ Only the requested proposition is substituted: assumptions, refinements,
+  \\ and scoped evaluator facts are not rewritten.
+  Files Allowed Refinements Context Facts Goal
+    [deterministic-return Module Call Args Name Value Proposition
+      NameProof ValueProof BodyProof] ->
+    (and (sj.name? Name)
+      (and (element? [Name bound] Refinements)
+        (and (sj.list? Args)
+          (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
+            (and (st.pure-call! Files Module Call (length Args) [] false)
+              (and (sj.valid-value-in-scope? Value Refinements)
+                (and (not (sj.occurs? Name [Args Value]))
+                  (and (sj.proposition? Proposition)
+                    (and (sj.capture-free? Name Value Proposition)
+                      (and (= Goal (sj.substitute Name Value Proposition))
+                        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                               [returns Module Call Args [ev-var Name]] NameProof)
+                          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                                 [returns Module Call Args Value] ValueProof)
+                            (sj.derive-scoped Files Allowed Refinements Context Facts
+                              Proposition BodyProof)))))))))))))
   _ _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
   Files Allowed Refinements Context Facts Goal [apply Antecedent Function Argument] ->
     (and (sj.proposition? Antecedent)

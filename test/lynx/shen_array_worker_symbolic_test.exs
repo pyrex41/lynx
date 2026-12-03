@@ -348,6 +348,37 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     """
     reports = Lynx.verify(beam, [%{witness | proof: scoped_proof}], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    same_call_r = ret.(v.("I"), v.("S"), v.("C"), v.("R"))
+    same_call_a = ret.(v.("I"), v.("S"), v.("C"), v.("A"))
+    read_r = get.(v.("I"), v.("S"), v.("R"), v.("D"), v.("C"))
+    read_a = get.(v.("I"), v.("S"), v.("A"), v.("D"), v.("C"))
+    deterministic = ~s|(forall-integer "S" (forall-integer "I" (forall "C" (forall "D" (forall "R" (forall "A" (implies #{same_call_r} (implies #{same_call_a} (implies #{read_r} #{read_a})))))))))|
+    renamed_read = get.(v.("i0"), v.("s0"), v.("r0"), v.("d0"), v.("c0"))
+    deterministic_proof = """
+    (returns (with-aux #{deterministic}
+      (forall-integer-intro "s0" (forall-integer-intro "i0"
+       (forall-intro "c0" (forall-intro "d0" (forall-intro "r0" (forall-intro "a0"
+        (intro (intro (intro
+          (deterministic-return "#{worker}" "set_leaf_1"
+            (#{v.("i0")} #{v.("s0")} #{v.("c0")}) "r0" #{v.("a0")} #{renamed_read}
+            (hypothesis) (hypothesis) (hypothesis)))))))))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: deterministic_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong_deterministic = String.replace(deterministic_proof,
+      ~s|(deterministic-return "#{worker}" "set_leaf_1"|,
+      ~s|(deterministic-return "#{worker}" "get_leaf"|)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_deterministic}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    wrong_value = String.replace(deterministic_proof, ~s|"r0" (ev-var "a0")|,
+      ~s|"r0" (ev-var "d0")|)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_value}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    circular = String.replace(deterministic_proof, ~s|"r0" (ev-var "a0")|,
+      ~s|"c0" (ev-var "a0")|)
+    reports = Lynx.verify(beam, [%{witness | proof: circular}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
     outer_result = ~s|(returns "Erlang.shen_array_worker_symbolic" "outer" (#{v.("I")} #{v.("S")} #{v.("C")} #{v.("D")} #{v.("R")}) (ev-atom "true"))|
     outer_prop = String.replace(composition, compose.(v.("I"), v.("S"), v.("C"), v.("D")), outer_result)
     outer_proof = """

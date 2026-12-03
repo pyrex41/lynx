@@ -203,3 +203,29 @@ retain unknown behavior for untyped terms and for tuple patterns against an
 opaque tuple. Merge the `Shen/shen/runtime.shen` change with other shared
 runtime work. The stride-four joint induction and its link to the original
 `set` theorem remain open.
+
+The scoped return interface now has a checked stride identity for the actual
+constructor worker: a return at `(k - 1) + (k - 1) + (k - 1) + (k - 1)`
+also holds at `(k + k + k + k) - 4`, for integer `k`. The `-3` mutation is
+rejected. The draft canonicalizes checked additive expressions by collecting
+literal offsets without rearranging other summands, and only matches a scoped
+return fact under that normalization when both argument lists are validated
+in scope. Untyped arguments and unequal offsets remain unmatched.
+
+This is a checked arithmetic/return bridge, **not** the aligned joint
+induction. The latter still has to connect the constructor witness to the
+recursive getter result, preserve the nonempty-leaf base condition, and
+instantiate the positive-depth composition at every predecessor.
+
+The draft `deterministic-return` certificate rule addresses the witness
+alignment needed by that induction. It substitutes a bound witness only in a
+requested proposition after separately checking both successful return facts
+for the **same arguments and same validated pure call**, and checking the
+proposition for the original witness. It rejects a witness appearing in the
+call arguments, capture, unscoped substitutions, and non-pure call closures;
+it never rewrites assumptions or cached/scoped facts. The OTP worker probe
+checks this rule using two symbolic `set_leaf_1` witnesses and an actual
+`get_leaf` proposition, and rejects wrong-call, wrong-value, and circular
+witness mutations. This is a residual proof rule, not the completed joint
+induction; the predecessor witness and nonempty base still need to be wired
+into the stride-four proof.

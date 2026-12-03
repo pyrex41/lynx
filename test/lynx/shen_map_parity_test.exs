@@ -5,7 +5,7 @@ defmodule Lynx.ShenMapParityTest do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
 
-  test "closed map update and conversion cases agree with OTP and record the Shen proof gap" do
+  test "closed map update and conversion cases agree with OTP and Shen" do
     source = """
     def update_existing() do
       Map.update!(%{a: 1, b: 2}, :a, &(&1 + 4)) === %{a: 5, b: 2}
@@ -51,34 +51,32 @@ defmodule Lynx.ShenMapParityTest do
              Enum.any?(report.theorems, &(&1.name == "closed_size/0"))
            end)
 
-    # Keep each negative proof check independent: a different unsupported law
-    # must not make from_pairs appear to be the one that failed. In particular,
+    # Check each law independently. update_existing needs callback application;
     # from_pairs checks extensional map equality after the duplicate :a key has
     # taken its exact last value (3).
-    for {name, expected_status} <- [
-          update_existing: :unproved,
-          put_new: :ok,
-          from_pairs: :ok
+    for {name, proof} <- [
+          {:update_existing, "(apply-normalize)"},
+          {:put_new, "(normalize)"},
+          {:from_pairs, "(normalize)"}
         ] do
-      law = %{name: {name, []}, ensures: name, proof: "(normalize)"}
+      law = %{name: {name, []}, ensures: name, proof: proof}
       reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
 
-      case expected_status do
-        :ok ->
-          assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
-                 "expected #{name}/0 to verify independently: " <> inspect(reports, pretty: true)
-
-        :unproved ->
-          assert Enum.any?(reports, fn report ->
-                   Enum.any?(report.diagnostics, fn diagnostic ->
-                     diagnostic.severity == :error and
-                       String.contains?(diagnostic.message, "certificate does not prove") and
-                       String.contains?(diagnostic.message, "#{name}/0")
-                   end)
-                 end),
-                 "expected #{name}/0 to remain unproved independently: " <>
-                   inspect(reports, pretty: true)
-      end
+      assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+             "expected #{name}/0 to verify independently: " <> inspect(reports, pretty: true)
     end
+
+    normalize_law = %{name: {:update_existing, []}, ensures: :update_existing, proof: "(normalize)"}
+    normalize_reports = Lynx.verify(beam, [normalize_law], backend: :shen, cache: false)
+
+    assert Enum.any?(normalize_reports, fn report ->
+             Enum.any?(report.diagnostics, fn diagnostic ->
+               diagnostic.severity == :error and
+                 String.contains?(diagnostic.message, "certificate does not prove") and
+                 String.contains?(diagnostic.message, "update_existing/0")
+             end)
+           end),
+           "expected update_existing/0 to remain unproved by normalize: " <>
+             inspect(normalize_reports, pretty: true)
   end
 end

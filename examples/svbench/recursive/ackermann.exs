@@ -122,7 +122,7 @@ defmodule SVBench.AckermannTest do
         by_cases small : m < 2
         · simp [«ackermann04:ensures/2», small]
         · have bound := SVBench.Ackermann.ack_ge m.toNat n.toNat (by omega)
-        simp [«ackermann04:ensures/2», small, returned]
+          simp [«ackermann04:ensures/2», small, returned]
           omega
         """
     end

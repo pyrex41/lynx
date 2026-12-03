@@ -85,8 +85,8 @@ reports =
 true = Enum.all?(reports, &(&1.status == :ok))
 ```
 
-The law maps retain their existing `name`, `requires`, `ensures` and `proof`
-fields. Supply inert certificate strings in `proof`. Source functions need
+The law maps retain their existing `name`, `requires`, `ensures` or `reaches`,
+and `proof` fields. Supply inert certificate strings in `proof`. Source functions need
 debug information, as in normal Lynx use. `Lynx.Case` retains it automatically.
 There is no new source annotation or `-spec` requirement.
 

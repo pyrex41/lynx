@@ -825,6 +825,8 @@
 
 (define sr.eval-call-fact
   [found Value] _ "Erlang.erlang" "++" [_ _] _ _ -> [ok Value]
+  \\ A checked cases-erlang-order proof supplies the result of this total BIF.
+  [found Value] _ "Erlang.erlang" "=<" [_ _] _ _ -> [ok Value]
   [found Value] Files Module Name Args Context Fuel ->
     (if (and (not (sr.runtime-builtin? Module Name (length Args)))
              (sr.has-def? Files Module Name (length Args)))

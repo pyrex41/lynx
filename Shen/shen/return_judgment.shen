@@ -382,6 +382,19 @@
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed [[Name integer] | Refinements] Context Facts Goal Yes)
            (sj.derive-scoped Files Allowed [[Name noninteger] | Refinements] Context Facts Goal No)))
+  \\ Erlang's term-order comparison is a pure total-order BIF. Its output is
+  \\ always exactly one of these booleans, so both checked branches cover every
+  \\ comparison result without assuming which operand comes first.
+  Files Allowed Refinements Context Facts Goal
+    [cases-erlang-order Left Right ProofLessEqual ProofGreater] ->
+    (let Args [[ev-var Left] [ev-var Right]]
+         FactLessEqual [returns "Erlang.erlang" "=<" Args [ev-atom "true"]]
+         FactGreater [returns "Erlang.erlang" "=<" Args [ev-atom "false"]]
+      (and (sj.valid-values-in-scope? Args Refinements)
+        (and (sj.derive-scoped Files Allowed Refinements Context
+                [FactLessEqual | Facts] Goal ProofLessEqual)
+          (sj.derive-scoped Files Allowed Refinements Context
+            [FactGreater | Facts] Goal ProofGreater))))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-atom "true"]] _] [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
       (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)

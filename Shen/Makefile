@@ -50,3 +50,4 @@ test-native: native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/queue.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_kernel.py -v
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_runner.py -v
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_reaches_rule.py -v

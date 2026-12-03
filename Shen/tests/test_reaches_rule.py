@@ -3,14 +3,13 @@ import copy
 import json
 import os
 from pathlib import Path
-import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Shen/scripts"))
 import runner
-import single_root_replay as replay
 
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
 SOURCE = ROOT / "Shen/tests/fixtures/self_roundtrip.json"
@@ -43,26 +42,35 @@ class ReachesRuleTests(unittest.TestCase):
     def check(self, program, steps, key=None):
         module = program["files"][0]["module"] + ".laws"
         key = key or [module, "roundtrip", 0]
-        files = [name for name in runner.MODULES if name not in ("driver.shen", "codec.shen")]
-        args = [item for name in files for item in ("-l", str(ROOT / "Shen/shen" / name))]
-        args += replay.replay_load_args()
-        args += ["-l", str(ROOT / "Shen/shen/reaches.shen")]
-        p = replay.transport_data(program)
-        t = replay.transport_data(steps)
-        k = f'[{json.dumps(key[0])} {json.dumps(key[1])} {key[2]}]'
-        expr = ("(do (set *hush* false) (pr (trap-error "
-                f"(let Request (lj.decode-json {p}) Trace (lj.decode-json {t}) "
-                f"Key {k} "
-                "(sk.closed-reaches Request [[(hd Key) (hd (tl Key)) (hd (tl (tl Key))) "
-                "[single-root-replay Trace]]])) (/. E [rejected]))))")
-        result = subprocess.run([str(HOST), "eval", "-q", *args, "-e", expr],
-                                cwd=ROOT, text=True, capture_output=True, timeout=60)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        return result.stdout.strip().splitlines()[-1]
+        def certificate_value(value):
+            if isinstance(value, str):
+                return json.dumps(value)
+            if isinstance(value, bool):
+                return "jtrue" if value else "jfalse"
+            if isinstance(value, int):
+                return f'(ji "{value}")'
+            if isinstance(value, list):
+                return "(ja (" + " ".join(map(certificate_value, value)) + "))"
+            return "(jo (" + " ".join(
+                f"({json.dumps(field)} {certificate_value(item)})"
+                for field, item in value.items()
+            ) + "))"
+
+        proof = f"(single-root-replay {certificate_value(steps)})"
+        with tempfile.TemporaryDirectory() as directory:
+            certificates = Path(directory) / "proofs.sexp"
+            certificates.write_text(runner.sexp_data([[*key, proof]]) + "\n")
+            try:
+                _, record = runner.verify(program, proofs=certificates)
+            except runner.BackendError as error:
+                if str(error) != "Unsupported Lynx protocol version":
+                    raise
+                return False
+        return record["status"] == "verified"
 
     def test_valid_and_rejects_trace_mutations(self):
         p, t = request(), trace()
-        self.assertIn("[verified ", self.check(p, t))
+        self.assertTrue(self.check(p, t))
         mutations = []
         for change in ("index", "event", "incomplete", "extra", "field", "false"):
             bad = copy.deepcopy(t)
@@ -80,11 +88,11 @@ class ReachesRuleTests(unittest.TestCase):
                 bad[-1]["event"][-1][-1] = "false"
             mutations.append(bad)
         for bad in mutations:
-            self.assertEqual(self.check(p, bad), "[rejected]")
+            self.assertFalse(self.check(p, bad))
 
     def test_rejects_wrong_binding_and_metadata(self):
         p, t = request(), trace()
-        self.assertEqual(self.check(p, t, ["wrong", "roundtrip", 0]), "[rejected]")
+        self.assertFalse(self.check(p, t, ["wrong", "roundtrip", 0]))
         for mutation in ("helper", "module", "imports", "params", "extra", "version", "body"):
             bad = copy.deepcopy(p)
             law = bad["files"][1]["contents"][0]
@@ -102,7 +110,7 @@ class ReachesRuleTests(unittest.TestCase):
                 bad["version"] = "2.0"
             else:
                 bad["files"][0]["contents"][0]["body"]["computation"]["name"] = "spawn"
-            self.assertEqual(self.check(bad, t), "[rejected]")
+            self.assertFalse(self.check(bad, t))
 
 
 if __name__ == "__main__":

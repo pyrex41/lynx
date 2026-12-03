@@ -11,17 +11,22 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
 SHEN = ROOT / "Shen"
+sys.path.insert(0, str(SHEN / "scripts"))
+from replay_sources import REPLAY_SOURCES
+
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", os.environ.get(
     "ERLANG_SHEN_HOST", str(SHEN / ".tools/shen-jit/build/shen-jit"))))
 NATIVE = os.environ.get("LYNX_SHEN_CHECKER")
 MODULES = ("codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
-           "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen", "driver.shen")
+           "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen",
+           *REPLAY_SOURCES, "reaches.shen", "driver.shen")
 
 
 class Symbol(str):

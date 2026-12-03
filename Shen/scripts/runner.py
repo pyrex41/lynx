@@ -19,11 +19,14 @@ import sys
 import tempfile
 import time
 
+from replay_sources import REPLAY_SOURCES
+
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 LOCK = json.loads((ROOT / "toolchains.json").read_text())
 MODULES = ["codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
-           "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen", "driver.shen"]
+           "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen",
+           *REPLAY_SOURCES, "reaches.shen", "driver.shen"]
 FRONTEND = ["src/lynx_core_to_leanj.erl", "lib/lynx/translation.ex", "lib/lynx/bytecode.ex"]
 
 
@@ -215,7 +218,9 @@ def verify(request, *, proofs=None, checker=None, out=None, timeout=120):
                   "profile": LOCK["profile"], "upstream_commit": LOCK["lynx"]["commit"],
                   "checker_source_sha256": checker_hashes(),
                   "frontend_sha256": {name: sha(REPO / name) for name in FRONTEND},
-                  "law_semantics": "for all Erlang terms, requires returns true implies ensures returns true",
+                  "law_semantics": ("one terminal execution returns true from the original reaches helper"
+                                    if any("reaches" in law for _, law in laws)
+                                    else "for all Erlang terms, requires returns true implies ensures returns true"),
                   "trusted": ["upstream Lynx translator", "JSON transport", "ported Shen runtime",
                               "Shen certificate checker", "Shen runtime and native build toolchain"],
                   "soundness_metatheorem": "not mechanically proved"}

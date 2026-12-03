@@ -638,7 +638,7 @@
          [Key | (sk.verify-laws Files More Certificates
                   [[Key (sk.statement Law)] | Checked])]))
 
-(define sk.verify
+(define sk.verify-ensures
   Request Certificates ->
     (let SourceOK (sk.require (sr.validate Request) "invalid or unsupported leanJ program")
          Files (sr.files Request)
@@ -653,3 +653,9 @@
                                  (sk.same-keys? Keys CertificateKeys))
                             "proof table must cover exactly the original theorems")
          [verified (sk.verify-laws Files Laws Certificates [])]))
+
+(define sk.verify
+  Request Certificates ->
+    (if (sk.reaches-request? Request)
+      (sk.closed-reaches Request Certificates)
+      (sk.verify-ensures Request Certificates)))

@@ -56,3 +56,19 @@ of the invariant, not the general successful-set judgment.
 original example, removes Lean-only termination options, and replaces its Lean
 proof with normalization. It preserves the original law and assumptions and
 expects the verifier to reject it until a general certificate is available.
+
+## Sparse miss and growth
+
+`test/lynx/shen_array_miss_symbolic_test.exs` checks prepared tuple, readback,
+and overwrite for a sparse miss and for growth across two radix levels. These
+are quantified over an arbitrary old cache term: the checker follows the actual
+translated OTP workers and proves that this term is embedded, uninspected, in
+the resulting tree. Thus successful `set` alone cannot exclude a malformed old
+cache. A bad tree and altered output metadata are rejected. The same positive
+and negative certificates have been checked with the native checker.
+
+These are structural statements about the old cache, but the indices, initial
+tree, and depths are still fixed. A proof by induction over arbitrary worker
+depth and the admissible trees is still missing. In particular, do not infer
+that a successful miss implies the old cache is a 16-tuple; at a cache hit,
+success requires only enough tuple elements for the selected `setelement`.

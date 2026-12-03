@@ -192,14 +192,21 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   @tag :tmp_dir
   test "one worker result proves symbolic sequence length and first", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+
     law = %{
       name: {:sequence_length_and_first, [Lynx.var(:n)]},
       requires: :sequence_requires,
       ensures: :sequence_length_and_first,
       proof: seq_combined_certificate()
     }
-    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
-      debug_dir: Path.join(context.tmp_dir, "sequence-combined"))
+
+    reports =
+      Lynx.verify(beam, [law],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "sequence-combined")
+      )
+
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
@@ -207,6 +214,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     count = ~s|(ev-add #{n} (ev-int "1"))|
     rest = ~s|(ev-var "result_tail")|
     result = ~s|(ev-cons (ev-int "1") #{rest})|
+
     ~s|(exists "result_tail" (and #{seq_loop_returns(count, count, tail, result)} #{length_return(rest, ~s|(ev-add #{n} #{m})|)}))|
   end
 
@@ -214,6 +222,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     n = ~s|(ev-var "n")|
     tail = ~s|(ev-var "tail")|
     m = ~s|(ev-var "m")|
+
     ~s|(forall-nonnegative-integer "n" (forall "tail" (forall-integer "m" (implies #{length_return(tail, m)} #{seq_combined_exists(n, tail, m)}))))|
   end
 
@@ -226,16 +235,19 @@ defmodule Lynx.ShenSequenceContractProbeTest do
           ~s|(ev-cons (ev-int "#{value}") #{acc})|
         end)
       end
+
     ~s|(exists-intro #{rest} (and-intro (evaluate-known) (normalize-return (evaluate-known))))|
   end
 
   defp seq_combined_induction(invariant) do
     tail = ~s|(ev-var "step_tail")|
     m = ~s|(ev-var "step_m")|
+
     base = fn count ->
       ~s|(forall-intro "step_tail" (forall-integer-intro "step_m"
         (intro (with-list-length "step_tail" #{m} (hypothesis) #{seq_combined_direct(count, tail)}))))|
     end
+
     index = ~s|(ev-add (ev-var "k") (ev-int "-4"))|
     count = ~s|(ev-add #{index} (ev-int "1"))|
     rec_tail = ~s|(ev-cons (ev-add (ev-var "k") (ev-int "-2"))
@@ -249,8 +261,13 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     normalized_return = seq_loop_returns(normalized_count, normalized_count, rec_tail, result)
     rec_length = length_return(rest, ~s|(ev-add #{index} #{rec_m})|)
     rec_exists = seq_combined_exists(index, rec_tail, rec_m)
-    tail_forall = ~s|(forall "tail" (forall-integer "m" (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)} #{seq_combined_exists(index, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))|
-    int_forall = ~s|(forall-integer "m" (implies #{length_return(rec_tail, ~s|(ev-var "m")|)} #{seq_combined_exists(index, rec_tail, ~s|(ev-var "m")|)}))|
+
+    tail_forall =
+      ~s|(forall "tail" (forall-integer "m" (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)} #{seq_combined_exists(index, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))|
+
+    int_forall =
+      ~s|(forall-integer "m" (implies #{length_return(rec_tail, ~s|(ev-var "m")|)} #{seq_combined_exists(index, rec_tail, ~s|(ev-var "m")|)}))|
+
     ih = ~s|(forall-integer-elim #{int_forall} #{rec_m}
       (forall-elim #{tail_forall} #{rec_tail}
         (forall-nonnegative-integer-elim #{invariant} #{index} (hypothesis))))|
@@ -262,7 +279,10 @@ defmodule Lynx.ShenSequenceContractProbeTest do
           (intro (exists-intro #{rest}
             (and-intro (evaluate-known) (normalize-return (hypothesis)))))
           (and-right #{rec_return} (hypothesis)))))|
-    below4 = ~s|(cases-integer-bound "k" "3" #{seq_combined_direct(2, tail)} #{seq_combined_direct(3, tail)})|
+
+    below4 =
+      ~s|(cases-integer-bound "k" "3" #{seq_combined_direct(2, tail)} #{seq_combined_direct(3, tail)})|
+
     step = ~s|(forall-intro "step_tail" (forall-integer-intro "step_m" (intro
       (with-list-length "step_tail" #{m} (hypothesis)
         (cases-integer-bound "k" "4" #{below4} #{general})))))|

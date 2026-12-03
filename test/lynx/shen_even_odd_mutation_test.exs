@@ -6,9 +6,19 @@ defmodule Lynx.ShenEvenOddMutationTest do
   end
 
   @tag :tmp_dir
-  test "the original SV-COMP evenodd01_1 certificate rejects a mutated even base case", context do
-    {module, beam} = compile_mutated_even_odd()
-    {:module, ^module} = :code.load_binary(module, ~c"svbench_even_odd_mutated", beam)
+  test "the original SV-COMP certificate accepts the law and rejects a mutated base case",
+       context do
+    {module, original} = compile_even_odd(false)
+    certificate = File.read!(certificate_path())
+    reports = verify(original, certificate, Path.join(context.tmp_dir, "original"))
+
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+           inspect(reports, pretty: true)
+
+    :code.purge(module)
+    :code.delete(module)
+    {^module, mutated} = compile_even_odd(true)
+    {:module, ^module} = :code.load_binary(module, ~c"svbench_even_odd_mutated", mutated)
 
     # This is a concrete native OTP counterexample to the authentic law:
     # odd?(2) follows even?(1), but the mutated base case returns 1.
@@ -16,31 +26,11 @@ defmodule Lynx.ShenEvenOddMutationTest do
     assert rem(2, 2) == 0
     refute apply(module, :"evenodd01_1:ensures", [2])
 
-    certificate_path =
-      System.get_env(
-        "LYNX_SHEN_EVEN_ODD_CERTIFICATE",
-        Path.expand("../../Shen/proofs/svbench_even_odd.sexp", __DIR__)
-      )
-
-    certificate = File.read!(certificate_path)
-
-    law = %{
-      name: {:evenodd01_1, [Lynx.var(:n)]},
-      requires: :"evenodd01_1:requires",
-      ensures: :"evenodd01_1:ensures",
-      proof: certificate
-    }
-
     debug_root = System.get_env("LYNX_SHEN_DEBUG_ROOT", context.tmp_dir)
     debug_dir = Path.join(debug_root, "mutated-even-odd-#{System.unique_integer([:positive])}")
     on_exit(fn -> File.rm_rf!(debug_dir) end)
 
-    reports =
-      Lynx.verify(beam, [law],
-        backend: :shen,
-        cache: false,
-        debug_dir: debug_dir
-      )
+    reports = verify(mutated, certificate, debug_dir)
 
     assert Enum.any?(reports, fn report ->
              Enum.any?(report.diagnostics, fn diagnostic ->
@@ -53,7 +43,25 @@ defmodule Lynx.ShenEvenOddMutationTest do
              inspect(reports, pretty: true)
   end
 
-  defp compile_mutated_even_odd do
+  defp certificate_path do
+    System.get_env(
+      "LYNX_SHEN_EVEN_ODD_CERTIFICATE",
+      Path.expand("../../Shen/proofs/svbench_even_odd.sexp", __DIR__)
+    )
+  end
+
+  defp verify(beam, certificate, debug_dir) do
+    law = %{
+      name: {:evenodd01_1, [Lynx.var(:n)]},
+      requires: :"evenodd01_1:requires",
+      ensures: :"evenodd01_1:ensures",
+      proof: certificate
+    }
+
+    Lynx.verify(beam, [law], backend: :shen, cache: false, debug_dir: debug_dir)
+  end
+
+  defp compile_even_odd(mutate?) do
     example = Path.expand("../../examples/svbench/recursive/even_odd.exs", __DIR__)
     source = File.read!(example)
 
@@ -68,13 +76,17 @@ defmodule Lynx.ShenEvenOddMutationTest do
       )
 
     assert String.contains?(definitions, "def even?(1), do: 0")
-    mutated = String.replace(definitions, "def even?(1), do: 0", "def even?(1), do: 1")
+
+    definitions =
+      if mutate?,
+        do: String.replace(definitions, "def even?(1), do: 0", "def even?(1), do: 1"),
+        else: definitions
 
     compiled =
       Code.compile_string("""
       defmodule Elixir.SVBench.EvenOddTest do
         @compile :debug_info
-      #{mutated}
+      #{definitions}
         def unquote(:"evenodd01_1:requires")(n), do: #{requires}
         def unquote(:"evenodd01_1:ensures")(n), do: #{expects}
       end

@@ -388,6 +388,18 @@
       (if (= Fold no-fold) [ok (sn.add-normal Left (sn.negated-integer Right))] Fold))
     where (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
+  "*" [[ev-var Name] Right] Context ->
+    (sn.numeric "*" [[ev-int (hd (tl (sn.integer-singleton Name Context)))] Right] Context)
+    where (and (= (sr.integer-status [ev-var Name] Context) yes)
+      (not (= (sn.integer-singleton Name Context) unknown)))
+  "*" [Left [ev-var Name]] Context ->
+    (sn.numeric "*" [Left [ev-int (hd (tl (sn.integer-singleton Name Context)))]] Context)
+    where (and (= (sr.integer-status [ev-var Name] Context) yes)
+      (not (= (sn.integer-singleton Name Context) unknown)))
+  "*" [[ev-int "2"] Value] Context -> [ok (sn.add-normal Value Value)]
+    where (= (sr.integer-status Value Context) yes)
+  "*" [Value [ev-int "2"]] Context -> [ok (sn.add-normal Value Value)]
+    where (= (sr.integer-status Value Context) yes)
   "*" [Value [ev-int Unit]] Context -> (sn.multiply-unit Value Unit)
     where (and (element? Unit ["-1" "0" "1"]) (= (sr.integer-status Value Context) yes))
   "*" [[ev-int Unit] Value] Context -> (sn.multiply-unit Value Unit)
@@ -454,6 +466,17 @@
   Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
+  Op [[ev-var Left] [ev-var Right]] Context ->
+    (sn.relation-comparison Op (sn.integer-relation Left Right Context))
+    where (and (= (sr.integer-status [ev-var Left] Context) yes)
+      (and (= (sr.integer-status [ev-var Right] Context) yes)
+        (not (= (sn.relation-comparison Op (sn.integer-relation Left Right Context)) unknown))))
+  Op [[ev-add [ev-var Left] [ev-int Offset]] [ev-add [ev-var Right] [ev-int Offset]]] Context ->
+    (sn.relation-comparison Op (sn.integer-relation Left Right Context))
+    where (and (sr.decimal? Offset)
+      (and (= (sr.integer-status [ev-var Left] Context) yes)
+        (and (= (sr.integer-status [ev-var Right] Context) yes)
+          (not (= (sn.relation-comparison Op (sn.integer-relation Left Right Context)) unknown)))))
   Op [[ev-add Base Left] [ev-add Base Right]] Context ->
     (sn.numeric-order-result Op [ev-add Base Left] [ev-add Base Right] lt)
     where (and (element? Op ["<" "=<" ">" ">="])
@@ -730,6 +753,21 @@
   "=<" lt -> [ok [ev-atom "true"]]
   ">=" gt -> [ok [ev-atom "true"]]
   _ _ -> [ok [ev-atom "false"]])
+
+\\ Relations are created only by a checked, exhaustive integer case split.
+(define sn.integer-relation
+  Left Right [[integer-relation Left Right Sign] | _] -> Sign
+  Left Right [_ | More] -> (sn.integer-relation Left Right More)
+  _ _ [] -> unknown)
+
+(define sn.relation-comparison
+  "<" below -> [ok [ev-atom "true"]]
+  ">=" below -> [ok [ev-atom "false"]]
+  "=<" below -> [ok [ev-atom "true"]]
+  ">" below -> [ok [ev-atom "false"]]
+  "<" at-least -> [ok [ev-atom "false"]]
+  ">=" at-least -> [ok [ev-atom "true"]]
+  _ _ -> unknown)
 
 (define sn.numeric-order-result
   "min" _ _ unknown -> [blocked "min or max requires the complete term order"]

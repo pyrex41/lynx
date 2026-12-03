@@ -6,6 +6,70 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "symbolic relation split checks OTP nth over a nonunit sequence", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    branch = ~s|(cases-integer-bound "i" "2"
+      (normalize-return (evaluate)) (normalize-return (evaluate)))|
+    proof = ~s|(cases-integer "i" (cases-integer-bound "i" "1" (vacuous)
+      (cases-integer-bound "i" "3"
+        (cases-integer "step" (cases-integer-bound "step" "2" (vacuous)
+          (returns (intro (cases-integer-relation "i" "step" #{branch} #{branch}))))
+          (vacuous))
+        (vacuous))) (vacuous))|
+    law = %{name: {:relation_nth, [Lynx.var(:i), Lynx.var(:step)]},
+      requires: :relation_nth_requires, ensures: :relation_nth, proof: proof}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "relation-nth"))
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | name: {:relation_nth_wrong, [Lynx.var(:i), Lynx.var(:step)]},
+      ensures: :relation_nth_wrong}
+    wrong_reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "relation-nth-wrong"))
+    assert Enum.any?(wrong_reports, &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
+  test "scoped integer ordering is preserved by decrement and rejects false branches", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    proof = ~s|(cases-integer "a" (cases-integer "b"
+      (returns (intro (cases-integer-relation "a" "b" (evaluate) (evaluate))))
+      (vacuous)) (vacuous))|
+    law = %{name: {:relation_decrement, [Lynx.var(:a), Lynx.var(:b)]},
+      requires: :relation_requires, ensures: :relation_decrement, proof: proof}
+    check = fn candidate, label ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+    end
+    reports = check.(law, "relation")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    wrong = %{law | name: {:relation_wrong, [Lynx.var(:a), Lynx.var(:b)]}, ensures: :relation_wrong}
+    assert Enum.any?(check.(wrong, "relation-wrong"), &(&1.status == :error))
+    unequal_offsets = %{law | name: {:relation_wrong_offset, [Lynx.var(:a), Lynx.var(:b)]},
+      ensures: :relation_wrong_offset}
+    assert Enum.any?(check.(unequal_offsets, "relation-wrong-offset"), &(&1.status == :error))
+    untyped = %{law | proof: ~s|(cases-integer "a"
+      (returns (intro (cases-integer-relation "a" "b" (evaluate) (evaluate)))) (vacuous))|}
+    assert Enum.any?(check.(untyped, "relation-untyped"), &(&1.status == :error))
+    unbound = %{law | proof: String.replace(proof, ~s|"a" "b" (evaluate)|,
+      ~s|"a" "fresh" (evaluate)|)}
+    assert Enum.any?(check.(unbound, "relation-unbound"), &(&1.status == :error))
+
+    fact = ~s|(returns "Erlang.shen_otp_sequence_content_probe" "relation_decrement"
+      ((ev-int "1") (ev-int "2")) (ev-var "y"))|
+    fresh_branch = ~s|(exists-elim (exists "y" (implies #{fact} #{fact}))
+      "fresh" (exists-intro (ev-int "1") (intro (hypothesis))) (evaluate))|
+    fresh = %{law | proof: String.replace(proof, ~s|"a" "b" (evaluate)|,
+      ~s|"a" "b" #{fresh_branch}|)}
+    fresh_reports = check.(fresh, "relation-fresh")
+    assert fresh_reports != [] and Enum.all?(fresh_reports, &(&1.status == :ok)),
+           inspect(fresh_reports, pretty: true)
+    captured = %{fresh | proof: String.replace(fresh.proof, ~s|"fresh" (exists-intro|,
+      ~s|"a" (exists-intro|)}
+    assert Enum.any?(check.(captured, "relation-captured"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "symbolic opposite-side endpoint exactly one step away is empty", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     body = "(returns (intro (evaluate)))"
@@ -829,7 +893,17 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                sequence_nonunit_length/2, sequence_nonunit_wrong/2,
                sequence_big_integer/0, offset_requires/3, offset_negative_requires/3,
                offset_length/3, offset_wrong/3, empty_positive_requires/2,
-               empty_negative_requires/2, opposite_empty/2, opposite_wrong/2]).
+               empty_negative_requires/2, opposite_empty/2, opposite_wrong/2,
+               relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
+               relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2]).
+      relation_nth_requires(I, Step) ->
+        is_integer(I) andalso I >= 1 andalso I =< 2 andalso is_integer(Step) andalso Step > 1.
+      relation_nth(I, Step) -> lists:nth(I, lists:seq(Step, 2 * Step, Step)) =:= I * Step.
+      relation_nth_wrong(I, Step) -> lists:nth(I, lists:seq(Step, 2 * Step, Step)) =:= (I + 1) * Step.
+      relation_requires(A, B) -> is_integer(A) andalso is_integer(B).
+      relation_decrement(A, B) -> (A < B) =:= (A - 1 < B - 1).
+      relation_wrong(A, B) -> (A < B) =:= (A - 1 >= B - 1).
+      relation_wrong_offset(A, B) -> (A < B) =:= (A - 1 < B - 2).
       empty_positive_requires(First, Step) -> is_integer(First) andalso is_integer(Step) andalso Step > 0.
       empty_negative_requires(First, Step) -> is_integer(First) andalso is_integer(Step) andalso Step < 0.
       opposite_empty(First, Step) -> length(lists:seq(First, First - Step, Step)) =:= 0.

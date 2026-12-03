@@ -236,6 +236,16 @@
   Files Allowed Refinements Context Facts Goal
     [use-strong-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.strong-induction-hypothesis? Fresh Negative Goal Refinements Context)
+    [cases-integer-relation Left Right Below AtLeast] ->
+    (and (sj.name? Left)
+      (and (sj.name? Right)
+        (and (not (= Left Right))
+          (and (sj.integer-witness? [ev-var Left] Refinements)
+            (and (sj.integer-witness? [ev-var Right] Refinements)
+              (and (sj.derive-scoped Files Allowed [[integer-relation Left Right below] | Refinements]
+                     Context Facts Goal Below)
+                   (sj.derive-scoped Files Allowed [[integer-relation Left Right at-least] | Refinements]
+                     Context Facts Goal AtLeast)))))))
   Files Allowed Refinements Context Facts Goal
     [cases-integer-parity Variable Even Odd] ->
     (and (sj.integer-witness? [ev-var Variable] Refinements)

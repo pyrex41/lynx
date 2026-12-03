@@ -13,6 +13,7 @@ defmodule Lynx.ShenCalendarTest do
     assert :calendar.is_leap_year(2024)
     refute :calendar.is_leap_year(2023)
     assert :calendar.is_leap_year(2400) == :calendar.is_leap_year(2000)
+    assert :calendar.is_leap_year(0) != :calendar.is_leap_year(399)
     assert rem(-1 + 400, 400) == 399
     assert rem(-1, 400) == -1
 
@@ -29,10 +30,20 @@ defmodule Lynx.ShenCalendarTest do
     assert_mutation_rejected(:integer, "integer_add_zero", context.tmp_dir)
     assert_mutation_rejected(:remainder, "calendar_cycle_remainder", context.tmp_dir)
     assert_mutation_rejected(:unguarded_remainder, "calendar_cycle_remainder", context.tmp_dir)
+    assert_mutation_rejected(:leap_cycle_399, "calendar_is_leap_year_cycle", context.tmp_dir)
   end
 
   defp verify(beam, debug_dir) do
     variable = Lynx.var(:year)
+
+    remainder_400_cases =
+      "(cases-remainder-bound \"year\" \"400\" (normalize) (normalize))"
+
+    remainder_100_cases =
+      "(cases-remainder-bound \"year\" \"100\" #{remainder_400_cases} #{remainder_400_cases})"
+
+    remainder_cases =
+      "(cases-remainder-bound \"year\" \"4\" #{remainder_100_cases} #{remainder_100_cases})"
 
     laws = [
       %{
@@ -57,6 +68,20 @@ defmodule Lynx.ShenCalendarTest do
         name: {:calendar_crossing_zero, []},
         ensures: :calendar_crossing_zero,
         proof: "(normalize)"
+      },
+      %{
+        name: {:calendar_remainder_split, [variable]},
+        requires: :calendar_cycle_remainder_requires,
+        ensures: :calendar_remainder_split,
+        proof:
+          "(cases-integer \"year\" (cases-integer-sign \"year\" (vacuous) (cases-remainder-bound \"year\" \"4\" (normalize) (normalize))) (vacuous))"
+      },
+      %{
+        name: {:calendar_is_leap_year_cycle, [variable]},
+        requires: :calendar_is_leap_year_cycle_requires,
+        ensures: :calendar_is_leap_year_cycle,
+        proof:
+          "(cases-integer \"year\" (cases-integer-sign \"year\" (vacuous) #{remainder_cases}) (vacuous))"
       }
     ]
 
@@ -101,6 +126,7 @@ defmodule Lynx.ShenCalendarTest do
         else: "is_integer(year) and year >= 0"
 
     remainder_offset = if mutation == :remainder, do: 401, else: 400
+    leap_cycle_offset = if mutation == :leap_cycle_399, do: 399, else: 400
 
     source = """
     defmodule Lynx.Shen.CalendarProbe do
@@ -132,6 +158,19 @@ defmodule Lynx.ShenCalendarTest do
 
       def calendar_crossing_zero do
         #{crossing_expression}
+      end
+
+      def calendar_remainder_split(year) do
+        rem(year, 4) === 0 or rem(year, 4) !== 0
+      end
+
+      def calendar_is_leap_year_cycle_requires(year) do
+        is_integer(year) and year >= 0
+      end
+
+      def calendar_is_leap_year_cycle(year) do
+        :calendar.is_leap_year(year + #{leap_cycle_offset}) ===
+          :calendar.is_leap_year(year)
       end
 
     end

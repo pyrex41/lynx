@@ -137,8 +137,7 @@ defmodule Lynx.ShenCalendarTest do
         name: {:calendar_date_to_gregorian_days_cycle, [variable]},
         requires: :calendar_year_nonnegative_requires,
         ensures: :calendar_date_to_gregorian_days_cycle,
-        proof:
-          "(cases-integer \"year\" (cases-integer-bound \"year\" \"0\" (vacuous) (cases-integer-bound \"year\" \"1\" (normalize) (normalize))) (vacuous))"
+        proof: File.read!(Path.expand("../../Shen/proofs/otp_gregorian_day_cycle.sexp", __DIR__))
       },
       %{
         name: {:calendar_date_cycle_year_zero, []},

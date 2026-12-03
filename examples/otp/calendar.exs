@@ -38,6 +38,17 @@ defmodule CalendarLeapYearProofsTest do
           """
         )
   end
+
+  if @backend == :shen do
+    laws "Gregorian day cycle" do
+      law date_to_gregorian_days_cycle(year),
+        requires: valid_year(year),
+        expects:
+          :calendar.date_to_gregorian_days({year + 400, 1, 1}) ===
+            :calendar.date_to_gregorian_days({year, 1, 1}) + 146_097,
+        proof: File.read!(Path.expand("../../Shen/proofs/otp_gregorian_day_cycle.sexp", __DIR__))
+    end
+  end
 end
 
 defmodule CalendarProofsTest do

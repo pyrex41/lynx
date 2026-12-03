@@ -563,32 +563,38 @@
           (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists Name Body] Proof)
             (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts Goal Next)))))
-  \\ Equality of independently proved successful returns from the same pure
-  \\ intrinsic. The witness is fresh; only Proposition is rewritten, never
-  \\ the surrounding context, refinements, allowed calls, or cached facts.
-  \\ The whitelist is deliberately restricted to the reverse/2 intrinsic.
   Files Allowed Refinements Context Facts Goal
-    [exists-reverse-equal [exists Name Body] Fresh Value Args Proposition
+    [exists-reverse-equal Existence Fresh Value Args Proposition
       ExistsProof ValueProof WitnessProof Next] ->
-    (and (sj.name? Fresh)
-      (and (sj.list? Args)
-        (and (sj.proposition? [exists Name Body])
-          (and (sj.proposition? Proposition)
-          (and (not (sj.occurs? Fresh [Files Allowed Refinements Context Facts Goal Value Args [exists Name Body]]))
-            (and (sj.valid-value-in-scope? Value Refinements)
-              (and (sj.capture-free? Fresh Value Proposition)
-                (and (= Goal (sj.substitute Fresh Value Proposition))
-                  (and (sj.derive-scoped Files Allowed Refinements Context Facts
-                         [exists Name Body] ExistsProof)
-                    (and (sj.derive-scoped Files Allowed Refinements Context Facts
-                           [returns "Erlang.lists" "reverse" Args Value] ValueProof)
-                      (and (= (length Args) 2)
-                        (and (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
-                               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
-                               [returns "Erlang.lists" "reverse" Args [ev-var Fresh]] WitnessProof)
-                             (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
-                               [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
-                               Proposition Next)))))))))))))
+    (sj.derive-scoped Files Allowed Refinements Context Facts Goal
+      [exists-intrinsic-equal "Erlang.lists" "reverse" Existence Fresh Value Args Proposition
+        ExistsProof ValueProof WitnessProof Next])
+  \\ Only these two built-in list operations have this exact deterministic
+  \\ witness-elimination rule.  Rewrite the requested proposition only, never
+  \\ assumptions, refinements, or cached facts.
+  Files Allowed Refinements Context Facts Goal
+    [exists-intrinsic-equal Module Call [exists Name Body] Fresh Value Args Proposition
+      ExistsProof ValueProof WitnessProof Next] ->
+    (and (or (and (= Module "Erlang.lists") (= Call "reverse"))
+             (and (= Module "Erlang.erlang") (= Call "++")))
+      (and (sj.name? Fresh)
+        (and (sj.list? Args)
+          (and (= (length Args) 2)
+            (and (sj.proposition? [exists Name Body])
+              (and (sj.proposition? Proposition)
+                (and (not (sj.occurs? Fresh [Files Allowed Refinements Context Facts Goal Value Args [exists Name Body]]))
+                  (and (sj.valid-value-in-scope? Value Refinements)
+                    (and (sj.capture-free? Fresh Value Proposition)
+                      (and (= Goal (sj.substitute Fresh Value Proposition))
+                        (and (sj.derive-scoped Files Allowed Refinements Context Facts [exists Name Body] ExistsProof)
+                          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                                 [returns Module Call Args Value] ValueProof)
+                            (and (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
+                                   [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
+                                   [returns Module Call Args [ev-var Fresh]] WitnessProof)
+                              (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
+                                [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
+                                Proposition Next))))))))))))))
   _ _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
   Files Allowed Refinements Context Facts Goal [apply Antecedent Function Argument] ->
     (and (sj.proposition? Antecedent)

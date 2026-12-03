@@ -340,6 +340,33 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[and-left {prop} [hypothesis]] [and-right {witness_return} [hypothesis]]]')
         self.check(f'(sj.check-context [] [validated-calls] [["x" bound]] [{known}] '
                    f'{capture_goal} {capture})', 'false')
+    def test_scoped_intrinsic_witness_equality(self):
+        var = lambda name: f'[ev-var "{name}"]'
+        nil = '[ev-nil]'
+        identity = lambda value: f'[returns "Erlang.erlang" "++" [{nil} {value}] {value}]'
+        for module, call in (("Erlang.lists", "reverse"), ("Erlang.erlang", "++")):
+            returned = lambda result: f'[returns "{module}" "{call}" [{nil} {nil}] {result}]'
+            body = f'[and {returned(var("w"))} {identity(var("w"))}]'
+            witness = f'[exists "w" {body}]'
+            exists = f'[exists-intro {nil} [and-intro [evaluate-known] [evaluate-known]]]'
+            prop = identity(var("fresh"))
+            rule = (f'[exists-intrinsic-equal "{module}" "{call}" {witness} "fresh" {nil} '
+                    f'[{nil} {nil}] {prop} {exists} [evaluate-known] '
+                    f'[and-left {prop} [hypothesis]] [and-right {returned(var("fresh"))} [hypothesis]]]')
+            goal = identity(nil)
+            self.check(f'(sj.check [] [validated-calls] {goal} {rule})', 'true')
+            wrong_args = rule.replace(f'[{nil} {nil}] {prop}', f'[[ev-atom "wrong"] {nil}] {prop}')
+            self.check(f'(sj.check [] [validated-calls] {goal} {wrong_args})', 'false')
+            wrong_call = rule.replace(f'"{module}" "{call}" {witness}', f'"Erlang.lists" "nth" {witness}')
+            self.check(f'(sj.check [] [validated-calls] {goal} {wrong_call})', 'false')
+            self.check(f'(sj.check-context [] [validated-calls] [["fresh" bound]] [] {goal} {rule})', 'false')
+            capture_prop = f'[forall "x" {identity(var("fresh"))}]'
+            capture_goal = f'[forall "x" {identity(var("x"))}]'
+            known = returned(var("x"))
+            capture = (f'[exists-intrinsic-equal "{module}" "{call}" {witness} "fresh" {var("x")} '
+                       f'[{nil} {nil}] {capture_prop} {exists} [hypothesis] '
+                       f'[and-left {prop} [hypothesis]] [and-right {returned(var("fresh"))} [hypothesis]]]')
+            self.check(f'(sj.check-context [] [validated-calls] [["x" bound]] [{known}] {capture_goal} {capture})', 'false')
 
     def test_untyped_witness_is_a_valid_term_in_scope(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'

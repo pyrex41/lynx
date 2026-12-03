@@ -35,6 +35,18 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     inner = ~s|(exists "result" (and
       #{append_return(joined, tail, ~s|(ev-var "result")|)}
       #{append_return(prefix, merged, ~s|(ev-var "result")|)}))|
+    fresh = ~s|(ev-var "other_joined")|
+    fresh_initial = append_return(prefix, first, fresh)
+    fresh_inner = ~s|(exists "result" (and
+      #{append_return(fresh, tail, ~s|(ev-var "result")|)}
+      #{append_return(prefix, merged, ~s|(ev-var "result")|)}))|
+    obs_proof = ~s|(apply #{merge} (apply #{length_return(prefix, n)} #{ih} (evaluate-known)) (evaluate-known))|
+    align = ~s|(exists-intrinsic-equal "Erlang.erlang" "++" #{obs} "other_joined"
+      #{joined} (#{prefix} #{first}) #{fresh_inner}
+      #{obs_proof}
+      (and-left #{inner} (hypothesis))
+      (and-left #{fresh_inner} (hypothesis))
+      (and-right #{fresh_initial} (hypothesis)))|
     body = ~s|(returns (intro (with-aux #{sinv} #{seq_length_induction(sinv)}
       (with-aux #{inv} #{append_association_induction()}
         (exists-elim #{seq_ex} "prefix_result"
@@ -43,9 +55,9 @@ defmodule Lynx.ShenSequenceContractProbeTest do
             (with-list-length "prefix_result" #{n}
               (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
               (exists-elim #{obs} "joined_result"
-                (apply #{merge} (apply #{length_return(prefix, n)} #{ih} (evaluate-known)) (evaluate-known))
+                #{obs_proof}
                 (exists-elim #{inner} "associated"
-                  (and-right #{initial} (hypothesis))
+                  #{align}
                   (with-fact #{initial} (and-left #{inner} (hypothesis))
                     (with-fact #{left} (and-left #{right} (hypothesis))
                       (with-fact #{right} (and-right #{left} (hypothesis)) (evaluate)))))))))))))|
@@ -67,6 +79,16 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       ~s|(ev-add (ev-var "m") (ev-int "-1"))|,
       ~s|(ev-add (ev-var "m") (ev-int "1"))|)}
     assert Enum.any?(check.(bad_tail, "worker-append-wrong-shift"), &(&1.status == :error))
+    wrong_intrinsic = %{law | proof: String.replace(proof,
+      ~s|(exists-intrinsic-equal "Erlang.erlang" "++"|,
+      ~s|(exists-intrinsic-equal "Erlang.lists" "nth"|)}
+    assert Enum.any?(check.(wrong_intrinsic, "worker-append-wrong-intrinsic"), &(&1.status == :error))
+    wrong_args = %{law | proof: String.replace(proof, ~s|#{joined} (#{prefix} #{first})|,
+      ~s|#{joined} (#{prefix} #{tail})|)}
+    assert Enum.any?(check.(wrong_args, "worker-append-wrong-arguments"), &(&1.status == :error))
+    witness_capture = %{law | proof: String.replace(proof,
+      ~s|"other_joined"\n      #{joined}|, ~s|"prefix_result"\n      #{joined}|)}
+    assert Enum.any?(check.(witness_capture, "worker-append-witness-capture"), &(&1.status == :error))
   end
 
   @tag :tmp_dir

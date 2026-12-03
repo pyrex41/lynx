@@ -61,6 +61,16 @@ theorem reverse_length (xs acc : List Term) :
     | cons x xs ih => simp [Erlang.erlang.«length/1», ih, Int.natCast_add]
   simpa using lengthModel (xs.reverse ++ acc)
 
+/-- An existential witness can be replaced in its scoped conclusion when
+    both witnesses are successful results of the same deterministic call. -/
+theorem reverse_witness_eq (input accumulator known : Term) (P : Term → Prop)
+    (knownReturn : Erlang.lists.«reverse/2» input accumulator = .ok known)
+    (witness : ∃ value, Erlang.lists.«reverse/2» input accumulator = .ok value ∧ P value) :
+    P known := by
+  obtain ⟨value, returned, holds⟩ := witness
+  have equal : value = known := Except.ok.inj (returned.symm.trans knownReturn)
+  exact equal ▸ holds
+
 run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ShenReverseAccumulator
 

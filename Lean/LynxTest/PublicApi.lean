@@ -23,6 +23,7 @@ public import Lynx.Shen.CoreValueArity
 public import Lynx.Shen.ReplayTransportTrace
 public import Lynx.Shen.SchedulerCompleteness
 public import Lynx.Shen.SchedulerWalk
+public import Lynx.Shen.KnownComparison
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.SymbolicDictionaryKeys
 
@@ -1460,6 +1461,14 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReceiveRuleSpec.instReprPlan",
   "Lynx.Shen.ReceiveRuleSpec.instReprScan",
   "Lynx.Shen.ReceiveRuleSpec.select",
+  "Lynx.Shen.KnownComparison.Value",
+  "Lynx.Shen.KnownComparison.Value.atom",
+  "Lynx.Shen.KnownComparison.Value.integer",
+  "Lynx.Shen.KnownComparison.Value.symbol",
+  "Lynx.Shen.KnownComparison.compare",
+  "Lynx.Shen.KnownComparison.denote",
+  "Lynx.Shen.KnownComparison.exact",
+  "Lynx.Shen.KnownComparison.instDecidableEqValue",
   "Lynx.Shen.ReplayDecision.Decision",
   "Lynx.Shen.ReplayDecision.Decision.continueStep",
   "Lynx.Shen.ReplayDecision.Decision.fuel",

@@ -249,7 +249,7 @@ class NumericPrimitiveTests(unittest.TestCase):
 
     def test_symbolic_signed_shift_and_radix_mask(self):
         i, s = '[ev-var "i"]', '[ev-var "s"]'
-        ctx = '[["i" integer] ["s" integer]]'
+        ctx = '[["i" integer] ["s" integer] [integer-bound "s" "0" at-least]]'
         shift = f'[ev-var [integer-bsr {i} {s}]]'
         digit = f'[ev-var [integer-band15 {shift}]]'
         self.assertEqual(self.expr(f'(sn.builtin "bsr" [{i} {s}] {ctx})').strip(),
@@ -262,6 +262,10 @@ class NumericPrimitiveTests(unittest.TestCase):
                              f'[ok [ev-atom {expected}]]')
         self.assertIn('[blocked', self.expr(f'(sn.builtin "<" [{digit} [ev-int "15"]] {ctx})'))
         self.assertIn('[blocked', self.expr(f'(sn.builtin "bsr" [{i} {s}] [["i" integer]])'))
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "bsr" [{i} {s}] [["i" integer] ["s" integer]])'))
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "bsr" [{i} [ev-int "-1"]] [["i" integer]])'))
+        self.assertIn('[blocked', self.expr(
+            f'(sn.builtin "bsr" [{i} {s}] [["i" integer] ["s" integer] [integer-bound "s" "0" below]])'))
         self.assertIn('[blocked', self.expr(f'(sn.builtin "band" [{i} [ev-int "15"]] [])'))
         for value, count in ((-17, 2), (-17, -2), (17, 2), (17, -2)):
             expected = value >> count if count >= 0 else value << -count

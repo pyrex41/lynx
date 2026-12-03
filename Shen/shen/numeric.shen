@@ -436,7 +436,8 @@
   "bsr" [[ev-int A] [ev-int B]] _ -> (sn.shift "bsr" A B)
   "bsr" [Value Shift] Context -> [ok [ev-var [integer-bsr Value Shift]]]
     where (and (= (sr.integer-status Value Context) yes)
-               (= (sr.integer-status Shift Context) yes))
+      (and (= (sr.integer-status Shift Context) yes)
+           (= (sn.integer-expression-cut Shift "0" Context) at-least)))
   "band" [Value [ev-int "15"]] Context -> [ok [ev-var [integer-band15 Value]]]
     where (= (sr.integer-status Value Context) yes)
   "band" [[ev-int "15"] Value] Context -> [ok [ev-var [integer-band15 Value]]]

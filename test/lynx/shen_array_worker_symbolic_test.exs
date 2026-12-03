@@ -73,7 +73,7 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     leaf_direct_wrong(I, S, Tree) ->
       shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= {Tree}.
     step_guard(I, S, _) -> is_integer(I) andalso is_integer(S) andalso S > 0.
-    range_guard(I, S, _) -> is_integer(I) andalso is_integer(S).
+    range_guard(I, S, _) -> is_integer(I) andalso is_integer(S) andalso S > 0.
     range(I, S, _) ->
       Digit = (I bsr S) band 15,
       Digit >= 0 andalso Digit < 16.
@@ -156,7 +156,7 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       name: {:range, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
       requires: :range_guard,
       ensures: :range,
-      proof: ~s|(cases-integer "i" (cases-integer "s" (normalize) (vacuous)) (vacuous))|
+      proof: ~s|(cases-integer "i" (cases-integer "s" (cases-integer-bound "s" "1" (vacuous) (normalize)) (vacuous)) (vacuous))|
     }
     reports = Lynx.verify(beam, [range], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)

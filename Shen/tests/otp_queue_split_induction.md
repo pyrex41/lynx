@@ -35,3 +35,11 @@ only the scratch module's backend/skip and proof certificate changed).
 It proves that the original `proper_list` guard supplies a length witness and
 that `valid_queue({rear, front})` supplies one for each half. A mutation that
 accepts non-lists is rejected. This does not yet establish the caller law.
+
+`test_queue_original_caller.py` checks the zero-index branch of the actual
+translated `split_preserves_ordered_partition:ensures` with the original
+`requires` fact and checked facts for both lengths and `queue:to_list`.
+Separately, it checks totality of append and reverse from the original
+`proper_list` guard. The length and `to_list` facts have **not yet been
+discharged within the zero-index certificate**, so this is not a complete
+proof of the branch under only the original guard.

@@ -1269,6 +1269,16 @@
           (sc.andalso-projection (sr.get Body "kind") Body Module Env Side)))
       missing))
 
+(define sr.andalso-path
+  Files Module Name Args Path ->
+    (if (sr.has-def? Files Module Name (length Args))
+      (let Definition (sr.lookup-def Files Module Name (length Args))
+           Params (sr.array (sr.get Definition "params"))
+           Env (sr.environment Params Args)
+           Body (sr.get Definition "body")
+        (sc.andalso-path Body Module Env Path))
+      missing))
+
 (define sr.direct-return-claim
   "local_call" Node Module Env ->
     [returns Module (sr.get Node "name")

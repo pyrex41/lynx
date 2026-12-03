@@ -435,6 +435,11 @@
     (and (sj.derive-scoped Files Allowed Refinements Context Facts
             [returns Module Name Args [ev-atom "true"]] Proof)
       (= Goal (sr.andalso-operand Files Module Name Args Side)))
+  Files Allowed Refinements Context Facts Goal
+    [andalso-path Path [returns Module Name Args [ev-atom "true"]] Proof] ->
+    (and (sj.derive-scoped Files Allowed Refinements Context Facts
+            [returns Module Name Args [ev-atom "true"]] Proof)
+      (= Goal (sr.andalso-path Files Module Name Args Path)))
   Files Allowed Refinements Context Facts Goal [with-fact Fact Proof Body] ->
     (and (sj.return? Fact)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)

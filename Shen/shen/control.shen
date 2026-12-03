@@ -955,6 +955,20 @@
   "remote_call" Node Module Env _ -> (sr.direct-return-claim "remote_call" Node Module Env)
   _ _ _ _ _ -> missing)
 
+\\ Select a leaf through an explicit path of short-circuit conjunctions.
+\\ Only direct calls at the end of the path are admitted.
+(define sc.andalso-path
+  Node Module Env [] ->
+    (if (element? (sr.get Node "kind") ["local_call" "remote_call"])
+      (sr.direct-return-claim (sr.get Node "kind") Node Module Env)
+      missing)
+  Node Module Env [Side | More] ->
+    (if (and (= (sr.get Node "kind") "andalso")
+             (element? Side ["left" "right"]))
+      (sc.andalso-path (sr.get Node Side) Module Env More)
+      missing)
+  _ _ _ _ -> missing)
+
 (define sc.project-cases
   [] _ _ _ _ -> missing
   [Case | More] Values Module Env Side ->

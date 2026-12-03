@@ -22,6 +22,8 @@ public import Lynx.Shen.GeneratedInvalidDriver
 public import Lynx.Shen.CoreValueArity
 public import Lynx.Shen.ReplayTransportTrace
 public import Lynx.Shen.SchedulerCompleteness
+public import Lynx.Shen.ShenReplayDriverCoverage
+public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer
 public import Lynx.Modules.Elixir.Lynx.Client
@@ -1495,6 +1497,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayTransport.Entries",
   "Lynx.Shen.ReplayTransport.Entries.cons",
   "Lynx.Shen.ReplayTransport.Entries.nil",
+  "Lynx.Shen.ReplayTransport.IndexedTrace",
   "Lynx.Shen.ReplayTransport.Items",
   "Lynx.Shen.ReplayTransport.Items.cons",
   "Lynx.Shen.ReplayTransport.Items.nil",
@@ -1731,6 +1734,16 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SingleRootStartup.pending",
   "Lynx.Shen.SingleRootStartup.receiving",
   "Lynx.Shen.SingleRootStartup.sent",
+  "Lynx.Shen.SymbolicDictionaryKeys.Comparison",
+  "Lynx.Shen.SymbolicDictionaryKeys.Comparison.no",
+  "Lynx.Shen.SymbolicDictionaryKeys.Comparison.unknown",
+  "Lynx.Shen.SymbolicDictionaryKeys.Comparison.yes",
+  "Lynx.Shen.SymbolicDictionaryKeys.Dictionary",
+  "Lynx.Shen.SymbolicDictionaryKeys.Stable",
+  "Lynx.Shen.SymbolicDictionaryKeys.instDecidableEqComparison",
+  "Lynx.Shen.SymbolicDictionaryKeys.lookup",
+  "Lynx.Shen.SymbolicDictionaryKeys.remove",
+  "Lynx.Shen.SymbolicDictionaryKeys.resolveDictionary",
   "Lynx.Shen.SingleRootVerdict.Good",
   "Lynx.Shen.SingleRootVerdict.Verdict",
   "Lynx.Shen.SingleRootVerdict.check",

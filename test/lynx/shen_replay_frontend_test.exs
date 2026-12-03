@@ -55,7 +55,7 @@ defmodule Lynx.ShenReplayFrontendTest do
            inspect(reports, pretty: true)
   end
 
-  test "the reaches frontend accepts a true witness and rejects a false witness" do
+  test "generated reaches predicates check one Elixir execution" do
     defmodule WitnessDsl do
       use ExUnit.Case, register: false
       use Lynx.Case

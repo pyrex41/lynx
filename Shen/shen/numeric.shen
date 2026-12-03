@@ -377,6 +377,20 @@
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
+  \\ Exact cancellation is valid for Erlang's truncating div even for negative
+  \\ dividends.  The divisor must be provably nonzero: the zero case raises.
+  "div" [[ev-var [integer-product Value Divisor]] Divisor] Context ->
+    [ok Value]
+    where (and (= (sr.integer-status Value Context) yes)
+           (and (= (sr.integer-status Divisor Context) yes)
+             (or (= (sn.integer-expression-cut Divisor "1" Context) at-least)
+                 (= (sn.integer-expression-cut Divisor "0" Context) below))))
+  "div" [[ev-var [integer-product Divisor Value]] Divisor] Context ->
+    [ok Value]
+    where (and (= (sr.integer-status Value Context) yes)
+           (and (= (sr.integer-status Divisor Context) yes)
+             (or (= (sn.integer-expression-cut Divisor "1" Context) at-least)
+                 (= (sn.integer-expression-cut Divisor "0" Context) below))))
   "rem" [Dividend [ev-int "2"]] Context ->
     (sn.parity-remainder (sn.expression-parity Dividend Context))
     where (and (= (sr.integer-status Dividend Context) yes)

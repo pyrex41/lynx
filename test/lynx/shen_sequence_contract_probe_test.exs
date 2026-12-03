@@ -6,6 +6,49 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "symbolic exact step quotient cancels only a nonzero step", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    proof = ~s|(cases-integer "n" (cases-integer "step"
+      (cases-integer-bound "step" "1" (vacuous) (normalize)) (vacuous)) (vacuous))|
+
+    law = %{
+      name: {:sequence_step_quotient, [Lynx.var(:n), Lynx.var(:step)]},
+      requires: :sequence_step_requires,
+      ensures: :sequence_step_quotient,
+      proof: proof
+    }
+
+    check = fn candidate, name ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, name))
+    end
+
+    reports = check.(law, "step-quotient")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    reversed = %{law | name: {:sequence_step_quotient_reversed, [Lynx.var(:n), Lynx.var(:step)]},
+      ensures: :sequence_step_quotient_reversed}
+    reversed_reports = check.(reversed, "step-quotient-reversed")
+    assert reversed_reports != [] and Enum.all?(reversed_reports, &(&1.status == :ok)),
+           inspect(reversed_reports, pretty: true)
+
+    mutation = %{law | name: {:sequence_step_wrong, [Lynx.var(:n), Lynx.var(:step)]},
+      ensures: :sequence_step_wrong}
+    assert Enum.any?(check.(mutation, "step-quotient-wrong"), &(&1.status == :error))
+
+    unchecked = %{law | requires: :sequence_step_integer_requires,
+      proof: ~s|(cases-integer "n" (cases-integer "step" (normalize) (vacuous)) (vacuous))|}
+    assert Enum.any?(check.(unchecked, "step-quotient-zero"), &(&1.status == :error))
+
+    negative = %{law | requires: :sequence_negative_step_requires,
+      proof: ~s|(cases-integer "n" (cases-integer "step"
+        (cases-integer-bound "step" "0" (normalize) (vacuous)) (vacuous)) (vacuous))|}
+    negative_reports = check.(negative, "step-quotient-negative")
+    assert negative_reports != [] and Enum.all?(negative_reports, &(&1.status == :ok)),
+           inspect(negative_reports, pretty: true)
+  end
+
+  @tag :tmp_dir
   test "indexed sequence contract covers signed steps and rejects a false element", context do
     {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
@@ -505,7 +548,16 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                sequence_first/1, sequence_first_wrong/1, sequence_requires/1,
                sequence_length_and_first/1, sequence_length/1, sequence_wrong_length/1,
                contract_ascending_index/0, contract_descending_index/0, contract_empty/0,
-               contract_zero_step/0, contract_outside/0, contract_wrong_index/0]).
+               contract_zero_step/0, contract_outside/0, contract_wrong_index/0,
+               sequence_step_requires/2, sequence_negative_step_requires/2,
+               sequence_step_integer_requires/2, sequence_step_quotient/2,
+               sequence_step_quotient_reversed/2, sequence_step_wrong/2]).
+      sequence_step_requires(N, Step) -> is_integer(N) andalso is_integer(Step) andalso Step > 0.
+      sequence_negative_step_requires(N, Step) -> is_integer(N) andalso is_integer(Step) andalso Step < 0.
+      sequence_step_integer_requires(N, Step) -> is_integer(N) andalso is_integer(Step).
+      sequence_step_quotient(N, Step) -> (N * Step) div Step =:= N.
+      sequence_step_quotient_reversed(N, Step) -> (Step * N) div Step =:= N.
+      sequence_step_wrong(N, Step) -> (N * Step) div Step =:= N + 1.
       sequence_contract(First, Last, Step, Index) ->
         Values = lists:seq(First, Last, Step),
         Count = case Step of 0 -> 1; _ -> (Last - First + Step) div Step end,

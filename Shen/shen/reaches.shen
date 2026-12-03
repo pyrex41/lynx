@@ -68,7 +68,8 @@
   Module ->
     (and (sk.name? Module)
       (and (sk.reaches-namespace? (explode Module))
-        (not (element? Module ["Erlang.erlang" "Erlang.program"])))))
+        (and (not (element? Module ["Erlang.erlang" "Erlang.program"]))
+             (not (sd.erlang-shadow? (reverse (explode Module))))))))
 
 (define sk.reaches-position?
   [ji Text] -> (and (not (= Text "0")) (not (= (hd (explode Text)) "-")))

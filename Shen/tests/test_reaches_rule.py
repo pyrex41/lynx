@@ -130,7 +130,7 @@ class ReachesRuleTests(unittest.TestCase):
     def test_rejects_wrong_binding_and_metadata(self):
         p, t = request(), trace()
         self.assertFalse(self.check(p, t, ["wrong", "roundtrip", 0]))
-        for module in ("Erlang.erlang", "Erlang.program", "Fake.source"):
+        for module in ("Erlang.erlang", "Erlang.program", "Erlang.foo.Erlang.erlang", "Fake.source"):
             bad = copy.deepcopy(p)
             bad["files"][0]["module"] = module
             bad["files"][1]["module"] = module + ".laws"

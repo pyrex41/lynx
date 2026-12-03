@@ -189,6 +189,111 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       (returns (intro (with-aux #{invariant} #{seq_length_induction(invariant)} #{application})))) (vacuous))|
   end
 
+  @tag :tmp_dir
+  test "one worker result proves symbolic sequence length and first", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    law = %{
+      name: {:sequence_length_and_first, [Lynx.var(:n)]},
+      requires: :sequence_requires,
+      ensures: :sequence_length_and_first,
+      proof: seq_combined_certificate()
+    }
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "sequence-combined"))
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+  end
+
+  defp seq_combined_exists(n, tail, m) do
+    count = ~s|(ev-add #{n} (ev-int "1"))|
+    rest = ~s|(ev-var "result_tail")|
+    result = ~s|(ev-cons (ev-int "1") #{rest})|
+    ~s|(exists "result_tail" (and #{seq_loop_returns(count, count, tail, result)} #{length_return(rest, ~s|(ev-add #{n} #{m})|)}))|
+  end
+
+  defp seq_combined_invariant do
+    n = ~s|(ev-var "n")|
+    tail = ~s|(ev-var "tail")|
+    m = ~s|(ev-var "m")|
+    ~s|(forall-nonnegative-integer "n" (forall "tail" (forall-integer "m" (implies #{length_return(tail, m)} #{seq_combined_exists(n, tail, m)}))))|
+  end
+
+  defp seq_combined_direct(n, tail) do
+    rest =
+      if n == 0 do
+        tail
+      else
+        Enum.reduce(Enum.reverse(2..(n + 1)), tail, fn value, acc ->
+          ~s|(ev-cons (ev-int "#{value}") #{acc})|
+        end)
+      end
+    ~s|(exists-intro #{rest} (and-intro (evaluate-known) (normalize-return (evaluate-known))))|
+  end
+
+  defp seq_combined_induction(invariant) do
+    tail = ~s|(ev-var "step_tail")|
+    m = ~s|(ev-var "step_m")|
+    base = fn count ->
+      ~s|(forall-intro "step_tail" (forall-integer-intro "step_m"
+        (intro (with-list-length "step_tail" #{m} (hypothesis) #{seq_combined_direct(count, tail)}))))|
+    end
+    index = ~s|(ev-add (ev-var "k") (ev-int "-4"))|
+    count = ~s|(ev-add #{index} (ev-int "1"))|
+    rec_tail = ~s|(ev-cons (ev-add (ev-var "k") (ev-int "-2"))
+      (ev-cons (ev-add (ev-var "k") (ev-int "-1"))
+      (ev-cons (ev-var "k") (ev-cons (ev-add (ev-var "k") (ev-int "1")) #{tail}))))|
+    rec_m = ~s|(ev-add #{m} (ev-int "4"))|
+    rest = ~s|(ev-var "recursive_tail")|
+    result = ~s|(ev-cons (ev-int "1") #{rest})|
+    rec_return = seq_loop_returns(count, count, rec_tail, result)
+    normalized_count = ~s|(ev-add (ev-var "k") (ev-int "-3"))|
+    normalized_return = seq_loop_returns(normalized_count, normalized_count, rec_tail, result)
+    rec_length = length_return(rest, ~s|(ev-add #{index} #{rec_m})|)
+    rec_exists = seq_combined_exists(index, rec_tail, rec_m)
+    tail_forall = ~s|(forall "tail" (forall-integer "m" (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)} #{seq_combined_exists(index, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))|
+    int_forall = ~s|(forall-integer "m" (implies #{length_return(rec_tail, ~s|(ev-var "m")|)} #{seq_combined_exists(index, rec_tail, ~s|(ev-var "m")|)}))|
+    ih = ~s|(forall-integer-elim #{int_forall} #{rec_m}
+      (forall-elim #{tail_forall} #{rec_tail}
+        (forall-nonnegative-integer-elim #{invariant} #{index} (hypothesis))))|
+    general = ~s|(exists-elim #{rec_exists} "recursive_tail"
+      (apply #{length_return(rec_tail, rec_m)} #{ih} (normalize-return (evaluate-known)))
+      (with-fact #{normalized_return}
+        (apply #{rec_return} (intro (normalize-return (hypothesis))) (and-left #{rec_length} (hypothesis)))
+        (apply #{rec_length}
+          (intro (exists-intro #{rest}
+            (and-intro (evaluate-known) (normalize-return (hypothesis)))))
+          (and-right #{rec_return} (hypothesis)))))|
+    below4 = ~s|(cases-integer-bound "k" "3" #{seq_combined_direct(2, tail)} #{seq_combined_direct(3, tail)})|
+    step = ~s|(forall-intro "step_tail" (forall-integer-intro "step_m" (intro
+      (with-list-length "step_tail" #{m} (hypothesis)
+        (cases-integer-bound "k" "4" #{below4} #{general})))))|
+    ~s|(induct-nonnegative-integer-from-two "k" #{base.(0)} #{base.(1)} #{step})|
+  end
+
+  defp seq_combined_certificate do
+    invariant = seq_combined_invariant()
+    n = ~s|(ev-var "n")|
+    index = ~s|(ev-add #{n} (ev-int "-1"))|
+    count = ~s|(ev-add #{index} (ev-int "1"))|
+    tail = ~s|(ev-nil)|
+    zero = ~s|(ev-int "0")|
+    rest = ~s|(ev-var "sequence_tail")|
+    result = ~s|(ev-cons (ev-int "1") #{rest})|
+    loop = seq_loop_returns(count, count, tail, result)
+    normalized_loop = seq_loop_returns(n, n, tail, result)
+    len = length_return(rest, ~s|(ev-add #{index} #{zero})|)
+    exists = seq_combined_exists(index, tail, zero)
+    ih = ~s|(forall-elim-many #{invariant} (#{index} #{tail} #{zero}) (hypothesis))|
+    application = ~s|(exists-elim #{exists} "sequence_tail"
+      (apply #{length_return(tail, zero)} #{ih} (evaluate-known))
+      (with-fact #{normalized_loop}
+        (apply #{loop} (intro (normalize-return (hypothesis))) (and-left #{len} (hypothesis)))
+        (with-list-length "sequence_tail" #{index}
+          (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+          (evaluate))))|
+    ~s|(cases-integer "n" (cases-integer-bound "n" "1" (vacuous)
+      (returns (intro (with-aux #{invariant} #{seq_combined_induction(invariant)} #{application})))) (vacuous))|
+  end
+
   defp sequence_first_certificate do
     invariant = seq_first_invariant()
     induction = seq_first_induction(invariant)

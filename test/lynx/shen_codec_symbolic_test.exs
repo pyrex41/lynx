@@ -55,6 +55,32 @@ defmodule Lynx.ShenCodecSymbolicTest do
     refute Enum.empty?(reports)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
+    # Inspect the very same translated OTP module used by the sealed byte
+    # lemma. This isolated check is not yet a rule in the theorem runner.
+    {output, status} =
+      System.cmd("python3", [
+        "Shen/evaluation/check_hex_decoder_chunk.py",
+        Path.join(context.tmp_dir, "evidence/request.json")
+      ])
+
+    assert status == 0, output
+
+    {output, status} =
+      System.cmd("python3", [
+        "Shen/evaluation/check_hex_encoder_induction.py",
+        Path.join(context.tmp_dir, "evidence/request.json")
+      ])
+
+    assert status == 0, output
+
+    {output, status} =
+      System.cmd("python3", [
+        "Shen/evaluation/check_byte_list_invariant.py",
+        Path.join(context.tmp_dir, "evidence/request.json")
+      ])
+
+    assert status == 0, output
+
     for name <- [:wrong, :wrong_last] do
       wrong = %{
         law

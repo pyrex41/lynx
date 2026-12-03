@@ -27,3 +27,11 @@ The checker rejects a reversed decomposition goal and worker mutations
 that drop or swap the moved element. These remain worker theorems, not yet a
 proof of the public `queue:split/2` partition law: the caller's length
 arithmetic and its composition with the original law are still needed.
+
+`test_queue_original_guard.py` uses the translated original law in
+`fixtures/otp_queue_original_law.json`, captured from the unchanged
+`examples/otp/queue.exs` declarations under the pinned Shen backend (with
+only the scratch module's backend/skip and proof certificate changed).
+It proves that the original `proper_list` guard supplies a length witness and
+that `valid_queue({rear, front})` supplies one for each half. A mutation that
+accepts non-lists is rejected. This does not yet establish the caller law.

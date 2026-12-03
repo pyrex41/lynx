@@ -333,6 +333,16 @@
              [returns "Erlang.erlang" "is_integer" [[ev-var Name]] [ev-atom "true"]] Proof)
            (sj.derive-scoped Files Allowed [[Name integer] | Refinements]
               Context Facts Goal Next)))
+  \\ A successful Erlang length is always a nonnegative integer. The checked
+  \\ return fact, not the certificate, supplies the refinement.
+  Files Allowed Refinements Context Facts Goal [with-length-result List Name Proof Next] ->
+    (and (sj.valid-value-in-scope? List Refinements)
+      (and (= (sr.refinement Name Refinements) bound)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+               [returns "Erlang.erlang" "length" [List] [ev-var Name]] Proof)
+          (sj.derive-scoped Files Allowed
+            [[integer-bound Name "0" at-least] [Name integer] | Refinements]
+            Context Facts Goal Next))))
   \\ The length fact is checked before it becomes a lexical runtime witness.
   \\ It describes the existing value, never a newly invented list.
   Files Allowed Refinements Context Facts Goal [with-list-length Name Size Proof Next] ->

@@ -80,7 +80,14 @@ private theorem integerStrongInduction (P : Int → Prop) (start : Int)
       have smaller : ((k : Int) - d).toNat < k := by omega
       simpa only [Int.toNat_of_nonneg nonnegative] using ih _ smaller
 
+private theorem erlangOrderCases (left right : Term) :
+    Erlang.erlang.«=</2» left right = .ok Term.true ∨
+      Erlang.erlang.«=</2» left right = .ok Term.false := by
+  unfold Erlang.erlang.«=</2»
+  split <;> simp
+
 run_cmd do
+  LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

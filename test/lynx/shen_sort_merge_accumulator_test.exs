@@ -6,18 +6,146 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
   end
 
   @tag :tmp_dir
-  test "combined list measure reifies only a checked smaller induction instance", context do
-    [{_, beam}] = Code.compile_string("""
-    defmodule Lynx.ShenCombinedMeasureProbe do
-      @compile :debug_info
-      def yes, do: true
-    end
-    """)
+  test "translated merge worker left branch follows its checked recursive return", context do
+    [{_, beam}] =
+      Code.compile_string("""
+      defmodule Lynx.ShenMergeBranchProbe do
+        @compile :debug_info
+        def yes(x), do: :lists.merge([x], [x]) === [x, x]
+      end
+      """)
 
-    motive = ~s|(forall-nonnegative-integer "n" (returns "Erlang.erlang" "is_integer" ((ev-var "n")) (ev-atom "true")))|
-    instance = ~s|(returns "Erlang.erlang" "is_integer" ((ev-add (ev-int "1") (ev-int "0"))) (ev-atom "true"))|
-    bridge = ~s|(use-combined-measure (ev-cons (ev-int "1") (ev-nil)) (ev-nil) (ev-int "1") (ev-int "0") "k" "-1" (evaluate-known) (evaluate-known) (evaluate-known))|
-    step = ~s|(cases-integer-bound "k" "2" (evaluate-known) (cases-integer-bound "k" "3" (with-fact #{instance} #{bridge} (evaluate-known)) (evaluate-known)))|
+    h = ~s|(ev-var "head")|
+    t = ~s|(ev-var "tail")|
+    rh = ~s|(ev-var "right_head")|
+    rt = ~s|(ev-var "right_tail")|
+    acc = ~s|(ev-var "acc")|
+    result = ~s|(ev-var "result")|
+    compare = ~s|(returns "Erlang.erlang" "=<" (#{h} #{rh}) (ev-atom "true"))|
+
+    recursive =
+      ~s|(returns "Erlang.lists" "merge2_1" (#{t} #{rh} #{rt} (ev-cons #{h} #{acc})) #{result})|
+
+    parent =
+      ~s|(returns "Erlang.lists" "merge2_1" ((ev-cons #{h} #{t}) #{rh} #{rt} #{acc}) #{result})|
+
+    branch = ~s|(implies #{compare} (implies #{recursive} #{parent}))|
+    vars = ["head", "tail", "right_head", "right_tail", "acc", "result"]
+    quantified = Enum.reduce(Enum.reverse(vars), branch, fn v, b -> ~s|(forall "#{v}" #{b})| end)
+
+    branch_proof =
+      ~s|(intro (intro (with-fact #{compare} (hypothesis) (with-fact #{recursive} (hypothesis) (evaluate-known)))))|
+
+    introductions =
+      Enum.reduce(Enum.reverse(vars), branch_proof, fn v, p ->
+        ~s|(forall-intro "#{v}_fresh" #{String.replace(p, ~s|"#{v}"|, ~s|"#{v}_fresh"|)})|
+      end)
+
+    proof = ~s|(returns (with-aux #{quantified} #{introductions} (evaluate)))|
+    law = %{name: {:worker_branch, [Lynx.var(:x)]}, ensures: :yes, proof: proof}
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "worker-branch")]
+    reports = Lynx.verify(beam, [law], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    bad_recursive = String.replace(recursive, "(ev-cons #{h} #{acc})", acc)
+    bad_proof = String.replace(proof, recursive, bad_recursive)
+
+    bad_reports =
+      Lynx.verify(
+        beam,
+        [%{law | proof: bad_proof}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "wrong-worker-accumulator"))
+      )
+
+    assert Enum.any?(bad_reports, &(&1.status == :error)), inspect(bad_reports, pretty: true)
+
+    # Generalize both worker lists, their length witnesses, all other worker
+    # arguments and the accumulator under one measure-indexed motive.
+    a = ~s|(ev-var "left_size")|
+    b = ~s|(ev-var "right_size")|
+    len_l = ~s|(returns "Erlang.erlang" "length" (#{t}) #{a})|
+    len_r = ~s|(returns "Erlang.erlang" "length" (#{rt}) #{b})|
+
+    body = fn n ->
+      sum = ~s|(returns "Erlang.erlang" "+" (#{a} #{b}) (ev-add #{n} (ev-int "-1")))|
+      inner = ~s|(implies #{len_l} (implies #{len_r} (implies #{sum} #{branch})))|
+      inner = ~s|(forall-integer "left_size" (forall-integer "right_size" #{inner}))|
+      Enum.reduce(Enum.reverse(vars), inner, fn v, rest -> ~s|(forall "#{v}" #{rest})| end)
+    end
+
+    indexed = ~s|(forall-nonnegative-integer "measure" #{body.(~s|(ev-var "measure")|)})|
+
+    wrap = fn p ->
+      p =
+        ~s|(forall-integer-intro "left_size_fresh" (forall-integer-intro "right_size_fresh" (intro (intro (intro #{p})))))|
+
+      Enum.reduce(Enum.reverse(vars), p, fn v, rest -> ~s|(forall-intro "#{v}_fresh" #{rest})| end)
+    end
+
+    fresh_branch_proof =
+      Enum.reduce(vars, branch_proof, fn v, p ->
+        String.replace(p, ~s|"#{v}"|, ~s|"#{v}_fresh"|)
+      end)
+
+    base = wrap.(fresh_branch_proof)
+    smaller = ~s|(ev-add (ev-var "left_size_fresh") (ev-var "right_size_fresh"))|
+    smaller_motive = body.(smaller)
+
+    bridge =
+      ~s|(use-combined-measure (ev-var "tail_fresh") (ev-var "right_tail_fresh") (ev-var "left_size_fresh") (ev-var "right_size_fresh") "k" "-1" (hypothesis) (hypothesis) (hypothesis))|
+
+    step = wrap.(~s|(apply #{smaller_motive} (intro #{fresh_branch_proof}) #{bridge})|)
+    induction = ~s|(induct-nonnegative-integer "k" #{base} #{step})|
+    measured_proof = ~s|(returns (with-aux #{indexed} #{induction} (evaluate)))|
+
+    measured_reports =
+      Lynx.verify(
+        beam,
+        [%{law | proof: measured_proof}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "symbolic-worker-measure"))
+      )
+
+    assert Enum.all?(measured_reports, &(&1.status == :ok)),
+           inspect(measured_reports, pretty: true)
+
+    bad_measure =
+      String.replace(bridge, ~s|(ev-var "tail_fresh")|, ~s|(ev-var "right_tail_fresh")|)
+
+    invalid_proof = String.replace(measured_proof, bridge, bad_measure)
+
+    invalid_reports =
+      Lynx.verify(
+        beam,
+        [%{law | proof: invalid_proof}],
+        Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "symbolic-wrong-measure"))
+      )
+
+    assert Enum.any?(invalid_reports, &(&1.status == :error)),
+           inspect(invalid_reports, pretty: true)
+  end
+
+  @tag :tmp_dir
+  test "combined list measure reifies only a checked smaller induction instance", context do
+    [{_, beam}] =
+      Code.compile_string("""
+      defmodule Lynx.ShenCombinedMeasureProbe do
+        @compile :debug_info
+        def yes, do: true
+      end
+      """)
+
+    motive =
+      ~s|(forall-nonnegative-integer "n" (returns "Erlang.erlang" "is_integer" ((ev-var "n")) (ev-atom "true")))|
+
+    instance =
+      ~s|(returns "Erlang.erlang" "is_integer" ((ev-add (ev-int "1") (ev-int "0"))) (ev-atom "true"))|
+
+    bridge =
+      ~s|(use-combined-measure (ev-cons (ev-int "1") (ev-nil)) (ev-nil) (ev-int "1") (ev-int "0") "k" "-1" (evaluate-known) (evaluate-known) (evaluate-known))|
+
+    step =
+      ~s|(cases-integer-bound "k" "2" (evaluate-known) (cases-integer-bound "k" "3" (with-fact #{instance} #{bridge} (evaluate-known)) (evaluate-known)))|
+
     induction = ~s|(induct-nonnegative-integer "k" (evaluate-known) #{step})|
     proof = ~s|(returns (with-aux #{motive} #{induction} (evaluate)))|
     law = %{name: {:combined_measure, []}, ensures: :yes, proof: proof}
@@ -27,7 +155,8 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
     for {bad_bridge, name} <- [
-          {String.replace(bridge, ~s|(ev-cons (ev-int "1") (ev-nil))|, ~s|(ev-nil)|), "wrong-length"},
+          {String.replace(bridge, ~s|(ev-cons (ev-int "1") (ev-nil))|, ~s|(ev-nil)|),
+           "wrong-length"},
           {String.replace(bridge, ~s|"-1"|, ~s|"0"|), "not-smaller"},
           {String.replace(bridge, ~s|"-1"|, ~s|"-2"|), "wrong-sum"}
         ] do
@@ -37,14 +166,17 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
       assert Enum.any?(bad_reports, &(&1.status == :error)), inspect(bad_reports, pretty: true)
     end
 
-    wrong_motive = String.replace(proof, instance, String.replace(instance, "is_integer", "is_boolean"))
+    wrong_motive =
+      String.replace(proof, instance, String.replace(instance, "is_integer", "is_boolean"))
+
     wrong_opts = Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "wrong-motive"))
     wrong_reports = Lynx.verify(beam, [%{law | proof: wrong_motive}], wrong_opts)
     assert Enum.any?(wrong_reports, &(&1.status == :error)), inspect(wrong_reports, pretty: true)
   end
 
   @tag :tmp_dir
-  test "checked comparator split supports OTP merge reasoning and rejects a false branch claim", context do
+  test "checked comparator split supports OTP merge reasoning and rejects a false branch claim",
+       context do
     [{module, beam}] =
       Code.compile_string("""
       defmodule Lynx.ShenSortMergeAccumulator do
@@ -60,6 +192,7 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
 
     params = [Lynx.var(:left), Lynx.var(:right)]
     proof = ~s|(returns (cases-erlang-order "left" "right" (evaluate) (evaluate)))|
+
     opts = [
       backend: :shen,
       cache: false,
@@ -71,6 +204,7 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
       ensures: :comparator_total,
       proof: proof
     }
+
     total_reports = Lynx.verify(beam, [total_law], opts)
     assert Enum.all?(total_reports, &(&1.status == :ok)), inspect(total_reports, pretty: true)
 
@@ -79,10 +213,14 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
       ensures: :comparator_always_true,
       proof: proof
     }
+
     false_reports =
-      Lynx.verify(beam, [false_law],
+      Lynx.verify(
+        beam,
+        [false_law],
         Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "comparator-false"))
       )
+
     assert Enum.any?(false_reports, &(&1.status == :error)), inspect(false_reports, pretty: true)
 
     assert apply(module, :comparator_total, [2, 5])
@@ -93,8 +231,10 @@ defmodule Lynx.ShenSortMergeAccumulatorTest do
     acc = [3, 9]
     actual = :lists.merge(left, right) ++ acc
     expected = left ++ right ++ acc
+
     assert apply(module, :multiplicity, [actual, 3]) ==
              apply(module, :multiplicity, [expected, 3])
+
     refute apply(module, :multiplicity, [actual, 3]) ==
              apply(module, :multiplicity, [expected, 3]) + 1
   end

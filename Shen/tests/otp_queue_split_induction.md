@@ -12,16 +12,18 @@ Totality alone is **not** the queue split partition law: existence of a result
 does not say that the result contains all the input elements in the right order.
 
 `test_queue_split_decomposition.py` now connects that step to structural
-induction over the front, generalizing the nonnegative index, spare length,
-rear, and accumulators. If `length(front) = index + spare`, it constructs
+induction over the source list, generalizing the nonnegative index, spare
+length, other queue half, and accumulators. If `length(source) = index + spare`,
+it constructs
 `prefix`, `suffix`, and `rev` satisfying all of:
 
 * `length(prefix) = index` and `length(suffix) = spare`;
-* `prefix ++ suffix = front`;
+* `prefix ++ suffix = source`;
 * `lists:reverse(prefix, acc) = rev`; and
-* the actual front worker returns `{{rev, front2}, {rear1, suffix}}`.
+* the actual front worker returns `{{rev, front2}, {rear1, suffix}}`, or the
+  actual rear worker returns `{{suffix, front1}, {rear2, rev}}`.
 
 The checker rejects a reversed decomposition goal and worker mutations
-that drop or swap the moved element. This remains a front-worker theorem,
-not yet a proof of the public `queue:split/2` partition law: the rear-worker
-invariant and the caller's length arithmetic are still needed.
+that drop or swap the moved element. These remain worker theorems, not yet a
+proof of the public `queue:split/2` partition law: the caller's length
+arithmetic and its composition with the original law are still needed.

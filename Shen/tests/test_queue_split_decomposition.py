@@ -15,6 +15,11 @@ class QueueSplitDecomposition(unittest.TestCase):
     check = judgment.ReturnJudgmentTests.check
 
     def test_decomposition(self):
+        for side in ("front", "rear"):
+            with self.subTest(side=side):
+                self.prove_decomposition(side)
+
+    def prove_decomposition(self, side):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_split_workers.json").read_text())
         fs = '[' + ' '.join(map(fixture.data, files)) + ']'
         var = lambda s: f'[ev-var "{s}"]'
@@ -24,9 +29,14 @@ class QueueSplitDecomposition(unittest.TestCase):
         length = lambda xs, n: f'[returns "Erlang.erlang" "length" [{xs}] {n}]'
         append = lambda xs, tail, out: f'[returns "Erlang.erlang" "++" [{xs} {tail}] {out}]'
         reverse = lambda xs, acc, out: f'[returns "Erlang.lists" "reverse" [{xs} {acc}] {out}]'
-        tuple_ = lambda r, f, r1, rest: f'[ev-tuple [[ev-tuple [{r} {f}]] [ev-tuple [{r1} {rest}]]]]'
+        tuple_ = lambda r, f, r1, rest: (
+            f'[ev-tuple [[ev-tuple [{r} {f}]] [ev-tuple [{r1} {rest}]]]]'
+            if side == "front" else
+            f'[ev-tuple [[ev-tuple [{rest} {r1}]] [ev-tuple [{f} {r}]]]]')
         worker = lambda n, xs, r1, acc, f2, out: (
-            f'[returns "Erlang.queue" "split_f1_to_r2" [{n} {r1} {xs} {acc} {f2}] {out}]')
+            f'[returns "Erlang.queue" "split_f1_to_r2" [{n} {r1} {xs} {acc} {f2}] {out}]'
+            if side == "front" else
+            f'[returns "Erlang.queue" "split_r1_to_f2" [{n} {xs} {r1} {f2} {acc}] {out}]')
 
         def terms(xs, n, spare, r1, acc, f2, prefix, suffix, rev):
             return [
@@ -141,12 +151,13 @@ class QueueSplitDecomposition(unittest.TestCase):
         self.assertNotEqual(wrong_order, theorem)
         self.check(f'(sj.check {fs} [validated-calls] {wrong_order} {proof})', 'false')
         mutated = copy.deepcopy(files)
-        args = mutated[1]["contents"][2]["body"]["cases"][1]["body"]["body"]["args"]
-        args[3] = args[3]["tail"]
+        worker_index, acc_index = (2, 3) if side == "front" else (3, 4)
+        args = mutated[1]["contents"][worker_index]["body"]["cases"][1]["body"]["body"]["args"]
+        args[acc_index] = args[acc_index]["tail"]
         bad = '[' + ' '.join(map(fixture.data, mutated)) + ']'
         self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')
         swapped = copy.deepcopy(files)
-        cell = swapped[1]["contents"][2]["body"]["cases"][1]["body"]["body"]["args"][3]
+        cell = swapped[1]["contents"][worker_index]["body"]["cases"][1]["body"]["body"]["args"][acc_index]
         cell["head"], cell["tail"] = cell["tail"], cell["head"]
         bad = '[' + ' '.join(map(fixture.data, swapped)) + ']'
         self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')

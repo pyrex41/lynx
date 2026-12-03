@@ -1,0 +1,107 @@
+defmodule Lynx.ShenStateParityTest do
+  use ExUnit.Case, async: false
+
+  if System.get_env("LYNX_BACKEND") != "shen" do
+    @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
+  end
+
+  test "sequential dictionary operations and fresh references agree with OTP" do
+    {module, beam} =
+      compile_elixir("""
+      def observe() do
+        first = make_ref()
+        previous = :erlang.put(:key, 1)
+        :erlang.put(:float_key, 1.0)
+        exact_integer = :erlang.get_keys(1)
+        exact_float = :erlang.get_keys(1.0)
+        read = :erlang.get(:key)
+        removed = :erlang.erase(:key)
+        missing = :erlang.get(:key)
+        second = make_ref()
+        {previous, exact_integer, exact_float, read, removed, missing,
+         first !== second, self() === self(), is_reference(first), is_pid(self())}
+      end
+
+      def ensures() do
+        {previous, exact_integer, exact_float, read, removed, missing,
+         distinct_refs, stable_self, reference, pid} = observe()
+
+        previous === :undefined and exact_integer === [:key] and
+          exact_float === [:float_key] and read === 1 and removed === 1 and
+          missing === :undefined and distinct_refs and stable_self and reference and pid
+      end
+
+      def wrong(), do: not ensures()
+      """)
+
+    otp = isolated_apply(module, :observe, [])
+    assert otp == {
+             :undefined,
+             [:key],
+             [:float_key],
+             1,
+             1,
+             :undefined,
+             true,
+             true,
+             true,
+             true
+           }
+
+    law = %{name: {:state_semantics, []}, ensures: :ensures, proof: "(normalize)"}
+    opts = [backend: :shen, cache: false]
+    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+  end
+
+  test "a conditional dictionary law keeps its predicate and rejects a false certificate" do
+    {module, beam} =
+      compile_elixir("""
+      def requires(value), do: is_integer(value) and value >= 0
+
+      def ensures(value) do
+        old = :erlang.put(:value, value)
+        read = :erlang.get(:value)
+        removed = :erlang.erase(:value)
+        old === :undefined and read === value and removed === value and
+          :erlang.get(:value) === :undefined
+      end
+
+      def law(value), do: value >= 0
+      def wrong(value), do: value < 0
+      """)
+
+    for value <- [0, 1, 1_000_000] do
+      assert isolated_apply(module, :ensures, [value])
+    end
+
+    law = %{
+      name: {:dictionary_roundtrip, [Lynx.var(:value)]},
+      requires: :requires,
+      ensures: :law,
+      proof: ~s|(cases-integer "value" (cases-integer-bound "value" "0" (vacuous) (normalize)) (vacuous))|
+    }
+
+    opts = [backend: :shen, cache: false]
+    assert Enum.all?(Lynx.verify(beam, [law], opts), &(&1.status == :ok))
+    assert Enum.any?(Lynx.verify(beam, [%{law | ensures: :wrong}], opts), &(&1.status == :error))
+    assert Enum.any?(Lynx.verify(beam, [Map.delete(law, :requires)], opts), &(&1.status == :error))
+  end
+
+  defp isolated_apply(module, function, args) do
+    parent = self()
+    tag = make_ref()
+    spawn(fn -> send(parent, {tag, apply(module, function, args)}) end)
+    assert_receive {^tag, result}, 1_000
+    result
+  end
+
+  defp compile_elixir(body) do
+    name = "LynxShenStateParity#{System.unique_integer([:positive, :monotonic])}"
+
+    [{module, beam}] =
+      Code.compile_string("defmodule #{name} do\n@compile :debug_info\n#{body}\nend\n")
+
+    {module, beam}
+  end
+end

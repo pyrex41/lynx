@@ -104,6 +104,7 @@ import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
 import LynxTest.ShenTimerLifetime
 import LynxTest.ShenBoundedPositiveTimers
+import LynxTest.ShenZeroTimerRoundtrip
 import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral

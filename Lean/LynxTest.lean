@@ -99,6 +99,7 @@ import LynxTest.ShenTimerDomain
 import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
+import LynxTest.SpawnWitnessBinding
 import LynxTest.ShenSubtermInduction
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

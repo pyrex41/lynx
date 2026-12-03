@@ -1397,6 +1397,36 @@ class KernelBoundaryTests(unittest.TestCase):
         requirement["left"] = remote("is_atom", var())
         self.rejected(program, proof)
 
+    def test_dictionary_roundtrip_requires_unshadowed_nondispatching_bifs(self):
+        def binding(call, variable, body):
+            return {"kind": "bind", "vars": [variable], "computation": call,
+                    "body": body, "span": []}
+
+        put = dict(remote("put", var(0), var(1)), purity="sequential")
+        get = dict(remote("get", var(0)), purity="sequential")
+        equality = remote("=:=", var("read"), var(1))
+        body = binding(put, {"kind": "wildcard", "span": []},
+                       binding(get, var("read"), equality))
+        program = fixture(arity=2, body=body)
+        program["files"][0]["contents"][0]["purity"] = "sequential"
+        program["files"][-1]["contents"][0]["ensures"]["purity"] = "sequential"
+        proof = node("dictionary-roundtrip", Symbol("put_get"))
+        self.verified(program, proof)
+
+        for dispatch in (False, True):
+            variant = copy.deepcopy(program)
+            variant["files"][0]["contents"][0]["body"]["body"]["body"]["dispatches"] = dispatch
+            self.rejected(variant, proof)
+
+        variant = copy.deepcopy(program)
+        shadow = "Erlang.subject.Erlang.erlang"
+        variant["files"][0]["imports"].append(shadow)
+        variant["files"].insert(0, {
+            "module": shadow, "file": "shadow.erl", "imports": [],
+            "contents": [definition("=:=", 2, returned(atom("false")))],
+        })
+        self.rejected(variant, proof)
+
     def test_closed_sequential_dictionary_threads_state_and_starts_fresh(self):
         def seq(name, *args):
             call = remote(name, *args)

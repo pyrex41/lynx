@@ -241,6 +241,24 @@
   Files Allowed Refinements Context Facts Goal [use-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (or (sj.induction-hypothesis? Fresh Negative Goal Refinements Context)
         (sj.negative-induction-hypothesis? Fresh Negative Goal Refinements Context))
+  \\ Reify a two-list measure only from exact checked length returns and a
+  \\ checked addition return.  The hypothesis remains the same motive at the
+  \\ strictly smaller index; no return from either worker is postulated.
+  Files Allowed Refinements Context Facts Goal
+    [use-combined-measure Left Right LeftSize RightSize Fresh Negative
+      LeftProof RightProof SumProof] ->
+    (and (sj.valid-values-in-scope? [Left Right LeftSize RightSize] Refinements)
+      (and (sj.integer-witness? LeftSize Refinements)
+        (and (sj.integer-witness? RightSize Refinements)
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [returns "Erlang.erlang" "length" [Left] LeftSize] LeftProof)
+            (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                   [returns "Erlang.erlang" "length" [Right] RightSize] RightProof)
+              (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                     [returns "Erlang.erlang" "+" [LeftSize RightSize]
+                       [ev-add [ev-var Fresh] [ev-int Negative]]] SumProof)
+                   (sj.combined-induction-hypothesis?
+                     Fresh Negative [ev-add LeftSize RightSize] Goal Refinements Context)))))))
   Files Allowed Refinements Context Facts Goal
     [use-strong-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.strong-induction-hypothesis? Fresh Negative Goal Refinements Context)
@@ -953,6 +971,21 @@
       (and (= (sr.integer-status [ev-var Fresh] Refinements) yes)
         (and (= (sn.integer-cut Fresh (sn.negate Negative) Refinements) at-least)
           (sj.induction-hypothesis-context? Fresh Negative Goal Context)))))
+
+(define sj.combined-induction-hypothesis?
+  Fresh Negative Sum Goal Refinements Context ->
+    (and (sj.negative-decimal? Negative)
+      (and (= (sr.integer-status [ev-var Fresh] Refinements) yes)
+        (and (= (sn.integer-cut Fresh (sn.negate Negative) Refinements) at-least)
+          (sj.combined-induction-context? Fresh Sum Goal Context)))))
+
+(define sj.combined-induction-context?
+  Fresh Sum Goal [[induction-hypothesis Fresh Name Body] | _] ->
+    (and (sj.capture-free? Name Sum Body)
+         (= Goal (sj.substitute Name Sum Body)))
+  Fresh Sum Goal [_ | More] ->
+    (sj.combined-induction-context? Fresh Sum Goal More)
+  _ _ _ [] -> false)
 
 (define sj.induction-hypothesis-context?
   Fresh Negative Goal [[induction-hypothesis Fresh Name Body] | _] ->

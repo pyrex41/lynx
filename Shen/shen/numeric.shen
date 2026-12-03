@@ -373,9 +373,35 @@
     where (= (sr.integer-status Dividend Context) yes)
   "rem" [Dividend [ev-int Unit]] Context -> [ok [ev-int "0"]]
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
+  "rem" [Dividend [ev-int "2"]] Context ->
+    (sn.parity-remainder (sn.expression-parity Dividend Context))
+    where (and (= (sr.integer-status Dividend Context) yes)
+               (= (sn.integer-expression-cut Dividend "0" Context) at-least))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   _ _ _ -> [blocked "integer operation requires concrete integers"])
+
+(define sn.expression-parity
+  [ev-var Name] Context -> (sn.integer-parity Name Context)
+  [ev-int Text] _ -> (sn.last-digit-parity (reverse (explode Text)))
+  [ev-add Left Right] Context ->
+    (sn.sum-parity (sn.expression-parity Left Context) (sn.expression-parity Right Context))
+  _ _ -> unknown)
+
+(define sn.last-digit-parity
+  [Digit | _] -> (if (element? Digit ["1" "3" "5" "7" "9"]) "1" "0")
+  [] -> unknown)
+
+(define sn.sum-parity
+  "0" Right -> Right
+  Left "0" -> Left
+  "1" "1" -> "0"
+  _ _ -> unknown)
+
+(define sn.parity-remainder
+  unknown -> [blocked "integer remainder requires known parity"]
+  Bit -> [ok [ev-int Bit]])
+
 (define sn.zero-bound
   Op _ negative-integer _ _ -> [ok [ev-atom (if (element? Op ["<" ">"]) "true" "false")]]
   Op _ nonnegative-integer _ _ -> [ok [ev-atom (if (element? Op [">=" "=<"]) "true" "false")]]

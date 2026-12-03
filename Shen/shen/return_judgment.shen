@@ -168,6 +168,14 @@
     (or (sj.induction-hypothesis? Fresh Negative Goal Refinements Context)
         (sj.negative-induction-hypothesis? Fresh Negative Goal Refinements Context))
   Files Allowed Refinements Context Facts Goal
+    [cases-integer-parity Variable Even Odd] ->
+    (and (sj.integer-witness? [ev-var Variable] Refinements)
+      (and (= (sn.integer-parity Variable Refinements) unknown)
+        (and (sj.derive-scoped Files Allowed
+                   [[integer-parity Variable "0"] | Refinements] Context Facts Goal Even)
+             (sj.derive-scoped Files Allowed
+                   [[integer-parity Variable "1"] | Refinements] Context Facts Goal Odd))))
+  Files Allowed Refinements Context Facts Goal
     [cases-integer-bound Variable Bound BelowProof AtLeastProof] ->
     (and (sj.integer-witness? [ev-var Variable] Refinements)
       (and (string? Bound)

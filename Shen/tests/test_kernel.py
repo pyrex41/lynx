@@ -1062,6 +1062,24 @@ class KernelBoundaryTests(unittest.TestCase):
                       "span": []}
         self.verified(fixture(arity=2, body=square_sum, requires=requires), proof)
 
+    def test_nonnegative_remainder_uses_scoped_parity_through_an_offset(self):
+        n = var(0)
+        body = {"kind": "bind", "vars": [var("offset")],
+                "computation": remote("-", n, integer(1)),
+                "body": {"kind": "bind", "vars": [var("rem")],
+                         "computation": remote("rem", var("offset"), integer(2)),
+                         "body": remote(">=", var("rem"), integer(0)), "span": []},
+                "span": []}
+        requires = {"kind": "andalso", "left": remote("is_integer", n),
+                    "right": remote(">=", n, integer(1)), "span": []}
+        proof = node("cases-integer", "x0",
+                     node("cases-integer-bound", "x0", "1", node("vacuous"),
+                          node("cases-integer-parity", "x0",
+                               node("normalize"), node("normalize"))),
+                     node("vacuous"))
+        self.verified(fixture(arity=1, body=body, requires=requires), proof)
+        self.rejected(fixture(arity=1, body=body), proof)
+
     def test_integer_negation_reverses_bounds_and_preserves_abs(self):
         def requires(operator, bound):
             return {

@@ -28,7 +28,7 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       Enum.flat_map(forms, fn
         {:attribute, line, :module, :array} ->
           [{:attribute, line, :module, :shen_otp_array_workers},
-           {:attribute, line, :export, [{:grow_1, 3}, {:set_leaf_1, 3}]}]
+           {:attribute, line, :export, [{:grow_1, 3}, {:set_leaf_1, 3}, {:get_leaf, 4}]}]
         form -> [form]
       end)
 
@@ -38,10 +38,10 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     {:ok, {:shen_otp_array_workers, [abstract_code: {:raw_abstract_v1, rebuilt}]}} =
       :beam_lib.chunks(worker_beam, [:abstract_code])
 
-    for name <- [:grow_1, :set_leaf_1] do
+    for {name, arity} <- [grow_1: 3, set_leaf_1: 3, get_leaf: 4] do
       worker = fn forms ->
         Enum.find(forms, fn
-          {:function, _, ^name, 3, _} -> true
+          {:function, _, ^name, ^arity, _} -> true
           _ -> false
         end)
       end
@@ -75,8 +75,28 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3,
              leaf_guard/3, leaf_direct/3, leaf_direct_wrong/3,
              step_guard/3, step/3, step_wrong/3, range_guard/3, range/3, range_wrong/3,
-             radix_get/3, radix_untouched/3, radix_wrong/3, witness/0]).
+             radix_get/3, radix_untouched/3, radix_wrong/3, witness/0,
+             composed/4, composed_wrong/4, positive/4,
+             nonempty/4, base_roundtrip/4, base_wrong/4, empty_base/4, empty_wrong/4]).
     witness() -> shen_otp_array_workers:set_leaf_1(0, 0, true) =:= true.
+    positive(_, S, _, _) -> S > 0.
+    nonempty(_, _, C, _) -> C =/= [].
+    base_roundtrip(I, _, C, D) ->
+      T = shen_otp_array_workers:set_leaf_1(I, 0, C),
+      shen_otp_array_workers:get_leaf(I, 0, T, D) =:= C.
+    base_wrong(I, _, C, D) ->
+      T = shen_otp_array_workers:set_leaf_1(I, 0, C),
+      shen_otp_array_workers:get_leaf(I, 0, T, D) =:= D.
+    empty_base(I, _, _, D) ->
+      shen_otp_array_workers:get_leaf(I, 0, [], D) =:= erlang:make_tuple(16, D).
+    empty_wrong(I, _, _, D) ->
+      shen_otp_array_workers:get_leaf(I, 0, [], D) =:= [].
+    composed(I, S, C, D) ->
+      T = shen_otp_array_workers:set_leaf_1(I, S, C),
+      shen_otp_array_workers:get_leaf(I, S, T, D) =:= C.
+    composed_wrong(I, S, C, D) ->
+      T = shen_otp_array_workers:set_leaf_1(I, S, C),
+      shen_otp_array_workers:get_leaf(I + 1, S, T, D) =:= C.
     guard(I, S, _) -> I < (1 bsl (S + 4)).
     base(I, S, Tree) ->
       shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
@@ -273,5 +293,56 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       "(use-induction-hypothesis #{wrong_index})")
     reports = Lynx.verify(beam, [%{witness | proof: wrong_induction}], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    get = fn i, s, c, d, r ->
+      ~s|(returns "#{worker}" "get_leaf" (#{i} #{s} #{c} #{d}) #{r})|
+    end
+    positive = fn i, s, c, d -> ~s|(returns "Erlang.shen_array_worker_symbolic" "positive" (#{i} #{s} #{c} #{d}) (ev-atom "true"))| end
+    compose = fn i, s, c, d ->
+      ~s|(returns "Erlang.shen_array_worker_symbolic" "composed" (#{i} #{s} #{c} #{d}) (ev-atom "true"))|
+    end
+    minus4 = fn x -> ~s|(ev-add #{x} (ev-int "-4"))| end
+    cprior = ret.(v.("I"), minus4.(v.("S")), v.("C"), v.("R"))
+    gprior = get.(v.("I"), minus4.(v.("S")), v.("R"), v.("D"), v.("C"))
+    composition = ~s|(forall-integer "S" (forall-integer "I" (forall "C" (forall "D" (forall "R" (implies #{positive.(v.("I"), v.("S"), v.("C"), v.("D"))} (implies #{cprior} (implies #{gprior} #{compose.(v.("I"), v.("S"), v.("C"), v.("D"))}))))))))|
+    current_c = ret.(v.("i0"), minus4.(v.("s0")), v.("c0"), v.("r0"))
+    current_g = get.(v.("i0"), minus4.(v.("s0")), v.("r0"), v.("d0"), v.("c0"))
+    comp_proof = """
+    (returns (with-aux #{composition}
+      (forall-integer-intro "s0" (forall-integer-intro "i0"
+       (forall-intro "c0" (forall-intro "d0" (forall-intro "r0"
+        (cases-integer-bound "s0" "1"
+         (vacuous)
+         (intro (intro (intro
+          (with-fact #{current_c} (hypothesis)
+           (with-fact #{current_g} (hypothesis) (evaluate))))))))))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: comp_proof}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    base_law = fn name ->
+      %{
+        name: {name, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:c), Lynx.var(:d)]},
+        requires: :nonempty,
+        ensures: name,
+        proof: ~s|(cases-list "c" "head" "tail" (vacuous) (normalize) (normalize))|
+      }
+    end
+    reports = Lynx.verify(beam, [base_law.(:base_roundtrip)], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    reports = Lynx.verify(beam, [base_law.(:base_wrong)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    for {name, expected} <- [empty_base: :ok, empty_wrong: :error] do
+      law = %{
+        name: {name, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:c), Lynx.var(:d)]},
+        ensures: name,
+        proof: "(normalize)"
+      }
+      reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+      assert reports != [] and Enum.all?(reports, &(&1.status == expected)),
+             inspect(reports, pretty: true)
+    end
   end
 end

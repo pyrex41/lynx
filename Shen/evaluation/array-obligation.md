@@ -95,7 +95,7 @@ before deriving the prepared-array judgment.
 
 `test/lynx/shen_array_worker_symbolic_test.exs` creates a scratch module from
 the installed `array` BEAM abstract forms, changing only its module attribute
-and adding exports for `grow_1/3` and `set_leaf_1/3`. It checks that each
+and adding exports for `grow_1/3`, `set_leaf_1/3`, and `get_leaf/4`. It checks that each
 worker's abstract function is identical after recompilation. The scratch law
 therefore calls translated OTP worker bodies, not a handwritten copy. The
 following are deliberately **expected rejections**, not proven laws:
@@ -185,3 +185,12 @@ depths suffice for `set_leaf_1` termination but not for this readback: e.g.
 depth 1 descends to -3, where `get_leaf` does not have its `S = 0` base case.
 The eventual `set/3` proof must derive the required aligned depth and cache
 facts from successful OTP execution, rather than assume canonical arrays.
+
+The bridge checks zero-depth constructor/getter composition for every
+nonempty leaf term and arbitrary index/default, splitting list and non-list
+cases. It separately checks that an empty leaf produces a 16-element default
+tuple; false alternatives are rejected. A proposed positive-depth scoped
+composition, with explicit successful constructor and getter premises at
+`S - 4`, still rejects. The stride-four joint induction and its link to the
+original `set` theorem remain open; the zero-depth proof does not assume that
+nonempty leaves are well-formed tuples.

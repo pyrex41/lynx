@@ -335,7 +335,7 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_original_reverse_one_total_on_proper_lists(self):
         self.reverse_one_certificate()
 
-    def test_reverse_one_and_two_share_a_result_on_proper_lists(self):
+    def reverse_shared_certificate(self):
         fs, reverse_two, reverse_two_proof = self.reverse_two_certificate()
         v = lambda n: f'[ev-var "{n}"]'
         cons = lambda x, xs: f'[ev-cons {x} {xs}]'
@@ -371,6 +371,10 @@ class OtpUnzipWorker(unittest.TestCase):
         proof = (f'[with-aux {reverse_two} {reverse_two_proof} '
                  f'[induct-list "a" "tail_a" {short(nil)} {first} [vacuous]]]')
         self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        return fs, goal, proof
+
+    def test_reverse_one_and_two_share_a_result_on_proper_lists(self):
+        self.reverse_shared_certificate()
 
     def test_exact_projection_given_reverse_wrapper_compatibility(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
@@ -388,10 +392,13 @@ class OtpUnzipWorker(unittest.TestCase):
         all_ = lambda n, p: f'[forall "{n}" {p}]'
         implies = lambda p, q: f'[implies {p} {q}]'
         both = lambda p, q: f'[and {p} {q}]'
-        bridge = all_("z", all_("w", implies(r2(v("z"), nil, v("w")), r1(v("z"), v("w")))))
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], '[ev-atom "true"]')
+        bridge = all_("z", all_("w", implies(proper(v("z")),
+            implies(r2(v("z"), nil, v("w")), r1(v("z"), v("w"))))))
         contract = lambda xs, p, q: all_("a", all_("b", all_("la", all_("lb",
-            implies(r2(v("a"), p, v("la")), implies(r2(v("b"), q, v("lb")),
-                unzip(xs, v("a"), v("b"), tup(v("la"), v("lb")))))))))
+            implies(proper(v("a")), implies(proper(v("b")),
+                implies(r2(v("a"), p, v("la")), implies(r2(v("b"), q, v("lb")),
+                    unzip(xs, v("a"), v("b"), tup(v("la"), v("lb")))))))))))
         relation = lambda xs: ex("p", ex("q", both(
             unzip(xs, nil, nil, tup(v("p"), v("q"))), contract(xs, v("p"), v("q")))))
         motive = lambda xs: implies(pairs(xs), relation(xs))
@@ -399,13 +406,14 @@ class OtpUnzipWorker(unittest.TestCase):
 
         def use_bridge(arg, out):
             return (f'[apply {r2(arg, nil, out)} '
-                    f'[forall-elim-many {bridge} [{arg} {out}] [hypothesis]] [hypothesis]]')
+                    f'[apply {proper(arg)} [forall-elim-many {bridge} [{arg} {out}] '
+                    f'[hypothesis]] [hypothesis]] [hypothesis]]')
 
         ba, bb, bla, blb = map(v, ("ba", "bb", "bla", "blb"))
         base_contract = (f'[forall-intro "ba" [forall-intro "bb" [forall-intro "bla" '
-                         f'[forall-intro "blb" [intro [intro '
+                         f'[forall-intro "blb" [intro [intro [intro [intro '
                          f'[with-fact {r1(ba, bla)} {use_bridge(ba, bla)} '
-                         f'[with-fact {r1(bb, blb)} {use_bridge(bb, blb)} [evaluate-known]]]]]]]]]')
+                         f'[with-fact {r1(bb, blb)} {use_bridge(bb, blb)} [evaluate-known]]]]]]]]]]]')
         base = (f'[intro [exists-intro {nil} [exists-intro {nil} '
                 f'[and-intro [evaluate-known] {base_contract}]]]]')
 
@@ -416,12 +424,15 @@ class OtpUnzipWorker(unittest.TestCase):
         single_x, single_y = cons(x, nil), cons(y, nil)
         next_p, next_q = cons(x, p), cons(y, q)
 
-        def apply_contract(a, b, la, lb, pa, pb):
+        def apply_contract(a, b, la, lb, proper_a, proper_b, pa, pb):
             selected = f'[forall-elim-many {tail_contract} [{a} {b} {la} {lb}] [and-right {tail_base} [hypothesis]]]'
-            return f'[apply {r2(b, q, lb)} [apply {r2(a, p, la)} {selected} {pa}] {pb}]'
+            return (f'[apply {r2(b, q, lb)} [apply {r2(a, p, la)} '
+                    f'[apply {proper(b)} [apply {proper(a)} {selected} {proper_a}] {proper_b}] '
+                    f'{pa}] {pb}]')
 
         initial_tail = unzip(tail, single_x, single_y, tup(next_p, next_q))
-        initial_proof = apply_contract(single_x, single_y, next_p, next_q, '[evaluate-known]', '[evaluate-known]')
+        initial_proof = apply_contract(single_x, single_y, next_p, next_q,
+                                       '[evaluate-known]', '[evaluate-known]', '[evaluate-known]', '[evaluate-known]')
         initial = f'[with-fact {initial_tail} {initial_proof} [evaluate-known]]'
         a, b, la, lb = map(v, ("a1", "b1", "la1", "lb1"))
         ashift, bshift = cons(x, a), cons(y, b)
@@ -429,10 +440,12 @@ class OtpUnzipWorker(unittest.TestCase):
         pa = f'[with-fact {fa} [hypothesis] [evaluate-known]]'
         pb = f'[with-fact {fb} [hypothesis] [evaluate-known]]'
         tail_return = unzip(tail, ashift, bshift, tup(la, lb))
-        get_tail_return = apply_contract(ashift, bshift, la, lb, pa, pb)
+        proper_a = f'[with-fact {proper(a)} [hypothesis] [evaluate-known]]'
+        proper_b = f'[with-fact {proper(b)} [hypothesis] [evaluate-known]]'
+        get_tail_return = apply_contract(ashift, bshift, la, lb, proper_a, proper_b, pa, pb)
         generalized = (f'[forall-intro "a1" [forall-intro "b1" [forall-intro "la1" '
-                       f'[forall-intro "lb1" [intro [intro [with-fact {tail_return} '
-                       f'{get_tail_return} [evaluate-known]]]]]]]]')
+                       f'[forall-intro "lb1" [intro [intro [intro [intro [with-fact {tail_return} '
+                       f'{get_tail_return} [evaluate-known]]]]]]]]]]')
         construct = (f'[exists-intro {next_p} [exists-intro {next_q} '
                      f'[and-intro {initial} {generalized}]]]')
         ih = f'[apply {pairs(tail)} [hypothesis] [pair-list-predicate-tail]]'
@@ -441,6 +454,24 @@ class OtpUnzipWorker(unittest.TestCase):
         step = f'[cases-pair "head" "x" "y" {pair} [vacuous]]'
         proof = f'[intro [induct-list "head" "tail" {base} {step} [vacuous]]]'
         self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        _, shared, shared_proof = self.reverse_shared_certificate()
+        z, w, witness = v("z1"), v("w1"), v("fresh")
+        shared_exists = ex("out", both(r1(z, v("out")), r2(z, nil, v("out"))))
+        get_shared = (f'[apply {proper(z)} [forall-elim {shared} {z} [hypothesis]] [hypothesis]]')
+        witness_first, witness_second = r1(z, witness), r2(z, nil, witness)
+        equal = (f'[exists-reverse-equal {shared_exists} "fresh" {w} [{z} {nil}] '
+                 f'{witness_first} {get_shared} [hypothesis] '
+                 f'[and-right {witness_first} [hypothesis]] '
+                 f'[and-left {witness_second} [hypothesis]]]')
+        bridge_proof = (f'[with-aux {shared} {shared_proof} '
+                        f'[forall-intro "z1" [forall-intro "w1" [intro [intro {equal}]]]]]')
+        self.check(f'(sj.check {fs} [validated-calls] {bridge} {bridge_proof})', 'true')
+        general = all_("xs", motive(v("xs")))
+        unconditional = f'[with-aux {bridge} {bridge_proof} [apply {bridge} {proof} [hypothesis]]]'
+        self.check(f'(sj.check {fs} [validated-calls] {general} {unconditional})', 'true')
+        mutation = general.replace(tup(v("la"), v("lb")), tup(v("lb"), v("la")))
+        self.assertNotEqual(general, mutation)
+        self.check(f'(sj.check {fs} [validated-calls] {mutation} {unconditional})', 'false')
 
     def first_projection_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())

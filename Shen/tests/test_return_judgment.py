@@ -278,6 +278,39 @@ class ReturnJudgmentTests(unittest.TestCase):
                    '[returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]]] '
                    '[cases-pair "h" "l" "r" [intro [hypothesis]] [intro [hypothesis]]])', 'false')
 
+    def test_fresh_reverse_return_equality_is_scoped_and_checked(self):
+        v = lambda x: f'[ev-var "{x}"]'
+        nil = '[ev-nil]'
+        reverse = lambda arg, out: f'[returns "Erlang.lists" "reverse" [{arg} {nil}] {out}]'
+        identity = lambda x: f'[returns "Erlang.erlang" "++" [{nil} {x}] {x}]'
+        body = f'[and {reverse(nil, v("r"))} {identity(v("r"))}]'
+        witness = f'[exists "r" {body}]'
+        exists_proof = f'[exists-intro {nil} [and-intro [evaluate-known] [evaluate-known]]]'
+        prop = identity(v("fresh"))
+        witness_return = reverse(nil, v("fresh"))
+        checked = (f'[exists-reverse-equal {witness} "fresh" {nil} [{nil} {nil}] {prop} '
+                   f'{exists_proof} [evaluate-known] '
+                   f'[and-left {prop} [hypothesis]] [and-right {witness_return} [hypothesis]]]')
+        goal = identity(nil)
+        self.check(f'(sj.check [] [validated-calls] {goal} {checked})', 'true')
+        self.check(f'(sj.check [] [validated-calls] {goal} '
+                   f'{checked.replace("[evaluate-known] [and-left", "[hypothesis] [and-left")})', 'false')
+        self.check(f'(sj.check [] [validated-calls] {goal} '
+                   f'{checked.replace("[and-left " + prop, "[and-right " + prop)})', 'false')
+        self.check(f'(sj.check [] [validated-calls] {goal} '
+                   f'{checked.replace(f"[{nil} {nil}] {prop}", f"[[ev-atom {chr(34)}wrong{chr(34)}] {nil}] {prop}")})', 'false')
+        self.check(f'(sj.check-context [] [validated-calls] [["fresh" bound]] [] {goal} {checked})', 'false')
+        self.check(f'(sj.check [] [validated-calls] {goal} '
+                   f'{checked.replace("Erlang.lists", "Erlang.erlang")})', 'false')
+        capture_prop = f'[forall "x" {identity(v("fresh"))}]'
+        capture_goal = f'[forall "x" {identity(v("x"))}]'
+        known = reverse(nil, v("x"))
+        capture = (f'[exists-reverse-equal {witness} "fresh" {v("x")} [{nil} {nil}] '
+                   f'{capture_prop} {exists_proof} [hypothesis] '
+                   f'[and-left {prop} [hypothesis]] [and-right {witness_return} [hypothesis]]]')
+        self.check(f'(sj.check-context [] [validated-calls] [["x" bound]] [{known}] '
+                   f'{capture_goal} {capture})', 'false')
+
     def test_untyped_witness_is_a_valid_term_in_scope(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
         goal = f'[exists "n" [implies {claim} {claim}]]'

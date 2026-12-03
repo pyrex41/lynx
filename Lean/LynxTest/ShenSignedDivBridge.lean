@@ -60,8 +60,18 @@ theorem erlangResults (a b : Int) (nonzero : b ≠ 0) :
   exact ⟨Erlang.erlang.«div/2_integers» a b nonzero,
     Erlang.erlang.«rem/2_integers» a b nonzero, signedAdjustment a b nonzero⟩
 
+/-- The checker may cancel an exactly matching factor under a nonzero proof;
+    truncation gives the same result in both signs and either operand order. -/
+theorem exactProduct (count step : Int) (nonzero : step ≠ 0) :
+    Erlang.erlang.«div/2» (.integer (count * step)) (.integer step) = .ok (.integer count) ∧
+    Erlang.erlang.«div/2» (.integer (step * count)) (.integer step) = .ok (.integer count) := by
+  constructor
+  · rw [Erlang.erlang.«div/2_integers» _ _ nonzero, Int.mul_tdiv_cancel _ nonzero]
+  · rw [Erlang.erlang.«div/2_integers» _ _ nonzero, Int.mul_tdiv_cancel_left _ nonzero]
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.signedAdjustment
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct

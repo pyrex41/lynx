@@ -31,7 +31,13 @@ module_ast =
     module_ast
   end
 
-[{_module, beam}] = Code.compile_quoted(module_ast, "examples/otp/rand.exs")
+[{module, beam}] = Code.compile_quoted(module_ast, "examples/otp/rand.exs")
+
+if mutated? do
+  args = [[], :default, {1, 2, 3}]
+  true = apply(module, :shuffle_returns, args)
+  false = apply(module, :shuffle_unchanged, args)
+end
 
 law = %{
   name: {:shuffle_short_consumes_nothing, Enum.map([:list, :alg, :seed], &Lynx.var/1)},

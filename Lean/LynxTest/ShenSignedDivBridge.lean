@@ -144,6 +144,15 @@ theorem tmodShift (value multiple divisor : Int)
 theorem tmodShift400_crossesZero :
     ((-1 : Int) + 400).tmod 400 ≠ (-1 : Int).tmod 400 := by decide
 
+theorem tdivShiftNonnegative (value multiple divisor : Int)
+    (nonzero : divisor ≠ 0) (before : 0 ≤ value) (after : 0 ≤ value + multiple * divisor) :
+    (value + multiple * divisor).tdiv divisor = value.tdiv divisor + multiple := by
+  rw [Int.tdiv_eq_ediv_of_nonneg after, Int.tdiv_eq_ediv_of_nonneg before,
+    Int.add_mul_ediv_right _ _ nonzero]
+
+theorem tdivShiftCrossesZero :
+    ((1 : Int) + 4).tdiv 4 - 2 ≠ ((1 : Int) - 4).tdiv 4 := by decide
+
 theorem negatedTruncatingDivision (a b : Int) :
     (-a).tdiv b = -(a.tdiv b) ∧ (-a).tmod b = -(a.tmod b) := by
   simp
@@ -170,6 +179,8 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift400_crossesZero
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tdivShiftNonnegative
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tdivShiftCrossesZero
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds

@@ -1,5 +1,26 @@
 # OTP 29 shuffle capture
 
+The original `shuffle_short_consumes_nothing/3` law now verifies on the
+pinned host and native checkers. Its certificate checks both the nil and
+singleton cases and excludes all other inputs through the original
+requirement. The translated dispatcher and the exact intermediate helper
+signatures are validated before the return proof runs.
+
+Run from the repository root with the pinned toolchain:
+
+```sh
+mix run Shen/scripts/verify_shuffle_probe.exs \
+  Shen/proofs/shuffle_short_probe.shen /tmp/shuffle-original
+mix run Shen/scripts/verify_shuffle_probe.exs \
+  Shen/proofs/shuffle_short_probe.shen /tmp/shuffle-mutated --mutate-expectation
+```
+
+The second command must reject the original theorem with its mutated
+expectation. Set `LYNX_SHEN_CHECKER` to the rebuilt binary for native runs.
+`shuffle_permutes` remains open.
+
+## Development notes
+
 `Shen/scripts/verify_shuffle_probe.exs` runs the live backend on the
 translated original short-list law and its OTP dependencies. Its placeholder
 certificate is useful for capturing the original dispatch and apply expressions.
@@ -65,7 +86,7 @@ AST mutation that replaces `shuffle_returns` with `true` and removes the seed
 call. Unit tests reject traversal into a short-circuited right operand, a bind
 continuation, and a try node.
 
-Extraction alone does not yet prove even the nil branch:
+The initial extraction alone did not prove the nil branch:
 the seed result remains abstract, and evaluation of the dependent shuffle
 requires additional checked structural information or a second inversion.
 No full-law positive or native result is claimed.

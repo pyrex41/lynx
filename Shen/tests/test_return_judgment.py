@@ -30,6 +30,14 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check('(sj.valid-value? [ev-map [[[ev-var "x"] [ev-int "1"]]]] ["x"])', 'false')
         self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]]] [])', 'false')
 
+    def test_exact_pair_replacement_is_structural(self):
+        self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
+                   ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'
+                   ' [[ev-var "x"] [ev-var "s"]])', 'true')
+        self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
+                   ' [ev-var "s"] [ev-tuple [[ev-var "r"] [ev-var "h"]]])'
+                   ' [ev-tuple [[ev-var "r"] [ev-var "h"]]])', 'true')
+
     def test_required_call_only_follows_unconditional_uncaught_prefixes(self):
         program = fixture()
         source = program["files"][0]["contents"]
@@ -65,6 +73,73 @@ class ReturnJudgmentTests(unittest.TestCase):
         check_body({"kind": "bind", "vars": [var(1)],
                     "computation": returned(atom("true")), "body": seed, "span": []}, "false")
         check_body({"kind": "try", "body": seed, "span": []}, "false")
+        selected = {"kind": "match", "expressions": [atom("true")], "cases": [
+            {"patterns": [atom("true")], "body": seed, "span": []},
+            {"patterns": [atom("false")], "body": returned(atom("true")), "span": []},
+        ], "span": []}
+        check_body(selected, "true")
+        selected["expressions"] = [atom("false")]
+        check_body(selected, "false")
+
+    def test_required_bind_requires_the_first_result_as_second_argument(self):
+        program = fixture()
+        source = program["files"][0]["contents"]
+        first = remote("first", var(0), module="Erlang.subject")
+        second = remote("second", var(1), module="Erlang.subject")
+        source.extend([
+            definition("first", 1, returned(var(0))),
+            definition("second", 1, returned(var(0))),
+            definition("outer", 1, {
+                "kind": "bind", "vars": [var(1)], "computation": first,
+                "body": second, "span": [],
+            }),
+        ])
+
+        def check_body(body, expected):
+            source[-1]["body"] = body
+            with tempfile.NamedTemporaryFile(mode="w") as data:
+                data.write(sexp(json_data(program)))
+                data.flush()
+                self.check(
+                    f'(sj.required-bind-call? (sr.files (lj.decode-json (sd.read "{data.name}"))) '
+                    '"Erlang.subject" "outer" [[ev-var "x"]] '
+                    '"Erlang.subject" "first" [[ev-var "x"]] '
+                    '"Erlang.subject" "second" [[ev-var "state"]] "state" 64)',
+                    expected,
+                )
+
+        check_body(source[-1]["body"], "true")
+        check_body({"kind": "bind", "vars": [var(1)], "computation": first,
+                    "body": remote("second", var(0), module="Erlang.subject"), "span": []}, "false")
+        check_body({"kind": "bind", "vars": [var(1)], "computation": first,
+                    "body": {"kind": "andalso", "left": returned(atom("false")),
+                             "right": second, "span": []}, "span": []}, "false")
+
+    def test_tail_branch_check_rejects_shadowed_preserved_argument(self):
+        program = fixture()
+        source = program["files"][0]["contents"]
+        target = {"kind": "local_call", "name": "target",
+                  "args": [var(0), var(1), var(2), var(3)], "span": []}
+        source.extend([definition("target", 4, returned(var(0))),
+                       definition("outer", 4, target)])
+
+        def check_body(body, expected):
+            source[-1]["body"] = body
+            with tempfile.NamedTemporaryFile(mode="w") as data:
+                data.write(sexp(json_data(program)))
+                data.flush()
+                self.check(
+                    f'(sj.tail-branches-call? (sr.files (lj.decode-json (sd.read "{data.name}"))) '
+                    '"Erlang.subject" "outer" [[ev-var "r"] [ev-var "n"] [ev-var "s"] [ev-var "m"]] '
+                    '"Erlang.subject" "target" [ev-var "r"] 64)',
+                    expected,
+                )
+
+        check_body(target, "true")
+        check_body({"kind": "bind", "vars": [var(0)], "computation": returned(atom("changed")),
+                    "body": target, "span": []}, "false")
+        check_body({"kind": "try", "body": target, "span": []}, "false")
+        check_body(returned(atom("true")), "false")
 
     def test_implication_scopes_hypotheses_and_composes(self):
         a = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'
@@ -138,6 +213,17 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[intro [with-fact {b} [hypothesis] [hypothesis]]])', 'false')
         self.check(f'(sj.check [] [] [implies {a} {a}] '
                    f'[intro [with-fact [implies {a} {a}] [intro [hypothesis]] [hypothesis]]])', 'false')
+
+    def test_symbolic_bitwise_facts_require_independent_evidence(self):
+        call = '"Erlang.erlang" "bsr" [[ev-int "8"] [ev-int "1"]]'
+        good = f'[returns {call} [ev-int "4"]]'
+        false = f'[returns {call} [ev-int "5"]]'
+        self.check(f'(sj.check-context [] [validated-calls] [] [] {good} '
+                   f'[with-fact {good} [evaluate] [evaluate]])', 'true')
+        self.check(f'(sj.check-context [] [validated-calls] [] [] {false} '
+                   f'[with-fact {false} [evaluate] [evaluate]])', 'false')
+        self.check(f'(sj.check-context [] [validated-calls] [] [] {false} '
+                   f'[with-fact {false} [hypothesis] [evaluate]])', 'false')
 
     def test_existential_witnesses_require_evidence_and_are_scoped(self):
         call = '"Erlang.erlang" "is_integer" [[ev-int "2"]]'

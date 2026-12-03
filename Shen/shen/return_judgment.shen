@@ -37,6 +37,98 @@
     (if (sr.apply-dispatch? Context) [[apply-dispatch] | Refinements] Refinements))
 
 (define sj.derive-scoped
+  \\ Determinism is restricted to this source-validated, non-dispatching
+  \\ initializer. In particular this rule never equates callback returns.
+  Files Allowed Refinements Context Facts Goal
+    [exists-init4-equal [exists Name Body] Fresh Value Args Proposition
+      ExistsProof ValueProof WitnessProof Next] ->
+    (and (sj.name? Fresh)
+      (and (sj.list? Args)
+        (and (= (length Args) 4)
+          (and (sj.proposition? [exists Name Body])
+            (and (sj.proposition? Proposition)
+              (and (not (sj.occurs? Fresh [Files Allowed Refinements Context Facts Goal Value Args [exists Name Body]]))
+                (and (sj.valid-value-in-scope? Value Refinements)
+                  (and (sj.capture-free? Fresh Value Proposition)
+                    (and (= Goal (sj.substitute Fresh Value Proposition))
+                      (and (st.pure-closure! Files "Erlang.rand" "shuffle_init_bitstream" 4 [] false)
+                        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                               [exists Name Body] ExistsProof)
+                          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                                 [returns "Erlang.rand" "shuffle_init_bitstream" Args Value] ValueProof)
+                            (and (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
+                                   [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
+                                   [returns "Erlang.rand" "shuffle_init_bitstream" Args [ev-var Fresh]] WitnessProof)
+                                 (sj.derive-scoped Files Allowed [[Fresh bound] | Refinements]
+                                   [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
+                                   Proposition Next))))))))))))))
+  \\ Every successful branch must end in the same exact local tail call.
+  \\ Its remaining arguments are witnesses, not assumptions or evaluator
+  \\ facts; only the checked first argument is fixed by the conclusion.
+  Files Allowed Refinements Context Facts
+    [exists X [exists Y [exists Z
+      [returns TargetModule TargetName [First [ev-var X] [ev-var Y] [ev-var Z]] Value]]]]
+    [required-tail-branches [returns Module Name Args Value] Proof] ->
+    (and (sj.name? X)
+      (and (sj.name? Y)
+        (and (sj.name? Z)
+          (and (sr.unique? [X Y Z])
+            (and (not (sj.occurs? X [Allowed Refinements Context Facts Module Name Args Value First]))
+              (and (not (sj.occurs? Y [Allowed Refinements Context Facts Module Name Args Value First]))
+                (and (not (sj.occurs? Z [Allowed Refinements Context Facts Module Name Args Value First]))
+                  (and (sj.allowed-return? Files TargetModule TargetName
+                         [First [ev-var X] [ev-var Y] [ev-var Z]] Value
+                         Allowed [[X bound] [Y bound] [Z bound] | Refinements])
+                    (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                           [returns Module Name Args Value] Proof)
+                      (sj.tail-branches-call? Files Module Name Args
+                        TargetModule TargetName First 64))))))))))
+  \\ A successful second call may force the bound first result to be a pair.
+  \\ The definition's complete top-level match is checked below; no handler
+  \\ identity or return-depth bound is supplied by the certificate.
+  Files Allowed Refinements Context Facts
+    [exists Left [exists Right [exists Result [and
+      [returns M1 N1 A1 [ev-tuple [[ev-var Left] [ev-var Right]]]]
+      [returns M2 N2 A2 [ev-var Result]]]]]]
+    [required-bind-pair Fresh Index [returns Module Name Args Value] Proof] ->
+    (let Pair [ev-tuple [[ev-var Left] [ev-var Right]]]
+         Scope [[Left bound] [Right bound] [Result bound] | Refinements]
+      (and (sj.name? Fresh)
+        (and (sj.name? Left)
+          (and (sj.name? Right)
+            (and (sj.name? Result)
+              (and (not (= Left Right))
+                (and (not (element? Result [Left Right]))
+                  (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts Module Name Args Value A1 A2]))
+                    (and (not (sj.occurs? Left [Allowed Refinements Context Facts Module Name Args Value A1]))
+                      (and (not (sj.occurs? Right [Allowed Refinements Context Facts Module Name Args Value A1]))
+                        (and (not (sj.occurs? Result [Allowed Refinements Context Facts Module Name Args Value A1 A2]))
+                          (and (sj.allowed-return? Files M1 N1 A1 Pair Allowed Scope)
+                            (and (sj.allowed-return? Files M2 N2 A2 [ev-var Result] Allowed Scope)
+                              (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                                     [returns Module Name Args Value] Proof)
+                                (and (sj.success-requires-pair? Files M2 N2 A2 Index Pair)
+                                  (sj.required-bind-call? Files Module Name Args M1 N1 A1 M2 N2
+                                    (sj.replace-exact Pair [ev-var Fresh] A2) Fresh 64))))))))))))))))
+  \\ Both calls are forced by a strict single-result bind. The second call's
+  \\ arguments are checked with precisely that bound first result.
+  Files Allowed Refinements Context Facts
+    [exists State [exists Result [and
+      [returns M1 N1 A1 [ev-var State]]
+      [returns M2 N2 A2 [ev-var Result]]]]]
+    [required-bind [returns Module Name Args Value] Proof] ->
+    (and (sj.name? State)
+      (and (sj.name? Result)
+        (and (not (= State Result))
+          (and (not (sj.occurs? State [Allowed Refinements Context Facts Module Name Args Value A1]))
+            (and (not (sj.occurs? Result [Allowed Refinements Context Facts Module Name Args Value A1 A2]))
+              (and (sj.allowed-return? Files M1 N1 A1 [ev-var State]
+                     Allowed [[State bound] [Result bound] | Refinements])
+                (and (sj.allowed-return? Files M2 N2 A2 [ev-var Result]
+                       Allowed [[State bound] [Result bound] | Refinements])
+                  (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                         [returns Module Name Args Value] Proof)
+                    (sj.required-bind-call? Files Module Name Args M1 N1 A1 M2 N2 A2 State 64)))))))))
   \\ A successful call entails a successful call at a mandatory evaluation
   \\ prefix. Search fuel bounds only this syntactic check, not return depth.
   Files Allowed Refinements Context Facts
@@ -822,7 +914,12 @@
   "andalso" Files Module Node Env TM TN TA Fuel ->
     (sj.required-node? Files Module (sr.get Node "left") Env TM TN TA Fuel)
   "bind" Files Module Node Env TM TN TA Fuel ->
-    (sj.required-node? Files Module (sr.get Node "computation") Env TM TN TA Fuel)
+    (or (sj.required-node? Files Module (sr.get Node "computation") Env TM TN TA Fuel)
+      (sj.required-after-list-test Files Module Node Env TM TN TA Fuel))
+  "match" Files Module Node Env TM TN TA Fuel ->
+    (sj.required-matched-cases? Files Module (sr.array (sr.get Node "cases"))
+      (sr.eval-values (sr.array (sr.get Node "expressions")) Env)
+      Env TM TN TA Fuel)
   "local_call" Files Module Node Env TM TN TA Fuel ->
     (sj.required-call? Files Module (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) TM TN TA Fuel)
@@ -830,6 +927,174 @@
     (sj.required-call? Files (sr.get Node "module") (sr.get Node "name")
       (sr.eval-values (sr.array (sr.get Node "args")) Env) TM TN TA Fuel)
   _ _ _ _ _ _ _ _ _ -> false)
+
+\\ Only a concrete list-type test may be skipped; no callback or other
+\\ computation is evaluated speculatively by this syntactic check.
+(define sj.required-after-list-test
+  Files Module Node Env TM TN TA Fuel ->
+    (let Test (sr.get Node "computation")
+         Vars (sr.array (sr.get Node "vars"))
+      (and (= (sr.get Test "kind") "remote_call")
+        (and (= (sr.get Test "module") "Erlang.erlang")
+          (and (= (sr.get Test "name") "is_list")
+            (and (= (length Vars) 1)
+              (sj.required-after-list-result
+                (sr.eval Test Env Files Module [] 32)
+                Files Module Node Env (hd Vars) TM TN TA Fuel)))))))
+
+(define sj.required-after-list-result
+  [ok [ev-atom Truth]] Files Module Node Env Var TM TN TA Fuel ->
+    (and (element? Truth ["true" "false"])
+      (sj.required-node? Files Module (sr.get Node "body")
+        (sr.bind-value Var [ev-atom Truth] Env) TM TN TA Fuel))
+  _ _ _ _ _ _ _ _ _ _ -> false)
+
+(define sj.required-matched-cases?
+  _ _ [] _ _ _ _ _ _ -> false
+  Files Module [Case | More] Values Env TM TN TA Fuel ->
+    (sj.required-after-match
+      (sr.match-patterns (sr.array (sr.get Case "patterns")) Values
+        (sc.pattern-match-context Env []))
+      Files Module Case More Values Env TM TN TA Fuel))
+
+(define sj.required-after-match
+  [matched Bindings] Files Module Case _ _ Env TM TN TA Fuel ->
+    (sj.required-node? Files Module (sr.get Case "body") (append Bindings Env) TM TN TA Fuel)
+  no Files Module _ More Values Env TM TN TA Fuel ->
+    (sj.required-matched-cases? Files Module More Values Env TM TN TA Fuel)
+  _ _ _ _ _ _ _ _ _ _ _ -> false)
+
+(define sj.required-bind-call?
+  Files Module Name Args M1 N1 A1 M2 N2 A2 State Fuel ->
+    (if (<= Fuel 0) false
+      (if (or (sr.runtime-builtin? Module Name (length Args))
+              (not (sr.has-def? Files Module Name (length Args))))
+        false
+        (let Definition (sr.lookup-def Files Module Name (length Args))
+             Env (sr.environment (sr.array (sr.get Definition "params")) Args)
+          (sj.required-bind-node? Files Module (sr.get Definition "body") Env
+            M1 N1 A1 M2 N2 A2 State (- Fuel 1))))))
+
+(define sj.required-bind-node?
+  Files Module Node Env M1 N1 A1 M2 N2 A2 State Fuel ->
+    (if (<= Fuel 0) false
+      (sj.required-bind-kind? (sr.get Node "kind") Files Module Node Env
+        M1 N1 A1 M2 N2 A2 State (- Fuel 1))))
+
+(define sj.required-bind-kind?
+  "andalso" Files Module Node Env M1 N1 A1 M2 N2 A2 State Fuel ->
+    (sj.required-bind-node? Files Module (sr.get Node "left") Env
+      M1 N1 A1 M2 N2 A2 State Fuel)
+  "bind" Files Module Node Env M1 N1 A1 M2 N2 A2 State Fuel ->
+    (let Computation (sr.get Node "computation")
+         Vars (sr.array (sr.get Node "vars"))
+      (or (and (sj.exact-call-node? Module Computation Env M1 N1 A1)
+            (and (= (length Vars) 1)
+              (and (= (sr.get (hd Vars) "kind") "var")
+                (sj.required-node? Files Module (sr.get Node "body")
+                  (sr.bind-value (hd Vars) [ev-var State] Env) M2 N2 A2 Fuel))))
+          (sj.required-bind-node? Files Module Computation Env
+            M1 N1 A1 M2 N2 A2 State Fuel)))
+  "local_call" Files Module Node Env M1 N1 A1 M2 N2 A2 State Fuel ->
+    (sj.required-bind-call? Files Module (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env)
+      M1 N1 A1 M2 N2 A2 State Fuel)
+  "remote_call" Files _ Node Env M1 N1 A1 M2 N2 A2 State Fuel ->
+    (sj.required-bind-call? Files (sr.get Node "module") (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env)
+      M1 N1 A1 M2 N2 A2 State Fuel)
+  _ _ _ _ _ _ _ _ _ _ _ _ _ -> false)
+
+(define sj.exact-call-node?
+  Module Node Env M N Args ->
+    (let Kind (sr.get Node "kind")
+      (and (or (and (= Kind "local_call") (= Module M))
+               (and (= Kind "remote_call") (= (sr.get Node "module") M)))
+        (and (= (sr.get Node "name") N)
+             (= (sr.eval-values (sr.array (sr.get Node "args")) Env) Args)))))
+
+(define sj.replace-exact
+  Old New Old -> New
+  Old New [X | Xs] -> [(sj.replace-exact Old New X) | (sj.replace-exact Old New Xs)]
+  _ _ X -> X)
+
+\\ Unknown intermediate values are analysis markers, not Erlang values and
+\\ never enter a return proposition. They prevent accidentally identifying a
+\\ shadowed variable with the preserved first argument.
+(define sj.analysis-bind
+  [] Env -> Env
+  [Binder | More] Env -> (sj.analysis-bind More [[Binder [ev-analysis-unknown]] | Env]))
+
+(define sj.tail-branches-call?
+  Files Module Name Args TM TN First Fuel ->
+    (if (<= Fuel 0) false
+      (if (or (not (= Module TM))
+              (or (sr.runtime-builtin? Module Name (length Args))
+                  (not (sr.has-def? Files Module Name (length Args)))))
+        false
+        (let Def (sr.lookup-def Files Module Name (length Args))
+             Env (sr.environment (sr.array (sr.get Def "params")) Args)
+          (sj.tail-branches-node? Module (sr.get Def "body") Env TM TN First (- Fuel 1))))))
+
+(define sj.tail-branches-node?
+  Module Node Env TM TN First Fuel ->
+    (if (<= Fuel 0) false
+      (sj.tail-branches-kind? (sr.get Node "kind") Module Node Env TM TN First (- Fuel 1))))
+
+(define sj.tail-branches-kind?
+  "raise" _ _ _ _ _ _ _ -> true
+  "local_call" Module Node Env TM TN First _ ->
+    (and (= Module TM)
+      (and (= (sr.get Node "name") TN)
+        (let Args (sr.eval-values (sr.array (sr.get Node "args")) Env)
+          (and (= (length Args) 4) (= (hd Args) First)))))
+  "bind" Module Node Env TM TN First Fuel ->
+    (let Binders (sr.binders (sr.array (sr.get Node "vars")))
+      (sj.tail-branches-node? Module (sr.get Node "body")
+        (sj.analysis-bind Binders Env) TM TN First Fuel))
+  "match" Module Node Env TM TN First Fuel ->
+    (sj.tail-branches-cases? Module (sr.array (sr.get Node "cases"))
+      Env TM TN First Fuel)
+  _ _ _ _ _ _ _ _ -> false)
+
+(define sj.tail-branches-cases?
+  _ [] _ _ _ _ _ -> true
+  Module [Case | More] Env TM TN First Fuel ->
+    (let Binders (sr.patterns-binders (sr.array (sr.get Case "patterns")) Env)
+      (and (sj.tail-branches-node? Module (sr.get Case "body")
+             (sj.analysis-bind Binders Env) TM TN First Fuel)
+           (sj.tail-branches-cases? Module More Env TM TN First Fuel))))
+
+(define sj.index
+  0 [X | _] -> X
+  N [_ | More] -> (sj.index (- N 1) More) where (> N 0)
+  _ _ -> none)
+
+(define sj.success-requires-pair?
+  Files Module Name Args Index Pair ->
+    (if (or (not (number? Index)) (or (< Index 0) (>= Index (length Args))))
+      false
+      (if (or (not (= (sj.index Index Args) Pair))
+              (or (sr.runtime-builtin? Module Name (length Args))
+                  (not (sr.has-def? Files Module Name (length Args)))))
+        false
+        (let Def (sr.lookup-def Files Module Name (length Args))
+             Env (sr.environment (sr.array (sr.get Def "params")) Args)
+             Body (sr.get Def "body")
+          (if (not (= (sr.get Body "kind") "match")) false
+            (let Expressions (sr.array (sr.get Body "expressions"))
+                 Cases (sr.array (sr.get Body "cases"))
+              (and (= (sr.eval-values Expressions Env) Args)
+                (and (= (length Cases) 2)
+                  (let First (hd Cases)
+                       Fallback (hd (tl Cases))
+                       Patterns (sr.array (sr.get First "patterns"))
+                       Pattern (sj.index Index Patterns)
+                    (and (= (length Patterns) (length Args))
+                      (and (not (= Pattern none))
+                        (and (= (sr.get Pattern "kind") "tuple")
+                          (and (= (length (sr.array (sr.get Pattern "elements"))) 2)
+                               (= (sr.get (sr.get Fallback "body") "kind") "raise"))))))))))))))
 
 (define sj.refinement-integers
   [] _ -> []
@@ -1067,14 +1332,18 @@
 (define sj.allowed-call-checked?
   Files Module Name Args Allowed Refinements ->
     (or (sj.allowed-call? Module Name Args Allowed)
-      (and (element? validated-calls Allowed)
+      (and (or (element? validated-calls Allowed)
+               (or (element? [checked-pure Module Name (length Args)] Allowed)
+                   (element? [checked-dispatch Module Name (length Args)] Allowed)))
         (and (sj.known-call? Files Module Name Args)
           (sj.valid-values-in-scope? Args Refinements)))))
 
 (define sj.allowed-return?
   Files Module Name Args Value Allowed Refinements ->
     (or (element? [returns Module Name Args Value] Allowed)
-      (and (element? validated-calls Allowed)
+      (and (or (element? validated-calls Allowed)
+               (or (element? [checked-pure Module Name (length Args)] Allowed)
+                   (element? [checked-dispatch Module Name (length Args)] Allowed)))
         (and (sj.known-call? Files Module Name Args)
           (and (sj.valid-values-in-scope? Args Refinements)
                (sj.valid-value-in-scope? Value Refinements))))))

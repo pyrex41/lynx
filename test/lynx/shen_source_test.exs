@@ -34,6 +34,12 @@ defmodule Lynx.Shen.SourceTest do
                             \\\\ Both outcomes are checked by cases-erlang-inequality.
                             [found Value] _ "Erlang.erlang" "/=" [_ _] _ _ -> [ok Value]
                             [found Value] _ "Erlang.erlang" "=:=" [_ _] _ _ -> [ok Value]
+                            \\\\ These exact integer-operation returns were already proved in the
+                            \\\\ lexically scoped return judgment; no certificate can supply them as
+                            \\\\ assumptions. Preserve their actual results rather than re-evaluating
+                            \\\\ symbolic operands.
+                            [found Value] _ "Erlang.erlang" "bsr" [_ _] _ _ -> [ok Value]
+                            [found Value] _ "Erlang.erlang" "band" [_ _] _ _ -> [ok Value]
                             [found Value] Files Module Name Args Context Fuel ->
                               (if (and (not (sr.runtime-builtin? Module Name (length Args)))
                                        (sr.has-def? Files Module Name (length Args)))

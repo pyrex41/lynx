@@ -427,6 +427,34 @@
         (sk.pure-rule Files Law Checked Refinements Context Proof))))
 
 (define sk.apply-rule
+  Files [law _ Params Requirement Expectation] Refinements
+    [apply-returns-checked PureSpecs DispatchSpecs Proof] ->
+    (let Args (sk.arguments Params Refinements)
+         Conclusion (sk.return-proposition Expectation Args)
+         Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+      (and (sk.dispatch-table? Files)
+        (and (sk.apply-return-helper? Files Requirement Params)
+          (and (sk.apply-return-helper? Files Expectation Params)
+            (and (sk.checked-pure-specs? Files PureSpecs)
+              (and (sk.checked-dispatch-specs? Files DispatchSpecs)
+                (sj.check-context Files
+                  (append (sk.checked-dispatch-markers DispatchSpecs)
+                    (append (sk.checked-pure-markers PureSpecs) (sk.return-allowed Premise Conclusion)))
+                  (append Refinements (sk.bound-parameters Params)) [[apply-dispatch]]
+                  (sk.return-goal Premise Conclusion) Proof)))))))
+  Files [law _ Params Requirement Expectation] Refinements
+    [apply-returns-pure Specs Proof] ->
+    (let Args (sk.arguments Params Refinements)
+         Conclusion (sk.return-proposition Expectation Args)
+         Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+      (and (sk.dispatch-table? Files)
+        (and (sk.apply-return-helper? Files Requirement Params)
+          (and (sk.apply-return-helper? Files Expectation Params)
+            (and (sk.checked-pure-specs? Files Specs)
+              (sj.check-context Files
+                (append (sk.checked-pure-markers Specs) (sk.return-allowed Premise Conclusion))
+                (append Refinements (sk.bound-parameters Params)) [[apply-dispatch]]
+                (sk.return-goal Premise Conclusion) Proof))))))
   Files Law Refinements [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files Law (sk.law-parameters Law) [] Refinements [] []
       Variable Head Tail NilProof ConsProof OtherProof)
@@ -482,6 +510,51 @@
   Files [Module Name] Params ->
     (or (= (sk.helper-dispatches Files [Module Name] Params) jfalse)
         (sk.apply-helper? Files Module)))
+
+\\ These markers grant permission to mention a call, not a return fact. Each
+\\ named closure is checked independently and may not dispatch or use a
+\\ sequential primitive. The checker, never the certificate, creates markers.
+(define sk.checked-pure-specs?
+  _ [] -> true
+  Files [[Module Name Arity] | More] ->
+    (and (string? Module)
+      (and (string? Name)
+        (and (integer? Arity)
+          (and (>= Arity 0)
+            (and (sk.checked-pure-function? Files Module Name Arity)
+                 (sk.checked-pure-specs? Files More))))))
+  _ _ -> false)
+
+(define sk.checked-pure-function?
+  Files Module Name Arity ->
+    (if (sr.runtime-builtin? Module Name Arity)
+      (and (not (ss.primitive? Module Name Arity))
+           (not (and (= Module "Erlang.erlang") (sr.named-dispatch? Name Arity))))
+      (st.pure-closure! Files Module Name Arity [] false)))
+
+(define sk.checked-pure-markers
+  [] -> []
+  [[Module Name Arity] | More] ->
+    [[checked-pure Module Name Arity] | (sk.checked-pure-markers More)])
+
+\\ Applied closures are separately checked against the validated module's
+\\ dispatcher and recursive source purity. These authorize signatures only.
+(define sk.checked-dispatch-specs?
+  _ [] -> true
+  Files [[Module Name Arity] | More] ->
+    (and (string? Module)
+      (and (string? Name)
+        (and (integer? Arity)
+          (and (>= Arity 0)
+            (and (sk.apply-helper? Files Module)
+              (and (st.pure-closure! Files Module Name Arity [] true)
+                   (sk.checked-dispatch-specs? Files More)))))))
+  _ _ -> false)
+
+(define sk.checked-dispatch-markers
+  [] -> []
+  [[Module Name Arity] | More] ->
+    [[checked-dispatch Module Name Arity] | (sk.checked-dispatch-markers More)])
 
 (define sk.sequential-rule
   Files [law _ [Key Value] _ Expectation] _ [dictionary-roundtrip put_get] ->

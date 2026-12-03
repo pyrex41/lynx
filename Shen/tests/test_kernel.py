@@ -620,6 +620,19 @@ class KernelBoundaryTests(unittest.TestCase):
                       node("forall-intro", "fresh", node("evaluate")),
                       node("forall-elim", quantified, node("ev-nil"), node("hypothesis"))))
         self.verified(program, scoped)
+        helper_fact = node("returns", "Erlang.subject", "target_helper", [], node("ev-atom", "true"))
+        with_helper = node("with-fact", helper_fact, node("evaluate"), node("evaluate"))
+        self.verified(program, node("apply-returns-pure", [["Erlang.subject", "target_helper", 0]], with_helper))
+        self.rejected(program, node("apply-returns-pure", [], with_helper))
+        self.rejected(program, node("apply-returns-pure", [["Erlang.subject", "ensures", 0]], with_helper))
+        self.rejected(program, node("apply-returns-pure", [["Erlang.erlang", "apply", 2]], with_helper))
+        self.verified(program, node("apply-returns-pure",
+                                   [["Erlang.erlang", "bsr", 2],
+                                    ["Erlang.subject", "target_helper", 0]], with_helper))
+        self.verified(program, node("apply-returns-checked", [],
+                                   [["Erlang.subject", "ensures", 0]], node("evaluate")))
+        self.rejected(program, node("apply-returns-checked", [],
+                                  [["Erlang.erlang", "apply", 2]], node("evaluate")))
         false_target = copy.deepcopy(program)
         target = next(item for item in false_target["files"][0]["contents"]
                       if item.get("name") == "target_helper")

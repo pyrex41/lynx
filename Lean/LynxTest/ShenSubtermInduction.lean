@@ -99,10 +99,19 @@ private theorem andAlso_true_inv (left right : Except Exception Term)
     cases value <;> simp [Lynx.Except.andAlso, Term.true] at success ⊢
     split at success <;> simp_all
 
+private theorem intNonnegativeWitness (P : Int → Prop) :
+    (∃ n : Int, 0 ≤ n ∧ P n) ↔ ∃ n : Nat, P (n : Int) := by
+  constructor
+  · rintro ⟨n, lower, h⟩
+    exact ⟨n.toNat, by simpa only [Int.toNat_of_nonneg lower] using h⟩
+  · rintro ⟨n, h⟩
+    exact ⟨n, by omega, h⟩
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
   LynxTest.ProofAudit.checkDeclaration ``andAlso_true_inv
+  LynxTest.ProofAudit.checkDeclaration ``intNonnegativeWitness
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

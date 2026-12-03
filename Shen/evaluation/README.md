@@ -114,6 +114,34 @@ Erlang/Elixir frontend are outside the measured boundary. This small workload
 does not characterize general proof search or induction, and its Shen checker
 and Lean kernel have different assurance paths.
 
+### `sum_append` and the live sum example
+
+With the toolchain built and both pinned verifiers available, run:
+
+```sh
+python3 Shen/evaluation/shen/benchmark_backends.py --current-only --include-lean \
+  --shen-host "$LYNX_SHEN_HOST" --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --lean-request Shen/evaluation/shen/sum-append/lean-request.json \
+  --shen-request Shen/evaluation/shen/sum-append/shen-request.json \
+  --rounds 10 --output /tmp/lynx-sum-append-verifier.json
+python3 Shen/evaluation/shen/benchmark_frontend.py --example sum --rounds 8 \
+  --shen-host "$LYNX_SHEN_HOST" --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --output /tmp/lynx-sum-frontend.json
+```
+
+At `ef7b42f` on Linux arm64 with OTP 29.1.2, Elixir 1.20.4, Shen/JIT
+0.13, and Lean 4.36.0, the medians were:
+
+| Backend | Fresh verifier | Retained verifier | Live sum example |
+| --- | ---: | ---: | ---: |
+| Shen/JIT host | 240 ms | 192 ms | 697 ms |
+| Yggdrasil native | 70 ms | 43 ms | 519 ms |
+| Lean | 1,352 ms | 1,100 ms | 2,051 ms |
+
+The first two columns time both laws in the paired `sum-append` requests.
+The live column uses the sum law through Mix with compiled dependencies
+and proof caching disabled.
+
 To include the quantified `sum_append` certificate in the protocol
 benchmark, pass the captured requests for the original sum example:
 

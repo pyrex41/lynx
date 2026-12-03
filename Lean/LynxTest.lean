@@ -64,6 +64,7 @@ import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenOtpSequenceWorker
 import LynxTest.ShenReturnListLength
+import LynxTest.ShenSignedAddition
 import LynxTest.ShenOtpZip
 import LynxTest.ShenFloatBounds
 import LynxTest.ShenBitstringCases

@@ -427,6 +427,18 @@
         (sk.pure-rule Files Law Checked Refinements Context Proof))))
 
 (define sk.apply-rule
+  Files Law Refinements [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
+    (sk.list-branches Files Law (sk.law-parameters Law) [] Refinements [] []
+      Variable Head Tail NilProof ConsProof OtherProof)
+  Files [law _ Params Requirement _] Refinements [apply-vacuous] ->
+    (and (sk.dispatch-table? Files)
+      (and (not (= Requirement none))
+        (and (sk.apply-return-helper? Files Requirement Params)
+          (sr.definitely-not-true?
+            (sr.eval-call Files (hd Requirement) (hd (tl Requirement))
+              (sk.arguments Params Refinements)
+              [[apply-dispatch] [nested-pure-dispatch] | Refinements] 1000)
+            Refinements))))
   Files [law _ Params Requirement Expectation] Refinements [apply-returns Proof] ->
     (let Args (sk.arguments Params Refinements)
          Conclusion (sk.return-proposition Expectation Args)
@@ -461,6 +473,9 @@
                       (sk.bound-parameters [Callback]) [[apply-dispatch]]
                       (sk.apply-map-goal Law MapName) Proof)))))))))
   _ _ _ _ -> false)
+
+(define sk.law-parameters
+  [law _ Params _ _] -> Params)
 
 (define sk.apply-return-helper?
   _ none _ -> true

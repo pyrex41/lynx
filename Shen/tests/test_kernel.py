@@ -627,6 +627,24 @@ class KernelBoundaryTests(unittest.TestCase):
         self.rejected(false_target, returns)
         self.rejected(false_target, scoped)
 
+        split_program = copy.deepcopy(program)
+        split_program["files"][1]["contents"][0]["params"] = ["x"]
+        split_program["files"][0]["contents"][0]["params"] = [var(0)]
+        branch = node("apply-returns", node("evaluate"))
+        split = node("cases-list", "x", "h", "t", branch, branch, branch)
+        self.verified(split_program, split)
+        split_false = copy.deepcopy(split_program)
+        target = next(item for item in split_false["files"][0]["contents"]
+                      if item.get("name") == "target_helper")
+        target["body"] = returned(atom("false"))
+        self.rejected(split_false, split)
+        vacuous = copy.deepcopy(split_program)
+        vacuous["files"][0]["contents"].append(definition("requires", 1, returned(atom("false"))))
+        vacuous["files"][1]["contents"][0]["requires"] = {"name": "requires", "purity": "pure"}
+        self.verified(vacuous, node("apply-vacuous"))
+        vacuous["files"][0]["contents"][-1]["body"] = returned(atom("true"))
+        self.rejected(vacuous, node("apply-vacuous"))
+
         for certificate in (node("normalize"), node("vacuous"),
                             node("returns", node("refl"))):
             with self.subTest(certificate=certificate):

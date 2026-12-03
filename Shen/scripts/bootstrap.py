@@ -79,12 +79,14 @@ main(_) ->
     true = erlang:function_exported(compile, noenv_file, 2),
     true = filelib:is_file(filename:join([code:lib_dir(compiler), "src", "core_parse.hrl"])),
     Release = erlang:system_info(otp_release),
+    Erts = erlang:system_info(version),
     VersionPath = filename:join([code:root_dir(), "releases", Release, "OTP_VERSION"]),
     {ok, Version} = file:read_file(VersionPath),
-    io:format("~s ~s~n", [Release, string:trim(Version)]).
+    io:format("~s ~s ~s~n", [Release, Erts, string:trim(Version)]).
 ''')
         identity = run(path, probe, capture=True).strip()
-    release, _, version = identity.partition(" ")
+    release, _, remaining = identity.partition(" ")
+    erts, _, version = remaining.partition(" ")
     default = LOCK["erlang"]["tested_otp_release"]
     provided = LOCK["provided_beam"]
     if release != default:
@@ -92,6 +94,9 @@ main(_) ->
                 or release != provided["otp_release"] or version != provided["otp_version"]):
             raise RuntimeError(f"Expected Erlang/OTP {default}, or explicit OTP {provided['otp_version']} "
                                f"with its Elixir override; got {identity}")
+    elif erts != LOCK["erlang"]["tested_erts_version"]:
+        raise RuntimeError(f"Expected Erlang/OTP {default} ERTS "
+                           f"{LOCK['erlang']['tested_erts_version']}; got {identity}")
     print(f"Erlang/OTP: {version}")
     return release
 

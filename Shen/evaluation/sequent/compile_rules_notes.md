@@ -25,9 +25,31 @@ Run the static tests with:
 python3 -m unittest discover -s Shen/evaluation/sequent -p test_compile_rules.py
 ```
 
-For the host cases, emit the source to a temporary file, then load it and
-`compile_rules_cases.shen` with the Shen/JIT 0.13 / kernel 43.7 pinned in
-`Shen/toolchains.json`. The cases cover explicit contexts, introduction,
-failed assumptions, malformed formulae and malformed proof shapes. They are
-not a comparison with the separate trusted host datatype experiment and do
-not establish native-slice behavior.
+The same cases passed on pinned Shen/JIT 0.13 and in a Yggdrasil native
+image (1,866,896 bytes). The native manifest reported `needs-eval=false`
+and `cannot-reach=eval`. Reproduce from the repository root:
+
+```sh
+root=$PWD
+jit="$root/Shen/.tools/shen-jit"
+ygg="$root/Shen/.tools/yggdrasil"
+probe=$(mktemp -d)
+mkdir "$probe/slice"
+python3 Shen/evaluation/sequent/compile_rules.py > "$probe/probe.shen"
+cat Shen/evaluation/sequent/compile_rules_cases.shen >> "$probe/probe.shen"
+"$jit/build/shen-jit" eval -e "(load \"$probe/probe.shen\")"
+(
+  cd "$ygg"
+  "$jit/build/shen-jit" eval -q -l yggdrasil.shen \
+    -e "(yggdrasil.shake [\"$probe/probe.shen\"] \"$probe/slice\")"
+  grep -x 'needs-eval=false' "$probe/slice/yggdrasil.manifest.txt"
+  grep -x 'cannot-reach=eval' "$probe/slice/yggdrasil.manifest.txt"
+  SHEN_JIT="$jit" bash builders/jit/build.sh "$probe/slice" "$probe/checker"
+  "$probe/checker"
+)
+```
+
+The cases cover explicit contexts, introduction, failed assumptions,
+malformed formulas and malformed proof shapes. This checks the generated
+fragment on both targets; it does not yet compare it with the host
+`datatype` judgments or establish correspondence with the Lean model.

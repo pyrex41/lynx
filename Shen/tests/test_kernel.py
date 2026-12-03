@@ -1062,6 +1062,26 @@ class KernelBoundaryTests(unittest.TestCase):
                       "span": []}
         self.verified(fixture(arity=2, body=square_sum, requires=requires), proof)
 
+    def test_symbolic_product_step_preserves_the_repeated_factor(self):
+        factor, count = var(0), var(1)
+        requires = {
+            "kind": "andalso", "left": remote("is_integer", factor),
+            "right": remote("is_integer", count), "span": [],
+        }
+        proof = node("cases-integer", "x0",
+                     node("cases-integer", "x1", node("normalize"), node("vacuous")),
+                     node("vacuous"))
+
+        def statement(offset):
+            return bind(remote("*", count, factor), "product",
+                        bind(remote("-", var("product"), factor), "difference",
+                             bind(remote("-", count, integer(offset)), "previous",
+                                  bind(remote("*", factor, var("previous")), "expected",
+                                       remote("=:=", var("difference"), var("expected"))))))
+
+        self.verified(fixture(2, statement(1), requires=requires), proof)
+        self.rejected(fixture(2, statement(2), requires=requires), proof)
+
     def test_nonnegative_remainder_uses_scoped_parity_through_an_offset(self):
         n = var(0)
         body = {"kind": "bind", "vars": [var("offset")],

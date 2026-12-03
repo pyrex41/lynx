@@ -180,11 +180,14 @@ the same module and that the source body is exactly a local call of the
 target with all original parameters in order. It needs independent review.
 Wrong arguments, an impure target and a changed wrapper are rejected.
 
-The captured original fixture retains `proper_list` because the original group
-also contains `unzip_zip`. A fresh live extraction that removes the peer law
-prunes that helper and does not accept this certificate; the positive result
-is the scoped fixture check, not a claim that the fresh isolated Mix run
-passes. The fixed-input `unzip_zip/2` law remains unproved.
+`Shen/scripts/verify_original_zip_unzip.exs` also verifies the unchanged
+original law against a fresh translation on host and native. It compiles the
+original two-law group (so Elixir retains the private helper), selects only
+`zip_unzip/1` for verification, and explicitly includes `proper_list/1` through
+the existing translation API as a proof dependency. It does not modify the
+law, its guard, the shared frontend, or the peer law. With `ZIP_MUTATE=1` the
+script changes equality to inequality in scratch source; both host and native
+reject that false mutation. The fixed-input `unzip_zip/2` law remains unproved.
 
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause

@@ -38,16 +38,13 @@ class SpawnSendRaceTests(unittest.TestCase):
         traces = shen["scheduler_witnesses_shen"]
         self.assertIn("[send 1 0 [atom after_msg]] [receive 0 [atom before_msg]]", traces)
         self.assertIn("[receive 0 [atom before_msg]] [send 1 0 [atom after_msg]]", traces)
-
-        # OTP witness uses acknowledgements as barriers, not sleeps: the
-        # child cannot send the second value until the root consumed the first.
         otp = subprocess.run(
             [str(OTP), "+S", "1:1", "+A", "0", "-noshell", "-eval",
-             'Parent=self(), Child=spawn(fun()->Parent!{self(),before_msg},'
-             'receive {Parent,continue}->Parent!{self(),after_msg} end end),'
-             'First=receive {Child,Value1}->Value1 end, Child!{Parent,continue},'
-             'Second=receive {Child,Value2}->Value2 end,'
-             'io:format("~p~n",[{First,Second}]),halt().'],
+             '{ok,M,B}=compile:file("Shen/tests/fixtures/monitored_spawn_probe.erl", [binary]),'
+             '{module,M}=code:load_binary(M,"monitored_spawn_probe.erl",B),'
+             '{First,Second,{\'DOWN\',Ref,process,Pid,Reason}}=M:run(),'
+             'true=is_reference(Ref),true=is_pid(Pid),'
+             'io:format("~w~n",[{First,Second,{\'DOWN\',Reason}}]),halt().'],
             cwd=ROOT, text=True, capture_output=True, timeout=30)
         self.assertEqual(otp.returncode, 0, otp.stdout + otp.stderr)
-        self.assertEqual(otp.stdout.strip().splitlines()[-1], "{before_msg,after_msg}")
+        self.assertEqual(otp.stdout.strip().splitlines()[-1], "{before_msg,after_msg,{'DOWN',normal}}")

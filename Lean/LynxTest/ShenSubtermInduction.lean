@@ -86,8 +86,13 @@ private theorem erlangOrderCases (left right : Term) :
   unfold Erlang.erlang.«=</2»
   split <;> simp
 
+private theorem integerRelationShift (left right offset : Int) :
+    (left + offset < right + offset ↔ left < right) ∧
+      (right + offset ≤ left + offset ↔ right ≤ left) := by omega
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
+  LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

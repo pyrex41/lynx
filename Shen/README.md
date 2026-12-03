@@ -247,10 +247,14 @@ verification.
 Concurrent execution has a separate single-process send-and-receive model.
 The Lean audit proves that an exact terminal replay for this fragment
 establishes `Lynx.reachable` for the corresponding translated result.
-The [Shen witness replay tool](tests/single_root_replay.md) checks the same
-portable fixture in diagnostic mode. Accepting `reaches` certificates in the
-Shen verifier still requires a correspondence proof for the executable replay.
-General stateful and concurrent verification remain open.
+The Shen verifier accepts `(single-root-replay TRACE)` for a request with one
+closed `reaches:` law and one supported source definition. The certificate
+uses a tagged JSON array of indexed events, with literal Shen strings; the
+checker requires the original helper to terminate with atom `true`. The
+[replay documentation](tests/single_root_replay.md) describes the event
+format. The Lean theorem covers the decoded model; correspondence with the
+shipped Shen reader and interpreter has executable tests. General concurrent
+`reaches:` and concurrent `expects:` are outside this rule.
 
 ## Validation
 
@@ -324,8 +328,7 @@ JSON verifier boundary, and excludes toolchain builds and the shared source
 frontend. Raw samples, source hashes and machine details accompany the report.
 
 These three simple laws fit the small fixed certificate checker. This benchmark
-does not establish performance for general induction, higher-order proofs or
-concurrent laws, which the Shen backend cannot yet check. Its assurance path
+does not measure inductive, higher-order, or concurrent proofs. Its assurance path
 also differs from Lean's. A separate comparison of the original four-primitive
 backend on Shen/JIT 0.11 and 0.13 found similar fresh-process medians; the runtime
 version upgrade alone did not establish a material speed improvement.

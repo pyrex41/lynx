@@ -438,7 +438,7 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_first_projection_independent_of_second_accumulator(self):
         self.first_projection_certificate()
 
-    def test_scoped_first_projection_corresponds_to_worker(self):
+    def scoped_first_projection_certificate(self):
         fs, general, general_proof = self.first_projection_certificate()
         v = lambda n: f'[ev-var "{n}"]'
         cons = lambda x, xs: f'[ev-cons {x} {xs}]'
@@ -483,6 +483,10 @@ class OtpUnzipWorker(unittest.TestCase):
                    f'{unzip(items, nil, new, new_result)} [evaluate-known])', 'true')
         self.check(f'(sj.check {fs} [validated-calls] '
                    f'{unzip(items, nil, new, old_result)} [evaluate-known])', 'false')
+        return fs, target, proof
+
+    def test_scoped_first_projection_corresponds_to_worker(self):
+        self.scoped_first_projection_certificate()
 
     def test_reverse_extension_with_arbitrary_list_and_tail(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
@@ -511,7 +515,7 @@ class OtpUnzipWorker(unittest.TestCase):
         self.check(f'(sj.check {fs} [validated-calls] {actual} [evaluate-known])', 'true')
         self.check(f'(sj.check {fs} [validated-calls] {mutated} [evaluate-known])', 'false')
 
-    def test_reverse_append_composition_with_arbitrary_rest_and_accumulator(self):
+    def reverse_append_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
         fs = '[' + ' '.join(map(data, files)) + ']'
         v = lambda n: f'[ev-var "{n}"]'
@@ -576,6 +580,70 @@ class OtpUnzipWorker(unittest.TestCase):
         empty, atom = '[ev-nil]', '[ev-atom "accumulator"]'
         self.check(f'(sj.check {fs} [validated-calls] {reverse(empty, atom, atom)} [evaluate-known])', 'true')
         self.check(f'(sj.check {fs} [validated-calls] {reverse(empty, empty, atom)} [evaluate-known])', 'false')
+        return fs, goal, proof
+
+    def test_reverse_append_composition_with_arbitrary_rest_and_accumulator(self):
+        self.reverse_append_certificate()
+
+    def test_scoped_projection_feeds_reverse_append_composition(self):
+        fs, projection, projection_proof = self.scoped_first_projection_certificate()
+        _, composition, composition_proof = self.reverse_append_certificate()
+        v = lambda n: f'[ev-var "{n}"]'
+        tup = lambda x, y: f'[ev-tuple [{x} {y}]]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], '[ev-atom "true"]')
+        pairs = lambda x: call("Elixir.ListsProofsTest", "pair_list", [x], '[ev-atom "true"]')
+        unzip = lambda xs, a, b, out: call("Erlang.lists", "unzip", [xs, a, b], out)
+        append = lambda xs, ys, out: call("Erlang.erlang", "++", [xs, ys], out)
+        reverse = lambda xs, acc, out: call("Erlang.lists", "reverse", [xs, acc], out)
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        impl = lambda p, q: f'[implies {p} {q}]'
+        both = lambda p, q: f'[and {p} {q}]'
+        nil = '[ev-nil]'
+        comp = lambda rest, mid, whole, acc: all_("result", impl(
+            reverse(rest, mid, v("result")), reverse(whole, acc, v("result"))))
+        rel = lambda prefix, rest, acc: ex("whole", ex("mid", both(
+            append(prefix, rest, v("whole")),
+            both(reverse(prefix, acc, v("mid")), comp(rest, v("mid"), v("whole"), acc)))))
+        project = lambda xs, other: ex("l", ex("r", ex("s", both(
+            unzip(xs, nil, nil, tup(v("l"), v("r"))),
+            unzip(xs, nil, other, tup(v("l"), v("s")))))))
+        combined = lambda xs, other, prefix, acc: ex("l", ex("r", ex("s", both(
+            unzip(xs, nil, nil, tup(v("l"), v("r"))),
+            both(unzip(xs, nil, other, tup(v("l"), v("s"))),
+                 rel(prefix, v("l"), acc))))))
+        goal = all_("src", impl(pairs(v("src")), all_("other", impl(proper(v("other")),
+            all_("pref", impl(proper(v("pref")), all_("accum",
+                combined(v("src"), v("other"), v("pref"), v("accum")))))))))
+        inp, other, pref, acc = v("src1"), v("other1"), v("pref1"), v("accum1")
+        projection_tail = all_("other", impl(proper(v("other")), project(inp, v("other"))))
+        get_project = (f'[apply {proper(other)} '
+                       f'[forall-elim {projection_tail} {other} '
+                       f'[apply {pairs(inp)} [forall-elim {projection} {inp} [hypothesis]] [hypothesis]]] '
+                       f'[hypothesis]]')
+        comp_tail = all_("rest", all_("acc", rel(pref, v("rest"), v("acc"))))
+        get_comp = (f'[forall-elim-many {comp_tail} [{v("p")} {acc}] '
+                    f'[apply {proper(pref)} [forall-elim {composition} {pref} [hypothesis]] [hypothesis]]]')
+        f1 = unzip(inp, nil, nil, tup(v("p"), v("q")))
+        f2 = unzip(inp, nil, other, tup(v("p"), v("r1")))
+        project2 = ex("r", ex("s", both(
+            unzip(inp, nil, nil, tup(v("p"), v("r"))),
+            unzip(inp, nil, other, tup(v("p"), v("s"))))))
+        project3 = ex("s", both(f1, unzip(inp, nil, other, tup(v("p"), v("s")))))
+        body = (f'[exists-intro {v("p")} [exists-intro {v("q")} [exists-intro {v("r1")} '
+                f'[and-intro [and-left {f2} [hypothesis]] '
+                f'[and-intro [and-right {f1} [hypothesis]] {get_comp}]]]]]')
+        proof = (f'[with-aux {projection} {projection_proof} [with-aux {composition} {composition_proof} '
+                 f'[forall-intro "src1" [intro [forall-intro "other1" [intro '
+                 f'[forall-intro "pref1" [intro [forall-intro "accum1" '
+                 f'[exists-elim {project(inp, other)} "p" {get_project} '
+                 f'[exists-elim {project2} "q" [hypothesis] '
+                 f'[exists-elim {project3} "r1" [hypothesis] {body}]]]]]]]]]]]]')
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        wrong = goal.replace(tup(v("l"), v("s")), tup(v("s"), v("l")))
+        self.assertNotEqual(goal, wrong)
+        self.check(f'(sj.check {fs} [validated-calls] {wrong} {proof})', 'false')
 
 
 if __name__ == "__main__":

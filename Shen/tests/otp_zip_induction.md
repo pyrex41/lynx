@@ -120,7 +120,16 @@ arbitrary Erlang terms `rest` and `acc`, it constructs witnesses for
 `reverse(prefix ++ rest, acc)`. No properness or termination is assumed for
 `rest` or `acc`. Replacing the final accumulator by `rest` is rejected and
 has a concrete counterexample. This identity has not yet been connected to
-the unzip projection witnesses, and the original roundtrip laws remain open.
+the worker result with a nonempty first accumulator.
+
+`test_scoped_projection_feeds_reverse_append_composition` composes the
+projection and reverse/append certificates: the first-field witness from the
+original empty-accumulator worker call is also the first field when only the
+second accumulator changes, and is the `rest` in a checked reverse/append
+relation for arbitrary proper prefixes and arbitrary accumulators. A
+swapped-field mutation is rejected (the singleton counterexample above
+applies). This does not yet prove that a nonempty first accumulator's worker
+output equals the composed value; both original roundtrip laws remain open.
 
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause

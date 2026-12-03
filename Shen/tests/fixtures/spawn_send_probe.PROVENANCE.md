@@ -14,13 +14,10 @@ not hand-authored dispatcher data.
 
 The behavior was compared against OTP by invoking `run/0`: it returns `true`.
 Capture prints this OTP result separately from the Shen law frontend report.
-The request carries the real source law `run/0` with the ordinary `(normalize)`
-certificate as a replay input; capturing the request is not a claim that the
-backend proved the law. A frontend rejection is reported as such and does not
-undo the independent OTP result.
-The capture canonicalizes the debug directory and source file paths to
-repository-relative paths before writing the JSON, so host/container temporary
-paths are not part of the fixture.
+The request carries the `(spawn-send-all-runs)` certificate for the original
+`ensures` helper. The native and host verifiers use the same dispatcher and
+body checks. The capture removes its temporary debug directory from the
+request and stores repository-relative source paths.
 
 Regenerate from the repository root with the pinned OTP/Elixir environment:
 

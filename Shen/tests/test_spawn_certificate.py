@@ -13,10 +13,6 @@ import runner
 
 # The parent session wires this module into runner.py; load it locally here so
 # this isolated worktree can exercise the same public runner path.
-if "spawn_certificate.shen" not in runner.MODULES:
-    runner.MODULES.append("spawn_certificate.shen")
-
-
 class SpawnCertificateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

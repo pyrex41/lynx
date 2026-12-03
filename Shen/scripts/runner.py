@@ -53,7 +53,8 @@ REPLAY_SOURCES = (
 )
 MODULES = ["codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
            "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen",
-           *REPLAY_SOURCES, "reaches.shen", "dictionary_certificate.shen", "driver.shen"]
+           *REPLAY_SOURCES, "reaches.shen", "spawn_certificate.shen",
+           "dictionary_certificate.shen", "driver.shen"]
 FRONTEND = ["src/lynx_core_to_leanj.erl", "lib/lynx/translation.ex", "lib/lynx/bytecode.ex"]
 
 

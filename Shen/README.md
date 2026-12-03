@@ -255,7 +255,10 @@ format. The Lean theorem covers the decoded model; correspondence with the
 shipped Shen reader and interpreter has executable tests. The same closed
 shape supports `(single-root-all-runs)` for `expects:` when the sent atom
 matches the receive pattern and the result is atom `true`. Other concurrent
-programs remain outside these rules.
+programs need separate proof rules. In particular, `(spawn-send-all-runs)`
+accepts a closed `expects:` law whose root spawns one child that sends an atom
+to its captured parent PID. The checker validates the emitted closure,
+dispatcher entry, matching infinite receive, and final atom `true`.
 
 A closed law may name a pure zero-argument `requires:` helper in the same
 module that returns a literal atom. The witness and all-runs certificates

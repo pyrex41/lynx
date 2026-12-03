@@ -9,11 +9,11 @@ otp_result = :spawn_send_probe.run()
 true = otp_result
 IO.puts("OTP comparison: PASS (run/0 returned #{inspect(otp_result)})")
 
-debug_dir = "Shen/.capture-spawn-send"
-File.rm_rf!(debug_dir)
+debug_dir =
+  Path.join(System.tmp_dir!(), "lynx-capture-spawn-send-#{System.unique_integer([:positive])}")
 
 try do
-  law = %{name: {:spawn_send, []}, ensures: :run, proof: "(normalize)"}
+  law = %{name: {:spawn_send, []}, ensures: :run, proof: "(spawn-send-all-runs)"}
   reports = Lynx.verify(beam, [law], backend: :shen, cache: false, debug_dir: debug_dir)
 
   Enum.each(reports, fn report ->
@@ -24,7 +24,7 @@ try do
   end)
 
   request = debug_dir |> Path.join("request.json") |> File.read!() |> JSON.decode!()
-  request = %{request | "debug_dir" => debug_dir}
+  request = Map.delete(request, "debug_dir")
 
   request =
     update_in(request["files"], fn files ->

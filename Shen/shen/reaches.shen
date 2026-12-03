@@ -140,7 +140,60 @@
          Decoded (sd.definition Definition HelperName)
          Guard (sk.root-law-guard (sr.get-or Law "requires" missing) Definition Definitions)
       (sk.root-law-result Field Certificates [LawModule Name 0] Decoded Guard))
+   "ensures" Certificates [Source Program LawFile] ->
+     (sk.spawn-law-check Certificates Source Program LawFile)
    _ _ _ -> (simple-error "reachability requires exactly two files"))
+
+(define sk.spawn-law-check
+  Certificates Source Program LawFile ->
+    (let SourceFields (sk.fields! Source ["module" "file" "imports" "contents"])
+         ProgramFields (sk.fields! Program ["module" "file" "imports" "contents"])
+         LawFileFields (sk.fields! LawFile ["module" "file" "imports" "contents"])
+         SourceModule (sr.get Source "module")
+         LawModule (sr.get LawFile "module")
+         Files (sk.require
+           (and (sk.reaches-source-module? SourceModule)
+             (and (= (sr.get Source "imports") [ja ["Erlang.erlang"]])
+               (and (= (sr.get Program "module") "Erlang.program")
+                 (and (= (sr.get Program "imports") [ja [SourceModule]])
+                   (and (= LawModule (cn SourceModule ".laws"))
+                        (= (sr.get LawFile "imports") [ja [SourceModule "Erlang.program"]]))))))
+           "invalid spawn law files or imports")
+         Paths (sk.require (and (string? (sr.get Source "file"))
+                             (and (string? (sr.get Program "file"))
+                                  (string? (sr.get LawFile "file"))))
+                           "invalid spawn source file path")
+      (sk.spawn-law-declarations Certificates SourceModule LawModule
+        (sr.array (sr.get Source "contents")) (sr.array (sr.get Program "contents"))
+        (sr.array (sr.get LawFile "contents")))))
+
+(define sk.spawn-law-declarations
+  Certificates SourceModule LawModule Definitions [Table] [Law] ->
+    (let LawFields (sk.fields! Law ["kind" "name" "params" "ensures" "proof" "span" "table"])
+         Name (sr.get Law "name")
+         Helper (sr.get Law "ensures")
+         HelperFields (sk.fields! Helper ["name" "purity"])
+         HelperName (sr.get Helper "name")
+         Closed (sk.require
+           (and (= (sr.get Law "kind") "theorem")
+             (and (sk.name? Name) (and (sk.name? HelperName)
+               (and (= (sr.get Law "params") [ja []])
+                 (and (= (sr.get Helper "purity") "concurrent")
+                      (= (sr.get Law "table") "Erlang.program.fun_table"))))))
+           "invalid closed spawn theorem")
+         Span (sk.require (sk.reaches-span? (sr.get Law "span")) "invalid spawn theorem span")
+         Proof (sk.reaches-proof-metadata! (sr.get Law "proof"))
+         Locations (sk.require
+           (sk.root-span-elements? Definitions)
+           "invalid spawn source span")
+         Match (sk.require (sp.spawn-send? SourceModule HelperName Definitions Table)
+                           "unsupported spawn/send program")
+      (sk.spawn-law-result Certificates LawModule Name))
+  _ _ _ _ _ _ -> (simple-error "expected a single spawn theorem and its dispatcher table"))
+
+(define sk.spawn-law-result
+  [[Module Name 0 [spawn-send-all-runs]]] Module Name -> [verified [[Module Name 0]]]
+  _ _ _ -> (simple-error "invalid closed spawn certificate"))
 
 (define sk.root-definition
   [] _ -> missing

@@ -5,43 +5,43 @@ defmodule Lynx.Shen.SourceTest do
   @lean_source Path.expand("../../Lean/Lynx/Shen/ScopedReturnFacts.lean", __DIR__)
 
   @expected_lookup_source """
-  (define sr.return-fact
-    Module Name Args [[returns Module Name Args Value] | _] -> [found Value]
-    Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)
-    _ _ _ [] -> missing)
+                          (define sr.return-fact
+                            Module Name Args [[returns Module Name Args Value] | _] -> [found Value]
+                            Module Name Args [_ | More] -> (sr.return-fact Module Name Args More)
+                            _ _ _ [] -> missing)
 
-  (define sr.scoped-fact
-    Module Name Args [[scoped-return-facts Facts] | _] ->
-      (sr.return-fact Module Name Args Facts)
-    Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)
-    _ _ _ [] -> missing)
+                          (define sr.scoped-fact
+                            Module Name Args [[scoped-return-facts Facts] | _] ->
+                              (sr.return-fact Module Name Args Facts)
+                            Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)
+                            _ _ _ [] -> missing)
 
-  (define sr.eval-call-with-facts
-    Files Module Name Args Context Fuel Facts ->
-      (sr.eval-call-original Files Module Name Args
-        [[scoped-return-facts Facts] | Context] Fuel))
+                          (define sr.eval-call-with-facts
+                            Files Module Name Args Context Fuel Facts ->
+                              (sr.eval-call-original Files Module Name Args
+                                [[scoped-return-facts Facts] | Context] Fuel))
 
-  (define sr.eval-call
-    Files Module Name Args Context Fuel ->
-      (if (<= Fuel 0) [blocked "fuel-exhausted"]
-        (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)
-          Files Module Name Args Context Fuel)))
+                          (define sr.eval-call
+                            Files Module Name Args Context Fuel ->
+                              (if (<= Fuel 0) [blocked "fuel-exhausted"]
+                                (sr.eval-call-fact (sr.scoped-fact Module Name Args Context)
+                                  Files Module Name Args Context Fuel)))
 
-  (define sr.eval-call-fact
-    [found Value] _ "Erlang.erlang" "++" [_ _] _ _ -> [ok Value]
-    \\\\ A checked cases-erlang-order proof supplies the result of this total BIF.
-    [found Value] _ "Erlang.erlang" "=<" [_ _] _ _ -> [ok Value]
-    \\\\ Both outcomes are checked by cases-erlang-inequality.
-    [found Value] _ "Erlang.erlang" "/=" [_ _] _ _ -> [ok Value]
-    [found Value] Files Module Name Args Context Fuel ->
-      (if (and (not (sr.runtime-builtin? Module Name (length Args)))
-               (sr.has-def? Files Module Name (length Args)))
-        [ok Value]
-        (sr.eval-call-original Files Module Name Args Context Fuel))
-    _ Files Module Name Args Context Fuel ->
-      (sr.eval-call-original Files Module Name Args Context Fuel))
-  """
-  |> String.trim_trailing()
+                          (define sr.eval-call-fact
+                            [found Value] _ "Erlang.erlang" "++" [_ _] _ _ -> [ok Value]
+                            \\\\ A checked cases-erlang-order proof supplies the result of this total BIF.
+                            [found Value] _ "Erlang.erlang" "=<" [_ _] _ _ -> [ok Value]
+                            \\\\ Both outcomes are checked by cases-erlang-inequality.
+                            [found Value] _ "Erlang.erlang" "/=" [_ _] _ _ -> [ok Value]
+                            [found Value] Files Module Name Args Context Fuel ->
+                              (if (and (not (sr.runtime-builtin? Module Name (length Args)))
+                                       (sr.has-def? Files Module Name (length Args)))
+                                [ok Value]
+                                (sr.eval-call-original Files Module Name Args Context Fuel))
+                            _ Files Module Name Args Context Fuel ->
+                              (sr.eval-call-original Files Module Name Args Context Fuel))
+                          """
+                          |> String.trim_trailing()
 
   @tag skip: not File.regular?(@lean_source)
   test "the checked return lookup and call authentication excerpt matches runtime.shen" do
@@ -91,7 +91,9 @@ defmodule Lynx.Shen.SourceTest do
 
   defp extract_lean_source_constant(source) do
     [_before, block_and_after] =
-      String.split(source, "public def runtimeScopedLookupSourceLines : List String := [", parts: 2)
+      String.split(source, "public def runtimeScopedLookupSourceLines : List String := [",
+        parts: 2
+      )
 
     [block | _] = String.split(block_and_after, "\n]", parts: 2)
 

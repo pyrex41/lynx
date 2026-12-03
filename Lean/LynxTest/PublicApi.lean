@@ -30,6 +30,7 @@ public import Lynx.Shen.ReplayAdapter
 public import Lynx.Shen.ClosedReachesBinding
 public import Lynx.Shen.DictionaryRoundtrip
 public import Lynx.Shen.ShenSingleRootAllRuns
+public import Lynx.Shen.RootElapsed
 public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer

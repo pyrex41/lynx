@@ -1,0 +1,74 @@
+defmodule Lynx.ShenCodecSymbolicTest do
+  use ExUnit.Case, async: false
+
+  if System.get_env("LYNX_BACKEND") != "shen" do
+    @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
+  end
+
+  @tag :tmp_dir
+  test "checked byte-range lemma uses OTP hex encoder and decoder", context do
+    path = Path.join(context.tmp_dir, "shen_codec_symbolic.erl")
+
+    File.write!(path, """
+    -module(shen_codec_symbolic).
+    -export([requires/1, roundtrip/1, wrong/1, wrong_last/1]).
+    requires(N) -> is_integer(N) andalso N >= 0 andalso N < 256.
+    roundtrip(N) ->
+        B = <<N:8>>,
+        U = binary:encode_hex(B, uppercase),
+        L = binary:encode_hex(B, lowercase),
+        binary:decode_hex(U) =:= B andalso byte_size(U) =:= 2 * byte_size(B)
+            andalso binary:decode_hex(L) =:= B andalso byte_size(L) =:= 2 * byte_size(B).
+    wrong(N) -> B = <<N:8>>, binary:decode_hex(binary:encode_hex(B)) =:= <<(N bxor 1):8>>.
+    wrong_last(255) -> false;
+    wrong_last(N) -> roundtrip(N).
+    """)
+
+    {:ok, _, beam} =
+      :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors])
+
+    module = "Erlang.shen_codec_symbolic"
+    premise = ~s|(returns "#{module}" "requires" ((ev-var "n")) (ev-atom "true"))|
+    conclusion = ~s|(returns "#{module}" "roundtrip" ((ev-var "n")) (ev-atom "true"))|
+
+    scope =
+      ~s|(scope (#{premise} #{conclusion}) ((integer-bound "n" "256" below) (integer-bound "n" "0" at-least) ("n" integer) ("n" bound)) (#{premise}) () #{conclusion})|
+
+    proof = """
+    (cases-integer "n"
+      (cases-integer-bound "n" "0" (vacuous)
+        (cases-integer-bound "n" "256"
+          (returns (intro (enumerate-byte "n" #{scope})))
+          (vacuous)))
+      (vacuous))
+    """
+
+    law = %{
+      name: {:roundtrip, [Lynx.var(:n)]},
+      requires: :requires,
+      ensures: :roundtrip,
+      proof: proof
+    }
+
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "evidence")]
+    reports = Lynx.verify(beam, [law], opts)
+    refute Enum.empty?(reports)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for name <- [:wrong, :wrong_last] do
+      wrong = %{
+        law
+        | name: {name, [Lynx.var(:n)]},
+          ensures: name,
+          proof: String.replace(proof, ~s|"roundtrip"|, ~s|"#{name}"|)
+      }
+
+      reports = Lynx.verify(beam, [wrong], opts)
+      assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    end
+
+    forged = %{law | proof: String.replace(proof, "(scope (", "(scope (forged ")}
+    reports = Lynx.verify(beam, [forged], opts)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+end

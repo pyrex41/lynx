@@ -187,6 +187,15 @@
                        Context Facts Goal BelowProof)
                      (sj.derive-scoped Files Allowed [[integer-bound Variable Cut at-least] | Refinements]
                        Context Facts Goal AtLeastProof))))))))
+  \\ A finite byte lemma is checked for every value, not sampled.  The seal
+  \\ prevents a witness produced in one lexical scope being replayed in another.
+  \\ Each instance is checked closed, without importing assumptions or facts.
+  Files Allowed Refinements Context Facts Goal
+    [enumerate-byte Variable [scope Allowed Refinements Context Facts Goal]] ->
+    (and (sj.integer-witness? [ev-var Variable] Refinements)
+      (and (= (sn.integer-cut Variable "0" Refinements) at-least)
+        (and (= (sn.integer-cut Variable "256" Refinements) below)
+          (sj.enumerate-byte Files Variable Goal 0))))
   Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
          (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))
@@ -316,6 +325,14 @@
       (= (sr.eval-call-with-facts Files Module Name Args
             (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))
   _ _ _ _ _ _ _ -> false)
+
+(define sj.enumerate-byte
+  _ _ _ 256 -> true
+  Files Variable Goal N ->
+    (and (sj.capture-free? Variable [ev-int (sn.small-decimal N)] Goal)
+      (and (sj.derive-scoped Files [validated-calls] [] [] []
+             (sj.substitute Variable [ev-int (sn.small-decimal N)] Goal) [evaluate-known])
+           (sj.enumerate-byte Files Variable Goal (+ N 1)))))
 
 (define sj.exact-return?
   [ok Actual] Expected Context -> (sj.same-return-value? Actual Expected Context)

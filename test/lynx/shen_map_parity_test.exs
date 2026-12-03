@@ -19,7 +19,7 @@ defmodule Lynx.ShenMapParityTest do
     # Use the Erlang entry point: translating Elixir Map.new/1 currently closes
     # over Enum and hits a cyclic Enum -> Enumerable.File.Stream dependency.
     def from_pairs() do
-      :maps.from_list([{:a, 1}, {:b, 2}, {:a, 3}]) == %{a: 3, b: 2}
+      :maps.from_list([{:a, 1}, {:b, 2}, {:a, 3}]) === %{a: 3, b: 2}
     end
 
     def closed_size() do
@@ -65,7 +65,7 @@ defmodule Lynx.ShenMapParityTest do
 
       case expected_status do
         :ok ->
-          assert Enum.all?(reports, &(&1.status == :ok)),
+          assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
                  "expected #{name}/0 to verify independently: " <> inspect(reports, pretty: true)
 
         :unproved ->

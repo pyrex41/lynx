@@ -40,7 +40,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/queue.exs
 	cd .. && $(PYTHON) -m unittest discover -s Shen/tests -v
 
-test-native: native
+test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix test $(frontend_tests) --seed 0
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/sum.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/reverse.exs

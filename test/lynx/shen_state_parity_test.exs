@@ -96,6 +96,52 @@ defmodule Lynx.ShenStateParityTest do
            )
   end
 
+  @tag :tmp_dir
+  test "dictionary certificates prove the original checks for arbitrary Erlang terms",
+       %{tmp_dir: directory} do
+    file = Path.join(directory, "shen_dictionary_roundtrip.erl")
+
+    File.write!(file, """
+    -module(shen_dictionary_roundtrip).
+    -export([put_get/2, erase_get/1, wrong_key/2, bare_get/2]).
+    put_get(Key, Value) -> put(Key, Value), get(Key) =:= Value.
+    erase_get(Key) -> erase(Key), get(Key) =:= undefined.
+    wrong_key(Key, Value) -> put(Key, Value), get(Value) =:= Value.
+    bare_get(Key, Value) -> put(Key, Value), get(Key).
+    """)
+
+    assert {:ok, module, beam} =
+             :compile.file(String.to_charlist(file), [:binary, :debug_info, :return_errors])
+
+    assert {:module, ^module} = :code.load_binary(module, String.to_charlist(file), beam)
+    assert isolated_apply(module, :put_get, [{:key, 1}, false]) === true
+    assert isolated_apply(module, :erase_get, [make_ref()]) === true
+    assert isolated_apply(module, :wrong_key, [:key, :value]) === false
+    assert isolated_apply(module, :bare_get, [:key, false]) === false
+
+    put = %{
+      name: {:put_get, [Lynx.var(:key), Lynx.var(:value)]},
+      ensures: :put_get,
+      proof: "(dictionary-roundtrip put_get)"
+    }
+
+    erase = %{
+      name: {:erase_get, [Lynx.var(:key)]},
+      ensures: :erase_get,
+      proof: "(dictionary-roundtrip erase_get)"
+    }
+
+    opts = [backend: :shen, cache: false]
+    assert [%{status: :ok} | _] = reports = Lynx.verify(beam, [put, erase], opts)
+    assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    for helper <- [:wrong_key, :bare_get] do
+      assert Enum.any?(Lynx.verify(beam, [%{put | ensures: helper}], opts), fn report ->
+               report.status == :error
+             end)
+    end
+  end
+
   defp isolated_apply(module, function, args) do
     parent = self()
     tag = make_ref()

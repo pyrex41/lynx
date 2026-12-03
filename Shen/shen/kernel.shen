@@ -461,6 +461,12 @@
   _ _ _ _ -> false)
 
 (define sk.sequential-rule
+  Files [law _ [Key Value] _ Expectation] _ [dictionary-roundtrip put_get] ->
+    (and (= (sk.helper-dispatches Files Expectation [Key Value]) jfalse)
+         (sd.dictionary-certificate? Files Expectation put_get))
+  Files [law _ [Key] _ Expectation] _ [dictionary-roundtrip erase_get] ->
+    (and (= (sk.helper-dispatches Files Expectation [Key]) jfalse)
+         (sd.dictionary-certificate? Files Expectation erase_get))
   Files [law Key [] Requirement Expectation] [] [apply-normalize] ->
     (sk.closed-apply Files [law Key [] Requirement Expectation] sequential)
   Files [law _ [] Requirement Expectation] [] [all-dictionary-orders] ->

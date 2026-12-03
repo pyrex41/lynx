@@ -16,8 +16,8 @@
         (and (= (length Params) 2)
           (and (sd.wildcard-bind? Body)
             (and (sd.exact-call? (sr.get Body "computation") "put"
-                                 [(first Params) (second Params)] "sequential")
-              (sd.get-equality? (sr.get Body "body") Params "var" (second Params)))))))
+                                 [(hd Params) (hd (tl Params))] "sequential")
+              (sd.get-equality? (sr.get Body "body") Params "var" (hd (tl Params))))))))
   _ -> false)
 
 (define sd.erase-get?
@@ -28,7 +28,7 @@
         (and (= (length Params) 1)
           (and (sd.wildcard-bind? Body)
             (and (sd.exact-call? (sr.get Body "computation") "erase"
-                                 [(first Params)] "sequential")
+                                 [(hd Params)] "sequential")
               (sd.get-equality? (sr.get Body "body") Params "atom" "undefined"))))))
   _ -> false)
 
@@ -40,7 +40,7 @@
     (and (= (sr.get Body "kind") "bind")
       (let Vars (sr.array (sr.get Body "vars"))
         (and (= (length Vars) 1)
-          (= (sr.get (first Vars) "kind") "wildcard")))))
+          (= (sr.get (hd Vars) "kind") "wildcard")))))
 
 \\ The second bind must be precisely get(Key), followed by strict equality
 \\ against the bound get result and the expected value.  Check the translator's
@@ -50,11 +50,11 @@
     (and (= (sr.get Body "kind") "bind")
       (let Vars (sr.array (sr.get Body "vars"))
         (and (= (length Vars) 1)
-          (let Fresh (first Vars)
+          (let Fresh (hd Vars)
             (and (= (sr.get Fresh "kind") "var")
               (and (sd.fresh-var? Fresh Params)
                 (and (sd.exact-call? (sr.get Body "computation") "get"
-                                     [(first Params)] "sequential")
+                                     [(hd Params)] "sequential")
                   (sd.strict-equality? (sr.get Body "body") Fresh
                                        ExpectedKind Expected)))))))))
 

@@ -53,7 +53,7 @@ REPLAY_SOURCES = (
 )
 MODULES = ["codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
            "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen",
-           *REPLAY_SOURCES, "reaches.shen", "driver.shen"]
+           *REPLAY_SOURCES, "reaches.shen", "dictionary_certificate.shen", "driver.shen"]
 FRONTEND = ["src/lynx_core_to_leanj.erl", "lib/lynx/translation.ex", "lib/lynx/bytecode.ex"]
 
 
@@ -236,10 +236,10 @@ def standard_reports(request, verdict, elapsed):
 
 def law_semantics(laws):
     if any("reaches" in law for _, law in laws):
-        return "one terminal execution returns true from the original reaches helper"
+        return "if requires returns true, one execution of the original reaches helper terminates with true"
     if any(isinstance(helper, dict) and helper.get("purity") == "concurrent"
            for helper in (law.get("ensures") for _, law in laws)):
-        return "every execution terminates and returns true from the original expects helper"
+        return "if requires returns true, every execution of the original expects helper terminates with true"
     return "for all Erlang terms, requires returns true implies ensures returns true"
 
 

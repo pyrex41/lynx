@@ -35,6 +35,23 @@ class SpawnCertificateTests(unittest.TestCase):
             {"module": "Erlang.spawn_send_probe.laws", "name": "spawn_send", "arity": 0}
         ])
 
+    def test_spawn_reaches_checks_the_exact_portable_witness(self):
+        program = self.request()
+        law = program["files"][2]["contents"][0]
+        law["reaches"] = law.pop("ensures")
+        trace = "(spawn-send-replay ((0 spawn) (0 send) (0 handle) (0 receive) (0 parent-exit) (0 child-exit)))"
+        law["proof"]["source"] = trace
+        self.assertEqual(self.verify(program)["status"], "verified")
+
+        for invalid in (
+            "(spawn-send-all-runs)",
+            trace.replace("(0 handle) ", ""),
+            trace.replace("(0 receive)", "(1 receive)"),
+            trace.replace("(0 parent-exit) (0 child-exit)", "(0 child-exit) (0 parent-exit)"),
+        ):
+            law["proof"]["source"] = invalid
+            self.assertEqual(self.verify(program)["status"], "rejected", invalid)
+
     def test_rejects_capture_dispatch_and_length_mutations(self):
         cases = [
             lambda p: p["files"][0]["contents"][0]["body"]["body"]

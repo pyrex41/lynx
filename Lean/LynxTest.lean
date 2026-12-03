@@ -97,11 +97,13 @@ import LynxTest.ShenSchedulerWalk
 import LynxTest.ShenKnownComparison
 import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
+import LynxTest.ShenTimerLifetime
 import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding
 import LynxTest.SpawnCertificateBinding
+import LynxTest.SpawnGuardedSoundness
 import LynxTest.ShenSubtermInduction
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

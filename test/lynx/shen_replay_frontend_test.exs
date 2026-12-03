@@ -6,7 +6,7 @@ defmodule Lynx.ShenReplayFrontendTest do
   end
 
   @tag :tmp_dir
-  test "keeps rejecting spawn-based reaches witnesses", context do
+  test "checks the closed spawn witness against its emitted helper", context do
     source = Path.join(context.tmp_dir, "replay_frontend.erl")
 
     File.write!(source, """
@@ -15,8 +15,8 @@ defmodule Lynx.ShenReplayFrontendTest do
 
     ensures() ->
         Parent = self(),
-        spawn(fun() -> Parent ! ping end),
-        receive ping -> true end.
+        spawn(fun() -> Parent ! hello end),
+        receive hello -> true end.
     """)
 
     {:ok, :shen_replay_frontend, beam} =
@@ -48,11 +48,19 @@ defmodule Lynx.ShenReplayFrontendTest do
     assert Enum.any?(reports, fn report ->
              Enum.any?(report.diagnostics, fn diagnostic ->
                diagnostic.severity == :error and
-                 diagnostic.message ==
-                   "reachability requires exactly two files"
+                  diagnostic.message == "invalid closed spawn certificate"
              end)
-           end),
-           inspect(reports, pretty: true)
+            end),
+            inspect(reports, pretty: true)
+
+    trace = """
+    (spawn-send-replay
+      ((0 spawn) (0 send) (0 handle) (0 receive) (0 parent-exit) (0 child-exit)))
+    """
+
+    proved = Lynx.verify(beam, [%{law | proof: trace}], backend: :shen, cache: false)
+    assert [%{status: :ok} | _] = proved
+    assert Enum.all?(proved, &(&1.status == :ok)), inspect(proved, pretty: true)
   end
 
   @tag :tmp_dir

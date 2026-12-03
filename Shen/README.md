@@ -259,6 +259,9 @@ programs need separate proof rules. In particular, `(spawn-send-all-runs)`
 accepts a closed `expects:` law whose root spawns one child that sends an atom
 to its captured parent PID. The checker validates the emitted closure,
 dispatcher entry, matching infinite receive, and final atom `true`.
+The same spawn shape sending literal `hello` supports `reaches:` with
+`(spawn-send-replay ((0 spawn) (0 send) (0 handle) (0 receive) (0 parent-exit) (0 child-exit)))`.
+The indices and events select the exact schedule audited in Lean.
 
 A closed law may name a pure zero-argument `requires:` helper in the same
 module that returns a literal atom. The witness and all-runs certificates

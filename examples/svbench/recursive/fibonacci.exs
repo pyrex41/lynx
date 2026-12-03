@@ -56,11 +56,11 @@ defmodule SVBench.FibonacciTest do
           rename_i x
           by_cases low : x < 1
           · simp [«fibonacci01_1:ensures/1», below x low]
-             omega
+            omega
           · obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ x by omega)
             have := FibonacciProof.fibNat_ge k
             simp [«fibonacci01_1:ensures/1», bridge k]
-          omega
+            omega
           """
         )
 

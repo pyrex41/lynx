@@ -99,7 +99,8 @@ class ReachesRuleTests(unittest.TestCase):
             bad["files"][1]["module"] = module + ".laws"
             bad["files"][1]["imports"] = [module]
             self.assertFalse(self.check(bad, t))
-        for mutation in ("helper", "module", "imports", "params", "extra", "version", "body"):
+        for mutation in ("helper", "module", "imports", "params", "extra", "version",
+                         "indentation", "proof_span", "law_span", "body"):
             bad = copy.deepcopy(p)
             law = bad["files"][1]["contents"][0]
             if mutation == "helper":
@@ -114,6 +115,12 @@ class ReachesRuleTests(unittest.TestCase):
                 law["requires"] = {}
             elif mutation == "version":
                 bad["version"] = "2.0"
+            elif mutation == "indentation":
+                law["proof"]["indentation"] = -1
+            elif mutation == "proof_span":
+                law["proof"]["span"] = [0, 1]
+            elif mutation == "law_span":
+                del law["span"]
             else:
                 bad["files"][0]["contents"][0]["body"]["computation"]["name"] = "spawn"
             self.assertFalse(self.check(bad, t))

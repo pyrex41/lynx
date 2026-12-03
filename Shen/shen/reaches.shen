@@ -31,6 +31,25 @@
       (and (sk.reaches-namespace? (explode Module))
         (not (element? Module ["Erlang.erlang" "Erlang.program"])))))
 
+(define sk.reaches-position?
+  [ji Text] -> (and (not (= Text "0")) (not (= (hd (explode Text)) "-")))
+  _ -> false)
+
+(define sk.reaches-span?
+  [ja []] -> true
+  [ja [Line]] -> (sk.reaches-position? Line)
+  [ja [Line Column]] -> (and (sk.reaches-position? Line) (sk.reaches-position? Column))
+  _ -> false)
+
+(define sk.reaches-proof-metadata!
+  Proof ->
+    (let Fields (sk.proof-field! Proof)
+         Indent (sr.get Proof "indentation")
+         Natural (sk.require (or (= Indent [ji "0"]) (sk.reaches-position? Indent))
+                              "invalid reachability proof indentation")
+      (sk.require (sk.reaches-span? (sr.get Proof "span"))
+                  "invalid reachability proof span")))
+
 (define sk.reaches-check
   Certificates [Source LawFile] ->
     (let SourceFields (sk.fields! Source ["file" "module" "imports" "contents"])
@@ -56,7 +75,8 @@
          Name (sr.get Law "name")
          NameOK (sk.require (sk.name? Name) "invalid theorem name")
          Params (sk.require (= (sr.get Law "params") [ja []]) "reachability must be closed")
-         ProofOK (sk.proof-field! (sr.get Law "proof"))
+         Span (sk.require (sk.reaches-span? (sr.get Law "span")) "invalid reachability theorem span")
+         ProofOK (sk.reaches-proof-metadata! (sr.get Law "proof"))
          Helper (sr.get Law "reaches")
          HelperFields (sk.fields! Helper ["name" "purity"])
          HelperName (sr.get Helper "name")

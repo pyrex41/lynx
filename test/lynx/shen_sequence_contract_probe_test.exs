@@ -6,6 +6,31 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "symbolic opposite-side endpoint exactly one step away is empty", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    body = "(returns (intro (evaluate)))"
+    positive_proof = ~s|(cases-integer "first" (cases-integer "step"
+      (cases-integer-bound "step" "1" (vacuous) #{body}) (vacuous)) (vacuous))|
+    negative_proof = ~s|(cases-integer "first" (cases-integer "step"
+      (cases-integer-bound "step" "0" #{body} (vacuous)) (vacuous)) (vacuous))|
+    law = %{name: {:opposite_empty, [Lynx.var(:first), Lynx.var(:step)]},
+      requires: :empty_positive_requires, ensures: :opposite_empty, proof: positive_proof}
+    negative = %{law | requires: :empty_negative_requires, proof: negative_proof}
+
+    for {label, candidate} <- [{"empty-positive", law}, {"empty-negative", negative}] do
+      reports = Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+      assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+      mutation = %{candidate | name: {:opposite_wrong, [Lynx.var(:first), Lynx.var(:step)]},
+        ensures: :opposite_wrong}
+      wrong = Lynx.verify(beam, [mutation], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label <> "-wrong"))
+      assert Enum.any?(wrong, &(&1.status == :error))
+    end
+  end
+
+  @tag :tmp_dir
   test "symbolic quotient length for arbitrary start and offset", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     first = ~s|(ev-var "first")|
@@ -803,7 +828,12 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                sequence_nonunit_length_requires/2, sequence_negative_length_requires/2,
                sequence_nonunit_length/2, sequence_nonunit_wrong/2,
                sequence_big_integer/0, offset_requires/3, offset_negative_requires/3,
-               offset_length/3, offset_wrong/3]).
+               offset_length/3, offset_wrong/3, empty_positive_requires/2,
+               empty_negative_requires/2, opposite_empty/2, opposite_wrong/2]).
+      empty_positive_requires(First, Step) -> is_integer(First) andalso is_integer(Step) andalso Step > 0.
+      empty_negative_requires(First, Step) -> is_integer(First) andalso is_integer(Step) andalso Step < 0.
+      opposite_empty(First, Step) -> length(lists:seq(First, First - Step, Step)) =:= 0.
+      opposite_wrong(First, Step) -> length(lists:seq(First, First - Step, Step)) =:= 1.
       offset_requires(First, Delta, Step) ->
         is_integer(First) andalso is_integer(Delta) andalso Delta >= 0 andalso
           is_integer(Step) andalso Step > 0.

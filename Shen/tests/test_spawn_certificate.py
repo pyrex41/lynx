@@ -11,6 +11,7 @@ SHEN = ROOT / "Shen"
 sys.path.insert(0, str(SHEN / "scripts"))
 import runner
 
+
 class SpawnCertificateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -68,8 +69,15 @@ class SpawnCertificateTests(unittest.TestCase):
         self.assertEqual(self.verify(program)["status"], "rejected")
         guard["body"]["values"][0]["value"] = "false"
         self.assertEqual(self.verify(program)["status"], "verified")
-        program["files"][1]["contents"][0]["entries"].clear()
-        self.assertEqual(self.verify(program)["status"], "rejected")
+        for malformed in (
+            lambda p: p["files"][1]["contents"][0]["entries"].clear(),
+            lambda p: p["files"][2]["contents"][0]["requires"].update(name="run"),
+            lambda p: p["files"][0]["contents"].append(
+                copy.deepcopy(p["files"][0]["contents"][-1])),
+        ):
+            variant = copy.deepcopy(program)
+            malformed(variant)
+            self.assertEqual(self.verify(variant)["status"], "rejected")
 
     def test_rejects_capture_dispatch_and_length_mutations(self):
         cases = [

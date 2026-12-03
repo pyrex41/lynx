@@ -335,6 +335,113 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_original_reverse_one_total_on_proper_lists(self):
         self.reverse_one_certificate()
 
+    def test_reverse_one_and_two_share_a_result_on_proper_lists(self):
+        fs, reverse_two, reverse_two_proof = self.reverse_two_certificate()
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        nil = '[ev-nil]'
+        proper = lambda x: (f'[returns "Elixir.ListsProofsTest" "proper_list" '
+                            f'[{x}] [ev-atom "true"]]')
+        reverse1 = lambda xs, out: f'[returns "Erlang.lists" "reverse" [{xs}] {out}]'
+        reverse2 = lambda xs, acc, out: f'[returns "Erlang.lists" "reverse" [{xs} {acc}] {out}]'
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        goal_for = lambda xs: (f'[implies {proper(xs)} [exists "out" '
+                               f'[and {reverse1(xs, v("out"))} {reverse2(xs, nil, v("out"))}]]]')
+        goal = f'[forall "items" {goal_for(v("items"))}]'
+        short = lambda result: f'[intro [exists-intro {result} [and-intro [evaluate-known] [evaluate-known]]]]'
+        tail1 = cons(v("b"), cons(v("c"), v("rest")))
+        tail2 = cons(v("c"), v("rest"))
+        acc = cons(v("c"), cons(v("b"), cons(v("a"), nil)))
+        rest = v("rest")
+        result = ex("out", reverse2(rest, acc, v("out")))
+        quantified = f'[forall "acc" [exists "out" {reverse2(rest, v("acc"), v("out"))}]]'
+        rest_total = (f'[apply {proper(rest)} '
+                      f'[forall-elim {reverse_two} {rest} [hypothesis]] [list-predicate-tail]]')
+        obtain = f'[forall-elim {quantified} {acc} {rest_total}]'
+        fact = reverse2(rest, acc, v("answer"))
+        longer = (f'[intro [with-fact {proper(tail1)} [list-predicate-tail] '
+                  f'[with-fact {proper(tail2)} [list-predicate-tail] '
+                  f'[exists-elim {result} "answer" {obtain} [exists-intro {v("answer")} '
+                  f'[with-fact {fact} [hypothesis] [and-intro [evaluate-known] [evaluate-known]]]]]]]]')
+        second = (f'[forall-elim [forall "tail2" {goal_for(cons(v("a"), cons(v("b"), v("tail2"))))}] '
+                  f'{v("tail_b")} [induct-list "c" "rest" '
+                  f'{short(cons(v("b"), cons(v("a"), nil)))} {longer} [vacuous]]]')
+        first = (f'[forall-elim [forall "tail1" {goal_for(cons(v("a"), v("tail1")))}] '
+                 f'{v("tail_a")} [induct-list "b" "tail_b" {short(cons(v("a"), nil))} {second} [vacuous]]]')
+        proof = (f'[with-aux {reverse_two} {reverse_two_proof} '
+                 f'[induct-list "a" "tail_a" {short(nil)} {first} [vacuous]]]')
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+
+    def test_exact_projection_given_reverse_wrapper_compatibility(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        fs = '[' + ' '.join(map(data, files)) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        tup = lambda x, y: f'[ev-tuple [{x} {y}]]'
+        nil = '[ev-nil]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        pairs = lambda x: call("Elixir.ListsProofsTest", "pair_list", [x], '[ev-atom "true"]')
+        r1 = lambda x, out: call("Erlang.lists", "reverse", [x], out)
+        r2 = lambda x, acc, out: call("Erlang.lists", "reverse", [x, acc], out)
+        unzip = lambda xs, a, b, out: call("Erlang.lists", "unzip", [xs, a, b], out)
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        implies = lambda p, q: f'[implies {p} {q}]'
+        both = lambda p, q: f'[and {p} {q}]'
+        bridge = all_("z", all_("w", implies(r2(v("z"), nil, v("w")), r1(v("z"), v("w")))))
+        contract = lambda xs, p, q: all_("a", all_("b", all_("la", all_("lb",
+            implies(r2(v("a"), p, v("la")), implies(r2(v("b"), q, v("lb")),
+                unzip(xs, v("a"), v("b"), tup(v("la"), v("lb")))))))))
+        relation = lambda xs: ex("p", ex("q", both(
+            unzip(xs, nil, nil, tup(v("p"), v("q"))), contract(xs, v("p"), v("q")))))
+        motive = lambda xs: implies(pairs(xs), relation(xs))
+        goal = implies(bridge, all_("xs", motive(v("xs"))))
+
+        def use_bridge(arg, out):
+            return (f'[apply {r2(arg, nil, out)} '
+                    f'[forall-elim-many {bridge} [{arg} {out}] [hypothesis]] [hypothesis]]')
+
+        ba, bb, bla, blb = map(v, ("ba", "bb", "bla", "blb"))
+        base_contract = (f'[forall-intro "ba" [forall-intro "bb" [forall-intro "bla" '
+                         f'[forall-intro "blb" [intro [intro '
+                         f'[with-fact {r1(ba, bla)} {use_bridge(ba, bla)} '
+                         f'[with-fact {r1(bb, blb)} {use_bridge(bb, blb)} [evaluate-known]]]]]]]]]')
+        base = (f'[intro [exists-intro {nil} [exists-intro {nil} '
+                f'[and-intro [evaluate-known] {base_contract}]]]]')
+
+        tail, x, y, p, q = map(v, ("tail", "x", "y", "p1", "q1"))
+        tail_base = unzip(tail, nil, nil, tup(p, q))
+        tail_contract = contract(tail, p, q)
+        inner = ex("q", both(unzip(tail, nil, nil, tup(p, v("q"))), contract(tail, p, v("q"))))
+        single_x, single_y = cons(x, nil), cons(y, nil)
+        next_p, next_q = cons(x, p), cons(y, q)
+
+        def apply_contract(a, b, la, lb, pa, pb):
+            selected = f'[forall-elim-many {tail_contract} [{a} {b} {la} {lb}] [and-right {tail_base} [hypothesis]]]'
+            return f'[apply {r2(b, q, lb)} [apply {r2(a, p, la)} {selected} {pa}] {pb}]'
+
+        initial_tail = unzip(tail, single_x, single_y, tup(next_p, next_q))
+        initial_proof = apply_contract(single_x, single_y, next_p, next_q, '[evaluate-known]', '[evaluate-known]')
+        initial = f'[with-fact {initial_tail} {initial_proof} [evaluate-known]]'
+        a, b, la, lb = map(v, ("a1", "b1", "la1", "lb1"))
+        ashift, bshift = cons(x, a), cons(y, b)
+        fa, fb = r2(a, next_p, la), r2(b, next_q, lb)
+        pa = f'[with-fact {fa} [hypothesis] [evaluate-known]]'
+        pb = f'[with-fact {fb} [hypothesis] [evaluate-known]]'
+        tail_return = unzip(tail, ashift, bshift, tup(la, lb))
+        get_tail_return = apply_contract(ashift, bshift, la, lb, pa, pb)
+        generalized = (f'[forall-intro "a1" [forall-intro "b1" [forall-intro "la1" '
+                       f'[forall-intro "lb1" [intro [intro [with-fact {tail_return} '
+                       f'{get_tail_return} [evaluate-known]]]]]]]]')
+        construct = (f'[exists-intro {next_p} [exists-intro {next_q} '
+                     f'[and-intro {initial} {generalized}]]]')
+        ih = f'[apply {pairs(tail)} [hypothesis] [pair-list-predicate-tail]]'
+        pair = (f'[intro [exists-elim {relation(tail)} "p1" {ih} '
+                f'[exists-elim {inner} "q1" [hypothesis] {construct}]]]')
+        step = f'[cases-pair "head" "x" "y" {pair} [vacuous]]'
+        proof = f'[intro [induct-list "head" "tail" {base} {step} [vacuous]]]'
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+
     def first_projection_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
         fs = '[' + ' '.join(map(data, files)) + ']'

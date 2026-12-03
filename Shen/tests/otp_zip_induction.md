@@ -131,6 +131,23 @@ swapped-field mutation is rejected (the singleton counterexample above
 applies). This does not yet prove that a nonempty first accumulator's worker
 output equals the composed value; both original roundtrip laws remain open.
 
+`test_exact_projection_given_reverse_wrapper_compatibility` now checks the
+full two-field accumulator induction under one explicit premise:
+`reverse(z, []) = w` returning successfully implies `reverse(z) = w`.
+For every original `pair_list` input it constructs first and second projection
+witnesses and proves that, for arbitrary Erlang accumulator terms, successful
+`reverse(a, first)` and `reverse(b, second)` returns determine the exact OTP
+worker tuple. This is an exact conditional theorem, not a certificate for the
+original laws.
+
+`test_reverse_one_and_two_share_a_result_on_proper_lists` separately checks
+that the OTP `reverse/1` wrapper and `reverse/2` with an empty accumulator
+have a common return on every proper list. The judgment cannot currently
+turn that existential witness and another successful return from the same
+intrinsic into equality of their results. Consequently the compatibility
+premise is not discharged here; no unchecked determinism or substitution
+principle is assumed.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

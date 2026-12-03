@@ -120,6 +120,8 @@ import LynxTest.ShenSelfKillBinding
 import LynxTest.ShenSelfKillSyntax
 import LynxTest.ShenSelfKillReach
 import LynxTest.ShenSelfKillComplete
+import LynxTest.ShenSelfKillCandidate
+import LynxTest.ShenSelfKillSingle
 import LynxTest.ShenGeneratedSelfKill
 import LynxTest.ShenWorkersOriginal
 import LynxTest.TwoWorkerMailboxAudit

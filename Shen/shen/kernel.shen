@@ -191,6 +191,7 @@
 (define sk.expand-constructor
   [value [ev-nil]] _ _ -> [ev-nil]
   [value [ev-atom Atom]] _ _ -> [ev-atom Atom]
+  [value [ev-var Target]] _ _ -> [ev-var Target]
   [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
     [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
   [tuple-fields Names] _ Refinements -> [ev-tuple (sk.arguments Names Refinements)]
@@ -415,15 +416,6 @@
   none Expectation -> [Expectation]
   Requirement Expectation -> [Requirement Expectation])
 
-\\ The induction hypothesis is constructed from the resolved source law. Only
-\\ the selected original parameter changes, and only to the fresh tail.
-(define sk.tail-args
-  [] _ _ _ -> []
-  [Variable | More] Variable Tail Refinements ->
-    [[ev-var Tail] | (sk.tail-args More Variable Tail Refinements)]
-  [Param | More] Variable Tail Refinements ->
-    [(sk.argument Param Refinements) | (sk.tail-args More Variable Tail Refinements)])
-
 \\ Sequential laws are checked only by direct closed execution. In particular,
 \\ pure return facts and induction are not sound for stateful computations.
 (define sk.rule
@@ -588,13 +580,14 @@
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [induct-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (and (element? Variable Params)
-      (let Args (sk.tail-args Params Variable Tail Refinements)
-           Conclusion (sk.return-proposition Expectation Args)
-           Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
-           IH (sk.return-goal Premise Conclusion)
-        (sk.list-branches Files [law Key Params Requirement Expectation]
-          Params Checked Refinements Context [IH | Context]
-          Variable Head Tail NilProof ConsProof OtherProof)))
+      (sk.list-induction Files [law Key Params Requirement Expectation]
+        Checked Refinements Context Variable Head Tail NilProof ConsProof OtherProof))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [induct-list-field Tuple Field Head Tail NilProof ConsProof OtherProof] ->
+    (and (element? Tuple Params)
+      (and (sk.tuple-field? (sr.refinement Tuple Refinements) Field)
+        (sk.list-induction Files [law Key Params Requirement Expectation]
+          Checked Refinements Context Field Head Tail NilProof ConsProof OtherProof)))
   _ Law Checked _ _ [use Module Name Arity] ->
     (sk.prior? [Module Name Arity] (sk.statement Law) Checked)
   _ _ _ _ _ _ -> false)
@@ -615,6 +608,21 @@
                (sk.rule Files Law Checked
                  [[Variable [not-tuple-arity (length Fields)]] | Refinements]
                  Context OtherProof))))))
+
+(define sk.tuple-field?
+  [tuple-fields Fields] Field -> (element? Field Fields)
+  _ _ -> false)
+
+(define sk.list-induction
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
+    Variable Head Tail NilProof ConsProof OtherProof ->
+    (let Args (sk.arguments Params [[Variable [value [ev-var Tail]]] | Refinements])
+         Conclusion (sk.return-proposition Expectation Args)
+         Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+         IH (sk.return-goal Premise Conclusion)
+      (sk.list-branches Files [law Key Params Requirement Expectation]
+        Params Checked Refinements Context [IH | Context]
+        Variable Head Tail NilProof ConsProof OtherProof)))
 
 \\ Fresh fields denote arbitrary Terms, including improper tails. The
 \\ complement is every term that is neither nil nor cons.

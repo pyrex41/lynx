@@ -3,10 +3,24 @@
 
 (define sd.dictionary-certificate?
   Files [Module Name] put_get ->
-    (sd.put-get? (sr.lookup-def Files Module Name 2))
+    (and (sd.no-erlang-shadow? Files)
+         (sd.put-get? (sr.lookup-def Files Module Name 2)))
   Files [Module Name] erase_get ->
-    (sd.erase-get? (sr.lookup-def Files Module Name 1))
+    (and (sd.no-erlang-shadow? Files)
+         (sd.erase-get? (sr.lookup-def Files Module Name 1)))
   _ _ _ -> false)
+
+\\ Lean resolves the fully spelled but relative Erlang.erlang reference
+\\ inside the current namespace before falling back to the runtime module.
+(define sd.erlang-shadow?
+  ["g" "n" "a" "l" "r" "e" "." "g" "n" "a" "l" "r" "E" "." | _] -> true
+  _ -> false)
+
+(define sd.no-erlang-shadow?
+  [] -> true
+  [File | More] ->
+    (and (not (sd.erlang-shadow? (reverse (explode (sr.get File "module")))))
+         (sd.no-erlang-shadow? More)))
 
 (define sd.put-get?
   Definition ->
@@ -60,7 +74,7 @@
 
 (define sd.strict-equality?
   Ast Fresh ExpectedKind Expected ->
-    (and (= (sr.get Ast "kind") "remote_call")
+    (and (sd.tag? Ast "remote_call" ["module" "name" "purity" "args"])
       (and (= (sr.get Ast "module") "Erlang.erlang")
         (and (= (sr.get Ast "name") "=:=")
           (and (= (sr.get Ast "purity") "pure")
@@ -98,7 +112,7 @@
 
 (define sd.exact-call?
   Ast Name Args Purity ->
-    (and (= (sr.get Ast "kind") "remote_call")
+    (and (sd.tag? Ast "remote_call" ["module" "name" "purity" "args"])
       (and (= (sr.get Ast "module") "Erlang.erlang")
         (and (= (sr.get Ast "name") Name)
           (and (= (sr.get Ast "purity") Purity)

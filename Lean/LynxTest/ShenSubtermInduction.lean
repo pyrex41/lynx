@@ -1,0 +1,68 @@
+import Lynx.Shen.ShenSubtermInduction
+import LynxTest.ProofAudit
+
+open Lynx Lynx.Shen Lynx.Shen.ShenSubtermInduction
+
+-- A certificate can use the exact tail hypothesis in the cons branch.
+private def tautology (value : Term) : ReturnGoal Term :=
+  .implies (.returns value) (.returns value)
+
+example (field : Field) (sibling selected : Term) :
+    (tautology (plug field sibling selected)).Holds (fun _ => False) := by
+  apply productListInductionSound (evaluates := fun _ => False) (context := [])
+    field sibling selected
+  · exact .intro (.hypothesis (by simp))
+  · intro head tail
+    exact .intro (.hypothesis (by simp))
+  · intro value _ _
+    exact .intro (.hypothesis (by simp))
+  · intro _ h; exact h
+  · simp
+
+-- The tail hypothesis cannot be swapped to the sibling or another path:
+-- these instances are visibly distinct, even for a proper list.
+example : plug .first (.atom "sibling") .nil ≠
+    plug .second (.atom "sibling") .nil := by
+  simp [plug]
+
+example : plug .first (.atom "sibling") .nil ≠
+    plug .first (.atom "different") .nil := by
+  simp [plug]
+
+example : TailStep (.cons (.atom "head") .nil) .nil :=
+  .tail _ _
+
+example : ¬ TailStep (.cons (.atom "head") .nil) (.atom "head") := by
+  intro step
+  cases step
+
+-- A certificate cannot turn an IH for the first field into a claim about
+-- the second field, even if the proof engine can use arbitrary proof rules.
+example : ¬ ReturnProof (fun _ : Term => False)
+    [.returns (plug .first (.atom "sibling") .nil)]
+    (.returns (plug .second (.atom "sibling") .nil)) := by
+  intro proof
+  have valid := proof.sound
+    (returns := fun value => value = plug .first (.atom "sibling") .nil)
+    (by intro _ impossible; exact False.elim impossible)
+    (by intro premise member; simp only [List.mem_singleton] at member
+        subst premise
+        rfl)
+  exact (by simp [ReturnGoal.Holds, plug] at valid)
+
+-- The cons branch may consume its exact recursive premise.
+example (field : Field) (sibling selected : Term) :
+    (ReturnGoal.returns (.atom "ok") : ReturnGoal Term).Holds (fun _ => True) := by
+  apply productListInductionSound
+    (evaluates := fun _ : Term => True) (context := [])
+    (goal := fun _ => .returns (.atom "ok")) field sibling selected
+  · exact .evaluate trivial
+  · intro _ _; exact .hypothesis (by simp)
+  · intro _ _ _; exact .evaluate trivial
+  · intro _ _; trivial
+  · simp
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.productListInductionSound

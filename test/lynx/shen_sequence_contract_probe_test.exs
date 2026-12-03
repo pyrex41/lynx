@@ -223,7 +223,14 @@ defmodule Lynx.ShenSequenceContractProbeTest do
         debug_dir: Path.join(context.tmp_dir, "sequence-combined-wrong")
       )
 
-    assert Enum.any?(wrong_reports, &(&1.status == :error)), inspect(wrong_reports, pretty: true)
+    assert Enum.any?(wrong_reports, fn report ->
+             Enum.any?(report.diagnostics, fn diagnostic ->
+               diagnostic.severity == :error and
+                 String.contains?(diagnostic.message, "certificate does not prove") and
+                 String.contains?(diagnostic.message, "sequence_wrong_length/1")
+             end)
+           end),
+           inspect(wrong_reports, pretty: true)
   end
 
   defp seq_combined_exists(n, tail, m) do

@@ -1,8 +1,12 @@
 """A length witness is derived from a return fact and remains lexical."""
-from test_return_judgment import ReturnJudgmentTests
+import unittest
+import test_return_judgment
 
 
-class ListLengthWitnessTests(ReturnJudgmentTests):
+@unittest.skipUnless(test_return_judgment.HOST.is_file(), "set LYNX_SHEN_HOST to Shen/JIT")
+class ListLengthWitnessTests(unittest.TestCase):
+    check = test_return_judgment.ReturnJudgmentTests.check
+
     def test_checked_tail_length_and_concrete_prefix(self):
         tail = '[ev-var "tail"]'
         n = '[ev-var "n"]'

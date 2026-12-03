@@ -69,6 +69,9 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
         IO.puts("set_leaf_1 bits=#{depth} elapsed_us=#{microseconds}")
       end
     end
+    tree = apply(:shen_otp_array_workers, :set_leaf_1, [15, 4, :leaf])
+    assert apply(:shen_otp_array_workers, :get_leaf, [15, 4, tree, :missing]) === :leaf
+    refute apply(:shen_otp_array_workers, :get_leaf, [16, 4, tree, :missing]) === :leaf
 
     source = """
     -module(shen_array_worker_symbolic).
@@ -77,9 +80,18 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
              step_guard/3, step/3, step_wrong/3, range_guard/3, range/3, range_wrong/3,
              radix_get/3, radix_untouched/3, radix_wrong/3, witness/0,
              composed/4, composed_wrong/4, positive/4,
-             nonempty/4, base_roundtrip/4, base_wrong/4, empty_base/4, empty_wrong/4]).
-    witness() -> shen_otp_array_workers:set_leaf_1(0, 0, true) =:= true.
+             nonempty/4, base_roundtrip/4, base_wrong/4, empty_base/4, empty_wrong/4,
+             outer/5]).
+    witness() ->
+      shen_otp_array_workers:set_leaf_1(0, 0, true) =:= true andalso
+      shen_otp_array_workers:get_leaf(0, 0, true, false) =:= true andalso
+      positive(0, 1, true, false) andalso composed(0, 0, true, false) andalso
+      composed_wrong(0, 0, true, false) andalso outer(0, 4, true, false, true).
     positive(_, S, _, _) -> S > 0.
+    outer(I, S, C, D, R) ->
+      Slot = ((I bsr S) band 15) + 1,
+      T = setelement(Slot, {[],[],[],[],[],[],[],[],[],[],[],[],[],[],[],[]}, R),
+      shen_otp_array_workers:get_leaf(I, S, T, D) =:= C.
     nonempty(_, _, C, _) -> C =/= [].
     base_roundtrip(I, _, C, D) ->
       T = shen_otp_array_workers:set_leaf_1(I, 0, C),
@@ -307,6 +319,28 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     composition = ~s|(forall-integer "S" (forall-integer "I" (forall "C" (forall "D" (forall "R" (implies #{positive.(v.("I"), v.("S"), v.("C"), v.("D"))} (implies #{cprior} (implies #{gprior} #{compose.(v.("I"), v.("S"), v.("C"), v.("D"))}))))))))|
     current_c = ret.(v.("i0"), minus4.(v.("s0")), v.("c0"), v.("r0"))
     current_g = get.(v.("i0"), minus4.(v.("s0")), v.("r0"), v.("d0"), v.("c0"))
+    scoped = ~s|(forall-integer "S" (forall-integer "I" (forall "C" (forall "D" (forall "R" (implies #{cprior} (implies #{gprior} #{gprior})))))))|
+    scoped_proof = """
+    (returns (with-aux #{scoped}
+      (forall-integer-intro "s0" (forall-integer-intro "i0"
+       (forall-intro "c0" (forall-intro "d0" (forall-intro "r0"
+        (intro (intro (hypothesis))))))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: scoped_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    outer_result = ~s|(returns "Erlang.shen_array_worker_symbolic" "outer" (#{v.("I")} #{v.("S")} #{v.("C")} #{v.("D")} #{v.("R")}) (ev-atom "true"))|
+    outer_prop = String.replace(composition, compose.(v.("I"), v.("S"), v.("C"), v.("D")), outer_result)
+    outer_proof = """
+    (returns (with-aux #{outer_prop}
+      (forall-integer-intro "s0" (forall-integer-intro "i0"
+       (forall-intro "c0" (forall-intro "d0" (forall-intro "r0"
+        (cases-integer-bound "s0" "1" (vacuous)
+         (intro (intro (intro (with-fact #{current_g} (hypothesis) (evaluate)))))))))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: outer_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
     comp_proof = """
     (returns (with-aux #{composition}
       (forall-integer-intro "s0" (forall-integer-intro "i0"
@@ -319,6 +353,9 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       (evaluate)))
     """
     reports = Lynx.verify(beam, [%{witness | proof: comp_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong_comp_proof = String.replace(comp_proof, ~s|"composed"|, ~s|"composed_wrong"|)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_comp_proof}], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
 
     base_law = fn name ->

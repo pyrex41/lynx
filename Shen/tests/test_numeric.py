@@ -325,6 +325,10 @@ class NumericPrimitiveTests(unittest.TestCase):
         slot = f'[ev-add {digit} [ev-int "1"]]'
         items = ' '.join(['[ev-atom "old"]'] * 16 + ['[ev-atom "last"]'])
         update = f'[ev-var [radix-tuple-update {slot} [{items}] [ev-atom "new"]]]'
+        self.assertEqual(self.expr(f'(sr.constructor-mismatch nil {update} [])').strip(), 'no')
+        self.assertEqual(self.expr(f'(sr.constructor-mismatch cons {update} [])').strip(), 'no')
+        self.assertEqual(self.expr(f'(sr.constructor-mismatch tuple {update} [])').strip(), 'unknown')
+        self.assertEqual(self.expr('(sr.constructor-mismatch nil [ev-var "untyped"] [])').strip(), 'unknown')
         self.assertEqual(
             self.expr(f'(st.builtin "Erlang.erlang" "element" [{slot} {update}] [])').strip(),
             '[ok [ev-atom new]]')

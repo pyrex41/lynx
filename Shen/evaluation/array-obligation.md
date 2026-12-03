@@ -189,8 +189,17 @@ facts from successful OTP execution, rather than assume canonical arrays.
 The bridge checks zero-depth constructor/getter composition for every
 nonempty leaf term and arbitrary index/default, splitting list and non-list
 cases. It separately checks that an empty leaf produces a 16-element default
-tuple; false alternatives are rejected. A proposed positive-depth scoped
-composition, with explicit successful constructor and getter premises at
-`S - 4`, still rejects. The stride-four joint induction and its link to the
-original `set` theorem remain open; the zero-depth proof does not assume that
-nonempty leaves are well-formed tuples.
+tuple; false alternatives are rejected. It now also checks a positive-depth
+step with explicit successful constructor and getter premises at `S - 4`,
+and rejects a getter mutation that changes the index. The proof checks the
+actual `get_leaf` call on an exact symbolic tuple update; it neither assumes
+the recursive returns nor treats the output shape as an axiom.
+
+The blocker was in `sr.constructor-mismatch`: it treated all `[ev-var ...]`
+terms as shape-unknown, even when `sr.shape` knew the term was a tuple. This
+prevented `get_leaf` from rejecting its leading `[]` pattern. The draft fixes
+that only when the known shape differs from the tested constructor; tests
+retain unknown behavior for untyped terms and for tuple patterns against an
+opaque tuple. Merge the `Shen/shen/runtime.shen` change with other shared
+runtime work. The stride-four joint induction and its link to the original
+`set` theorem remain open.

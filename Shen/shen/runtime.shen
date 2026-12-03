@@ -1226,9 +1226,11 @@
 
 (define sr.constructor-mismatch
   Constructor [ev-var Name] Context ->
-    (if (and (= (sr.refinement Name Context) nonlist)
-             (or (= Constructor nil) (= Constructor cons))) no
-        (if (= (sr.integer-status [ev-var Name] Context) yes) no unknown))
+    (let Shape (sr.shape [ev-var Name])
+      (if (and (not (= Shape unknown)) (not (= Constructor Shape))) no
+        (if (and (= (sr.refinement Name Context) nonlist)
+                 (or (= Constructor nil) (= Constructor cons))) no
+          (if (= (sr.integer-status [ev-var Name] Context) yes) no unknown))))
   _ Value Context ->
     (if (or (not (= (sr.shape Value) unknown))
             (= (sr.integer-status Value Context) yes)) no unknown))

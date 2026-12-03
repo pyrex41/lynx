@@ -32,3 +32,18 @@ its synchronous self-exit request. Fixture tests compare the captured guard and
 both closure entries with the expected fields. These checks still do not prove
 that the production parser or translator creates those Lean definitions, or
 that Shen's concurrent evaluator implements the Lean transition system.
+
+`ShenSelfKillReconstruct` adds a typed compositional syntax for the two child
+bodies, parent, receive clauses and expectation, plus syntax for the two
+dispatch entries. Its interpretation is proved equal to the frozen rendered
+program and table; the existing all-runs theorem therefore applies directly
+to the reconstructed syntax. A strict field classifier checks the modeled
+transported `exit` and guard nodes, and Lean proves mutations to
+`exit_signal` and `==` are rejected.
+
+This is still not end-to-end JSON reconstruction: only those two call nodes are
+classified; the surrounding syntax and entries are fixed Lean definitions,
+and their higher-order continuations are Lean functions. The captured-node
+checks are executable provenance checks, not a kernel-verified JSON parser.
+Shen's native evaluator, dispatcher, concurrent scheduler and checker are
+separate correspondence obligations. No production checker imports this audit.

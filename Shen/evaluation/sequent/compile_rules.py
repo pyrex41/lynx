@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Compile a deliberately small sequent-rule language to ordinary Shen.
 
-Derivations are [assume], [imp-intro Proof], and [and-intro Left Right].
-Formulae are [atom Symbol], [imp Formula Formula], [and Formula Formula].
+Derivations are hyp, [there Proof], [intro Proof], and [both Left Right].
+Formulae are integers, [implies Formula Formula], [and Formula Formula].
 The generated checker takes an explicit list of formulae, a goal and a proof.
 The compiler is an experimental untrusted frontend, not a soundness proof.
 """
@@ -12,11 +12,13 @@ import sys
 
 
 RULES = [
-    {"tag": "assume", "goal": "$G", "proofs": [],
-     "guard": ["member", "$G"], "premises": []},
-    {"tag": "imp-intro", "goal": ["imp", "$A", "$B"], "proofs": ["$P"],
+    {"tag": "hyp", "goal": "$G", "proofs": [],
+     "guard": ["head-is", "$G"], "premises": []},
+    {"tag": "there", "goal": "$G", "proofs": ["$P"],
+     "guard": ["nonempty"], "premises": [["tail", "$G", "$P"]]},
+    {"tag": "intro", "goal": ["implies", "$A", "$B"], "proofs": ["$P"],
      "guard": None, "premises": [[["extend", "$A"], "$B", "$P"]]},
-    {"tag": "and-intro", "goal": ["and", "$A", "$B"], "proofs": ["$L", "$R"],
+    {"tag": "both", "goal": ["and", "$A", "$B"], "proofs": ["$L", "$R"],
      "guard": None, "premises": [["same", "$A", "$L"], ["same", "$B", "$R"]]},
 ]
 
@@ -50,7 +52,7 @@ def compile_rules(rules):
                     raise ValueError("duplicate pattern variable")
                 bound.add(x)
                 return x[1:]
-            if isinstance(x, list) and len(x) == 3 and x[0] in ("imp", "and"):
+            if isinstance(x, list) and len(x) == 3 and x[0] in ("implies", "and"):
                 return "[" + x[0] + " " + pattern(x[1]) + " " + pattern(x[2]) + "]"
             raise ValueError("invalid goal pattern")
 
@@ -72,9 +74,12 @@ def compile_rules(rules):
         checks = []
         guard = rule["guard"]
         if guard is not None:
-            if not isinstance(guard, list) or len(guard) != 2 or guard[0] != "member":
+            if guard == ["nonempty"]:
+                checks.append("(cons? Context)")
+            elif isinstance(guard, list) and len(guard) == 2 and guard[0] == "head-is":
+                checks.append(f"(and (cons? Context) (= (hd Context) {formula_ref(guard[1])}))")
+            else:
                 raise ValueError("invalid guard")
-            checks.append(f"(element? {formula_ref(guard[1])} Context)")
         premises = rule["premises"]
         if not isinstance(premises, list):
             raise ValueError("invalid premises")
@@ -85,6 +90,8 @@ def compile_rules(rules):
             context, target, proof = premise
             if context == "same":
                 ctx = "Context"
+            elif context == "tail" and guard == ["nonempty"]:
+                ctx = "(tl Context)"
             elif isinstance(context, list) and len(context) == 2 and context[0] == "extend":
                 ctx = f"[{formula_ref(context[1])} | Context]"
             else:
@@ -92,34 +99,33 @@ def compile_rules(rules):
             if not isinstance(proof, str) or proof not in proof_set:
                 raise ValueError("unbound proof variable")
             used.append(proof)
-            checks.append(f"(seq.derives {ctx} {formula_ref(target)} {proof[1:]})")
+            checks.append(f"(seqgen.derives {ctx} {formula_ref(target)} {proof[1:]})")
         if sorted(used) != sorted(proofs):
             raise ValueError("each proof variable must be used exactly once")
         body = "true"
         for check in reversed(checks):
             body = f"(and {check} {body})"
-        cert = "[" + " ".join([tag] + [p[1:] for p in proofs]) + "]"
+        cert = "[" + " ".join([tag] + [p[1:] for p in proofs]) + "]" if proofs else tag
         clauses.append(f"  Context {goal_code} {cert} -> {body}")
     return """\\\\ Generated from a validated restricted rule table; no eval.
-(define seq.formula
-  [atom X] -> (symbol? X)
-  [imp A B] -> (and (seq.formula A) (seq.formula B))
-  [and A B] -> (and (seq.formula A) (seq.formula B))
-  _ -> false)
+(define seqgen.formula
+  [implies A B] -> (and (seqgen.formula A) (seqgen.formula B))
+  [and A B] -> (and (seqgen.formula A) (seqgen.formula B))
+  N -> (integer? N))
 
-(define seq.context
+(define seqgen.context
   [] -> true
-  [A | Rest] -> (and (seq.formula A) (seq.context Rest))
+  [A | Rest] -> (and (seqgen.formula A) (seqgen.context Rest))
   _ -> false)
 
-(define seq.derives
+(define seqgen.derives
 """ + "\n".join(clauses) + """
   _ _ _ -> false)
 
-(define seq.check
+(define seqgen.check
   Context Goal Proof ->
-    (and (seq.context Context)
-         (and (seq.formula Goal) (seq.derives Context Goal Proof))))
+    (and (seqgen.context Context)
+         (and (seqgen.formula Goal) (seqgen.derives Context Goal Proof))))
 """
 
 

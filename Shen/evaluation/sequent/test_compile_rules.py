@@ -13,27 +13,30 @@ class RuleCompilerTest(unittest.TestCase):
     def test_generated_source_is_static(self):
         code = compiler.compile_rules(compiler.RULES)
         self.assertNotIn("(eval", code)
-        self.assertIn("(seq.derives [A | Context] B P)", code)
+        self.assertIn("(seqgen.derives [A | Context] B P)", code)
 
     def test_bad_tables_rejected(self):
         variants = []
         rules = copy.deepcopy(compiler.RULES)
-        rules[1]["premises"][0][1] = "$Missing"
+        rules[2]["premises"][0][1] = "$Missing"
         variants.append(rules)
         rules = copy.deepcopy(compiler.RULES)
-        rules[1]["premises"][0][0] = ["extend", "$Missing"]
+        rules[2]["premises"][0][0] = ["extend", "$Missing"]
         variants.append(rules)
         rules = copy.deepcopy(compiler.RULES)
-        rules[2]["premises"].pop()
+        rules[3]["premises"].pop()
         variants.append(rules)
         rules = copy.deepcopy(compiler.RULES)
-        rules[1]["goal"] = ["imp", "$A", "$A"]
+        rules[2]["goal"] = ["implies", "$A", "$A"]
         variants.append(rules)
         rules = copy.deepcopy(compiler.RULES)
         rules[0]["tag"] = "assume) (eval"
         variants.append(rules)
         rules = copy.deepcopy(compiler.RULES)
         rules[0]["goal"] = "$Context"
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[1]["guard"] = None
         variants.append(rules)
         for rules in variants:
             with self.subTest(rules=rules), self.assertRaises(ValueError):

@@ -6,7 +6,8 @@ defmodule Lynx.ShenArrayParityTest do
   end
 
   @tag :tmp_dir
-  test "closed OTP array update law agrees with the host and rejects a false comparison", context do
+  test "closed OTP array update law agrees with the host and rejects a false comparison",
+       context do
     {module, beam} =
       compile_erlang!(
         """
@@ -43,7 +44,8 @@ defmodule Lynx.ShenArrayParityTest do
   end
 
   @tag :tmp_dir
-  test "the original partial-update contract reaches Shen but needs more than evaluation", context do
+  test "the original partial-update contract reaches Shen but needs more than evaluation",
+       context do
     {module, beam} =
       compile_erlang!(
         """
@@ -70,7 +72,9 @@ defmodule Lynx.ShenArrayParityTest do
              :code.load_binary(module, ~c"shen_array_contract_probe.erl", beam)
 
     law = %{
-      name: {:set_obeys_update_contract, [Lynx.var(:index), Lynx.var(:first), Lynx.var(:last), Lynx.var(:array)]},
+      name:
+        {:set_obeys_update_contract,
+         [Lynx.var(:index), Lynx.var(:first), Lynx.var(:last), Lynx.var(:array)]},
       requires: :can_set,
       ensures: :update_contract,
       proof: "(normalize)"
@@ -81,7 +85,10 @@ defmodule Lynx.ShenArrayParityTest do
     assert Enum.any?(reports, fn report ->
              Enum.any?(report.diagnostics, fn diagnostic ->
                diagnostic.severity == :error and
-                 String.contains?(diagnostic.message, "certificate does not prove the original Lynx theorem")
+                 String.contains?(
+                   diagnostic.message,
+                   "certificate does not prove the original Lynx theorem"
+                 )
              end)
            end),
            "the symbolic update contract unexpectedly verified with evaluation alone"

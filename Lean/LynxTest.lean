@@ -85,5 +85,6 @@ import Lynx.Shen.ShenSingleRootAllRuns
 import LynxTest.ShenSchedulerCompleteness
 import LynxTest.ShenSchedulerWalk
 import LynxTest.ShenKnownComparison
+import LynxTest.ShenTimerRange
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

@@ -10,21 +10,9 @@ defmodule Lynx.ShenSequenceOtpParityTest do
     {module, beam} = compile_sequence_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"sequence_probe", beam)
 
-    # These are concrete observations only. They intentionally make no claim
-    # about a symbolic sequence-loop invariant.
-    cases = [
-      {:ascending, [], true},
-      {:descending, [], true},
-      {:ascending_empty, [], true},
-      {:descending_empty, [], true},
-      {:zero_step, [], true},
-      {:wrong_direction, [], true},
-      {:non_integer_step, [], true}
-    ]
-
-    for {name, args, expected} <- cases do
-      native = apply(module, name, args)
-      assert native == expected, "native OTP #{name}: #{inspect(native)}"
+    for name <- ~w(ascending descending ascending_empty descending_empty
+                   zero_step wrong_direction non_integer_step)a do
+      assert apply(module, name, []), "native OTP #{name} did not return true"
 
       law = %{name: {name, []}, ensures: name, proof: "(returns (evaluate))"}
 
@@ -35,7 +23,8 @@ defmodule Lynx.ShenSequenceOtpParityTest do
           debug_dir: Path.join(context.tmp_dir, Atom.to_string(name))
         )
 
-      assert Enum.all?(reports, &(&1.status == :ok)), "#{name}: #{inspect(reports, pretty: true)}"
+      assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+             "#{name}: #{inspect(reports, pretty: true)}"
     end
   end
 

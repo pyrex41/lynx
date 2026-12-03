@@ -52,6 +52,25 @@ class SpawnCertificateTests(unittest.TestCase):
             law["proof"]["source"] = invalid
             self.assertEqual(self.verify(program)["status"], "rejected", invalid)
 
+    def test_spawn_guard_checks_the_same_program_even_when_vacuous(self):
+        program = self.request()
+        law = program["files"][2]["contents"][0]
+        guard = {
+            "kind": "def", "span": [], "name": "premise", "params": [], "purity": "pure",
+            "body": {"kind": "return", "span": [], "values": [
+                {"kind": "atom", "span": [], "value": "true"},
+            ]},
+        }
+        program["files"][0]["contents"].append(guard)
+        law["requires"] = {"name": "premise", "purity": "pure"}
+        self.assertEqual(self.verify(program)["status"], "verified")
+        law["proof"]["source"] = "(closed-root-vacuous)"
+        self.assertEqual(self.verify(program)["status"], "rejected")
+        guard["body"]["values"][0]["value"] = "false"
+        self.assertEqual(self.verify(program)["status"], "verified")
+        program["files"][1]["contents"][0]["entries"].clear()
+        self.assertEqual(self.verify(program)["status"], "rejected")
+
     def test_rejects_capture_dispatch_and_length_mutations(self):
         cases = [
             lambda p: p["files"][0]["contents"][0]["body"]["body"]

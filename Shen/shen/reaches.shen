@@ -170,7 +170,7 @@
 
 (define sk.spawn-law-declarations
   Field Certificates SourceModule LawModule Definitions [Table] [Law] ->
-    (let LawFields (sk.fields! Law ["kind" "name" "params" Field "proof" "span" "table"])
+    (let LawFields (sk.fields! Law ["kind" "name" "params" "requires" Field "proof" "span" "table"])
          Name (sr.get Law "name")
          Helper (sr.get Law Field)
          HelperFields (sk.fields! Helper ["name" "purity"])
@@ -187,11 +187,39 @@
          Locations (sk.require
            (sk.root-span-elements? Definitions)
            "invalid spawn source span")
-         Match (sk.require (sp.spawn-send? SourceModule HelperName Definitions Table)
+         Guarded (sk.spawn-guard (sr.get-or Law "requires" missing) HelperName Definitions)
+      (sk.spawn-law-program Field Certificates SourceModule LawModule Name HelperName Table Guarded))
+  _ _ _ _ _ _ _ -> (simple-error "expected a single spawn theorem and its dispatcher table"))
+
+(define sk.spawn-guard
+  missing _ Definitions -> [unguarded Definitions]
+  Helper Name Definitions ->
+    (let Fields (sk.fields! Helper ["name" "purity"])
+         GuardName (sr.get Helper "name")
+         Guard (sk.root-definition Definitions GuardName)
+         Root (sk.root-definition Definitions Name)
+      [(sk.root-guard-value Helper Root Guard) (sk.without-definition Guard Definitions)]))
+
+(define sk.without-definition
+  _ [] -> []
+  Definition [Definition | Rest] -> Rest
+  Definition [Other | Rest] -> [Other | (sk.without-definition Definition Rest)])
+
+(define sk.spawn-law-program
+  Field Certificates SourceModule LawModule Name HelperName Table [Guard Definitions] ->
+    (let Match (sk.require (sp.spawn-send? SourceModule HelperName Definitions Table)
                            "unsupported spawn/send program")
          Message (sd.atom (sp.message-pattern (sp.find-definition HelperName Definitions)))
-      (sk.spawn-law-result Field Certificates LawModule Name Message))
-  _ _ _ _ _ _ _ -> (simple-error "expected a single spawn theorem and its dispatcher table"))
+      (sk.spawn-guarded-result Field Certificates LawModule Name Message Guard)))
+
+(define sk.spawn-guarded-result
+  _ [[Module Name 0 [closed-root-vacuous]]] Module Name _ [found Atom] ->
+    (if (= Atom "true") (simple-error "closed spawn premise is true") [verified [[Module Name 0]]])
+  Field Certificates Module Name Message unguarded ->
+    (sk.spawn-law-result Field Certificates Module Name Message)
+  Field Certificates Module Name Message [found "true"] ->
+    (sk.spawn-law-result Field Certificates Module Name Message)
+  _ _ _ _ _ _ -> (simple-error "closed spawn premise is false or unsupported"))
 
 (define sk.spawn-law-result
   "ensures" [[Module Name 0 [spawn-send-all-runs]]] Module Name _ -> [verified [[Module Name 0]]]

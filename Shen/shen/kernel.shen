@@ -416,8 +416,8 @@
   none Expectation -> [Expectation]
   Requirement Expectation -> [Requirement Expectation])
 
-\\ Sequential laws are checked only by direct closed execution. In particular,
-\\ pure return facts and induction are not sound for stateful computations.
+\\ Sequential laws use closed evaluation or an exact stateful schema. Pure
+\\ return facts and induction do not carry over to computations with state.
 (define sk.rule
   Files Law Checked Refinements Context Proof ->
     (if (ss.effectful-files? Files)

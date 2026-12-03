@@ -315,9 +315,9 @@ its source modules and failed at its theorem; parser/setup rejection was not
 counted as semantic agreement. Four true arithmetic laws rejected by the
 original four-primitive backend now pass.
 
-The clean Debian arm64 build at `0ebf8f9` ran without Lean or Lake using the
+The clean Debian arm64 build at `e2fd7dd` ran without Lean or Lake using the
 default pins (OTP 27.3.4.1 and Elixir 1.18.4). The host verification suite
-passed 358 Python tests; the native suite passed 104 Python tests, along with
+passed 360 Python tests; the native suite passed 104 Python tests, along with
 the live frontend runs. Example skips identify laws or
 OTP/Elixir functions that the selected backend or runtime does not yet support.
 
@@ -369,7 +369,11 @@ all original Lynx laws. Open milestones include the general OTP sequence,
 zip/unzip, queue split, array update, and symbolic codec laws. The concurrency
 certificates cover specific closed programs. General process races, positive
 timer semantics, and an end-to-end proof linking the shipped checker to the
-runtime model remain open.
+runtime model remain open. The generated two-worker example has a Lean
+all-schedules proof and a separate Shen schedule audit; the Shen checker
+does not yet admit that law. On OTP 29, the original shuffle laws translate
+with their large literals intact but still require support for pure
+dispatching mutual groups.
 
 ## Trust boundary
 

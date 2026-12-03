@@ -133,9 +133,9 @@ call at `S - 4`, and the corresponding one-based `setelement`. It separately
 states `0 <= digit < 16` for integer `I` and positive integer `S`, and includes a
 wrong-child mutation. The radix range now checks symbolically, with its false
 `digit < 15` mutation rejected. `LynxTest/ShenRadixDigit.lean` proves the
-underlying signed mask bound against the runtime `band/2`. Both the generic
-worker step and its wrong-child mutation still reject normalization: the
-recursive call is not yet a checked induction premise.
+underlying signed mask bound against the runtime `band/2`. Plain normalization
+still rejects the generic worker step and wrong-child mutation; the later
+joint proof supplies the recursive returns as checked induction facts.
 
 The draft arithmetic change adds `integer-bsr` and `integer-band15` symbolic
 values in `Shen/shen/numeric.shen` and their integer classifications in
@@ -201,21 +201,23 @@ prevented `get_leaf` from rejecting its leading `[]` pattern. The draft fixes
 that only when the known shape differs from the tested constructor; tests
 retain unknown behavior for untyped terms and for tuple patterns against an
 opaque tuple. Merge the `Shen/shen/runtime.shen` change with other shared
-runtime work. The stride-four joint induction and its link to the original
-`set` theorem remain open.
+runtime work. Its link to the original `set` theorem remains open.
 
-The scoped return interface now has a checked stride identity for the actual
+The scoped return interface has a checked stride identity for the actual
 constructor worker: a return at `(k - 1) + (k - 1) + (k - 1) + (k - 1)`
 also holds at `(k + k + k + k) - 4`, for integer `k`. The `-3` mutation is
 rejected. The draft canonicalizes checked additive expressions by collecting
-literal offsets without rearranging other summands, and only matches a scoped
-return fact under that normalization when both argument lists are validated
-in scope. Untyped arguments and unequal offsets remain unmatched.
+literal offsets without rearranging other summands. The induction explicitly
+derives the equivalent predecessor facts with `normalize-return` before
+scoping them; runtime fact lookup remains exact.
 
-This is a checked arithmetic/return bridge, **not** the aligned joint
-induction. The latter still has to connect the constructor witness to the
-recursive getter result, preserve the nonempty-leaf base condition, and
-instantiate the positive-depth composition at every predecessor.
+The arithmetic/return bridge is now used in a checked aligned joint induction.
+For every nonnegative integer `k`, integer index `i`, nonempty term `c`, and
+default `d`, the actual translated OTP workers have one shared witness `h`:
+`set_leaf_1(i,4*k,c)` returns `h`, and `get_leaf(i,4*k,h,d)` returns `c`.
+The proof handles the nonempty base by splitting list and non-list terms, and
+uses the linked witness at `k - 1` as two scoped recursive return facts. It
+does not assume that `c` is a tuple. A wrong predecessor is rejected.
 
 The draft `deterministic-return` certificate rule addresses the witness
 alignment needed by that induction. It substitutes a bound witness only in a
@@ -227,5 +229,12 @@ it never rewrites assumptions or cached/scoped facts. The OTP worker probe
 checks this rule using two symbolic `set_leaf_1` witnesses and an actual
 `get_leaf` proposition, and rejects wrong-call, wrong-value, and circular
 witness mutations. This is a residual proof rule, not the completed joint
-induction; the predecessor witness and nonempty base still need to be wired
-into the stride-four proof.
+induction; the aligned joint proof uses a checked paired-evaluation rule
+instead. That rule evaluates the pure constructor and then the pure getter
+using the *same actual result* as its witness, checking both returns. It does
+not invent a term or assert either call terminates.
+
+The remaining obligation is to derive aligned depth and a suitable nonempty
+leaf from every successful original `set`, including fixed, growth, sparse,
+and malformed inputs, then connect the worker result to the unchanged update
+contract. The checked worker theorem alone does not establish that contract.

@@ -475,6 +475,11 @@
   Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
          (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))
+  Files Allowed Refinements Context Facts Goal [and-elim Left Right Proof Next] ->
+    (and (sj.proposition? Left)
+      (and (sj.proposition? Right)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts [and Left Right] Proof)
+          (sj.derive-scoped Files Allowed Refinements [Left Right | Context] Facts Goal Next))))
   Files Allowed Refinements Context Facts Goal [and-left Right Proof] ->
     (and (sj.proposition? Right)
       (sj.derive-scoped Files Allowed Refinements Context Facts [and Goal Right] Proof))
@@ -636,6 +641,21 @@
       (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
         (sj.success? (sr.eval-call-with-facts Files Module Call Args
           (sj.eval-context Refinements Context) 1000 Facts))))
+  Files Allowed Refinements Context Facts
+    [exists Name [and [returns M1 F1 Args1 [ev-var Name]] [returns M2 F2 Args2 Expected]]]
+    [exists-pair-evaluate] ->
+    (and (sj.name? Name)
+      (and (not (sj.occurs? Name [Args1 Refinements]))
+      (and (sj.allowed-call-checked? Files M1 F1 Args1 Allowed Refinements)
+        (and (st.pure-call! Files M1 F1 (length Args1) [] false)
+          (and (sj.allowed-return? Files M2 F2 Args2 Expected Allowed [[Name bound] | Refinements])
+            (and (st.pure-call! Files M2 F2 (length Args2) [] false)
+              (let NormalArgs (sj.normalize-values Args1 Refinements)
+                   EvalContext (sj.eval-context Refinements Context)
+                (and (not (sj.occurs? invalid-integer-expression NormalArgs))
+                  (sj.pair-evaluate
+                    (sr.eval-call-with-facts Files M1 F1 NormalArgs EvalContext 1000 Facts)
+                    Files M2 F2 Args2 Expected Name EvalContext Facts)))))))))
   Files Allowed Refinements Context Facts [exists-integer Name Body] [exists-integer-intro Value Proof] ->
     (and (sj.integer-witness? Value Refinements)
       (and (sj.capture-free? Name Value Body)
@@ -856,6 +876,14 @@
       (and (sj.derive-scoped Files [validated-calls] [] [] []
              (sj.substitute Variable [ev-int (sn.small-decimal N)] Goal) [evaluate-known])
            (sj.enumerate-byte Files Variable Goal (+ N 1)))))
+(define sj.pair-evaluate
+  [ok Value] Files Module Call Args Expected Name EvalContext Facts ->
+    (let NormalArgs (sj.normalize-values (sj.substitute Name Value Args) EvalContext)
+      (and (not (sj.occurs? invalid-integer-expression NormalArgs))
+        (sj.exact-return?
+          (sr.eval-call-with-facts Files Module Call NormalArgs EvalContext 1000 Facts)
+          (sj.substitute Name Value Expected) EvalContext)))
+  _ _ _ _ _ _ _ _ _ -> false)
 
 (define sj.exact-return?
   [ok Actual] Expected Context -> (sj.same-return-value? Actual Expected Context)

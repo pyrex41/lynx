@@ -86,7 +86,8 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
       shen_otp_array_workers:set_leaf_1(0, 0, true) =:= true andalso
       shen_otp_array_workers:get_leaf(0, 0, true, false) =:= true andalso
       positive(0, 1, true, false) andalso composed(0, 0, true, false) andalso
-      composed_wrong(0, 0, true, false) andalso outer(0, 4, true, false, true).
+      composed_wrong(0, 0, true, false) andalso outer(0, 4, true, false, true) andalso
+      nonempty(0, 0, true, false).
     positive(_, S, _, _) -> S > 0.
     outer(I, S, C, D, R) ->
       Slot = ((I bsr S) band 15) + 1,
@@ -328,6 +329,77 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     get = fn i, s, c, d, r ->
       ~s|(returns "#{worker}" "get_leaf" (#{i} #{s} #{c} #{d}) #{r})|
     end
+    ne = fn i, c, d ->
+      ~s|(returns "Erlang.shen_array_worker_symbolic" "nonempty" (#{i} (ev-int "0") #{c} #{d}) (ev-atom "true"))|
+    end
+    linked = fn k, i, c, d ->
+      dep = four.(k)
+      ~s|(exists "H" (and #{ret.(i, dep, c, v.("H"))} #{get.(i, dep, v.("H"), d, c)}))|
+    end
+    body = ~s|(forall-integer "I" (forall "C" (forall "D" (implies #{ne.(v.("I"), v.("C"), v.("D"))} #{linked.(v.("K"), v.("I"), v.("C"), v.("D"))}))))|
+    joint = ~s|(forall-nonnegative-integer "K" #{body})|
+    prev = ~s|(ev-add #{v.("k0")} (ev-int "-1"))|
+    pdep = four.(prev)
+    ih0 = String.replace(body, ~s|(ev-var "K")|, prev)
+    ih1 = ~s|(forall "C" (forall "D" (implies #{ne.(v.("i0"), v.("C"), v.("D"))} #{linked.(prev, v.("i0"), v.("C"), v.("D"))})))|
+    ih2 = ~s|(forall "D" (implies #{ne.(v.("i0"), v.("c0"), v.("D"))} #{linked.(prev, v.("i0"), v.("c0"), v.("D"))}))|
+    previous_link = linked.(prev, v.("i0"), v.("c0"), v.("d0"))
+    child_set = ret.(v.("i0"), pdep, v.("c0"), v.("hp"))
+    child_get = get.(v.("i0"), pdep, v.("hp"), v.("d0"), v.("c0"))
+    actual_depth = ~s|(ev-add #{v.("k0")} (ev-add #{v.("k0")} (ev-add #{v.("k0")} (ev-add #{v.("k0")} (ev-int "-4")))))|
+    actual_set = ret.(v.("i0"), actual_depth, v.("c0"), v.("hp"))
+    actual_get = get.(v.("i0"), actual_depth, v.("hp"), v.("d0"), v.("c0"))
+    joint_proof = """
+    (returns (with-aux #{joint}
+      (induct-nonnegative-integer "k0"
+        (forall-integer-intro "i0" (induct-list "head0" "tail0"
+          (forall-intro "d0" (vacuous))
+          (forall-intro "d0" (intro (exists-pair-evaluate)))
+          (forall-intro "d0" (intro (exists-pair-evaluate)))))
+        (forall-integer-intro "i0" (forall-intro "c0" (forall-intro "d0" (intro
+          (exists-elim #{previous_link} "hp"
+            (apply #{ne.(v.("i0"), v.("c0"), v.("d0"))}
+              (forall-elim #{ih2} #{v.("d0")}
+                (forall-elim #{ih1} #{v.("c0")}
+                  (forall-integer-elim #{ih0} #{v.("i0")}
+                    (use-induction-hypothesis #{prev}))))
+              (hypothesis))
+            (and-elim #{child_set} #{child_get} (hypothesis)
+              (with-fact #{actual_set} (normalize-return (hypothesis))
+                (with-fact #{actual_get} (normalize-return (hypothesis))
+                  (exists-pair-evaluate))))))))))
+      (evaluate)))
+    """
+    zero = ~s|(ev-int "0")|
+    concrete_link = linked.(zero, zero, ~s|(ev-atom "true")|, ~s|(ev-atom "false")|)
+    concrete_proof = ~s|(returns (with-aux (forall "unused" #{concrete_link}) (forall-intro "z0" (exists-pair-evaluate)) (evaluate)))|
+    reports = Lynx.verify(beam, [%{witness | proof: concrete_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    base_joint = ~s|(forall-integer "I" (forall "C" (forall "D" (implies #{ne.(v.("I"), v.("C"), v.("D"))} #{linked.(zero, v.("I"), v.("C"), v.("D"))}))))|
+    base_joint_proof = """
+    (returns (with-aux #{base_joint}
+      (forall-integer-intro "i0" (induct-list "head0" "tail0"
+        (forall-intro "d0" (vacuous))
+        (forall-intro "d0" (intro (exists-pair-evaluate)))
+        (forall-intro "d0" (intro (exists-pair-evaluate)))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: base_joint_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    reports = Lynx.verify(beam, [%{witness | proof: joint_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong_joint = String.replace(joint_proof, "(use-induction-hypothesis #{prev})",
+      ~s|(use-induction-hypothesis (ev-add (ev-var "k0") (ev-int "-2")))|)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_joint}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    correct_get = get.(v.("I"), four.(v.("K")), v.("H"), v.("D"), v.("C"))
+    wrong_get = get.(v.("I"), four.(v.("K")), v.("H"), v.("D"), v.("D"))
+    wrong_joint_statement = String.replace(joint, correct_get, wrong_get)
+    refute wrong_joint_statement == joint
+    wrong_joint_proof = String.replace(joint_proof, joint, wrong_joint_statement)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_joint_proof}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
     positive = fn i, s, c, d -> ~s|(returns "Erlang.shen_array_worker_symbolic" "positive" (#{i} #{s} #{c} #{d}) (ev-atom "true"))| end
     compose = fn i, s, c, d ->
       ~s|(returns "Erlang.shen_array_worker_symbolic" "composed" (#{i} #{s} #{c} #{d}) (ev-atom "true"))|

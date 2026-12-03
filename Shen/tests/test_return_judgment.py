@@ -77,6 +77,25 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check [] [] [implies {a} {b}] [intro [hypothesis]])', 'false')
         self.check(f'(sj.check [] [] {b} [apply {a} [hypothesis] [hypothesis]])', 'false')
 
+    def test_conjunction_projection_does_not_follow_a_builtin_shadow(self):
+        program = fixture()
+        source = program["files"][0]
+        source["module"] = "Erlang.erlang"
+        source["contents"] = [definition("is_integer", 1, {
+            "kind": "andalso",
+            "left": returned(atom("true")),
+            "right": remote("is_list", var(0), module="Erlang.erlang"),
+            "span": [],
+        })]
+        with tempfile.NamedTemporaryFile(mode="w") as data:
+            data.write(sexp(json_data(program)))
+            data.flush()
+            files = f'(sr.files (lj.decode-json (sd.read "{data.name}")))'
+            self.check(
+                f'(= (sr.andalso-path {files} "Erlang.erlang" "is_integer" '
+                '[[ev-int "1"]] ["right"]) missing)', 'true',
+            )
+
     def test_return_must_be_evaluated_and_exact(self):
         call = '"Erlang.erlang" "is_integer" [[ev-int 2]]'
         self.check(f'(sj.check [] [[returns {call} [ev-atom "true"]]] [returns {call} [ev-atom "true"]] [evaluate])', 'true')

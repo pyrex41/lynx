@@ -299,7 +299,7 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(program, proof)
 
         for change in ("group", "member", "missing_table", "source_dispatcher",
-                       "program_dispatcher", "effectful_callback"):
+                       "program_dispatcher", "effectful_member", "effectful_callback"):
             with self.subTest(change=change):
                 bad = copy.deepcopy(program)
                 group = bad["files"][0]["contents"][1]
@@ -313,8 +313,18 @@ class KernelBoundaryTests(unittest.TestCase):
                     bad["files"][0]["dispatcher_purity"] = "sequential"
                 elif change == "program_dispatcher":
                     bad["files"][2]["dispatcher_purity"] = "sequential"
-                else:
+                elif change == "effectful_member":
                     group["defs"][1]["body"] = dict(remote("put", atom("key"), integer(1)), purity="sequential")
+                else:
+                    source_file, _, table_file = bad["files"]
+                    update = dict(remote("put", atom("key"), var(0)), purity="sequential")
+                    source_file["contents"].append(dict(definition("update", 1, update),
+                                                        purity="sequential"))
+                    selected = table_file["contents"][0]["entries"][0]
+                    selected.pop("dispatches")
+                    selected["purity"] = "sequential"
+                    selected["body"] = dict(remote("update", var(0), module="Erlang.subject"),
+                                            purity="sequential")
                 self.rejected(bad, proof)
 
     def test_binary64_constants_preserve_exact_and_loose_equality(self):

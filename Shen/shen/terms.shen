@@ -2187,8 +2187,14 @@
 (define st.reverse-list
   [ev-nil] Tail _ -> [ok Tail]
   [ev-cons Head Rest] Tail Context -> (st.reverse-list-tail Rest [ev-cons Head Tail] Context)
-  [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list reverse is undecided")
+  [ev-var Name] Tail Context ->
+    (st.reverse-symbolic-fact
+      (sr.scoped-fact "Erlang.lists" "reverse" [[ev-var Name] Tail] Context) Name Context)
   _ _ _ -> [error "error" [ev-atom "badarg"]])
+
+(define st.reverse-symbolic-fact
+  [found Value] _ _ -> [ok Value]
+  _ Name Context -> (st.symbolic-list-error Name Context "symbolic list reverse is undecided"))
 
 \\ Only a checked, exact recursive call may rewrite the reverse step.
 (define st.reverse-list-tail
@@ -2295,8 +2301,13 @@
 (define st.list-append
   [ev-nil] Right _ -> [ok Right]
   [ev-cons H T] Right Context -> (st.list-append-step (st.list-append-tail T Right Context) H)
-  [ev-var Name] _ Context -> (st.symbolic-list-error Name Context "symbolic list append is undecided")
+  [ev-var Name] Right Context ->
+    (st.append-symbolic-fact
+      (sr.scoped-fact "Erlang.erlang" "++" [[ev-var Name] Right] Context) Name Context)
   _ _ _ -> [error "error" [ev-atom "badarg"]])
+(define st.append-symbolic-fact
+  [found Value] _ _ -> [ok Value]
+  _ Name Context -> (st.symbolic-list-error Name Context "symbolic list append is undecided"))
 \\ A proven exact return for this recursive tail call is a lexical rewrite.
 \\ The initial call still unfolds, even if a fact names that whole call.
 (define st.list-append-tail

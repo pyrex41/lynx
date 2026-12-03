@@ -12,6 +12,9 @@ import test_return_judgment as judgment
 import test_kernel as tk
 
 ROOT = Path(__file__).resolve().parents[2]
+LEAD_LENGTH_RULES = '[length-cons-tail Head Proof]' in (
+    ROOT / "Shen/shen/return_judgment.shen"
+).read_text()
 
 
 def data(value):
@@ -690,6 +693,318 @@ class OtpUnzipWorker(unittest.TestCase):
         false_result = ('[returns "Elixir.ListsProofsTest" "zip_unzip:ensures" '
                         '[[ev-nil]] [ev-atom "false"]]')
         self.check(f'(sj.check {mutated_fs} [validated-calls] {false_result} [evaluate-known])', 'true')
+
+    def test_original_unzip_zip_guard_implies_both_tail_proper(self):
+        request = json.loads((ROOT / "Shen/tests/fixtures/otp29_original_zip_laws.json").read_text())
+        fs = '[' + ' '.join(map(data, request["files"][:-1])) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        call = lambda name, args: (f'[returns "Elixir.ListsProofsTest" "{name}" '
+                                   f'[{" ".join(args)}] [ev-atom "true"]]')
+        left, right = cons(v("h1"), v("xs")), cons(v("h2"), v("ys"))
+        source = call("unzip_zip:requires", [left, right])
+        pleft, pright = call("proper_list", [left]), call("proper_list", [right])
+        xtail, ytail = call("proper_list", [v("xs")]), call("proper_list", [v("ys")])
+        proof_left = (f'[with-fact {pleft} [andalso-path ["left" "left"] {source} [hypothesis]] '
+                      f'[list-predicate-tail]]')
+        proof_right = (f'[with-fact {pright} [andalso-path ["left" "right"] {source} [hypothesis]] '
+                       f'[list-predicate-tail]]')
+        goal = f'[implies {source} [and {xtail} {ytail}]]'
+        proof = f'[intro [and-intro {proof_left} {proof_right}]]'
+        refs = '[["h1" bound] ["h2" bound] ["xs" bound] ["ys" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {proof})', 'true')
+        wrong = proof.replace('["left" "right"]', '["right" "left"]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {wrong})', 'false')
+        wrong = proof.replace('[andalso-path ["left" "right"]', '[andalso-path ["left" "left"]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {wrong})', 'false')
+        bad_provenance = proof.replace(f'{source} [hypothesis]]', f'{source} [evaluate-known]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {bad_provenance})', 'false')
+        changed = copy.deepcopy(request)
+        req = next(entry for file in changed["files"] for entry in file["contents"]
+                   if entry.get("name") == "unzip_zip:requires")
+        req["body"]["left"]["right"]["name"] = "pair_list"
+        changed_fs = '[' + ' '.join(map(data, changed["files"][:-1])) + ']'
+        self.check(f'(sj.check-context {changed_fs} [validated-calls] {refs} [] {goal} {proof})', 'false')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] '
+                   f'[implies {source} [and {xtail} {xtail}]] {proof})', 'false')
+        term = lambda p, q: f'[ev-tuple [{p} {q}]]'
+        zip3 = lambda a, b, out: (f'[returns "Erlang.lists" "zip" '
+                                  f'[{a} {b} [ev-atom "fail"]] {out}]')
+        recursive = zip3(v("xs"), v("ys"), v("pairs"))
+        whole = zip3(left, right, cons(term(v("h1"), v("h2")), v("pairs")))
+        paired_goal = f'[implies {source} [implies {recursive} [and {xtail} [and {ytail} {whole}]]]]'
+        paired_proof = (f'[intro [intro [and-intro {proof_left} [and-intro {proof_right} '
+                        f'[with-fact {recursive} [hypothesis] [evaluate-known]]]]]]')
+        paired_refs = '[["h1" bound] ["h2" bound] ["xs" bound] ["ys" bound] ["pairs" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {paired_refs} [] '
+                   f'{paired_goal} {paired_proof})', 'true')
+        swapped = paired_goal.replace(term(v("h1"), v("h2")), term(v("h2"), v("h1")))
+        self.assertNotEqual(swapped, paired_goal)
+        self.check(f'(sj.check-context {fs} [validated-calls] {paired_refs} [] '
+                   f'{swapped} {paired_proof})', 'false')
+
+    @unittest.skipUnless(LEAD_LENGTH_RULES,
+                         "requires lead's length-cons-tail and normalize rules")
+    def test_original_guard_factors_paired_zip_cons_with_equal_tail_lengths(self):
+        request = json.loads((ROOT / "Shen/tests/fixtures/otp29_original_zip_laws.json").read_text())
+        fs = '[' + ' '.join(map(data, request["files"][:-1])) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda h, t: f'[ev-cons {h} {t}]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        truth = '[ev-atom "true"]'
+        left, right = cons(v("h1"), v("xs")), cons(v("h2"), v("ys"))
+        guard = call("Elixir.ListsProofsTest", "unzip_zip:requires", [left, right], truth)
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], truth)
+        length = lambda x, n: call("Erlang.erlang", "length", [x], n)
+        zip3 = lambda x, y, out: call("Erlang.lists", "zip", [x, y, '[ev-atom "fail"]'], out)
+        rec = zip3(v("xs"), v("ys"), v("pairs"))
+        zipped = zip3(left, right, cons(f'[ev-tuple [{v("h1")} {v("h2")}]]', v("pairs")))
+        tail_guard = call("Elixir.ListsProofsTest", "unzip_zip:requires", [v("xs"), v("ys")], truth)
+        pleft = (f'[with-fact {proper(left)} [andalso-path ["left" "left"] {guard} [hypothesis]] '
+                 f'[list-predicate-tail]]')
+        pright = (f'[with-fact {proper(right)} [andalso-path ["left" "right"] {guard} [hypothesis]] '
+                  f'[list-predicate-tail]]')
+        result = (f'[exists-integer "tail_size" [and {proper(v("xs"))} [and {proper(v("ys"))} '
+                  f'[and {length(v("xs"), v("tail_size"))} '
+                  f'[and {length(v("ys"), v("tail_size"))} [and {tail_guard} {zipped}]]]]]]')
+        goal = f'[implies {guard} [implies {rec} {result}]]'
+        tail_size = '[ev-add [ev-var "shared_size"] [ev-int "-1"]]'
+        tail_guard_proof = (f'[with-list-length "xs" {tail_size} [length-cons-tail {v("h1")} [hypothesis]] '
+                            f'[with-list-length "ys" {tail_size} [length-cons-tail {v("h2")} [hypothesis]] '
+                            f'[with-fact {proper(v("xs"))} {pleft} [with-fact {proper(v("ys"))} '
+                            f'{pright} [evaluate-known]]]]]')
+        proof = (f'[intro [intro [with-equal-guard-lengths {guard} "shared_size" [hypothesis] '
+                 f'[exists-integer-intro {tail_size} [and-intro {pleft} [and-intro {pright} '
+                 f'[and-intro [length-cons-tail {v("h1")} [hypothesis]] '
+                 f'[and-intro [length-cons-tail {v("h2")} [hypothesis]] '
+                 f'[and-intro {tail_guard_proof} [with-fact {rec} [hypothesis] '
+                 f'[evaluate-known]]]]]]]]]]]')
+        refs = '[["h1" bound] ["h2" bound] ["xs" bound] ["ys" bound] ["pairs" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {proof})', 'true')
+        # Shape, purity, dispatcher, bind shadowing and equality are all part
+        # of the checked guard, not assumptions supplied by the certificate.
+        mutations = []
+        def changed():
+            new = copy.deepcopy(request)
+            return new, next(e for f in new["files"] for e in f["contents"]
+                             if e.get("name") == "unzip_zip:requires")
+        for kind in ("operator", "wrong-term", "shadow", "parameter-shadow", "swapped-equality",
+                     "wrong-dispatcher", "catch", "impure", "missing-bind", "malformed-body"):
+            new, entry = changed()
+            first = entry["body"]["right"]
+            second = first["body"]
+            if kind == "operator":
+                second["body"]["name"] = "=="
+            elif kind == "wrong-term":
+                second["computation"]["args"][0]["name"] = 0
+            elif kind == "shadow":
+                second["vars"][0]["name"] = first["vars"][0]["name"]
+            elif kind == "parameter-shadow":
+                first["vars"][0]["name"] = entry["params"][0]["name"]
+            elif kind == "swapped-equality":
+                second["body"]["args"].reverse()
+            elif kind == "wrong-dispatcher":
+                first["computation"]["module"] = "Erlang.lists"
+            elif kind == "catch":
+                entry["body"]["right"] = {"kind": "try", "body": first, "span": []}
+            elif kind == "impure":
+                entry["purity"] = "impure"
+            elif kind == "malformed-body":
+                entry["body"] = None
+            else:
+                del second["body"]
+            mutations.append(new)
+        for changed_request in mutations:
+            changed_fs = '[' + ' '.join(map(data, changed_request["files"][:-1])) + ']'
+            self.check(f'(sj.check-context {changed_fs} [validated-calls] {refs} [] {goal} {proof})', 'false')
+        shadow = copy.deepcopy(request)
+        shadow_definition = copy.deepcopy(next(
+            e for f in shadow["files"] for e in f["contents"] if e.get("name") == "unzip_zip:requires"
+        ))
+        shadow_definition["name"] = "=:="
+        shadow["files"].insert(-1, {"module": "Erlang.erlang", "contents": [shadow_definition]})
+        shadow_fs = '[' + ' '.join(map(data, shadow["files"][:-1])) + ']'
+        old = '"Elixir.ListsProofsTest" "unzip_zip:requires"'
+        new = '"Erlang.erlang" "=:="'
+        self.check(f'(sj.check-context {shadow_fs} [validated-calls] {refs} [] '
+                   f'{goal.replace(old, new)} {proof.replace(old, new)})', 'false')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} '
+                   f'{proof.replace(chr(34) + "shared_size" + chr(34), chr(34) + "xs" + chr(34))})', 'false')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} '
+                   f'{proof.replace("[ev-int " + chr(34) + "-1" + chr(34) + "]", "[ev-int " + chr(34) + "1" + chr(34) + "]")})', 'false')
+
+    @unittest.skipUnless(LEAD_LENGTH_RULES,
+                         "requires lead's length-cons-tail and normalize rules")
+    def test_original_unzip_zip_guarded_paired_induction(self):
+        request, body = self.paired_unzip_zip_certificate()
+        source = "(returns " + body.replace("[", "(").replace("]", ")") + ")\n"
+        self.assertEqual((ROOT / "Shen/proofs/otp29_unzip_zip.sexp").read_text(), source)
+        request["files"][-1]["contents"] = [
+            entry for entry in request["files"][-1]["contents"] if entry["name"] == "unzip_zip"
+        ]
+        request["files"][-1]["contents"][0]["proof"]["source"] = source
+        with tempfile.TemporaryDirectory(prefix="lynx-unzip-original-") as directory:
+            fixture = Path(directory) / "request.json"
+            fixture.write_text(json.dumps(request))
+            command = [str(ROOT / "Shen/bin/lynx-shen"), "fixture", str(fixture),
+                       "--out", str(Path(directory) / "evidence")]
+            if os.environ.get("LYNX_SHEN_CHECKER"):
+                command.extend(["--checker", os.environ["LYNX_SHEN_CHECKER"]])
+            run = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        kernel = tk.KernelBoundaryTests()
+        kernel.setUp()
+        try:
+            certificate = certificate_data(f'[returns {body}]')
+            kernel.verified(request, certificate)
+            mutated = copy.deepcopy(request)
+            ensures = next(entry for file in mutated["files"] for entry in file["contents"]
+                           if entry.get("name") == "unzip_zip:ensures")
+            equality = ensures["body"]["body"]["body"]
+            self.assertEqual(equality["name"], "=:=")
+            equality["name"] = "=/="
+            kernel.rejected(mutated, certificate)
+        finally:
+            kernel.tearDown()
+        mutant_files = '[' + ' '.join(map(data, mutated["files"][:-1])) + ']'
+        false_result = ('[returns "Elixir.ListsProofsTest" "unzip_zip:ensures" '
+                        '[[ev-nil] [ev-nil]] [ev-atom "false"]]')
+        self.check(f'(sj.check {mutant_files} [validated-calls] {false_result} [evaluate-known])', 'true')
+
+    def paired_unzip_zip_certificate(self):
+        request = json.loads((ROOT / "Shen/tests/fixtures/otp29_original_zip_laws.json").read_text())
+        fs = '[' + ' '.join(map(data, request["files"][:-1])) + ']'
+        _, _, _, bridge, bridge_proof = self.exact_projection_certificate()
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda h, t: f'[ev-cons {h} {t}]'
+        tup = lambda a, b: f'[ev-tuple [{a} {b}]]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        nil, truth, fail = '[ev-nil]', '[ev-atom "true"]', '[ev-atom "fail"]'
+        guard = lambda x, y: call("Elixir.ListsProofsTest", "unzip_zip:requires", [x, y], truth)
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], truth)
+        r1 = lambda x, out: call("Erlang.lists", "reverse", [x], out)
+        r2 = lambda x, acc, out: call("Erlang.lists", "reverse", [x, acc], out)
+        zip3 = lambda x, y, out: call("Erlang.lists", "zip", [x, y, fail], out)
+        unzip = lambda p, a, b, out: call("Erlang.lists", "unzip", [p, a, b], out)
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        implies = lambda p, q: f'[implies {p} {q}]'
+        both = lambda p, q: f'[and {p} {q}]'
+        contract = lambda x, y, p: all_("a", all_("b", all_("la", all_("lb",
+            implies(proper(v("a")), implies(proper(v("b")),
+                implies(r2(v("a"), x, v("la")), implies(r2(v("b"), y, v("lb")),
+                    unzip(p, v("a"), v("b"), tup(v("la"), v("lb")))))))))))
+        relation = lambda x, y: ex("p", both(zip3(x, y, v("p")), contract(x, y, v("p"))))
+        motive = lambda x, y: implies(guard(x, y), relation(x, y))
+        goal = all_("xs", all_("ys", motive(v("xs"), v("ys"))))
+
+        def use_bridge(arg, out):
+            return (f'[apply {r2(arg, nil, out)} [apply {proper(arg)} '
+                    f'[forall-elim-many {bridge} [{arg} {out}] [hypothesis]] [hypothesis]] [hypothesis]]')
+        a0, b0, la0, lb0 = map(v, ("a0", "b0", "la0", "lb0"))
+        base_contract = (f'[forall-intro "a0" [forall-intro "b0" [forall-intro "la0" [forall-intro "lb0" '
+                         f'[intro [intro [intro [intro [with-fact {r1(a0, la0)} {use_bridge(a0, la0)} '
+                         f'[with-fact {r1(b0, lb0)} {use_bridge(b0, lb0)} [evaluate-known]]]]]]]]]]]')
+        nilnil = f'[intro [exists-intro {nil} [and-intro [evaluate-known] {base_contract}]]]'
+
+        def length_mismatch(x, y, empty):
+            g = guard(x, y)
+            return (f'[intro [with-equal-guard-lengths {g} "size1" [hypothesis] '
+                    f'[length-empty-contradiction {v("size1")} [hypothesis]]]]')
+
+        nx = length_mismatch(nil, cons(v("hy"), v("ty")), nil)
+        cn = length_mismatch(cons(v("hx"), v("tx")), nil, nil)
+        bad_right = (f'[intro [apply {proper(v("y_case"))} [vacuous] '
+                     f'[andalso-path ["left" "right"] '
+                     f'{guard(cons(v("hx"), v("tx")), v("y_case"))} [hypothesis]]]]')
+
+        x, y = cons(v("hx"), v("tx")), cons(v("hy"), v("ty"))
+        tx, ty = v("tx"), v("ty")
+        source, tail_guard = guard(x, y), guard(tx, ty)
+        pl, pr = proper(x), proper(y)
+        ptx = (f'[with-fact {pl} [andalso-path ["left" "left"] {source} [hypothesis]] '
+               f'[list-predicate-tail]]')
+        pty = (f'[with-fact {pr} [andalso-path ["left" "right"] {source} [hypothesis]] '
+               f'[list-predicate-tail]]')
+        size = '[ev-add [ev-var "shared_size"] [ev-int "-1"]]'
+        get_tail_guard = (f'[with-equal-guard-lengths {source} "shared_size" [hypothesis] '
+                          f'[with-list-length "tx" {size} [length-cons-tail {v("hx")} [hypothesis]] '
+                          f'[with-list-length "ty" {size} [length-cons-tail {v("hy")} [hypothesis]] '
+                          f'[with-fact {proper(tx)} {ptx} [with-fact {proper(ty)} {pty} '
+                          f'[evaluate-known]]]]]]')
+        ih = all_("ys", motive(tx, v("ys")))
+        get_ih = (f'[apply {tail_guard} [forall-elim {ih} {ty} [hypothesis]] {get_tail_guard}]')
+        p = v("tail_pairs")
+        tail_zip = zip3(tx, ty, p)
+        tail_contract = contract(tx, ty, p)
+        output = cons(tup(v("hx"), v("hy")), p)
+        zip_proof = f'[with-fact {tail_zip} [and-left {tail_contract} [hypothesis]] [evaluate-known]]'
+        a, b, la, lb = map(v, ("a1", "b1", "la1", "lb1"))
+        aa, bb = cons(v("hx"), a), cons(v("hy"), b)
+        ra, rb = r2(a, x, la), r2(b, y, lb)
+        tail_contract_proof = f'[and-right {tail_zip} [hypothesis]]'
+        selected = f'[forall-elim-many {tail_contract} [{aa} {bb} {la} {lb}] {tail_contract_proof}]'
+        good_a = f'[with-fact {proper(a)} [hypothesis] [evaluate-known]]'
+        good_b = f'[with-fact {proper(b)} [hypothesis] [evaluate-known]]'
+        reverse_a = f'[with-fact {ra} [hypothesis] [evaluate-known]]'
+        reverse_b = f'[with-fact {rb} [hypothesis] [evaluate-known]]'
+        tail_unzip = unzip(p, aa, bb, tup(la, lb))
+        get_unzip = (f'[apply {r2(bb, ty, lb)} [apply {r2(aa, tx, la)} '
+                     f'[apply {proper(bb)} [apply {proper(aa)} {selected} {good_a}] {good_b}] '
+                     f'{reverse_a}] {reverse_b}]')
+        whole_contract = (f'[forall-intro "a1" [forall-intro "b1" [forall-intro "la1" [forall-intro "lb1" '
+                          f'[intro [intro [intro [intro [with-fact {tail_unzip} {get_unzip} '
+                          f'[evaluate-known]]]]]]]]]]')
+        conscons = (f'[intro [exists-elim {relation(tx, ty)} "tail_pairs" {get_ih} '
+                    f'[exists-intro {output} [and-intro {zip_proof} {whole_contract}]]]]')
+        inner_nil = f'[induct-list "hy" "ty" {nilnil} {nx} [vacuous]]'
+        inner_cons = (f'[forall-intro "ys_current" [forall-elim '
+                      f'{all_("y_case", motive(x, v("y_case")))} {v("ys_current")} '
+                      f'[induct-list "hy" "ty" {cn} {conscons} {bad_right}]]]')
+        induction = f'[induct-list "hx" "tx" {inner_nil} {inner_cons} [forall-intro "ys_other" [vacuous]]]'
+        proof = f'[with-aux {bridge} {bridge_proof} {induction}]'
+        self.check(f'(sj.check-context {fs} [validated-calls] [] [{bridge}] '
+                   f'{motive(nil, nil)} {nilnil})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["hy" bound] ["ty" bound]] [{bridge}] '
+                   f'{motive(nil, cons(v("hy"), v("ty")))} {nx})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["hx" bound] ["tx" bound]] [{bridge}] '
+                   f'{motive(cons(v("hx"), v("tx")), nil)} {cn})', 'true')
+        refs = '[["hx" bound] ["tx" bound] ["hy" bound] ["ty" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [{ih} {bridge}] '
+                   f'{motive(x, y)} {conscons})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] '
+                   f'[["hx" bound] ["tx" bound] ["y_case" nonlist]] [{bridge}] '
+                   f'{motive(x, v("y_case"))} {bad_right})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [] [{bridge}] '
+                   f'{all_("ys", motive(nil, v("ys")))} {inner_nil})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["hx" bound] ["tx" bound]] '
+                   f'[{ih} {bridge}] {all_("ys", motive(x, v("ys")))} {inner_cons})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["xs" nonlist]] [{bridge}] '
+                   f'{all_("ys", motive(v("xs"), v("ys")))} [forall-intro "ys_other" [vacuous]])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        orig_x, orig_y, witness = v("xs"), v("ys"), v("paired_result")
+        orig_guard = guard(orig_x, orig_y)
+        orig_relation = relation(orig_x, orig_y)
+        orig_zip3 = zip3(orig_x, orig_y, witness)
+        orig_contract = contract(orig_x, orig_y, witness)
+        zip2 = call("Erlang.lists", "zip", [orig_x, orig_y], witness)
+        orig_tuple = tup(orig_x, orig_y)
+        orig_unzip = unzip(witness, nil, nil, orig_tuple)
+        instantiate = (f'[forall-elim-many {orig_contract} [{nil} {nil} {orig_x} {orig_y}] '
+                       f'[and-right {orig_zip3} [hypothesis]]]')
+        obtain_unzip = (f'[apply {r2(nil, orig_y, orig_y)} [apply {r2(nil, orig_x, orig_x)} '
+                        f'[apply {proper(nil)} [apply {proper(nil)} {instantiate} [evaluate-known]] '
+                        f'[evaluate-known]] [evaluate-known]] [evaluate-known]]')
+        obtain_zip2 = f'[with-fact {orig_zip3} [and-left {orig_contract} [hypothesis]] [evaluate-known]]'
+        obtain_relation = (f'[apply {orig_guard} [forall-elim-many {goal} [{orig_x} {orig_y}] '
+                           f'[hypothesis]] [hypothesis]]')
+        original_body = (f'[with-aux {goal} {proof} [intro [exists-elim {orig_relation} "paired_result" '
+                         f'{obtain_relation} [with-fact {zip2} {obtain_zip2} '
+                         f'[with-fact {orig_unzip} {obtain_unzip} [evaluate-known]]]]]]')
+        original_ensures = call("Elixir.ListsProofsTest", "unzip_zip:ensures", [orig_x, orig_y], truth)
+        self.check(f'(sj.check-context {fs} [validated-calls] [["xs" bound] ["ys" bound]] [] '
+                   f'[implies {orig_guard} {original_ensures}] {original_body})', 'true')
+        return request, original_body
 
     def first_projection_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())

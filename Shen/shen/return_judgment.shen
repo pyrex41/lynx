@@ -621,6 +621,24 @@
     (and (sj.derive-scoped Files Allowed Refinements Context Facts
             [returns Module Name Args [ev-atom "true"]] Proof)
       (= Goal (sr.andalso-path Files Module Name Args Path)))
+  \\ A successful true guard with the exact checked length/length/strict-eq
+  \\ bind chain has a common nonnegative integer length. The witness, length
+  \\ facts and integer bound exist only while checking Next.
+  Files Allowed Refinements Context Facts Goal
+    [with-equal-guard-lengths [returns Module Name [Left Right] [ev-atom "true"]]
+      Fresh Proof Next] ->
+    (and (sj.name? Fresh)
+      (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts Goal Left Right Module Name]))
+        (and (sj.valid-values-in-scope? [Left Right] Refinements)
+          (and (sj.equal-length-guard? Files Module Name)
+            (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                   [returns Module Name [Left Right] [ev-atom "true"]] Proof)
+              (let L [returns "Erlang.erlang" "length" [Left] [ev-var Fresh]]
+                   R [returns "Erlang.erlang" "length" [Right] [ev-var Fresh]]
+                   Lower (if (or (sj.cons-value? Left) (sj.cons-value? Right)) "1" "0")
+                (sj.derive-scoped Files Allowed
+                  [[integer-bound Fresh Lower at-least] [Fresh integer] | Refinements]
+                  [L R | Context] [L R | Facts] Goal Next)))))))
   Files Allowed Refinements Context Facts Goal [with-fact Fact Proof Body] ->
     (and (sj.return? Fact)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)
@@ -1438,6 +1456,84 @@
 
 \\ A direct same-module call with exactly the original variables forwards
 \\ successful returns unchanged. No evaluation of extra expressions occurs.
+(define sj.cons-value?
+  [ev-cons _ _] -> true
+  _ -> false)
+
+(define sj.equal-length-guard?
+  Files Module Name ->
+    (if (and (not (sr.runtime-builtin? Module Name 2))
+             (sr.has-def? Files Module Name 2))
+      (let Definition (sr.lookup-def Files Module Name 2)
+           Params (sj.guard-array (sj.guard-get Definition "params"))
+           Body (sj.guard-get Definition "body")
+        (and (= (sr.get-or Definition "purity" missing) "pure")
+          (and (= (length Params) 2)
+            (and (= (sj.guard-get Body "kind") "andalso")
+              (sj.equal-length-chain? (sj.guard-get Body "right") (hd Params) (hd (tl Params)))))))
+      false))
+
+(define sj.equal-length-chain?
+  First LeftParam RightParam ->
+    (if (= (sj.guard-get First "kind") "bind")
+      (let FirstVars (sj.guard-array (sj.guard-get First "vars"))
+           FirstCall (sj.guard-get First "computation")
+           Second (sj.guard-get First "body")
+        (if (and (= (length FirstVars) 1) (= (sj.guard-get Second "kind") "bind"))
+          (let SecondVars (sj.guard-array (sj.guard-get Second "vars"))
+               SecondCall (sj.guard-get Second "computation")
+               Equality (sj.guard-get Second "body")
+            (if (= (length SecondVars) 1)
+              (let FirstName (sj.guard-var-name (hd FirstVars))
+                   SecondName (sj.guard-var-name (hd SecondVars))
+                   LeftName (sj.guard-var-name LeftParam)
+                   RightName (sj.guard-var-name RightParam)
+                   EqualArgs (sj.guard-array (sj.guard-get Equality "args"))
+                (and (not (element? missing [FirstName SecondName LeftName RightName]))
+                  (and (not (= LeftName RightName))
+                  (and (not (= FirstName SecondName))
+                    (and (not (element? FirstName [LeftName RightName]))
+                      (and (not (element? SecondName [LeftName RightName]))
+                        (and (sj.exact-length-call? FirstCall LeftParam)
+                          (and (sj.exact-length-call? SecondCall RightParam)
+                            (and (= (sj.guard-get Equality "kind") "remote_call")
+                              (and (= (sj.guard-get Equality "module") "Erlang.erlang")
+                                (and (= (sj.guard-get Equality "name") "=:=")
+                                  (and (= (length EqualArgs) 2)
+                                    (and (= (sj.guard-var-name (hd EqualArgs)) FirstName)
+                                         (= (sj.guard-var-name (hd (tl EqualArgs))) SecondName))))))))))))))
+              false))
+          false))
+      false))
+
+(define sj.exact-length-call?
+  Node Param ->
+    (let Args (sj.guard-array (sj.guard-get Node "args"))
+      (and (= (sj.guard-get Node "kind") "remote_call")
+        (and (= (sj.guard-get Node "module") "Erlang.erlang")
+          (and (= (sj.guard-get Node "name") "length")
+            (and (= (length Args) 1)
+              (= (sj.guard-var-name (hd Args)) (sj.guard-var-name Param))))))))
+
+(define sj.guard-get
+  [jo Entries] Key -> (sr.entry Key Entries missing)
+  _ _ -> missing)
+(define sj.guard-array
+  [ja Items] -> (if (sj.list? Items) Items [])
+  _ -> [])
+(define sj.guard-var-name
+  Node ->
+    (if (= (sj.guard-get Node "kind") "var")
+      (sj.guard-valid-var-name (sj.guard-get Node "name"))
+      missing))
+(define sj.guard-valid-var-name
+  [ji Digits] ->
+    (if (and (string? Digits)
+          (and (not (= Digits ""))
+            (and (sr.digits? Digits) (= Digits (sr.canonical-int Digits)))))
+      [ji Digits] missing)
+  Name -> (if (and (string? Name) (not (= Name ""))) Name missing))
+
 (define sj.local-forward?
   Files Module Source Target Arity ->
     (if (and (not (sr.runtime-builtin? Module Source Arity))

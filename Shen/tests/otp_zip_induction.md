@@ -187,7 +187,38 @@ original two-law group (so Elixir retains the private helper), selects only
 the existing translation API as a proof dependency. It does not modify the
 law, its guard, the shared frontend, or the peer law. With `ZIP_MUTATE=1` the
 script changes equality to inequality in scratch source; both host and native
-reject that false mutation. The fixed-input `unzip_zip/2` law remains unproved.
+reject that false mutation. The fixed-input `unzip_zip/2` law is addressed by
+the paired certificate below.
+
+For the remaining law, `andalso-path` projects a direct variable-argument
+call through an explicitly checked path in nested `andalso` syntax. Every
+operand on that path must have returned true if the original guard returned
+true; the rule requires a proof of that exact guard return. Against the
+original translated `unzip_zip:requires/2`, a checked paired-cons step now
+recovers both proper-list tail facts and proves the exact `zip/3` cons result
+from a checked recursive worker return. Wrong paths, an unproved source,
+changed guard calls, and a swapped pair are rejected.
+
+`with-equal-guard-lengths` checks the exact original guard's two sequential
+length binds and strict equality, including their dispatchers, arguments,
+fresh non-shadowing binder names and source purity. Given a checked true
+return, it introduces a scoped common nonnegative integer length and the two
+length facts; a syntactic cons also gives a positive lower bound. It rejects
+builtin-shadowed source definitions, wrong calls or arguments, changed
+operators, shadowing, catch wrappers and malformed binds. The rule is trusted
+checker code and requires independent review.
+
+Using this rule with lead HEAD `6e221990`'s existing `length-cons-tail`,
+`andalso-path`, `with-list-length` and integer normalization, the complete
+paired induction checks: both tails have the same length `n - 1`, satisfy the
+unchanged original guard, and the zipped result has the exact generalized
+unzip accumulator contract. `Shen/proofs/otp29_unzip_zip.sexp` then proves the
+original fixed-input `unzip_zip/2` law. In an isolated copy of that lead HEAD
+with only the new guard rule added, both host and native checkers accepted the
+scoped original fixture and a fresh OTP 29 translation via
+`Shen/scripts/verify_original_unzip_zip.exs`; both rejected the false
+equality-to-inequality mutation. The lead-rule-dependent tests automatically
+skip on older checkers rather than duplicate those existing rules.
 
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause

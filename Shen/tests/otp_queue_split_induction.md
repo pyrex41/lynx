@@ -8,19 +8,20 @@ and the list-length inversion rule establishes the recursive precondition.
 The empty and non-list cases are closed from the checked length fact.
 The proof rejects a worker mutation that drops the moved element.
 
-This is **not** yet the queue split partition law: existence of a result does
-not say that the result contains all the input elements in the right order.
-The remaining invariant must relate both output queues to the input using
-the actual `queue:to_list`, append, and reverse workers, while tracking the
-length of the unconsumed suffix. The rear worker needs the symmetric invariant;
-the `split/2` caller must then select the appropriate worker using its
-front-length and rear-length arithmetic. No such decomposition theorem is
-claimed by the totality test.
+Totality alone is **not** the queue split partition law: existence of a result
+does not say that the result contains all the input elements in the right order.
 
-The ordered successor step is now checked separately: given recursive facts
-for prefix length, `++`, `lists:reverse/2`, and the translated worker, it
-derives the corresponding facts for a cons prefix and the exact output tuple.
-The step rejects dropped and swapped output shapes. It still needs to be
-connected to an induction whose existential witnesses include the moved
-prefix, remaining suffix, and reversed accumulator; checking the step alone
-does not establish that such witnesses exist for every input.
+`test_queue_split_decomposition.py` now connects that step to structural
+induction over the front, generalizing the nonnegative index, spare length,
+rear, and accumulators. If `length(front) = index + spare`, it constructs
+`prefix`, `suffix`, and `rev` satisfying all of:
+
+* `length(prefix) = index` and `length(suffix) = spare`;
+* `prefix ++ suffix = front`;
+* `lists:reverse(prefix, acc) = rev`; and
+* the actual front worker returns `{{rev, front2}, {rear1, suffix}}`.
+
+The checker rejects a reversed decomposition goal and worker mutations
+that drop or swap the moved element. This remains a front-worker theorem,
+not yet a proof of the public `queue:split/2` partition law: the rear-worker
+invariant and the caller's length arithmetic are still needed.

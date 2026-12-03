@@ -20,8 +20,8 @@ defmodule Lynx.Case do
   Shen certificates; the `requires:` and `expects:` expressions remain ordinary
   Elixir predicates. Compile with `LYNX_BACKEND=shen` to skip the Lean build.
   This backend verifies from scratch and saves request/verdict evidence below
-  `tmp/<test module>/<group>/`. The Lean-specific settings below apply to the
-  default backend.
+  `tmp/<test module>/<group>/`. Set `LYNX_DEBUG=shen` to print its verification
+  reports. The Lean-specific settings below apply to the default backend.
 
   Set `LYNX_DEBUG=lean` to print each translated module's reported
   verification time in milliseconds, status, and whether it was cached,
@@ -1039,12 +1039,24 @@ defmodule Lynx.Case do
     # Cached modules are not elaborated, so exports always verify from scratch.
     cache = backend == :lean and export == [] and System.get_env("LYNX_CACHE") != "0"
 
+    debug_mode = System.get_env("LYNX_DEBUG", "")
+
     debug =
-      case System.get_env("LYNX_DEBUG", "") do
-        "" -> []
-        "lean" -> [debug: :lean]
-        "olean" -> [debug: :olean]
-        other -> raise ArgumentError, "LYNX_DEBUG must be lean or olean, got: #{inspect(other)}"
+      case {backend, debug_mode} do
+        {_, ""} ->
+          []
+
+        {:lean, "lean"} ->
+          [debug: :lean]
+
+        {:lean, "olean"} ->
+          [debug: :olean]
+
+        {:shen, "shen"} ->
+          []
+
+        _ ->
+          raise ArgumentError, "invalid LYNX_DEBUG setting for #{backend}: #{inspect(debug_mode)}"
       end
 
     # The runner writes the translated sources here when a law fails, or always when debugging.
@@ -1086,7 +1098,7 @@ defmodule Lynx.Case do
           Lynx.Shen.verify!(@shen_dir, files, debug_dir: dir, cache: false)
       end
 
-    if debug != [] do
+    if debug_mode != "" do
       for report <- reports do
         prefix =
           case report.status do
@@ -1106,7 +1118,10 @@ defmodule Lynx.Case do
         end
       end
 
-      IO.puts("Translated .lean files written to #{dir}")
+      artifact =
+        if backend == :shen, do: "Shen verification evidence", else: "Translated .lean files"
+
+      IO.puts("#{artifact} written to #{dir}")
     end
 
     # Cached reports keep their warnings, so they are printed on every run.

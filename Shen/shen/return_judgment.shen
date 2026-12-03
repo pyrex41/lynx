@@ -885,11 +885,32 @@
     (sj.normalized-numeric
       (sn.numeric "*" [(sj.normalize-value Left Refinements) (sj.normalize-value Right Refinements)] Refinements))
   [ev-add Left Right] Refinements ->
-    (sn.add-normal (sj.normalize-summand Left Refinements)
-                   (sj.normalize-summand Right Refinements))
+    (let Normal (sn.add-normal (sj.normalize-summand Left Refinements)
+                               (sj.normalize-summand Right Refinements))
+      (sj.collect-offsets Normal))
   [ev-cons Head Tail] Refinements ->
     [ev-cons (sj.normalize-value Head Refinements) (sj.normalize-value Tail Refinements)]
   Value _ -> Value)
+
+\\ Move exact integer literals to the end of a sum without reordering
+\\ its unknown summands. The input contains only resolved integer additions.
+(define sj.collect-offsets
+  Expression ->
+    (sj.collect-offsets-loop [Expression] [] "0"))
+
+(define sj.collect-offsets-loop
+  [] Terms Offset -> (sj.fold-sum Terms [ev-int Offset])
+  [[ev-add Left Right] | More] Terms Offset ->
+    (sj.collect-offsets-loop [Left Right | More] Terms Offset)
+  [[ev-int Digits] | More] Terms Offset ->
+    (sj.collect-offsets-loop More Terms (sn.add-signed Offset Digits))
+  [Term | More] Terms Offset ->
+    (sj.collect-offsets-loop More [Term | Terms] Offset))
+
+(define sj.fold-sum
+  [] Sum -> Sum
+  [Term | More] [ev-int "0"] -> (sj.fold-sum More Term)
+  [Term | More] Sum -> (sj.fold-sum More [ev-add Term Sum]))
 
 (define sj.normalized-numeric
   [ok Value] -> Value
@@ -930,9 +951,12 @@
   _ _ _ _ _ [] -> false
   Module Name Args Value Refinements [[returns Module Name FromArgs FromValue] | More] ->
     (or (and (sj.valid-values-in-scope? FromArgs Refinements)
-          (and (sj.valid-value-in-scope? FromValue Refinements)
-            (and (= (sj.normalize-values Args Refinements) (sj.normalize-values FromArgs Refinements))
-                 (= (sj.normalize-value Value Refinements) (sj.normalize-value FromValue Refinements)))))
+           (and (sj.valid-value-in-scope? FromValue Refinements)
+             (let NormalArgs (sj.normalize-values Args Refinements)
+                  NormalValue (sj.normalize-value Value Refinements)
+               (and (not (sj.occurs? invalid-integer-expression [NormalArgs NormalValue]))
+                 (and (= NormalArgs (sj.normalize-values FromArgs Refinements))
+                      (= NormalValue (sj.normalize-value FromValue Refinements)))))))
         (sj.normalized-hypothesis? Module Name Args Value Refinements More))
   Module Name Args Value Refinements [_ | More] ->
     (sj.normalized-hypothesis? Module Name Args Value Refinements More))

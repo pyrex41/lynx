@@ -306,6 +306,25 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     reports = Lynx.verify(beam, [%{witness | proof: wrong_induction}], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
 
+    four = fn x -> ~s|(ev-add #{x} (ev-add #{x} (ev-add #{x} #{x})))| end
+    previous = ~s|(ev-add #{v.("K")} (ev-int "-1"))|
+    left_depth = four.(previous)
+    right_depth = ~s|(ev-add #{four.(v.("K"))} (ev-int "-4"))|
+    prior_stride = ret.(v.("I"), left_depth, v.("C"), v.("R"))
+    next_stride = ret.(v.("I"), right_depth, v.("C"), v.("R"))
+    stride = ~s|(forall-integer "K" (forall-integer "I" (forall "C" (forall "R" (implies #{prior_stride} #{next_stride})))))|
+    stride_proof = """
+    (returns (with-aux #{stride}
+      (forall-integer-intro "k0" (forall-integer-intro "i0"
+       (forall-intro "c0" (forall-intro "r0" (intro (normalize-return (hypothesis)))))))
+      (evaluate)))
+    """
+    reports = Lynx.verify(beam, [%{witness | proof: stride_proof}], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong_stride = String.replace(stride_proof, ~s|(ev-int "-4")|, ~s|(ev-int "-3")|)
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_stride}], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
     get = fn i, s, c, d, r ->
       ~s|(returns "#{worker}" "get_leaf" (#{i} #{s} #{c} #{d}) #{r})|
     end

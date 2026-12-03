@@ -429,6 +429,14 @@
   \\ A successful Erlang length of a cons proves its tail is proper and has
   \\ exactly one fewer element. The premise is itself checked, not supplied by
   \\ the certificate as an unchecked runtime assumption.
+  \\ A successful length of a cons cannot be less than one.
+  Files Allowed Refinements Context Facts Goal [length-cons-below-one Head Tail Size Proof] ->
+    (and (sj.valid-value-in-scope? Head Refinements)
+      (and (sj.valid-value-in-scope? Tail Refinements)
+        (and (sj.integer-witness? Size Refinements)
+          (and (= (sn.integer-expression-cut (sj.normalize-value Size Refinements) "1" Refinements) below)
+            (sj.derive-scoped Files Allowed Refinements Context Facts
+              [returns "Erlang.erlang" "length" [[ev-cons Head Tail]] Size] Proof)))))
   Files Allowed Refinements Context Facts
     [returns "Erlang.erlang" "length" [Tail] [ev-add Size [ev-int "-1"]]]
     [length-cons-tail Head Proof] ->

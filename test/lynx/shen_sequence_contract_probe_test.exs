@@ -6,6 +6,66 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "unbounded sequence prefix carries the exact following nth value", context do
+    {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
+    refute apply(module, :suffix_wrong, [2, :actual, []])
+    n = ~s|(ev-var "n")|
+    v = ~s|(ev-var "v")|
+    tail = ~s|(ev-var "tail")|
+    zero = ~s|(ev-int "0")|
+    nil_term = "(ev-nil)"
+    prefix = ~s|(ev-var "prefix_result")|
+    result = ~s|(ev-var "appended_result")|
+    sinv = seq_length_invariant()
+    seq_ex = seq_length_exists(n, nil_term, zero)
+    seq_ih = ~s|(forall-elim-many #{sinv} (#{n} #{nil_term} #{zero}) (hypothesis))|
+    loop = seq_loop_returns(n, n, nil_term, prefix)
+    len = length_return(prefix, ~s|(ev-add #{n} #{zero})|)
+    suffix_inv = suffix_invariant()
+    obs = suffix_observation(prefix, v, tail, n)
+    obs_ih = ~s|(forall-elim-many #{suffix_inv} (#{prefix} #{v} #{tail} #{n}) (hypothesis))|
+    append = ~s|(returns "Erlang.erlang" "++" (#{prefix} (ev-cons #{v} #{tail})) #{result})|
+    nth = ~s|(returns "Erlang.lists" "nth" ((ev-add #{n} (ev-int "1")) #{result}) #{v})|
+    nth_worker = ~s|(returns "Erlang.lists" "nth_1" ((ev-add #{n} (ev-int "1")) #{result}) #{v})|
+    nth_pair = ~s|(and #{nth} #{nth_worker})|
+    body = ~s|(returns (intro (with-aux #{sinv} #{seq_length_induction(sinv)}
+      (with-aux #{suffix_inv} #{suffix_induction()}
+        (exists-elim #{seq_ex} "prefix_result"
+          (apply #{length_return(nil_term, zero)} #{seq_ih} (evaluate-known))
+          (with-fact #{loop} (and-left #{len} (hypothesis))
+            (with-list-length "prefix_result" #{n}
+              (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+              (exists-elim #{obs} "appended_result"
+                (apply #{length_return(prefix, n)} #{obs_ih} (evaluate-known))
+                (with-fact #{append} (and-left #{nth_pair} (hypothesis))
+                  (with-fact #{nth} (and-left #{nth_worker} (and-right #{append} (hypothesis)))
+                    (evaluate)))))))))))|
+    proof = ~s|(cases-integer "n" (cases-integer-bound "n" "1" (vacuous) #{body}) (vacuous))|
+    law = %{name: {:suffix_value, [Lynx.var(:n), Lynx.var(:v), Lynx.var(:tail)]},
+      requires: :suffix_requires, ensures: :suffix_value, proof: proof}
+    check = fn candidate, name ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, name))
+    end
+    reports = check.(law, "suffix-value")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | name: {:suffix_wrong, [Lynx.var(:n), Lynx.var(:v), Lynx.var(:tail)]},
+      ensures: :suffix_wrong}
+    assert Enum.any?(check.(wrong, "suffix-wrong"), &(&1.status == :error))
+    shifted = %{law | proof: String.replace(proof, ~s|(ev-add (ev-var "n") (ev-int "-1"))|,
+      ~s|(ev-add (ev-var "n") (ev-int "1"))|)}
+    assert Enum.any?(check.(shifted, "suffix-wrong-shift"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof, ~s|(forall-intro "v"|,
+      ~s|(forall-intro "h"|)}
+    assert Enum.any?(check.(captured, "suffix-captured"), &(&1.status == :error))
+    fake_cons = %{law | proof: String.replace(proof,
+      ~s|(length-cons-below-one (ev-var "h") (ev-var "t") (ev-var "n")|,
+      ~s|(length-cons-below-one (ev-var "h") (ev-var "t") (ev-int "2")|)}
+    assert Enum.any?(check.(fake_cons, "suffix-fake-cons"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "unbounded symbolic index has a checked OTP nth witness", context do
     {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
@@ -513,6 +573,65 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp length_return(value, size),
     do: ~s|(returns "Erlang.erlang" "length" (#{value}) #{size})|
+
+  defp suffix_observation(prefix, value, suffix, size) do
+    result = ~s|(ev-var "result")|
+    ~s|(exists "result" (and
+      (returns "Erlang.erlang" "++" (#{prefix} (ev-cons #{value} #{suffix})) #{result})
+      (and (returns "Erlang.lists" "nth" ((ev-add #{size} (ev-int "1")) #{result}) #{value})
+           (returns "Erlang.lists" "nth_1" ((ev-add #{size} (ev-int "1")) #{result}) #{value}))))|
+  end
+
+  defp suffix_invariant do
+    prefix = ~s|(ev-var "prefix")|
+    value = ~s|(ev-var "value")|
+    suffix = ~s|(ev-var "suffix")|
+    size = ~s|(ev-var "size")|
+    ~s|(forall "prefix" (forall "value" (forall "suffix" (forall-nonnegative-integer "size"
+      (implies #{length_return(prefix, size)} #{suffix_observation(prefix, value, suffix, size)})))))|
+  end
+
+  defp suffix_induction do
+    v = ~s|(ev-var "v")|
+    rest = ~s|(ev-var "rest")|
+    h = ~s|(ev-var "h")|
+    t = ~s|(ev-var "t")|
+    n = ~s|(ev-var "n")|
+    prev = ~s|(ev-add #{n} (ev-int "-1"))|
+    appended = ~s|(ev-var "appended")|
+    cell = ~s|(ev-cons #{v} #{rest})|
+    append_ret = ~s|(returns "Erlang.erlang" "++" (#{t} #{cell}) #{appended})|
+    nth_ret = ~s|(returns "Erlang.lists" "nth" ((ev-add #{prev} (ev-int "1")) #{appended}) #{v})|
+    nth_worker = ~s|(returns "Erlang.lists" "nth_1" ((ev-add #{prev} (ev-int "1")) #{appended}) #{v})|
+    nth_pair = ~s|(and #{nth_ret} #{nth_worker})|
+    ih = ~s|(forall-elim-many
+      (forall "value" (forall "suffix" (forall-nonnegative-integer "size"
+        (implies #{length_return(t, ~s|(ev-var "size")|)}
+          #{suffix_observation(t, ~s|(ev-var "value")|, ~s|(ev-var "suffix")|, ~s|(ev-var "size")|)}))))
+      (#{v} #{rest} #{prev}) (hypothesis))|
+    tail_len = length_return(t, prev)
+    recurse = ~s|(exists-elim #{suffix_observation(t, v, rest, prev)} "appended"
+      (apply #{tail_len} #{ih} (length-cons-tail #{h} (normalize-return (hypothesis))))
+      (with-fact #{append_ret} (and-left #{nth_pair} (hypothesis))
+        (with-fact #{nth_worker} (and-right #{nth_ret} (and-right #{append_ret} (hypothesis)))
+          (exists-intro (ev-cons #{h} #{appended})
+            (and-intro (normalize-return (evaluate-known))
+              (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))))))|
+    intro = fn body ->
+      ~s|(forall-intro "v" (forall-intro "rest"
+        (forall-nonnegative-integer-intro "n" (intro #{body}))))|
+    end
+    nil_base = ~s|(exists-intro #{cell}
+      (and-intro (normalize-return (evaluate-known))
+        (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known)))))|
+    nil_proof = intro.(~s|(cases-integer-bound "n" "1" #{nil_base}
+      (length-empty-contradiction #{n} (hypothesis)))|)
+    cons_proof = intro.(~s|(cases-integer-bound "n" "1"
+      (length-cons-below-one #{h} #{t} #{n} (hypothesis))
+      #{recurse})|)
+    other = intro.(~s|(length-nonlist-contradiction "prefix" #{n} (hypothesis))|)
+    ~s|(induct-list "h" "t" #{nil_proof} #{cons_proof} #{other})|
+  end
 
   defp nth_exists(xs, i) do
     ~s|(exists "value" (and
@@ -1026,7 +1145,15 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                empty_negative_requires/2, opposite_empty/2, opposite_wrong/2,
                relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
                relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
-               nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2]).
+               nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2, nth_witness_different/2,
+               suffix_requires/3, suffix_value/3, suffix_wrong/3]).
+      suffix_requires(N, _, _) -> is_integer(N) andalso N >= 1.
+      suffix_value(N, V, Tail) ->
+        Prefix = lists:seq(1, N, 1),
+        lists:nth(N + 1, lists:append(Prefix, [V | Tail])) =:= V.
+      suffix_wrong(N, V, Tail) ->
+        Prefix = lists:seq(1, N, 1),
+        lists:nth(N, lists:append(Prefix, [V | Tail])) =:= V.
       nth_witness_requires(I, Spare) ->
         is_integer(I) andalso I >= 0 andalso is_integer(Spare) andalso Spare >= 0.
       nth_witness(I, Spare) ->

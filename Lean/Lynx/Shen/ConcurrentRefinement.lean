@@ -544,6 +544,33 @@ public theorem self_exit_request_and_handle (state : State) (id : Lynx.PID) (rea
   · simp [State.request, nontrapping]
   · simp [State.handle, State.exitSignal, nontrapping]
 
+/-- The asynchronous self-signal flag never enters the synchronous wait, even
+for `kill` or a nontrapping sender. Its signal is consequently not marked as
+the synchronous self-exit special case. -/
+public theorem self_signal_request (state : State) (id : Lynx.PID) (reason : Lynx.Term)
+    (next : Lynx.Term → Lynx.Result Lynx.Term) :
+    state.request id next (.exit id reason false) =
+      .reply (.atom "true") (state.send id id (.exit reason false false)) := by
+  simp [State.request]
+
+/-- The task step exposes the distinction to the scheduler: `exit/2` waits
+for delivery, whereas `exit_signal/2` can execute its continuation. -/
+public theorem self_exit_task_flag (state : State) (id : Lynx.PID) (reason : Lynx.Term)
+    (next : Lynx.Term → Lynx.Result Lynx.Term)
+    (finish : Except Lynx.Exception Lynx.Term → Option (Except Lynx.Exception Lynx.Term))
+    (nontrapping : (state.process id).trapExit = false) :
+    let synchronous := Lynx.Result.request (.exit id reason true) next
+    let asynchronous := Lynx.Result.request (.exit id reason false) next
+    (Task.mk synchronous finish none).own state id =
+      [{ event := .request id (.exit id reason true) none
+         state := state.send id id (.exit reason false true)
+         tasks := [(id, ⟨synchronous, finish, some (.exit, next)⟩)] }] ∧
+    (Task.mk asynchronous finish none).own state id =
+      [{ event := .request id (.exit id reason false) (some (.atom "true"))
+         state := state.send id id (.exit reason false false)
+         tasks := [(id, ⟨next (.atom "true"), finish, none⟩)] }] := by
+  simp [Task.own, State.request, nontrapping]
+
 /-- The exit signal is appended after the ordinary messages already queued
 for the single live root. -/
 public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (reason : Lynx.Term) :
@@ -552,6 +579,17 @@ public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (
         queue := (record queue mailbox).queue ++ [⟨[], .exit reason false true⟩] } := by
   simp [State.send, State.enqueue, State.process, State.record, State.set,
     insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq, state, record]
+
+/-- On a concrete live record, synchronous self-exit appends after any earlier
+signals, rather than replacing or jumping ahead of the existing queue. -/
+public theorem self_exit_queued_after (queue : List Entry) (reason : Lynx.Term) :
+    let id : Lynx.PID := []
+    let record : ProcessState := { queue := queue }
+    let state : State := { processes := [(id, record)] }
+    ((state.send id id (.exit reason false true)).process id).queue =
+      queue ++ [⟨id, .exit reason false true⟩] := by
+  simp [State.send, State.enqueue, State.process, State.record, State.set,
+    insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq]
 
 /-- While a synchronous self-exit waits, neither the continuation nor a choice
 can run. Once its signal reaches the head, a nontrapping process ends rather

@@ -50,6 +50,9 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.receive_zero_step
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_request_and_handle
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_queued
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_queued_after
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_signal_request
+  LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_task_flag
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_waiting_fatal
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.self_exit_waiting_older_message
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ConcurrentRefinement.send_to_inactive

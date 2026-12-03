@@ -168,7 +168,8 @@ result. Live tests compare the entire request sent to Shen against direct
 The admitted values are variables, exact integer literals, atoms, nil, cons,
 tuples and maps. Patterns include these constructors, wildcards and aliases;
 map-pattern keys must currently be closed values. Declarations include ordinary
-pure `def`, non-dispatching pure `mutual` groups and `theorem` nodes. Computations
+pure `def`, pure `mutual` groups and `theorem` nodes. Dispatching mutual
+groups require a validated `apply` dispatcher and pure call closure. Computations
 use single-value returns/binds, direct calls, ordered matches, supported pure
 exceptions and the control forms above. Symbolic parameters continue to denote
 all Erlang terms even when a particular constructor is not admitted as a literal.
@@ -372,8 +373,8 @@ timer semantics, and an end-to-end proof linking the shipped checker to the
 runtime model remain open. The generated two-worker example has a Lean
 all-schedules proof and a separate Shen schedule audit; the Shen checker
 does not yet admit that law. On OTP 29, the original shuffle laws translate
-with their large literals intact but still require support for pure
-dispatching mutual groups.
+with their large literals intact; the parameterized shuffle laws still
+need certificates for their dispatcher-dependent return judgments.
 
 ## Trust boundary
 

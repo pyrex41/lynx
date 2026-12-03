@@ -632,7 +632,12 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(program, node("apply-returns-checked", [],
                                    [["Erlang.subject", "ensures", 0]], node("evaluate")))
         self.rejected(program, node("apply-returns-checked", [],
-                                  [["Erlang.erlang", "apply", 2]], node("evaluate")))
+                                   [["Erlang.erlang", "apply", 2]], node("evaluate")))
+        unused_impure = copy.deepcopy(program)
+        entries = unused_impure["files"][-1]["contents"][0]["entries"]
+        entries.append({**entries[0], "name": "unused", "purity": "sequential",
+                        "body": returned(atom("true"))})
+        self.rejected(unused_impure, returns)
         false_target = copy.deepcopy(program)
         target = next(item for item in false_target["files"][0]["contents"]
                       if item.get("name") == "target_helper")

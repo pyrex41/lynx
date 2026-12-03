@@ -28,6 +28,25 @@ defmodule Lynx.ShenSequenceOtpParityTest do
     end
   end
 
+  @tag :tmp_dir
+  test "translated nonunit-step sequence preserves a negative first element", context do
+    {module, beam} = compile_sequence_probe(context.tmp_dir)
+    {:module, ^module} = :code.load_binary(module, ~c"sequence_probe", beam)
+    assert apply(module, :negative_nonunit_first, [])
+
+    reports =
+      Lynx.verify(beam, [
+        %{name: {:negative_nonunit_first, []}, ensures: :negative_nonunit_first, proof: "(returns (evaluate))"}
+      ],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "negative-nonunit-first")
+      )
+
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+           inspect(reports, pretty: true)
+  end
+
   defp compile_sequence_probe(directory) do
     path = Path.join(directory, "shen_sequence_otp_parity_probe.erl")
 
@@ -36,11 +55,13 @@ defmodule Lynx.ShenSequenceOtpParityTest do
       """
       -module(shen_sequence_otp_parity_probe).
       -export([ascending/0, descending/0, ascending_empty/0, descending_empty/0,
-               zero_step/0, wrong_direction/0, non_integer_step/0]).
+               zero_step/0, wrong_direction/0, non_integer_step/0,
+               negative_nonunit_first/0]).
       ascending() -> lists:seq(1, 4, 1) =:= [1, 2, 3, 4].
       descending() -> lists:seq(4, 1, -1) =:= [4, 3, 2, 1].
       ascending_empty() -> lists:seq(1, 0) =:= [].
       descending_empty() -> lists:seq(0, -1) =:= [].
+      negative_nonunit_first() -> lists:nth(1, lists:seq(-3, 1, 2)) =:= -3.
       zero_step() ->
         try lists:seq(1, 4, 0) of _ -> false
         catch error:badarg -> true end.

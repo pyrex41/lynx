@@ -1262,6 +1262,7 @@
 (define sr.andalso-operand
   Files Module Name Args Side ->
     (if (and (element? Side ["left" "right"])
+             (not (sr.runtime-builtin? Module Name (length Args)))
              (sr.has-def? Files Module Name (length Args)))
       (let Definition (sr.lookup-def Files Module Name (length Args))
            Body (sr.get Definition "body")
@@ -1271,7 +1272,8 @@
 
 (define sr.andalso-path
   Files Module Name Args Path ->
-    (if (sr.has-def? Files Module Name (length Args))
+    (if (and (not (sr.runtime-builtin? Module Name (length Args)))
+             (sr.has-def? Files Module Name (length Args)))
       (let Definition (sr.lookup-def Files Module Name (length Args))
            Params (sr.array (sr.get Definition "params"))
            Env (sr.environment Params Args)

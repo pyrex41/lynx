@@ -1,8 +1,11 @@
 """Checks for nonpositive quantification and scoped negative induction."""
-from test_return_judgment import ReturnJudgmentTests
+import unittest
+import test_return_judgment
 
 
-class NegativeInductionTests(ReturnJudgmentTests):
+class NegativeInductionTests(unittest.TestCase):
+    check = test_return_judgment.ReturnJudgmentTests.check
+
     def test_nonpositive_witnesses_and_bounds(self):
         for value, expected in [('"0"', "true"), ('"-2"', "true"),
                                 ('"1"', "false"), ('"-0"', "false")]:

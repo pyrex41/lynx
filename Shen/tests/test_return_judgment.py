@@ -218,10 +218,10 @@ class ReturnJudgmentTests(unittest.TestCase):
         same = '[ev-add [ev-var "p"] [ev-add [ev-var "w"] [ev-int "1"]]]'
         different = '[ev-add [ev-var "p"] [ev-add [ev-var "w"] [ev-int "2"]]]'
         typed = '[["p" integer] ["w" integer]]'
-        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} {typed} {typed})', 'true')
-        self.check(f'(sj.normalized-integer-return? [ok {actual}] {different} {typed} {typed})', 'false')
-        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} [] [])', 'false')
-        self.check(f'(sj.normalized-integer-return? [blocked "x"] {same} {typed} {typed})', 'false')
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} {typed})', 'true')
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {different} {typed})', 'false')
+        self.check(f'(sj.normalized-integer-return? [ok {actual}] {same} [])', 'false')
+        self.check(f'(sj.normalized-integer-return? [blocked "x"] {same} {typed})', 'false')
 
     def test_integer_order_cancellation_checks_types_and_offset(self):
         comparison = ('(sn.numeric ">=" [[ev-add [ev-var "x"] [ev-add [ev-var "z"] [ev-int "-1"]]] '

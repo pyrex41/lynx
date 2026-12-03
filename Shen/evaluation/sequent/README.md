@@ -1,4 +1,20 @@
-# Sequent grammar diagnostic experiment
+# Shen sequent certificate experiment
+
+This experiment uses Shen's `datatype` rules on the host and checks explicit
+derivation trees with generated ordinary Shen code in the native image.
+Production law verification still uses the existing checker.
+
+- [Native capability probes](native-capability.md) explain why the pinned
+  Yggdrasil build retains Shen-YACC but cannot directly ship the custom
+  `datatype` typechecking path under the existing eval-free guards.
+- [Generated checker reproduction](compile_rules_notes.md) runs the combined
+  Shen-YACC parser and derivation checker on host and native, and compares the
+  overlapping rules with the host typechecker on 234 closed goal/proof pairs.
+- [Lean model](../../../Lean/LynxTest/ShenSequentFragment.lean) proves that a
+  finite checker accepts exactly the derivations of its modeled rules. It
+  does not verify the Shen generator or the compiled executable.
+
+## Parser diagnostics
 
 `cases.json` is a standalone malformed-input corpus for comparing the current
 inert parser with the actual Shen-YACC grammar/parser. It covers unknown

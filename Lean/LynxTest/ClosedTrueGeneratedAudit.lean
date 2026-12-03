@@ -1,6 +1,7 @@
 import LynxTest.ProofAudit
 import LynxTest.Fixtures.ClosedTrueGenerated
 import LynxTest.ClosedReachesBinding
+import Lynx.Shen.RootElapsed
 
 /-! This checks the real frontend output against the denotation used by the
 closed binding's existing replay proof. It does not identify the mutated JSON
@@ -36,9 +37,16 @@ theorem generated_reaches (dispatch : Lynx.Dispatcher) (inner : dispatch.inner �
   rw [generated_result dispatch inner]
   exact LynxTest.ClosedReachesBinding.decoded_reaches
 
+theorem generated_expects (dispatch : Lynx.Dispatcher) (inner : dispatch.inner ≠ none) :
+    Lynx.concurrent (Erlang.lynx_closed_true_generated.«run/0» dispatch)
+      (.ok (.atom "true")) := by
+  rw [generated_result dispatch inner]
+  exact Lynx.Shen.RootElapsed.matching_concurrent "true" "true"
+
 end LynxTest.ClosedTrueGeneratedAudit
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ClosedTrueGeneratedAudit
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ClosedTrueGeneratedAudit.generated_result
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ClosedTrueGeneratedAudit.generated_reaches
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ClosedTrueGeneratedAudit.generated_expects

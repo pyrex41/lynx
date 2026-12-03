@@ -72,6 +72,7 @@ import LynxTest.ShenBytePatternBridge
 import LynxTest.ShenAffineBounds
 import LynxTest.ShenOtpZip
 import LynxTest.ShenZipCoordinated
+import LynxTest.ShenReverseAccumulator
 import LynxTest.ShenFloatBounds
 import LynxTest.ShenBitstringCases
 import LynxTest.ShenTupleCases
@@ -113,6 +114,7 @@ import LynxTest.ShenTwoProcess
 import LynxTest.ShenSelfKillSchedule
 import LynxTest.ShenGeneratedSelfKill
 import LynxTest.ShenWorkersOriginal
+import LynxTest.TwoWorkerMailboxAudit
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding

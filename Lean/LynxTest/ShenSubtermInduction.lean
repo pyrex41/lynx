@@ -90,9 +90,19 @@ private theorem integerRelationShift (left right offset : Int) :
     (left + offset < right + offset ↔ left < right) ∧
       (right + offset ≤ left + offset ↔ right ≤ left) := by omega
 
+private theorem andAlso_true_inv (left right : Except Exception Term)
+    (success : Lynx.Except.andAlso left right false = .ok Term.true) :
+    left = .ok Term.true ∧ right = .ok Term.true := by
+  cases left with
+  | error e => simp at success
+  | ok value =>
+    cases value <;> simp [Lynx.Except.andAlso, Term.true] at success ⊢
+    split at success <;> simp_all
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
+  LynxTest.ProofAudit.checkDeclaration ``andAlso_true_inv
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

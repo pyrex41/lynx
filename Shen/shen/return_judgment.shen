@@ -437,6 +437,16 @@
                 [FactLessEqual | Facts] Goal ProofLessEqual)
           (sj.derive-scoped Files Allowed Refinements Context
             [FactGreater | Facts] Goal ProofGreater))))
+  \\ Erlang's non-exact inequality is total and returns a boolean for every
+  \\ pair of values. Both branches are checked; the values must be in scope.
+  Files Allowed Refinements Context Facts Goal
+    [cases-erlang-inequality Left Right ProofEqual ProofUnequal] ->
+    (let Args [Left Right]
+      (and (sj.valid-values-in-scope? Args Refinements)
+        (and (sj.derive-scoped Files Allowed Refinements Context
+               [[returns "Erlang.erlang" "/=" Args [ev-atom "false"]] | Facts] Goal ProofEqual)
+             (sj.derive-scoped Files Allowed Refinements Context
+               [[returns "Erlang.erlang" "/=" Args [ev-atom "true"]] | Facts] Goal ProofUnequal))))
   Files Allowed Refinements Context Facts [implies [returns Module Call Args [ev-atom "true"]] _] [vacuous] ->
     (and (sj.allowed-return? Files Module Call Args [ev-atom "true"] Allowed Refinements)
       (sr.definitely-not-true? (sr.eval-call-with-facts Files Module Call Args Refinements 1000 Facts)
@@ -807,6 +817,13 @@
   Files Proposition Scope -> (sj.valid-proposition-typed? Files Proposition Scope []))
 
 (define sj.valid-proposition-value?
+  [ev-var [integer-negation Value]] Scope Integers ->
+    (and (sj.integer-witness? Value (sj.integer-bindings Integers))
+         (sj.valid-proposition-value? Value Scope Integers))
+  [ev-var [integer-product Left Right]] Scope Integers ->
+    (and (sj.integer-witness? [ev-mul Left Right] (sj.integer-bindings Integers))
+      (and (sj.valid-proposition-value? Left Scope Integers)
+           (sj.valid-proposition-value? Right Scope Integers)))
   [ev-neg Value] Scope Integers ->
     (and (sj.integer-witness? Value (sj.integer-bindings Integers))
          (sj.valid-proposition-value? Value Scope Integers))
@@ -915,6 +932,9 @@
       (and (sr.decimal? Digits)
         (and (= Digits (sr.canonical-int Digits))
           (not (= (sn.compare-int Digits "0") lt)))))
+  [ev-var [integer-negation Value]] Refinements ->
+    (and (sj.integer-witness? Value Refinements)
+      (= (sn.integer-expression-cut Value "1" Refinements) below))
   [ev-var Name] Refinements ->
     (and (= (sr.integer-status [ev-var Name] Refinements) yes)
       (or (= (sr.refinement Name Refinements) nonnegative-integer)

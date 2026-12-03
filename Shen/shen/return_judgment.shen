@@ -1296,8 +1296,10 @@
 \\ successful returns unchanged. No evaluation of extra expressions occurs.
 (define sj.local-forward?
   Files Module Source Target Arity ->
-    (if (and (sr.has-def? Files Module Source Arity)
-             (sr.has-def? Files Module Target Arity))
+    (if (and (not (sr.runtime-builtin? Module Source Arity))
+          (and (not (sr.runtime-builtin? Module Target Arity))
+            (and (sr.has-def? Files Module Source Arity)
+                 (sr.has-def? Files Module Target Arity))))
       (let Definition (sr.lookup-def Files Module Source Arity)
            TargetDefinition (sr.lookup-def Files Module Target Arity)
            Params (sr.array (sr.get Definition "params"))

@@ -87,6 +87,11 @@ expected Shen verdicts. `alias-cases.json` and `mutual-cases.json` contain the
 supplemental cases as complete, inspectable inputs. The Lean and Shen corpus
 runners write incremental JSON reports so an interrupted run can be inspected.
 
+At `f989343`, Lean 4.36.0 and both Shen/JIT 0.13 builds agreed on all 358
+cases in `corpus/combined-cases.json`. Each accepted the same 206 cases.
+The corpus measures agreement on its fixed inputs; the live original
+laws and the concurrent schedule audits run separately.
+
 ## Compare current backends
 
 The 20-round benchmark compares Shen/JIT 0.13 host execution, the same Shen

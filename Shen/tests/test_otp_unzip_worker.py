@@ -511,6 +511,72 @@ class OtpUnzipWorker(unittest.TestCase):
         self.check(f'(sj.check {fs} [validated-calls] {actual} [evaluate-known])', 'true')
         self.check(f'(sj.check {fs} [validated-calls] {mutated} [evaluate-known])', 'false')
 
+    def test_reverse_append_composition_with_arbitrary_rest_and_accumulator(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        fs = '[' + ' '.join(map(data, files)) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        proper = lambda xs: (f'[returns "Elixir.ListsProofsTest" "proper_list" '
+                             f'[{xs}] [ev-atom "true"]]')
+        append = lambda xs, ys, out: f'[returns "Erlang.erlang" "++" [{xs} {ys}] {out}]'
+        reverse = lambda xs, acc, out: f'[returns "Erlang.lists" "reverse" [{xs} {acc}] {out}]'
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        impl = lambda p, q: f'[implies {p} {q}]'
+        and_ = lambda p, q: f'[and {p} {q}]'
+        comp = lambda rest, mid, whole, acc: all_("result", impl(
+            reverse(rest, mid, v("result")), reverse(whole, acc, v("result"))))
+        relation = lambda prefix, rest, acc: ex("whole", ex("mid", and_(
+            append(prefix, rest, v("whole")),
+            and_(reverse(prefix, acc, v("mid")), comp(rest, v("mid"), v("whole"), acc)))))
+        generalized = lambda prefix: all_("rest", all_("acc",
+            relation(prefix, v("rest"), v("acc"))))
+        motive = lambda prefix: impl(proper(prefix), generalized(prefix))
+        goal = all_("prefix", motive(v("prefix")))
+
+        base = ('[intro [forall-intro "rest0" [forall-intro "acc0" '
+                f'[exists-intro {v("rest0")} [exists-intro {v("acc0")} '
+                '[and-intro [evaluate-known] [and-intro [evaluate-known] '
+                '[forall-intro "result0" [intro [hypothesis]]]]]]]]]]')
+        tail, rest, acc = v("tail"), v("rest1"), v("acc1")
+        shifted = cons(v("head"), acc)
+        tail_relation = relation(tail, rest, shifted)
+        specialize = (f'[forall-elim-many {generalized(tail)} [{rest} {shifted}] '
+                      f'[apply {proper(tail)} [hypothesis] [list-predicate-tail]]]')
+        tail_append = append(tail, rest, v("whole1"))
+        tail_reverse = reverse(tail, shifted, v("mid1"))
+        tail_comp = comp(rest, v("mid1"), v("whole1"), shifted)
+        tail_inner = and_(tail_reverse, tail_comp)
+        after_whole = ex("mid", and_(tail_append,
+            and_(reverse(tail, shifted, v("mid")), comp(rest, v("mid"), v("whole1"), shifted))))
+        get_append = f'[and-left {tail_inner} [hypothesis]]'
+        get_reverse = f'[and-left {tail_comp} [and-right {tail_append} [hypothesis]]]'
+        get_comp = f'[and-right {tail_reverse} [and-right {tail_append} [hypothesis]]]'
+        suffix_return = reverse(rest, v("mid1"), v("result1"))
+        whole_tail_return = reverse(v("whole1"), shifted, v("result1"))
+        obtain_return = (f'[apply {suffix_return} '
+                         f'[forall-elim {tail_comp} {v("result1")} {get_comp}] [hypothesis]]')
+        last = (f'[forall-intro "result1" [intro [with-fact {whole_tail_return} '
+                f'{obtain_return} [evaluate-known]]]]')
+        body = (f'[exists-intro {cons(v("head"), v("whole1"))} [exists-intro {v("mid1")} '
+                f'[and-intro [with-fact {tail_append} {get_append} [evaluate-known]] '
+                f'[and-intro [with-fact {tail_reverse} {get_reverse} [evaluate-known]] {last}]]]]')
+        step = (f'[intro [forall-intro "rest1" [forall-intro "acc1" '
+                f'[exists-elim {tail_relation} "whole1" {specialize} '
+                f'[exists-elim {after_whole} "mid1" [hypothesis] {body}]]]]]')
+        proof = f'[induct-list "head" "tail" {base} {step} [vacuous]]'
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        wrong_comp = all_("result", impl(
+            reverse(v("rest"), v("mid"), v("result")),
+            reverse(v("whole"), v("rest"), v("result"))))
+        correct_comp = comp(v("rest"), v("mid"), v("whole"), v("acc"))
+        mutated = goal.replace(correct_comp, wrong_comp)
+        self.assertNotEqual(goal, mutated)
+        self.check(f'(sj.check {fs} [validated-calls] {mutated} {proof})', 'false')
+        empty, atom = '[ev-nil]', '[ev-atom "accumulator"]'
+        self.check(f'(sj.check {fs} [validated-calls] {reverse(empty, atom, atom)} [evaluate-known])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] {reverse(empty, empty, atom)} [evaluate-known])', 'false')
+
 
 if __name__ == "__main__":
     unittest.main()

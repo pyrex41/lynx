@@ -110,8 +110,17 @@ show distinct old/new second accumulators change the second output but not the
 first. A separate universally quantified reverse/2 cons-step lemma accepts
 an arbitrary tail term, including an improper one, and its swapped-head
 mutation has a concrete counterexample. This step lemma is not the full
-reverse/append composition identity; the exact append-based projection and
-the original roundtrip laws remain open.
+reverse/append composition identity.
+
+`test_reverse_append_composition_with_arbitrary_rest_and_accumulator` now
+checks that identity in relational form by induction: for a proper prefix and
+arbitrary Erlang terms `rest` and `acc`, it constructs witnesses for
+`prefix ++ rest` and `reverse(prefix, acc)` and proves that any successful
+`reverse(rest, intermediate)` is exactly the result of
+`reverse(prefix ++ rest, acc)`. No properness or termination is assumed for
+`rest` or `acc`. Replacing the final accumulator by `rest` is rejected and
+has a concrete counterexample. This identity has not yet been connected to
+the unzip projection witnesses, and the original roundtrip laws remain open.
 
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause

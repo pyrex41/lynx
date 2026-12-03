@@ -1,6 +1,8 @@
 """Inspect checked branch outcomes from a live Lynx debug directory."""
 import subprocess
 import sys
+import json
+import tempfile
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[2]
@@ -27,6 +29,50 @@ context = '''(let Files (sr.files (lj.decode-json (sd.read "@REQUEST@")))
      [ev-var "x"]]]
   (do (output "law: ~S~%" Law)
       (output "dispatcher table valid: ~S~%" (sk.dispatch-table? Files))
+      (output "seed witness from original premise: ~S~%"
+        (sj.check-context Files [validated-calls]
+          [["list" bound] ["alg" bound] ["seed" bound]] [[apply-dispatch]]
+          [implies
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+              [[ev-var "list"] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+            [exists "state" [returns "Erlang.rand" "seed_s"
+              [[ev-var "alg"] [ev-var "seed"]] [ev-var "state"]]]]
+          [intro [required-call
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+              [[ev-var "list"] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+            [hypothesis]]]))
+      (output "wrong seed witness from original premise: ~S~%"
+        (sj.check-context Files [validated-calls]
+          [["list" bound] ["alg" bound] ["seed" bound]] [[apply-dispatch]]
+          [implies
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+              [[ev-var "list"] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+            [exists "state" [returns "Erlang.rand" "seed_s"
+              [[ev-var "seed"] [ev-var "alg"]] [ev-var "state"]]]]
+          [intro [required-call
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+              [[ev-var "list"] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+            [hypothesis]]]))
+      (output "nil original law after seed inversion: ~S~%"
+        (sj.check-context Files [validated-calls]
+          [["alg" bound] ["seed" bound]] [[apply-dispatch]]
+          [implies
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+              [[ev-nil] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+            [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:ensures"
+              [[ev-nil] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]]
+          [intro [exists-elim
+            [exists "state" [returns "Erlang.rand" "seed_s"
+              [[ev-var "alg"] [ev-var "seed"]] [ev-var "state"]]]
+            "fresh-state"
+            [required-call
+              [returns "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+                [[ev-nil] [ev-var "alg"] [ev-var "seed"]] [ev-atom "true"]]
+              [hypothesis]]
+            [evaluate-with
+              [returns "Erlang.rand" "seed_s"
+                [[ev-var "alg"] [ev-var "seed"]] [ev-var "fresh-state"]]
+              [hypothesis]]]]))
       (output "args nil: ~S~%" (sk.arguments (sk.law-parameters Law) Nil))
       (output "require nil: ~S~%"
         (sr.eval-call Files "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
@@ -136,6 +182,8 @@ print(result.stdout, end="")
 print(result.stderr, end="", file=sys.stderr)
 expected = [
     "dispatcher table valid: true",
+    "seed witness from original premise: true",
+    "wrong seed witness from original premise: false",
     "nil quantified proof: true",
     "one quantified proof: true",
     "nil false-state mutation: false",
@@ -153,3 +201,28 @@ expected = [
 ]
 if result.returncode or any(line not in result.stdout for line in expected):
     sys.exit(1)
+
+# Remove the mandatory seed call from the actual translated helper. This
+# mutates the AST rather than merely asking for an opposite conclusion.
+sys.path.insert(0, str(root))
+from Shen.tests.test_kernel import atom, json_data, returned, sexp
+
+program = json.loads((request.parent / "request.json").read_text())
+helper = next(item for file in program["files"]
+              if file["module"] == "Elixir.RandProofsTest"
+              for item in file["contents"] if item.get("name") == "shuffle_returns")
+helper["body"] = returned(atom("true"))
+with tempfile.NamedTemporaryFile(mode="w") as data:
+    data.write(sexp(json_data(program)))
+    data.flush()
+    mutation = f'''(let Files (sr.files (lj.decode-json (sd.read "{data.name}")))
+      (sj.required-call? Files
+        "Elixir.RandProofsTest" "shuffle_short_consumes_nothing:requires"
+        [[ev-var "list"] [ev-var "alg"] [ev-var "seed"]]
+        "Erlang.rand" "seed_s" [[ev-var "alg"] [ev-var "seed"]] 64))'''
+    changed = subprocess.run(cmd[:-1] + ["(do (set *hush* false) (pr " + mutation + "))"],
+                             cwd=root, text=True, capture_output=True)
+    print("removed seed-call mutation:", changed.stdout.strip())
+    if changed.returncode or changed.stdout.strip() != "false":
+        print(changed.stderr, file=sys.stderr)
+        sys.exit(1)

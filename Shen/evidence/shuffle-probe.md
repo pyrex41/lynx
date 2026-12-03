@@ -49,3 +49,42 @@ The low-bit-mask simplification used here is guarded by integer-ness and both
 range cuts; tests also reject missing bounds, non-integers, non-contiguous
 masks and off-by-one upper bounds. Map witnesses are limited to distinct
 literal atom keys, avoiding ambiguous duplicate-key representations.
+
+The original short law in this worktree has no `valid_seed?` predicate: its
+premise is `shuffle_returns(list, alg, seed) and at_most_one(list)`. Its Lean
+proof extracts the seeded-state witness from that successful-return premise.
+Replacing it with an input restriction would prove a weaker law.
+
+As a diagnostic only, `inspect_seed_matrix.py` checks the `mk_alg/1` clauses
+in the pinned OTP BEAM against its listed algorithms (plus `default`), and
+checks seed-state existence and the unchanged expectation helper for `[]` and
+`[h]`, each with one concrete integer, tuple and list seed. It also rejects
+claiming the expectation returns `false` for these inputs. All 30 concrete
+seed-state checks and 60 positive/60 opposite-result checks passed on the host:
+
+```
+bash ../lynx-shen-team python3 Shen/scripts/inspect_seed_matrix.py /tmp/shuffle-live-debug
+```
+
+This is not an exhaustive proof for those seed shapes, nor a source-code
+mutation test or a native-checker result. For example `[1, 2]` is rejected by
+OTP for `exs64` and `dummy` (`too_many_seed_integers`); the successful list
+sample is `[1]`. A universal result still needs a checked inversion of the
+original successful-return premise (or a complete branch proof), including its
+eventual-depth and dispatcher conditions.
+
+An isolated `required-call` return-judgment prototype now follows only
+unconditional strict AST prefixes (`andalso` left operand, bind computation,
+and statically named calls). Its search fuel limits syntactic traversal only;
+it does not bound the witnessed call's eventual return. Against the live
+OTP request, the original successful requirement proves existence of a
+`rand:seed_s(alg, seed)` return. Reversing its arguments is rejected, as is an
+AST mutation that replaces `shuffle_returns` with `true` and removes the seed
+call. Unit tests reject traversal into a short-circuited right operand, a bind
+continuation, and a try node.
+
+This prototype has not been reviewed or integrated into the production
+dispatcher gate. Extraction alone does not yet prove even the nil branch:
+the seed result remains abstract, and evaluation of the dependent shuffle
+requires additional checked structural information or a second inversion.
+No full-law positive or native result is claimed.

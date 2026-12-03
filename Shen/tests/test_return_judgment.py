@@ -2,11 +2,13 @@
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
+from Shen.tests.test_kernel import definition, fixture, json_data, remote, returned, atom, sexp, var
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
-SOURCES = ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment")
+SOURCES = ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment", "driver")
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")
@@ -27,6 +29,42 @@ class ReturnJudgmentTests(unittest.TestCase):
                    ' [[ev-atom "a"] [ev-int "1"]]]] ["x"])', 'false')
         self.check('(sj.valid-value? [ev-map [[[ev-var "x"] [ev-int "1"]]]] ["x"])', 'false')
         self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]]] [])', 'false')
+
+    def test_required_call_only_follows_unconditional_uncaught_prefixes(self):
+        program = fixture()
+        source = program["files"][0]["contents"]
+        seed = remote("target", var(0), module="Erlang.subject")
+        source.extend([
+            definition("target", 1, returned(var(0))),
+            definition("outer", 1, {
+                "kind": "bind", "vars": [var(1)], "computation": seed,
+                "body": returned(atom("true")), "span": [],
+            }),
+        ])
+
+        def check_body(body, expected, args='[[ev-var "x"]]'):
+            source[-1]["body"] = body
+            encoded = sexp(json_data(program))
+            with tempfile.NamedTemporaryFile(mode="w") as data:
+                data.write(encoded)
+                data.flush()
+                self.check(
+                    f'(sj.required-call? (sr.files (lj.decode-json (sd.read "{data.name}"))) '
+                    f'"Erlang.subject" "outer" [[ev-var "x"]] '
+                    f'"Erlang.subject" "target" {args} 64)',
+                    expected,
+                )
+
+        binding = source[-1]["body"]
+        check_body(binding, "true")
+        check_body(binding, "false", '[[ev-var "y"]]')
+        check_body({"kind": "andalso", "left": seed,
+                    "right": returned(atom("true")), "span": []}, "true")
+        check_body({"kind": "andalso", "left": returned(atom("false")),
+                    "right": seed, "span": []}, "false")
+        check_body({"kind": "bind", "vars": [var(1)],
+                    "computation": returned(atom("true")), "body": seed, "span": []}, "false")
+        check_body({"kind": "try", "body": seed, "span": []}, "false")
 
     def test_implication_scopes_hypotheses_and_composes(self):
         a = '[returns "Erlang.erlang" "is_integer" [[ev-var "x"]] [ev-atom "true"]]'

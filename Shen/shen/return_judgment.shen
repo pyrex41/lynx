@@ -36,6 +36,18 @@
     (if (sr.apply-dispatch? Context) [[apply-dispatch] | Refinements] Refinements))
 
 (define sj.derive-scoped
+  \\ A successful call entails a successful call at a mandatory evaluation
+  \\ prefix. Search fuel bounds only this syntactic check, not return depth.
+  Files Allowed Refinements Context Facts
+    [exists Witness [returns TargetModule TargetName TargetArgs [ev-var Witness]]]
+    [required-call [returns Module Name Args Value] Proof] ->
+    (and (sj.name? Witness)
+      (and (not (sj.occurs? Witness [Allowed Refinements Context Facts Module Name Args Value TargetArgs]))
+        (and (sj.allowed-return? Files TargetModule TargetName TargetArgs [ev-var Witness]
+               Allowed [[Witness bound] | Refinements])
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [returns Module Name Args Value] Proof)
+            (sj.required-call? Files Module Name Args TargetModule TargetName TargetArgs 64)))))
   \\ Unlike with-aux, this lemma may mention current parameters and depend on
   \\ current hypotheses. It is checked in precisely that context and is never
   \\ exported out of the continuation.
@@ -492,6 +504,39 @@
   [] -> []
   [[Name _] | More] -> [Name | (sj.refinement-names More)]
   [_ | More] -> (sj.refinement-names More))
+
+\\ Only strict prefixes are followed. No catch/try, match branch, callback,
+\\ dispatcher table guess, or later bind continuation can establish a call.
+(define sj.required-call?
+  _ Module Name Args Module Name Args Fuel -> (> Fuel 0)
+  Files Module Name Args TargetModule TargetName TargetArgs Fuel ->
+    (if (<= Fuel 0) false
+      (if (or (sr.runtime-builtin? Module Name (length Args))
+              (not (sr.has-def? Files Module Name (length Args))))
+        false
+        (let Definition (sr.lookup-def Files Module Name (length Args))
+             Env (sr.environment (sr.array (sr.get Definition "params")) Args)
+          (sj.required-node? Files Module (sr.get Definition "body") Env
+            TargetModule TargetName TargetArgs (- Fuel 1))))))
+
+(define sj.required-node?
+  Files Module Node Env TargetModule TargetName TargetArgs Fuel ->
+    (if (<= Fuel 0) false
+      (sj.required-node-kind? (sr.get Node "kind") Files Module Node Env
+        TargetModule TargetName TargetArgs (- Fuel 1))))
+
+(define sj.required-node-kind?
+  "andalso" Files Module Node Env TM TN TA Fuel ->
+    (sj.required-node? Files Module (sr.get Node "left") Env TM TN TA Fuel)
+  "bind" Files Module Node Env TM TN TA Fuel ->
+    (sj.required-node? Files Module (sr.get Node "computation") Env TM TN TA Fuel)
+  "local_call" Files Module Node Env TM TN TA Fuel ->
+    (sj.required-call? Files Module (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) TM TN TA Fuel)
+  "remote_call" Files _ Node Env TM TN TA Fuel ->
+    (sj.required-call? Files (sr.get Node "module") (sr.get Node "name")
+      (sr.eval-values (sr.array (sr.get Node "args")) Env) TM TN TA Fuel)
+  _ _ _ _ _ _ _ _ _ -> false)
 
 (define sj.refinement-integers
   [] _ -> []

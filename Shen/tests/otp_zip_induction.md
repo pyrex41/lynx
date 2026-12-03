@@ -152,6 +152,17 @@ It requires independent proofs of existence, the known return and the
 witnessed return, and checks capture avoidance. This trusted rule requires
 independent review before integration.
 
+`test_joint_zip_worker_and_unzip_accumulator_invariant` checks a joint
+induction on the original `pair_list` input against the OTP 29 translated
+`zip/3` and `unzip/3` workers. It constructs projection witnesses whose
+`zip/3` result is the input and whose generalized proper-accumulator unzip
+result has the exact two reverse-derived fields. A scoped application derives
+the corresponding `zip/2` and empty-accumulator `unzip/3` results. Swapping
+the projections in the zip worker claim is rejected; singleton pairs with
+different elements are counterexamples. The witnesses are still existential,
+so this does not yet prove the original `unzip_zip/2` law for its fixed input
+lists or check either original law on the native checker.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

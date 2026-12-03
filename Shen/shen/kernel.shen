@@ -583,6 +583,10 @@
       (sk.list-induction Files [law Key Params Requirement Expectation]
         Checked Refinements Context Variable Head Tail NilProof ConsProof OtherProof))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [induct-paired-list Left Right LH LT RH RT NN NC NO CN CC CO Other] ->
+    (sk.paired-list-induction Files [law Key Params Requirement Expectation]
+      Checked Refinements Context Left Right LH LT RH RT NN NC NO CN CC CO Other)
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [induct-list-field Tuple Field Head Tail NilProof ConsProof OtherProof] ->
     (and (element? Tuple Params)
       (and (sk.tuple-field? (sr.refinement Tuple Refinements) Field)
@@ -622,7 +626,36 @@
          IH (sk.return-goal Premise Conclusion)
       (sk.list-branches Files [law Key Params Requirement Expectation]
         Params Checked Refinements Context [IH | Context]
-        Variable Head Tail NilProof ConsProof OtherProof)))
+         Variable Head Tail NilProof ConsProof OtherProof)))
+
+\\ Structural induction on the first Term, generalized over the second. All
+\\ constructor combinations remain obligations, including improper tails.
+\\ Only cons/cons gets the original goal at both exact tails.
+(define sk.paired-list-induction
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
+    Left Right LH LT RH RT NN NC NO CN CC CO Other ->
+    (and (element? Left Params)
+      (and (element? Right Params)
+        (and (not (= Left Right))
+          (and (sk.unrefined-variable? Left Params Refinements)
+            (and (sk.unrefined-variable? Right Params Refinements)
+              (and (sk.names? [LH LT RH RT])
+                (and (sk.fresh-fields? [LH LT RH RT] Params Refinements)
+                  (let Law [law Key Params Requirement Expectation]
+                       Args (sk.arguments Params
+                         [[Left [value [ev-var LT]]] [Right [value [ev-var RT]]] | Refinements])
+                       Conclusion (sk.return-proposition Expectation Args)
+                       Premise (if (= Requirement none) none (sk.return-proposition Requirement Args))
+                       IH (sk.return-goal Premise Conclusion)
+                    (and (sk.list-branches Files Law Params Checked
+                           [[Left [value [ev-nil]]] | Refinements] Context Context
+                           Right RH RT NN NC NO)
+                      (and (sk.list-branches Files Law Params Checked
+                             [[LH bound] [LT bound]
+                              [Left [value [ev-cons [ev-var LH] [ev-var LT]]]] | Refinements]
+                             Context [IH | Context] Right RH RT CN CC CO)
+                           (sk.rule Files Law Checked [[Left nonlist] | Refinements]
+                             Context Other))))))))))))
 
 \\ Fresh fields denote arbitrary Terms, including improper tails. The
 \\ complement is every term that is neither nil nor cons.

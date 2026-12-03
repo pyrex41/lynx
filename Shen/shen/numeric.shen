@@ -210,6 +210,8 @@
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
   [ev-add [ev-int Offset] Value] Cut Context ->
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
+  [ev-add [ev-var [integer-trem Dividend Divisor]] Divisor] Cut Context ->
+    (sn.adjusted-remainder-cut Dividend Divisor Cut Context)
   [ev-add Left Right] "0" Context -> below
     where (or (and (= (sn.integer-expression-cut Left "1" Context) below)
                    (= (sn.integer-expression-cut Right "0" Context) below))
@@ -259,6 +261,10 @@
 
 \\ Two integer expressions are ordered when a checked cut separates them.
 (define sn.refined-integer-order
+  [ev-add [ev-var [integer-trem Dividend Divisor]] Divisor] Divisor Context ->
+    (sn.adjusted-remainder-divisor-order Dividend Divisor Context)
+  Divisor [ev-add [ev-var [integer-trem Dividend Divisor]] Divisor] Context ->
+    (sn.reverse-order (sn.adjusted-remainder-divisor-order Dividend Divisor Context))
   [ev-var [integer-trem Dividend Divisor]] Divisor Context ->
     (sn.remainder-divisor-order Dividend Divisor Context)
   Divisor [ev-var [integer-trem Dividend Divisor]] Context ->
@@ -271,6 +277,30 @@
             (if (= OneOrder unknown) (sn.integer-order-from-cuts Left Right Context Context) OneOrder))
           ZeroOrder))
       unknown))
+
+(define sn.adjusted-remainder-cut
+  Dividend Divisor Cut Context ->
+    (let R [ev-var [integer-trem Dividend Divisor]]
+      (if (sn.division-operands? Dividend Divisor Context)
+        (cond
+          ((and (not (= (sn.compare-int Cut "1") gt))
+                (and (= (sn.integer-expression-cut Divisor "1" Context) at-least)
+                     (= (sn.integer-expression-cut R "0" Context) below))) at-least)
+          ((and (not (= (sn.compare-int Cut "0") lt))
+                (and (= (sn.integer-expression-cut Divisor "0" Context) below)
+                     (= (sn.integer-expression-cut R "1" Context) at-least))) below)
+          (true unknown))
+        unknown)))
+
+(define sn.adjusted-remainder-divisor-order
+  Dividend Divisor Context ->
+    (let R [ev-var [integer-trem Dividend Divisor]]
+      (if (sn.division-operands? Dividend Divisor Context)
+        (cond
+          ((= (sn.integer-expression-cut R "0" Context) below) lt)
+          ((= (sn.integer-expression-cut R "1" Context) at-least) gt)
+          (true unknown))
+        unknown)))
 
 (define sn.remainder-divisor-order
   Dividend Divisor Context ->
@@ -521,6 +551,15 @@
     where (and (= (sr.integer-status Dividend Context) yes)
                (and (= (sn.integer-expression-cut Dividend "0" Context) at-least)
                     (not (= (sn.expression-parity Dividend Context) unknown))))
+  "div" [[ev-var [integer-negation Dividend]] Divisor] Context ->
+    [ok (sn.negated-integer [ev-var [integer-tdiv Dividend Divisor]])]
+    where (sn.division-operands? Dividend Divisor Context)
+  "rem" [[ev-var [integer-negation Dividend]] Divisor] Context ->
+    [ok [ev-int "0"]]
+    where (sn.remainder-zero? Dividend Divisor Context)
+  "rem" [[ev-var [integer-negation Dividend]] Divisor] Context ->
+    [ok (sn.negated-integer [ev-var [integer-trem Dividend Divisor]])]
+    where (sn.division-operands? Dividend Divisor Context)
   "div" [Dividend Divisor] Context ->
     [ok [ev-var [integer-tdiv Dividend Divisor]]]
     where (sn.division-operands? Dividend Divisor Context)
@@ -658,6 +697,8 @@
 (define sn.negated-integer
   [ev-int Text] -> [ev-int (sn.negate Text)]
   [ev-var [integer-negation Value]] -> Value
+  [ev-add Value [ev-int Offset]] ->
+    (sn.add-normal (sn.negated-integer Value) [ev-int (sn.negate Offset)])
   Value -> [ev-var [integer-negation Value]])
 
 (define sn.multiply-unit

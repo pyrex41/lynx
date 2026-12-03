@@ -135,6 +135,25 @@ theorem tmodShift400_nonnegative (year : Int) (nonnegative : 0 ≤ year) :
 theorem tmodShift400_crossesZero :
     ((-1 : Int) + 400).tmod 400 ≠ (-1 : Int).tmod 400 := by decide
 
+theorem negatedTruncatingDivision (a b : Int) :
+    (-a).tdiv b = -(a.tdiv b) ∧ (-a).tmod b = -(a.tmod b) := by
+  simp
+
+theorem negatedOffset (a offset : Int) :
+    -(a + offset) = -a + -offset := by omega
+
+theorem adjustedRemainderBounds (a b : Int) :
+    (0 < b → a.tmod b < 0 → 0 < a.tmod b + b ∧ a.tmod b + b < b) ∧
+    (b < 0 → 0 < a.tmod b → a.tmod b + b < 0 ∧ b < a.tmod b + b) := by
+  constructor
+  · intro hb hr
+    have h := Int.lt_tmod_of_pos a hb
+    omega
+  · intro hb hr
+    have h := Int.tmod_lt_of_pos a (show 0 < -b by omega)
+    simp only [Int.tmod_neg] at h
+    omega
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
@@ -150,3 +169,6 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.remainderCutExhaustive
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedTruncatingDivision
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedOffset
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedRemainderBounds

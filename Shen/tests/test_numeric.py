@@ -193,6 +193,23 @@ class NumericPrimitiveTests(unittest.TestCase):
         self.assertNotEqual(self.expr(f'(sn.builtin "+" [{product} {wrong}] {unresolved})').strip(),
                             "[ok [ev-var a]]")
 
+    def test_negated_dividend_and_adjusted_remainder_use_exact_operands(self):
+        a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
+        neg_a = f'[ev-var [integer-negation {a}]]'
+        r = f'[ev-var [integer-trem {a} {b}]]'
+        ctx = ('[["a" integer] ["b" integer] ["c" integer] '
+               '[integer-bound "a" "0" below] [integer-bound "b" "1" at-least] '
+               f'[integer-bound [integer-trem {a} {b}] "0" below]]')
+        for op, tag in (("div", "integer-tdiv"), ("rem", "integer-trem")):
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{neg_a} {b}] {ctx})').strip(),
+                f"[ok [ev-var [integer-negation [ev-var [{tag} [ev-var a] [ev-var b]]]]]]")
+        adjusted = f'[ev-add {r} {b}]'
+        self.assertEqual(self.expr(f'(sn.integer-expression-cut {adjusted} "1" {ctx})').strip(), "at-least")
+        self.assertEqual(self.expr(f'(sn.refined-integer-order {adjusted} {b} {ctx})').strip(), "lt")
+        self.assertEqual(self.expr(f'(sn.refined-integer-order {adjusted} {c} {ctx})').strip(), "unknown")
+        unknown = '[["a" integer] ["b" integer]]'
+        self.assertEqual(self.expr(f'(sn.integer-expression-cut {adjusted} "1" {unknown})').strip(), "unknown")
+
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)
         cases = [(0, 1), (1, -1), (-(2**200), 2**199)]

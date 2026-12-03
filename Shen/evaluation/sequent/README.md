@@ -13,6 +13,11 @@ Production law verification still uses the existing checker.
 - [Lean model](../../../Lean/LynxTest/ShenSequentFragment.lean) proves that a
   finite checker accepts exactly the derivations of its modeled rules. It
   does not verify the Shen generator or the compiled executable.
+- [Live even/odd bridge](parity_bridge_notes.md) routes implication and
+  conjunction introduction and hypothesis lookup through generated rules.
+  The unchanged example passes on the pinned host and its false base-case
+  mutation is rejected. Induction and evaluation still use the existing
+  return checker for the exact goal and context of each leaf.
 
 ## Parser diagnostics
 

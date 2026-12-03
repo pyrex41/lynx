@@ -39,4 +39,41 @@ group, explicitly sets the Shen backend, and replaces only Lean proof bodies
 with a deliberately invalid capture placeholder. On the pinned host and native
 checker this captures both original theorem definitions, but verification
 rejects the first one as expected. It is not a positive law verification or
-a meaningful false-law mutation test.
+a meaningful false-law mutation test. Set `ZIP_LAW=unzip_zip` or
+`ZIP_LAW=zip_unzip` to capture and check either original theorem on its own.
+Both separately reject the placeholder on the pinned host and native checker.
+
+The independent return judgment now has an exhaustive
+`[cases-pair Variable Left Right PairProof OtherProof]` rule. For an in-scope
+term with `bound` refinement, the pair branch replaces its free occurrences by a tuple of
+two fresh, distinct bound terms in the goal, assumptions, checked facts and
+allowed-call policy. The non-pair branch retains the original goal and adds
+`not-tuple-arity 2`. Both branches are mandatory. Freshness is checked against
+all existing scoped material, including binders, so the substitution cannot
+capture a witness or let it escape. The rule follows term exhaustiveness and
+substitution of equals; it does not assert a return or introduce an axiom.
+Substitution respects the motive binder of both positive and negative integer
+induction-hypothesis records; nested-scope regressions exercise both. Splitting
+a `nonlist`-refined term is rejected rather than dropping its complement fact.
+Direct tests cover a real tuple-pattern match, omitted and unproved non-pair
+branches, aliasing, and attempted witness escape.
+
+The rule is also used against the OTP 29 translated worker and the original
+`pair_list` predicate to check a generalized existential cons step: if the
+whole cons satisfies `pair_list` and every pair of heads gives a recursive
+worker result with those heads added to the arbitrary accumulators, then the
+whole worker call returns some result. The result witness is introduced by
+the recursive premise and remains scoped to the pair branch; the non-pair
+branch contradicts `pair_list`. A proof with the final accumulator order
+swapped is rejected; this is rejection of that certificate, not a claim that
+the weakened existential proposition itself is false. This conditional step
+has not yet been combined with a completed accumulator induction or an
+append/reverse relation.
+
+The original translated `pair_list` also supports a checked tail-guard
+derivation. `pair-list-predicate-tail` accepts only the exact three-clause
+shape: nil returns true, a cons with a two-field tuple head directly tail-calls
+the same predicate on its tail, and the catch-all returns false. It requires
+a checked true return for the original pair-headed cons. Tests reject a false
+guard, a false claimed tail, a changed recursive argument, a true-returning
+cons clause, and a guard on that clause. It does not depend on an unzip return.

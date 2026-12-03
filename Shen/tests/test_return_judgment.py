@@ -154,6 +154,32 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check(f'(sj.check-context [] [] [["captured" bound]] [] {quantified} '
                    f'[forall-intro "captured" [hypothesis]])', 'false')
 
+    def test_pair_split_preserves_shadowed_induction_motives(self):
+        body = '[returns "Erlang.erlang" "is_integer" [[ev-var "h"]] [ev-atom "true"]]'
+        pair = '[ev-tuple [[ev-var "left"] [ev-var "right"]]]'
+        for tag, offset, bound, direction in (
+            ('induction-hypothesis', '-1', '1', 'at-least'),
+            ('negative-induction-hypothesis', '1', '0', 'below'),
+        ):
+            ih = f'[{tag} "k" "h" {body}]'
+            self.check(f'(= (sj.substitute "h" {pair} {ih}) {ih})', 'true')
+            self.check(f'(sj.capture-free? "free" [ev-var "h"] {ih})', 'false')
+            self.check(f'(sj.capture-free? "h" [ev-var "h"] {ih})', 'true')
+            free_body = body.replace('"h"', '"free"')
+            free_ih = f'[{tag} "k" "h" {free_body}]'
+            replaced = f'[{tag} "k" "h" {free_body.replace("[ev-var " + chr(34) + "free" + chr(34) + "]", pair)}]'
+            self.check(f'(= (sj.substitute "free" {pair} {free_ih}) {replaced})', 'true')
+            value = f'[ev-add [ev-var "k"] [ev-int "{offset}"]]'
+            goal = body.replace('[ev-var "h"]', value)
+            refs = f'[["h" bound] [integer-bound "k" "{bound}" {direction}] ["k" integer]]'
+            proof = (f'[cases-pair "h" "left" "right" '
+                     f'[use-induction-hypothesis {value}] [use-induction-hypothesis {value}]]')
+            self.check(f'(sj.check-context [] [] {refs} [{ih}] {goal} {proof})', 'true')
+        self.check('(sj.check-context [] [] [["h" nonlist]] [] '
+                   '[implies [returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]] '
+                   '[returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]]] '
+                   '[cases-pair "h" "l" "r" [intro [hypothesis]] [intro [hypothesis]]])', 'false')
+
     def test_untyped_witness_is_a_valid_term_in_scope(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
         goal = f'[exists "n" [implies {claim} {claim}]]'

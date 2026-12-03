@@ -10,4 +10,12 @@ isolated =
   |> String.replace("use Lynx.Case", "use Lynx.Case, backend: :shen")
   |> then(&Regex.replace(~r/proof:\s*~LEAN\"\"\".*?\"\"\"/s, &1, "proof: \"(capture-only)\""))
 
-Code.eval_string(isolated, [], file: source)
+selected =
+  case System.get_env("ZIP_LAW") do
+    nil -> isolated
+    "unzip_zip" -> Regex.replace(~r/    law zip_unzip\(pairs\),.*?proof: "\(capture-only\)"/s, isolated, "")
+    "zip_unzip" -> Regex.replace(~r/    law unzip_zip\(xs, ys\),.*?proof: "\(capture-only\)"/s, isolated, "")
+    other -> raise "unknown ZIP_LAW #{inspect(other)}"
+  end
+
+Code.eval_string(selected, [], file: source)

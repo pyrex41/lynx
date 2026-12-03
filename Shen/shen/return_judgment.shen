@@ -196,6 +196,27 @@
       (and (= (sn.integer-cut Variable "0" Refinements) at-least)
         (and (= (sn.integer-cut Variable "256" Refinements) below)
           (sj.enumerate-byte Files Variable Goal 0))))
+  \\ Exhaustive split of an arbitrary in-scope term.  The two fresh fields
+  \\ stand for the components only in the pair branch; replacing the free
+  \\ variable throughout that branch is substitution of equals, not a new
+  \\ return fact.  The other branch retains the original term and must prove
+  \\ the same goal under the explicit non-pair refinement.
+  Files Allowed Refinements Context Facts Goal [cases-pair Variable Left Right Pair Other] ->
+    (and (= (sr.refinement Variable Refinements) bound)
+      (and (sj.name? Left)
+        (and (sj.name? Right)
+          (and (not (= Left Right))
+            (and (not (sj.occurs? Left [Allowed Refinements Context Facts Goal]))
+              (and (not (sj.occurs? Right [Allowed Refinements Context Facts Goal]))
+                (let Value [ev-tuple [[ev-var Left] [ev-var Right]]]
+                  (and (sj.derive-scoped Files (sj.substitute Variable Value Allowed)
+                         [[Left bound] [Right bound] | Refinements]
+                         (sj.substitute Variable Value Context)
+                         (sj.substitute Variable Value Facts)
+                         (sj.substitute Variable Value Goal) Pair)
+                    (sj.derive-scoped Files Allowed
+                      [[Variable [not-tuple-arity 2]] | Refinements]
+                      Context Facts Goal Other)))))))))
   Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
          (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))
@@ -300,6 +321,10 @@
     [list-predicate-tail] ->
     (and (sj.simple-list-predicate? Files Module Name)
          (sj.has-list-cons-true? Module Name Tail (append Context Facts)))
+  Files _ _ Context Facts [returns Module Name [[ev-var Tail]] [ev-atom "true"]]
+    [pair-list-predicate-tail] ->
+    (and (sj.pair-list-predicate? Files Module Name)
+         (sj.has-pair-list-cons-true? Module Name Tail (append Context Facts)))
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
@@ -668,6 +693,12 @@
   _ _ -> false)
 
 (define sj.capture-free?
+  Name _ [induction-hypothesis _ Name _] -> true
+  Name Value [induction-hypothesis _ Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
+  Name _ [negative-induction-hypothesis _ Name _] -> true
+  Name Value [negative-induction-hypothesis _ Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
   Name _ [forall-integer Name _] -> true
   Name Value [forall-integer Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
@@ -693,6 +724,14 @@
 \\ Replace free symbolic values, respecting existential binders.
 (define sj.substitute
   Name Value [ev-var Name] -> Value
+  Name _ [induction-hypothesis Fresh Name Body] ->
+    [induction-hypothesis Fresh Name Body]
+  Name Value [induction-hypothesis Fresh Binder Body] ->
+    [induction-hypothesis Fresh Binder (sj.substitute Name Value Body)]
+  Name _ [negative-induction-hypothesis Fresh Name Body] ->
+    [negative-induction-hypothesis Fresh Name Body]
+  Name Value [negative-induction-hypothesis Fresh Binder Body] ->
+    [negative-induction-hypothesis Fresh Binder (sj.substitute Name Value Body)]
   Name _ [forall-integer Name Body] -> [forall-integer Name Body]
   Name Value [forall-integer Binder Body] -> [forall-integer Binder (sj.substitute Name Value Body)]
   Name _ [forall-nonnegative-integer Name Body] -> [forall-nonnegative-integer Name Body]
@@ -841,6 +880,56 @@
 (define sj.has-list-cons-true?
   Module Name Tail [[returns Module Name [[ev-cons _ [ev-var Tail]]] [ev-atom "true"]] | _] -> true
   Module Name Tail [_ | More] -> (sj.has-list-cons-true? Module Name Tail More)
+  _ _ _ [] -> false)
+
+\\ Exact translated pair-list control flow: [] returns true, a cons with a
+\\ two-variable tuple head tail-calls the same predicate on its tail, and all
+\\ other inputs return false. No guards or alternative continuations.
+(define sj.pair-list-predicate?
+  Files Module Name ->
+    (if (sr.has-def? Files Module Name 1)
+      (let Definition (sr.lookup-def Files Module Name 1)
+           Body (sr.get Definition "body")
+           Expressions (sr.array (sr.get Body "expressions"))
+           Cases (sr.array (sr.get Body "cases"))
+           Params (sr.array (sr.get Definition "params"))
+        (and (= (sr.get Body "kind") "match")
+          (and (= (length Params) 1)
+            (and (= (length Expressions) 1)
+              (and (sj.var-node? (hd Expressions) (sr.binder (hd Params)))
+                (and (= (length Cases) 3)
+                  (and (sj.list-predicate-nil-case? (hd Cases))
+                    (and (sj.pair-list-predicate-cons-case? (hd (tl Cases)) Name)
+                         (sj.list-predicate-other-case? (hd (tl (tl Cases))))))))))))
+      false))
+
+(define sj.pair-list-predicate-cons-case?
+  Case Name ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+      (if (= (length Patterns) 1)
+        (let Pattern (hd Patterns)
+             Head (sr.get Pattern "head")
+             Tail (sr.get Pattern "tail")
+             Elements (sr.array (sr.get-or Head "elements" [ja []]))
+             Body (sr.get Case "body")
+             Args (sr.array (sr.get-or Body "args" [ja []]))
+          (and (= (sr.get-or Case "guard" missing) missing)
+            (and (= (sr.get Pattern "kind") "cons")
+              (and (= (sr.get Head "kind") "tuple")
+                (and (= (length Elements) 2)
+                  (and (= (sr.get (hd Elements) "kind") "var")
+                    (and (= (sr.get (hd (tl Elements)) "kind") "var")
+                      (and (= (sr.get Tail "kind") "var")
+                        (and (= (sr.get Body "kind") "local_call")
+                          (and (= (sr.get Body "name") Name)
+                            (and (= (length Args) 1)
+                                 (sj.var-node? (hd Args) (sr.binder Tail)))))))))))))
+        false)))
+
+(define sj.has-pair-list-cons-true?
+  Module Name Tail
+    [[returns Module Name [[ev-cons [ev-tuple [_ _]] [ev-var Tail]]] [ev-atom "true"]] | _] -> true
+  Module Name Tail [_ | More] -> (sj.has-pair-list-cons-true? Module Name Tail More)
   _ _ _ [] -> false)
 
 \\ The empty context is essential: callers cannot inject an unproved fact.

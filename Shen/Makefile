@@ -38,6 +38,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/queue.exs
+	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && $(PYTHON) -m unittest discover -s Shen/tests -v
 
 test-native: check-tools compile native
@@ -48,5 +49,6 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/queue.exs
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && PYTHONPATH=Shen/tests LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" \
 		$(PYTHON) -m unittest -v test_kernel test_runner test_reaches_rule test_tuple_field_induction test_spawn_certificate

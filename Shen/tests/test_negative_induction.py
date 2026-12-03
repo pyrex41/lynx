@@ -3,6 +3,7 @@ import unittest
 import test_return_judgment
 
 
+@unittest.skipUnless(test_return_judgment.HOST.is_file(), "set LYNX_SHEN_HOST to Shen/JIT")
 class NegativeInductionTests(unittest.TestCase):
     check = test_return_judgment.ReturnJudgmentTests.check
 

@@ -26,3 +26,17 @@ exactly matching recursive return fact after unfolding a cons. Its accumulator
 must match the consed head, and the initial call is not replaced by a fact.
 `test_return_judgment.py` checks these restrictions; this is an inference
 building block, not a proof of either original roundtrip law.
+
+`test_otp_unzip_worker.py` checks symbolic base and cons equations against
+`fixtures/otp29_unzip_workers.json`, captured from OTP 29.1.2 / stdlib 8.1.1.
+The accumulator variables and return values remain arbitrary; swapped
+components are rejected. These are conditional equations using hypotheses for
+recursive calls and reverse, not an induction certificate or the complete
+accumulator invariant.
+
+`Shen/scripts/capture_otp_zip_original.exs` selects only the original zip
+group, explicitly sets the Shen backend, and replaces only Lean proof bodies
+with a deliberately invalid capture placeholder. On the pinned host and native
+checker this captures both original theorem definitions, but verification
+rejects the first one as expected. It is not a positive law verification or
+a meaningful false-law mutation test.

@@ -415,14 +415,28 @@
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))
-      (let Fold (sn.product-step Left Right "1" Context)
-        (if (= Fold no-fold)
-          (let Reverse (sn.product-step Right Left "1" Context)
-            (if (= Reverse no-fold) [ok (sn.add-normal Left Right)] Reverse))
-          Fold))
+       (sn.add-integers Left Right Context)
       (if (or (sr.nonnumeric? Left) (sr.nonnumeric? Right))
         (sn.bad)
-        [blocked "addition requires a known integer case"])))
+       [blocked "addition requires a known integer case"])))
+
+(define sn.add-integers
+  Left Right Context ->
+    (let Fold (sn.add-product-step Left Right Context)
+      (if (= Fold no-fold)
+        (let Reverse (sn.add-product-step Right Left Context)
+          (if (= Reverse no-fold) [ok (sn.add-normal Left Right)] Reverse))
+        Fold)))
+
+(define sn.add-product-step
+  Product Value Context ->
+    (let Fold (sn.product-step Product Value "1" Context)
+      (if (= Fold no-fold) (sn.add-negated-factor Product Value Context) Fold)))
+
+(define sn.add-negated-factor
+  Product [ev-var [integer-negation Factor]] Context ->
+    (sn.product-step Product Factor "-1" Context)
+  _ _ _ -> no-fold)
 
 \\ Only an explicit product with a syntactically repeated, known integer
 \\ factor is folded. The ordinary multiplication path preserves unit cases.

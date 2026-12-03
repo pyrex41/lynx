@@ -1082,6 +1082,20 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(2, statement(1), requires=requires), proof)
         self.rejected(fixture(2, statement(2), requires=requires), proof)
 
+        sum_body = bind(remote("*", count, factor), "product",
+                        bind(remote("+", factor, var("product")), "sum",
+                             bind(remote("+", count, integer(1)), "next",
+                                  bind(remote("*", factor, var("next")), "expected",
+                                       remote("=:=", var("sum"), var("expected"))))))
+        self.verified(fixture(2, sum_body, requires=requires), proof)
+
+        equivalent = bind(remote("*", count, factor), "product",
+                          bind(remote("-", var("product"), factor), "difference",
+                               bind(remote("-", factor), "negative",
+                                    bind(remote("+", var("product"), var("negative")), "sum",
+                                         remote("=:=", var("difference"), var("sum"))))))
+        self.verified(fixture(2, equivalent, requires=requires), proof)
+
     def test_nonnegative_remainder_uses_scoped_parity_through_an_offset(self):
         n = var(0)
         body = {"kind": "bind", "vars": [var("offset")],

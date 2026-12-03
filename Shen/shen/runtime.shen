@@ -559,7 +559,7 @@
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))
-      [ok (sr.add-normal Left Right)]
+       (sn.add-integers Left Right Context)
       [blocked "addition requires a known numeric case"]))
 
 (define sr.truth-result

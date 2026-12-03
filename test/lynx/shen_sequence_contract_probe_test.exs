@@ -6,6 +6,40 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "symbolic nonunit step reaches the OTP worker with two elements", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    proof = ~s|(cases-integer "step" (cases-integer-bound "step" "2"
+      (vacuous) (returns (intro (evaluate)))) (vacuous))|
+    law = %{name: {:sequence_two_steps, [Lynx.var(:step)]},
+      requires: :sequence_nonunit_requires, ensures: :sequence_two_steps, proof: proof}
+    check = fn law, dir ->
+      Lynx.verify(beam, [law], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, dir))
+    end
+    reports = check.(law, "sequence-two-steps")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    mutation = %{law | name: {:sequence_two_steps_wrong, [Lynx.var(:step)]},
+      ensures: :sequence_two_steps_wrong}
+    assert Enum.any?(check.(mutation, "sequence-two-steps-wrong"), &(&1.status == :error))
+
+    negative = %{law | requires: :sequence_negative_nonunit_requires,
+      proof: ~s|(cases-integer "step" (cases-integer-bound "step" "-1"
+        (returns (intro (evaluate))) (vacuous)) (vacuous))|}
+    negative_reports = check.(negative, "sequence-two-steps-negative")
+    assert negative_reports != [] and Enum.all?(negative_reports, &(&1.status == :ok)),
+           inspect(negative_reports, pretty: true)
+
+    negative_mutation = %{negative | name: {:sequence_two_steps_wrong, [Lynx.var(:step)]},
+      ensures: :sequence_two_steps_wrong}
+    assert Enum.any?(check.(negative_mutation, "sequence-two-steps-negative-wrong"),
+             &(&1.status == :error))
+
+    zero_included = %{law | requires: :sequence_integer_requires,
+      proof: ~s|(cases-integer "step" (returns (intro (evaluate))) (vacuous))|}
+    assert Enum.any?(check.(zero_included, "sequence-two-steps-zero"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "symbolic exact step quotient cancels only a nonzero step", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     proof = ~s|(cases-integer "n" (cases-integer "step"
@@ -551,7 +585,14 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                contract_zero_step/0, contract_outside/0, contract_wrong_index/0,
                sequence_step_requires/2, sequence_negative_step_requires/2,
                sequence_step_integer_requires/2, sequence_step_quotient/2,
-               sequence_step_quotient_reversed/2, sequence_step_wrong/2]).
+               sequence_step_quotient_reversed/2, sequence_step_wrong/2,
+               sequence_nonunit_requires/1, sequence_negative_nonunit_requires/1,
+               sequence_integer_requires/1, sequence_two_steps/1, sequence_two_steps_wrong/1]).
+      sequence_nonunit_requires(Step) -> is_integer(Step) andalso Step > 1.
+      sequence_negative_nonunit_requires(Step) -> is_integer(Step) andalso Step < -1.
+      sequence_integer_requires(Step) -> is_integer(Step).
+      sequence_two_steps(Step) -> length(lists:seq(Step, 2 * Step, Step)) =:= 2.
+      sequence_two_steps_wrong(Step) -> length(lists:seq(Step, 2 * Step, Step)) =:= 3.
       sequence_step_requires(N, Step) -> is_integer(N) andalso is_integer(Step) andalso Step > 0.
       sequence_negative_step_requires(N, Step) -> is_integer(N) andalso is_integer(Step) andalso Step < 0.
       sequence_step_integer_requires(N, Step) -> is_integer(N) andalso is_integer(Step).

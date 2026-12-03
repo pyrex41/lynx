@@ -1,0 +1,49 @@
+{
+  "schema": "lynx-shen-sequent-parser-corpus-v1",
+  "purpose": "Compare inert sequent parser diagnostics with Shen-YACC. This corpus contains syntax text only; never evaluate a case as Shen code.",
+  "cases": [
+    {
+      "id": "unknown-constructor",
+      "category": "unknown_constructor",
+      "input": "(not-a-sequent-constructor foo)",
+      "mutation": "Replace the root constructor with an unknown symbol.",
+      "diagnostic_expectation": "Reject as an unknown constructor; identify the root token and its range."
+    },
+    {
+      "id": "extra-input",
+      "category": "extra_input",
+      "input": "(hyp) (extra)",
+      "mutation": "Append a second top-level form after a valid sequent.",
+      "diagnostic_expectation": "Reject trailing input; point to the first token after the complete form."
+    },
+    {
+      "id": "truncated-tree",
+      "category": "truncated_tree",
+      "input": "(intro (hyp)",
+      "mutation": "Remove the final closing parenthesis.",
+      "diagnostic_expectation": "Reject incomplete input; report the expected closing delimiter and end-of-input range."
+    },
+    {
+      "id": "wrong-arity",
+      "category": "wrong_arity",
+      "input": "(intro (hyp) (hyp))",
+      "mutation": "Add one child to a constructor with fixed arity.",
+      "diagnostic_expectation": "Reject the constructor arity; identify the constructor and unexpected child range."
+    },
+    {
+      "id": "quotation",
+      "category": "quotation",
+      "input": "(intro (quote (hyp)))",
+      "mutation": "Place a constructor-shaped value under quotation.",
+      "diagnostic_expectation": "Treat quoted data according to the grammar's explicit quotation rule; it must not become executable syntax merely because its tokens resemble a constructor."
+    },
+    {
+      "id": "range-multiline",
+      "category": "range",
+      "input": "(both\n  (hyp)\n  (not-a-sequent-constructor q))",
+      "mutation": "Put an invalid nested constructor on a later line.",
+      "diagnostic_expectation": "Report the invalid nested token with a source range in the original input, not an offset in normalized or reconstructed text."
+    }
+  ],
+  "safety_invariant": "All corpus inputs are untrusted data. The checker may tokenize and parse them as data, but must never dispatch, apply, or evaluate a constructor/action selected by an input token. Reject before any semantic action; tests should use a side-effect sentinel if the parser framework supports semantic actions."
+}

@@ -14,19 +14,9 @@ parameters. It checks all constructor cases and supplies the conditional
 induction hypothesis only in the cons/cons case, at the two exact tails.
 `Shen/tests/test_paired_induction.py` checks the premise and tail scopes.
 
-Induction that generalizes arbitrary accumulators still needs a proof form.
-One possible syntax is:
-
-```lisp
-(induct-list-generalizing "pairs" ("acc-xs" "acc-ys")
-  BASE-CERTIFICATE
-  (cons "pair" "pairs-tail" STEP-CERTIFICATE))
-```
-
-This form must generalize *both* accumulators before induction and permit
-instantiation with the consed pair
-components; treating either accumulator as fixed gives the wrong induction
-hypothesis. It also needs checked pair destructuring, list reverse and append
-identities, and a way to express the zip/unzip worker results and proper-list
-and length facts. These forms are illustrative requirements, not accepted
-certificate syntax or evidence that Shen currently proves this law.
+For the unzip worker, use the return judgment's `induct-list` on the outer
+`forall` over pairs, nesting quantifiers for *both* accumulators inside the
+induction body. The step can then instantiate the hypothesis with both
+consed accumulators. The certificate still needs checked tuple
+destructuring, reverse and append identities, and worker return and length
+facts; the combined original law has no Shen certificate yet.

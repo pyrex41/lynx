@@ -1,0 +1,44 @@
+import copy
+import importlib.util
+from pathlib import Path
+import unittest
+
+
+spec = importlib.util.spec_from_file_location("compile_rules", Path(__file__).with_name("compile_rules.py"))
+compiler = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(compiler)
+
+
+class RuleCompilerTest(unittest.TestCase):
+    def test_generated_source_is_static(self):
+        code = compiler.compile_rules(compiler.RULES)
+        self.assertNotIn("(eval", code)
+        self.assertIn("(seq.derives [A | Context] B P)", code)
+
+    def test_bad_tables_rejected(self):
+        variants = []
+        rules = copy.deepcopy(compiler.RULES)
+        rules[1]["premises"][0][1] = "$Missing"
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[1]["premises"][0][0] = ["extend", "$Missing"]
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[2]["premises"].pop()
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[1]["goal"] = ["imp", "$A", "$A"]
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[0]["tag"] = "assume) (eval"
+        variants.append(rules)
+        rules = copy.deepcopy(compiler.RULES)
+        rules[0]["goal"] = "$Context"
+        variants.append(rules)
+        for rules in variants:
+            with self.subTest(rules=rules), self.assertRaises(ValueError):
+                compiler.compile_rules(rules)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -19,7 +19,7 @@ defmodule Lynx.ShenMapParityTest do
     # Use the Erlang entry point: translating Elixir Map.new/1 currently closes
     # over Enum and hits a cyclic Enum -> Enumerable.File.Stream dependency.
     def from_pairs() do
-      :maps.from_list([{:a, 1}, {:b, 2}, {:a, 3}]) === %{a: 3, b: 2}
+      :maps.from_list([{:a, 1}, {:b, 2}, {:a, 3}]) == %{a: 3, b: 2}
     end
 
     def closed_size() do
@@ -51,23 +51,34 @@ defmodule Lynx.ShenMapParityTest do
              Enum.any?(report.theorems, &(&1.name == "closed_size/0"))
            end)
 
-    unsupported_laws =
-      for name <- [:update_existing, :put_new, :from_pairs] do
-        %{name: {name, []}, ensures: name, proof: "(normalize)"}
+    # Keep each negative proof check independent: a different unsupported law
+    # must not make from_pairs appear to be the one that failed. In particular,
+    # from_pairs checks extensional map equality after the duplicate :a key has
+    # taken its exact last value (3).
+    for {name, expected_status} <- [
+          update_existing: :unproved,
+          put_new: :ok,
+          from_pairs: :ok
+        ] do
+      law = %{name: {name, []}, ensures: name, proof: "(normalize)"}
+      reports = Lynx.verify(beam, [law], backend: :shen, cache: false)
+
+      case expected_status do
+        :ok ->
+          assert Enum.all?(reports, &(&1.status == :ok)),
+                 "expected #{name}/0 to verify independently: " <> inspect(reports, pretty: true)
+
+        :unproved ->
+          assert Enum.any?(reports, fn report ->
+                   Enum.any?(report.diagnostics, fn diagnostic ->
+                     diagnostic.severity == :error and
+                       String.contains?(diagnostic.message, "certificate does not prove") and
+                       String.contains?(diagnostic.message, "#{name}/0")
+                   end)
+                 end),
+                 "expected #{name}/0 to remain unproved independently: " <>
+                   inspect(reports, pretty: true)
       end
-
-    reports = Lynx.verify(beam, unsupported_laws, backend: :shen, cache: false)
-
-    # Current certificates can prove the order-sensitive closed-map laws in
-    # shen_test.exs, but `(normalize)` cannot yet discharge these Map operations.
-    # Keep the OTP differential cases executable and pin that symbolic gap rather
-    # than treating the unproved laws as verified.
-    assert Enum.any?(reports, fn report ->
-             Enum.any?(report.diagnostics, fn diagnostic ->
-               diagnostic.severity == :error and
-                 String.contains?(diagnostic.message, "certificate does not prove")
-             end)
-           end),
-           inspect(reports, pretty: true)
+    end
   end
 end

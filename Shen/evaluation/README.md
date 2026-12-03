@@ -186,6 +186,45 @@ generalized `reverse_list` induction on the same three backends. All three
 execute `examples/reverse.exs` and select their proof through the example's
 backend setting.
 
+## Original even/odd certificate and mutation
+
+The canonical inputs are the live `examples/svbench/recursive/even_odd.exs`,
+its `Shen/proofs/svbench_even_odd.sexp` certificate, and
+`test/lynx/shen_even_odd_mutation_test.exs`. The test compiles a mutation from
+the example's actual definitions and law (changing only `even?(1)` from `0` to
+`1`), then asks Lynx to reject the *original* certificate. Do not maintain a
+second handwritten law or a separately copied mutation fixture.
+
+From the repository root, with the pinned tools on `PATH`, run the unchanged
+law and the mutation test:
+
+```sh
+export LYNX_BACKEND=shen LYNX_CACHE=0 MIX_ENV=test
+mix run examples/svbench/recursive/even_odd.exs
+mix test test/lynx/shen_even_odd_mutation_test.exs
+```
+
+To substitute a sequent-prototype certificate while keeping the same source
+law and mutation, set `LYNX_SHEN_EVEN_ODD_CERTIFICATE` to its `.sexp` file for
+the mutation test. This is the adapter boundary: only the proof input changes.
+
+For native runs, build the checker from the same checkout:
+
+```sh
+make -C Shen native
+export LYNX_SHEN_CHECKER="$PWD/Shen/build/checker/lynx-shen-checker"
+mix run examples/svbench/recursive/even_odd.exs
+mix test test/lynx/shen_even_odd_mutation_test.exs
+```
+
+The host and rebuilt native runs both passed on this checkout. Host wall times
+were **1.005 s** for the live positive example (`LYNX_CACHE=0`) and **3.630 s**
+for the mutation test; native wall times were **0.783 s** and **0.813 s**,
+respectively. The mutation test includes a native OTP counterexample
+(`odd?(2) == 1`, while `rem(2, 2) == 0`) before asserting certificate rejection.
+These are end-to-end smoke timings including fresh Elixir/Mix process startup,
+not verifier-only benchmark measurements.
+
 ## Replay one-law verifier benchmark
 
 `shen/root-replay/` contains a paired, one-law `reaches:` request exercising

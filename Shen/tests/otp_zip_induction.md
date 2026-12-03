@@ -103,6 +103,16 @@ a singleton pair of distinct atoms with empty accumulators is a concrete
 counterexample. This independence result does not characterize the first
 field as append/reverse of a projection, and neither roundtrip law is proved.
 
+The independence theorem has a checked application that introduces a scoped
+first-projection witness from the empty-accumulator worker result and uses
+that same witness for an arbitrary proper second accumulator. Concrete checks
+show distinct old/new second accumulators change the second output but not the
+first. A separate universally quantified reverse/2 cons-step lemma accepts
+an arbitrary tail term, including an improper one, and its swapped-head
+mutation has a concrete counterexample. This step lemma is not the full
+reverse/append composition identity; the exact append-based projection and
+the original roundtrip laws remain open.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

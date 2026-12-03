@@ -335,7 +335,7 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_original_reverse_one_total_on_proper_lists(self):
         self.reverse_one_certificate()
 
-    def test_first_projection_independent_of_second_accumulator(self):
+    def first_projection_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
         fs = '[' + ' '.join(map(data, files)) + ']'
         v = lambda n: f'[ev-var "{n}"]'
@@ -433,6 +433,83 @@ class OtpUnzipWorker(unittest.TestCase):
         wrong = unzip(example, '[ev-nil]', '[ev-nil]', tup(second_list, first_list))
         self.check(f'(sj.check {fs} [validated-calls] {expected} [evaluate-known])', 'true')
         self.check(f'(sj.check {fs} [validated-calls] {wrong} [evaluate-known])', 'false')
+        return fs, general, proof
+
+    def test_first_projection_independent_of_second_accumulator(self):
+        self.first_projection_certificate()
+
+    def test_scoped_first_projection_corresponds_to_worker(self):
+        fs, general, general_proof = self.first_projection_certificate()
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        tup = lambda x, y: f'[ev-tuple [{x} {y}]]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], '[ev-atom "true"]')
+        pairs = lambda x: call("Elixir.ListsProofsTest", "pair_list", [x], '[ev-atom "true"]')
+        unzip = lambda xs, a, b, out: call("Erlang.lists", "unzip", [xs, a, b], out)
+        ex = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        implies = lambda p, q: f'[implies {p} {q}]'
+        conj = lambda p, q: f'[and {p} {q}]'
+        nil = '[ev-nil]'
+        relation = lambda xs, a, b, c: ex("l", ex("r", ex("s", conj(
+            unzip(xs, a, b, tup(v("l"), v("r"))),
+            unzip(xs, a, c, tup(v("l"), v("s")))))))
+        accumulators = lambda xs: all_("a", all_("b", all_("c",
+            implies(proper(v("a")), implies(proper(v("b")), implies(proper(v("c")),
+                    relation(xs, v("a"), v("b"), v("c"))))))))
+        target = all_("input", implies(pairs(v("input")), all_("other",
+            implies(proper(v("other")), relation(v("input"), nil, nil, v("other"))))))
+        instantiated = (f'[forall-elim-many {accumulators(v("input1"))} [{nil} {nil} {v("other1")}] '
+                        f'[apply {pairs(v("input1"))} '
+                        f'[forall-elim {general} {v("input1")} [hypothesis]] [hypothesis]]]')
+        apply_accs = (f'[apply {proper(v("other1"))} '
+                      f'[apply {proper(nil)} [apply {proper(nil)} {instantiated} [evaluate-known]] '
+                      f'[evaluate-known]] [hypothesis]]')
+        proof = (f'[with-aux {general} {general_proof} '
+                 f'[forall-intro "input1" [intro [forall-intro "other1" [intro {apply_accs}]]]]]')
+        self.check(f'(sj.check {fs} [validated-calls] {target} {proof})', 'true')
+
+        # The first field stays [first], while the second really changes.
+        items = cons(tup('[ev-atom "first"]', '[ev-atom "second"]'), nil)
+        first = cons('[ev-atom "first"]', nil)
+        old = cons('[ev-atom "old"]', nil)
+        new = cons('[ev-atom "new"]', nil)
+        old_result = tup(first, cons('[ev-atom "old"]', cons('[ev-atom "second"]', nil)))
+        new_result = tup(first, cons('[ev-atom "new"]', cons('[ev-atom "second"]', nil)))
+        self.check(f'(sj.check {fs} [validated-calls] '
+                   f'{unzip(items, nil, old, old_result)} [evaluate-known])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] '
+                   f'{unzip(items, nil, new, new_result)} [evaluate-known])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] '
+                   f'{unzip(items, nil, new, old_result)} [evaluate-known])', 'false')
+
+    def test_reverse_extension_with_arbitrary_list_and_tail(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        fs = '[' + ' '.join(map(data, files)) + ']'
+        v = lambda n: f'[ev-var "{n}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        rev = lambda xs, acc, out: (f'[returns "Erlang.lists" "reverse" '
+                                    f'[{xs} {acc}] {out}]')
+        premise = rev(v("xs"), cons(v("h"), v("acc")), v("out"))
+        result = rev(cons(v("h"), v("xs")), v("acc"), v("out"))
+        goal = (f'[forall "xs" [forall "h" [forall "acc" [forall "out" '
+                f'[implies {premise} {result}]]]]]')
+        fact = rev(v("list1"), cons(v("head1"), v("tail1")), v("result1"))
+        proof = ('[forall-intro "list1" [forall-intro "head1" '
+                 '[forall-intro "tail1" [forall-intro "result1" '
+                 f'[intro [with-fact {fact} [hypothesis] [evaluate-known]]]]]]]')
+        self.check(f'(sj.check {fs} [validated-calls] {goal} {proof})', 'true')
+        wrong = goal.replace(cons(v("h"), v("xs")), cons(v("acc"), v("xs")))
+        self.assertNotEqual(goal, wrong)
+        self.check(f'(sj.check {fs} [validated-calls] {wrong} {proof})', 'false')
+        # At xs = [], head and tail are distinct atoms, so the mutation is false.
+        empty = '[ev-nil]'
+        head, tail = '[ev-atom "head"]', '[ev-atom "tail"]'
+        actual = rev(cons(head, empty), tail, cons(head, tail))
+        mutated = rev(cons(tail, empty), tail, cons(head, tail))
+        self.check(f'(sj.check {fs} [validated-calls] {actual} [evaluate-known])', 'true')
+        self.check(f'(sj.check {fs} [validated-calls] {mutated} [evaluate-known])', 'false')
 
 
 if __name__ == "__main__":

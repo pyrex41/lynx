@@ -48,7 +48,5 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/queue.exs
-	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_kernel.py -v
-	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_runner.py -v
-	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_reaches_rule.py -v
-	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" $(PYTHON) -m unittest discover -s Shen/tests -p test_tuple_field_induction.py -v
+	cd .. && PYTHONPATH=Shen/tests LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" \
+		$(PYTHON) -m unittest -v test_kernel test_runner test_reaches_rule test_tuple_field_induction

@@ -45,7 +45,7 @@ class ExactTransportTests(unittest.TestCase):
             runner.read_json('{"kind":"return","kind":"call"}')
 
     @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to pinned Shen/JIT")
-    def test_native_equality_probe_and_mutations(self):
+    def test_shen_jit_equality_probe_and_mutations(self):
         def run(value):
             expression = (
                 "(do (set *hush* false) (pr (ca.json (sk.exact-transport "

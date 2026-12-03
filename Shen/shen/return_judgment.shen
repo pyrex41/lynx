@@ -151,6 +151,13 @@
             (sj.derive-scoped Files Allowed Refinements Context Facts
               [forall-nonpositive-integer Name Body] Proof)))))
   Files Allowed Refinements Context Facts
+    [forall-nonnegative-integer Name Body] [forall-nonnegative-integer-intro Fresh Proof] ->
+    (and (sj.name? Fresh)
+      (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
+        (and (sj.capture-free? Name [ev-var Fresh] Body)
+          (sj.derive-scoped Files Allowed [[integer-bound Fresh "0" at-least] [Fresh integer] | Refinements]
+            Context Facts (sj.substitute Name [ev-var Fresh] Body) Proof))))
+  Files Allowed Refinements Context Facts
     [forall-nonpositive-integer Name Body] [forall-nonpositive-integer-intro Fresh Proof] ->
     (and (sj.name? Fresh)
       (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonpositive-integer Name Body]]))
@@ -389,6 +396,11 @@
       (and (sj.valid-value-in-scope? Size Refinements)
         (sj.derive-scoped Files Allowed Refinements Context Facts
           [returns "Erlang.erlang" "length" [[ev-var Name]] Size] Proof)))
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "length" [Tail] Size] [length-cons-tail Head Proof] ->
+    (sj.derive-scoped Files Allowed Refinements Context Facts
+      [returns "Erlang.erlang" "length" [Tail] [ev-add [ev-add Size [ev-int "1"]] [ev-int "-1"]]]
+      [length-cons-tail Head Proof])
   Files Allowed Refinements Context Facts Goal [cases-integer Name Yes No] ->
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed [[Name integer] | Refinements] Context Facts Goal Yes)
@@ -846,9 +858,11 @@
           (and (not (= Amount "0"))
             (= (sn.integer-cut Name Amount Refinements) at-least)))))
   [ev-add Left Right] Refinements ->
-    (let Value (sn.add-normal Left Right)
-      (if (= Value [ev-add Left Right]) false
-        (sj.nonnegative-integer-witness? Value Refinements)))
+    (if (and (sj.nonnegative-integer-witness? Left Refinements)
+             (sj.nonnegative-integer-witness? Right Refinements)) true
+      (let Value (sn.add-normal Left Right)
+        (if (= Value [ev-add Left Right]) false
+          (sj.nonnegative-integer-witness? Value Refinements))))
   _ _ -> false)
 
 (define sj.positive-decimal?

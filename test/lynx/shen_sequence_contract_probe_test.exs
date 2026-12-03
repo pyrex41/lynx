@@ -6,6 +6,72 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "unbounded symbolic index has a checked OTP nth witness", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    i = ~s|(ev-var "i")|
+    spare = ~s|(ev-var "spare")|
+    n = ~s|(ev-add (ev-add #{i} #{spare}) (ev-int "1"))|
+    zero = ~s|(ev-int "0")|
+    nil_term = "(ev-nil)"
+    final = ~s|(ev-var "final_result")|
+    found = ~s|(ev-var "found")|
+    seq_inv = seq_length_invariant()
+    seq_ex = seq_length_exists(n, nil_term, zero)
+    seq_ih = ~s|(forall-elim-many #{seq_inv} (#{n} #{nil_term} #{zero}) (hypothesis))|
+    loop = seq_loop_returns(n, n, nil_term, final)
+    len = length_return(final, ~s|(ev-add #{n} #{zero})|)
+    nth_inv = nth_structural_invariant()
+    nth_ex = nth_exists(final, ~s|(ev-add #{i} (ev-int "1"))|)
+    nth_ih = ~s|(forall-elim-many #{nth_inv} (#{final} #{i} #{spare}) (hypothesis))|
+    nth_ret = ~s|(returns "Erlang.lists" "nth" ((ev-add #{i} (ev-int "1")) #{final}) #{found})|
+    nth_worker = ~s|(returns "Erlang.lists" "nth_1" ((ev-add #{i} (ev-int "1")) #{final}) #{found})|
+    body = ~s|(returns (intro (with-aux #{seq_inv} #{seq_length_induction(seq_inv)}
+      (with-aux #{nth_inv} #{nth_structural_proof()}
+        (exists-elim #{seq_ex} "final_result"
+          (apply #{length_return(nil_term, zero)} #{seq_ih} (evaluate-known))
+          (with-fact #{loop} (and-left #{len} (hypothesis))
+            (with-list-length "final_result" #{n}
+              (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+              (exists-elim #{nth_ex} "found"
+                (apply #{length_return(final, n)} #{nth_ih} (normalize-return (evaluate-known)))
+                (with-fact #{nth_ret} (and-left #{nth_worker} (hypothesis)) (evaluate))))))))))|
+    proof = ~s|(cases-integer "i" (cases-integer-bound "i" "0" (vacuous)
+      (cases-integer "spare" (cases-integer-bound "spare" "0" (vacuous) #{body}) (vacuous)))
+      (vacuous))|
+    law = %{name: {:nth_witness, [Lynx.var(:i), Lynx.var(:spare)]},
+      requires: :nth_witness_requires, ensures: :nth_witness, proof: proof}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness"))
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    wrong = %{law | name: {:nth_witness_wrong, [Lynx.var(:i), Lynx.var(:spare)]},
+      ensures: :nth_witness_wrong}
+    wrong_reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness-wrong"))
+    assert Enum.any?(wrong_reports, &(&1.status == :error))
+
+    captured = %{law | proof: String.replace(proof, ~s|(forall-nonnegative-integer-intro "index"|,
+      ~s|(forall-nonnegative-integer-intro "head"|)}
+    captured_reports = Lynx.verify(beam, [captured], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness-capture"))
+    assert Enum.any?(captured_reports, &(&1.status == :error))
+
+    wrong_shift = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "index") (ev-int "-1"))|,
+      ~s|(ev-add (ev-var "index") (ev-int "1"))|)}
+    wrong_shift_reports = Lynx.verify(beam, [wrong_shift], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness-wrong-shift"))
+    assert Enum.any?(wrong_shift_reports, &(&1.status == :error))
+
+    fake_empty = %{law | proof: String.replace(proof,
+      ~s|(length-empty-contradiction (ev-add (ev-add (ev-var "index") (ev-var "extra")) (ev-int "1"))|,
+      ~s|(length-empty-contradiction (ev-int "0")|)}
+    fake_empty_reports = Lynx.verify(beam, [fake_empty], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "nth-witness-fake-empty"))
+    assert Enum.any?(fake_empty_reports, &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "symbolic relation split checks OTP nth over a nonunit sequence", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     branch = ~s|(cases-integer-bound "i" "2"
@@ -439,6 +505,62 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp length_return(value, size),
     do: ~s|(returns "Erlang.erlang" "length" (#{value}) #{size})|
+
+  defp nth_exists(xs, i) do
+    ~s|(exists "value" (and
+      (returns "Erlang.lists" "nth" (#{i} #{xs}) (ev-var "value"))
+      (returns "Erlang.lists" "nth_1" (#{i} #{xs}) (ev-var "value"))))|
+  end
+
+  defp nth_structural_invariant do
+    xs = ~s|(ev-var "xs")|
+    i = ~s|(ev-var "i")|
+    spare = ~s|(ev-var "spare")|
+    size = ~s|(ev-add (ev-add #{i} #{spare}) (ev-int "1"))|
+    ~s|(forall "xs" (forall-nonnegative-integer "i" (forall-nonnegative-integer "spare"
+      (implies #{length_return(xs, size)} #{nth_exists(xs, ~s|(ev-add #{i} (ev-int "1"))|)}))))|
+  end
+
+  defp nth_structural_proof do
+    i = ~s|(ev-var "index")|
+    spare = ~s|(ev-var "extra")|
+    head = ~s|(ev-var "head")|
+    tail = ~s|(ev-var "tail")|
+    one = ~s|(ev-int "1")|
+    size = ~s|(ev-add (ev-add #{i} #{spare}) #{one})|
+    prev = ~s|(ev-add #{i} (ev-int "-1"))|
+    tail_size = ~s|(ev-add (ev-add #{prev} #{spare}) #{one})|
+    derived_size = ~s|(ev-add #{size} (ev-int "-1"))|
+    tail_len = length_return(tail, tail_size)
+    ih_inner = ~s|(forall-nonnegative-integer "spare"
+      (implies #{length_return(tail, ~s|(ev-add (ev-add #{prev} (ev-var "spare")) #{one})|)}
+        #{nth_exists(tail, ~s|(ev-add #{prev} #{one})|)}))|
+    # The body used for eliminating i must still contain the bound i.
+    ih_body = ~s|(forall-nonnegative-integer "i" (forall-nonnegative-integer "spare"
+      (implies #{length_return(tail, ~s|(ev-add (ev-add (ev-var "i") (ev-var "spare")) #{one})|)}
+        #{nth_exists(tail, ~s|(ev-add (ev-var "i") #{one})|)})))|
+    ih = ~s|(forall-nonnegative-integer-elim #{ih_inner} #{spare}
+      (forall-nonnegative-integer-elim #{ih_body} #{prev} (hypothesis)))|
+    tail_proof = ~s|(apply #{length_return(tail, derived_size)}
+      (intro (normalize-return (hypothesis))) (length-cons-tail #{head} (normalize-return (hypothesis))))|
+    rec = nth_exists(tail, ~s|(ev-add #{prev} #{one})|)
+    ret = ~s|(returns "Erlang.lists" "nth_1" ((ev-add #{prev} #{one}) #{tail}) (ev-var "found"))|
+    public = ~s|(returns "Erlang.lists" "nth" ((ev-add #{prev} #{one}) #{tail}) (ev-var "found"))|
+    positive = ~s|(exists-elim #{rec} "found" (apply #{tail_len} #{ih} #{tail_proof})
+      (with-fact #{ret} (and-right #{public} (hypothesis))
+        (exists-intro (ev-var "found") (and-intro
+          (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))))|
+    zero = ~s|(exists-intro #{head} (and-intro
+      (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))|
+    intros = fn body ->
+      ~s|(forall-nonnegative-integer-intro "index"
+        (forall-nonnegative-integer-intro "extra" (intro #{body})))|
+    end
+    nil_case = intros.(~s|(length-empty-contradiction #{size} (hypothesis))|)
+    nonlist = intros.(~s|(length-nonlist-contradiction "xs" #{size} (hypothesis))|)
+    cons = intros.(~s|(cases-integer-bound "index" "1" #{zero} #{positive})|)
+    ~s|(induct-list "head" "tail" #{nil_case} #{cons} #{nonlist})|
+  end
 
   defp generic_loop(n, x, step, tail, result),
     do: ~s|(returns "Erlang.lists" "seq_loop" (#{n} #{x} #{step} #{tail}) #{result})|
@@ -895,7 +1017,16 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                offset_length/3, offset_wrong/3, empty_positive_requires/2,
                empty_negative_requires/2, opposite_empty/2, opposite_wrong/2,
                relation_requires/2, relation_decrement/2, relation_wrong/2, relation_wrong_offset/2,
-               relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2]).
+               relation_nth_requires/2, relation_nth/2, relation_nth_wrong/2,
+               nth_witness_requires/2, nth_witness/2, nth_witness_wrong/2]).
+      nth_witness_requires(I, Spare) ->
+        is_integer(I) andalso I >= 0 andalso is_integer(Spare) andalso Spare >= 0.
+      nth_witness(I, Spare) ->
+        Values = lists:seq(1, I + Spare + 1, 1),
+        lists:nth(I + 1, Values) =:= lists:nth(I + 1, Values).
+      nth_witness_wrong(I, Spare) ->
+        Values = lists:seq(1, I + Spare + 1, 1),
+        lists:nth(I + 1, Values) =/= lists:nth(I + 1, Values).
       relation_nth_requires(I, Step) ->
         is_integer(I) andalso I >= 1 andalso I =< 2 andalso is_integer(Step) andalso Step > 1.
       relation_nth(I, Step) -> lists:nth(I, lists:seq(Step, 2 * Step, Step)) =:= I * Step.

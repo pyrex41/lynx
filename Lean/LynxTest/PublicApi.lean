@@ -26,6 +26,7 @@ public import Lynx.Shen.SchedulerWalk
 public import Lynx.Shen.KnownComparison
 public import Lynx.Shen.ShenBitstringInduction
 public import Lynx.Shen.ShenReplayDriverCoverage
+public import Lynx.Shen.ReplayAdapter
 public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1470,6 +1471,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReceiveRuleSpec.instReprPlan",
   "Lynx.Shen.ReceiveRuleSpec.instReprScan",
   "Lynx.Shen.ReceiveRuleSpec.select",
+  "Lynx.Shen.ReplayAdapter.orderedChoices",
   "Lynx.Shen.ReplayDecision.Decision",
   "Lynx.Shen.ReplayDecision.Decision.continueStep",
   "Lynx.Shen.ReplayDecision.Decision.fuel",

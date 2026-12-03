@@ -157,9 +157,10 @@ class ReturnJudgmentTests(unittest.TestCase):
     def test_pair_split_preserves_shadowed_induction_motives(self):
         body = '[returns "Erlang.erlang" "is_integer" [[ev-var "h"]] [ev-atom "true"]]'
         pair = '[ev-tuple [[ev-var "left"] [ev-var "right"]]]'
-        for tag, offset, bound, direction in (
-            ('induction-hypothesis', '-1', '1', 'at-least'),
-            ('negative-induction-hypothesis', '1', '0', 'below'),
+        for tag, rule, offset, bound, direction in (
+            ('induction-hypothesis', 'use-induction-hypothesis', '-1', '1', 'at-least'),
+            ('negative-induction-hypothesis', 'use-induction-hypothesis', '1', '0', 'below'),
+            ('strong-induction-hypothesis', 'use-strong-induction-hypothesis', '-2', '2', 'at-least'),
         ):
             ih = f'[{tag} "k" "h" {body}]'
             self.check(f'(= (sj.substitute "h" {pair} {ih}) {ih})', 'true')
@@ -173,7 +174,7 @@ class ReturnJudgmentTests(unittest.TestCase):
             goal = body.replace('[ev-var "h"]', value)
             refs = f'[["h" bound] [integer-bound "k" "{bound}" {direction}] ["k" integer]]'
             proof = (f'[cases-pair "h" "left" "right" '
-                     f'[use-induction-hypothesis {value}] [use-induction-hypothesis {value}]]')
+                     f'[{rule} {value}] [{rule} {value}]]')
             self.check(f'(sj.check-context [] [] {refs} [{ih}] {goal} {proof})', 'true')
         self.check('(sj.check-context [] [] [["h" nonlist]] [] '
                    '[implies [returns "Erlang.erlang" "is_integer" [[ev-int "0"]] [ev-atom "true"]] '

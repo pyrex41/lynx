@@ -742,6 +742,9 @@
   _ _ -> false)
 
 (define sj.capture-free?
+  Name _ [strong-induction-hypothesis _ Name _] -> true
+  Name Value [strong-induction-hypothesis _ Binder Body] ->
+    (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
   Name _ [induction-hypothesis _ Name _] -> true
   Name Value [induction-hypothesis _ Binder Body] ->
     (and (not (sj.occurs? Binder Value)) (sj.capture-free? Name Value Body))
@@ -773,6 +776,10 @@
 \\ Replace free symbolic values, respecting existential binders.
 (define sj.substitute
   Name Value [ev-var Name] -> Value
+  Name _ [strong-induction-hypothesis Fresh Name Body] ->
+    [strong-induction-hypothesis Fresh Name Body]
+  Name Value [strong-induction-hypothesis Fresh Binder Body] ->
+    [strong-induction-hypothesis Fresh Binder (sj.substitute Name Value Body)]
   Name _ [induction-hypothesis Fresh Name Body] ->
     [induction-hypothesis Fresh Name Body]
   Name Value [induction-hypothesis Fresh Binder Body] ->

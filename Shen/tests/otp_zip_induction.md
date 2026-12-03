@@ -9,26 +9,22 @@ not a bounded test. The audit excludes `sorryAx` and nonstandard axioms.
 The example itself reports testing OTP 29.1.2; this fixture does not claim that
 its generated source is the OTP 29 translation.
 
-The existing `induct-list` and `with-aux` certificate forms suggest the
-following **proposed, not implemented** companion syntax:
+The checker now accepts `induct-paired-list` for two distinct theorem
+parameters. It checks all constructor cases and supplies the conditional
+induction hypothesis only in the cons/cons case, at the two exact tails.
+`Shen/tests/test_paired_induction.py` checks the premise and tail scopes.
+
+Induction that generalizes arbitrary accumulators still needs a proof form.
+One possible syntax is:
 
 ```lisp
-(induct-list-generalizing "xs" ("ys")
-  BASE-CERTIFICATE
-  (cases-list "ys"
-    NIL-CERTIFICATE
-    (cons "y" "ys-tail" CONS-CERTIFICATE)))
-
 (induct-list-generalizing "pairs" ("acc-xs" "acc-ys")
   BASE-CERTIFICATE
   (cons "pair" "pairs-tail" STEP-CERTIFICATE))
 ```
 
-The first form must universally quantify the generalized `ys` in the
-induction hypothesis, preserve the equal-length assumption, and make the
-`cons`/`nil` branch contradictory. Its simultaneous-cons branch applies the
-induction hypothesis to both tails. The second form must generalize *both*
-accumulators before induction and permit instantiation with the consed pair
+This form must generalize *both* accumulators before induction and permit
+instantiation with the consed pair
 components; treating either accumulator as fixed gives the wrong induction
 hypothesis. It also needs checked pair destructuring, list reverse and append
 identities, and a way to express the zip/unzip worker results and proper-list

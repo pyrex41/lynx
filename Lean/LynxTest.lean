@@ -67,6 +67,7 @@ import LynxTest.ShenSequenceWrapper
 import LynxTest.ShenReturnListLength
 import LynxTest.ShenPureReturnUniqueness
 import LynxTest.ShenSignedAddition
+import LynxTest.ShenMutualParity
 import LynxTest.ShenAffineBounds
 import LynxTest.ShenOtpZip
 import LynxTest.ShenZipCoordinated
@@ -109,6 +110,7 @@ import LynxTest.ShenZeroTimerRoundtrip
 import LynxTest.ZeroTimerGenerated
 import LynxTest.ShenTwoProcess
 import LynxTest.ShenSelfKillSchedule
+import LynxTest.ShenGeneratedSelfKill
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding

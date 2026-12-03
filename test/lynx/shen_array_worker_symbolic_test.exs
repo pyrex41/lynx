@@ -1,0 +1,95 @@
+defmodule Lynx.ShenArrayWorkerSymbolicTest do
+  use ExUnit.Case, async: false
+
+  if System.get_env("LYNX_BACKEND") != "shen" do
+    @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
+  end
+
+  @tag :tmp_dir
+  test "actual OTP workers retain their bodies and symbolic guards remain open", context do
+    {:ok, {:array, [abstract_code: {:raw_abstract_v1, forms}]}} =
+      :beam_lib.chunks(:code.which(:array), [:abstract_code])
+
+    # Retain OTP's actual worker bodies; make the two private functions visible
+    # to the scratch law module without modifying the installed OTP module.
+    forms =
+      Enum.flat_map(forms, fn
+        {:attribute, line, :module, :array} ->
+          [{:attribute, line, :module, :shen_otp_array_workers},
+           {:attribute, line, :export, [{:grow_1, 3}, {:set_leaf_1, 3}]}]
+        form -> [form]
+      end)
+
+    {:ok, :shen_otp_array_workers, worker_beam, _} =
+      :compile.forms(forms, [:binary, :debug_info, :return_errors, :return_warnings])
+
+    {:ok, {:shen_otp_array_workers, [abstract_code: {:raw_abstract_v1, rebuilt}]}} =
+      :beam_lib.chunks(worker_beam, [:abstract_code])
+
+    for name <- [:grow_1, :set_leaf_1] do
+      worker = fn forms ->
+        Enum.find(forms, fn
+          {:function, _, ^name, 3, _} -> true
+          _ -> false
+        end)
+      end
+      assert worker.(forms) != nil
+      assert worker.(forms) == worker.(rebuilt)
+    end
+
+    worker_path = Path.join(context.tmp_dir, "shen_otp_array_workers.beam")
+    File.write!(worker_path, worker_beam)
+    {:module, :shen_otp_array_workers} =
+      :code.load_binary(:shen_otp_array_workers, String.to_charlist(worker_path), worker_beam)
+
+    on_exit(fn ->
+      :code.purge(:shen_otp_array_workers)
+      :code.delete(:shen_otp_array_workers)
+    end)
+
+    source = """
+    -module(shen_array_worker_symbolic).
+    -export([guard/3, base/3, wrong/3, leaf_base/3, leaf_wrong/3]).
+    guard(I, S, _) -> I < (1 bsl (S + 4)).
+    base(I, S, Tree) ->
+      shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S}.
+    wrong(I, S, Tree) ->
+      shen_otp_array_workers:grow_1(I, Tree, S) =:= {Tree, S + 4}.
+    leaf_base(I, S, Tree) when is_integer(S), S =< 0 ->
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= Tree;
+    leaf_base(_, _, _) -> true.
+    leaf_wrong(I, S, Tree) when is_integer(S), S =< 0 ->
+      shen_otp_array_workers:set_leaf_1(I, S, Tree) =:= {Tree};
+    leaf_wrong(_, _, _) -> true.
+    """
+    path = Path.join(context.tmp_dir, "shen_array_worker_symbolic.erl")
+    File.write!(path, source)
+    {:ok, _, beam, _} =
+      :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors, :return_warnings])
+
+    law = fn name ->
+      %{
+        name: {name, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+        requires: :guard,
+        ensures: name,
+        proof: "(normalize)"
+      }
+    end
+    reports = Lynx.verify(beam, [law.(:base)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    reports = Lynx.verify(beam, [law.(:wrong)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+
+    leaf = fn name ->
+      %{
+        name: {name, [Lynx.var(:i), Lynx.var(:s), Lynx.var(:tree)]},
+        ensures: name,
+        proof: ~s|(cases-integer "s" (returns (cases-integer-bound "s" "1" (evaluate) (evaluate))) (normalize))|
+      }
+    end
+    reports = Lynx.verify(beam, [leaf.(:leaf_base)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+    reports = Lynx.verify(beam, [leaf.(:leaf_wrong)], backend: :shen, cache: false)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+end

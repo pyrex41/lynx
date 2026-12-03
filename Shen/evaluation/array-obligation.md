@@ -90,3 +90,37 @@ depth, not arbitrary radix digits. Establishing conformance of this repeated
 operation with `grow_1` at arbitrary bit depths, then tracking arbitrary
 `set_leaf_1` branches and successful malformed inputs, is still required
 before deriving the prepared-array judgment.
+
+## Direct OTP worker bridge and integer interface
+
+`test/lynx/shen_array_worker_symbolic_test.exs` creates a scratch module from
+the installed `array` BEAM abstract forms, changing only its module attribute
+and adding exports for `grow_1/3` and `set_leaf_1/3`. It checks that each
+worker's abstract function is identical after recompilation. The scratch law
+therefore calls translated OTP worker bodies, not a handwritten copy. The
+following are deliberately **expected rejections**, not proven laws:
+
+* With the exact assumption `I < (1 bsl (S + 4))`, normalization does not
+  prove `grow_1(I, Tree, S) =:= {Tree, S}`. Its false `S + 4` mutation is
+  also rejected, so rejection is not evidence for either proposition.
+* A candidate integer-bound split does not yet prove the `set_leaf_1`
+  base branch `is_integer(S), S =< 0 -> set_leaf_1(I,S,C) =:= C`.
+  Its false tuple-wrapping mutation is rejected too.
+
+For the integer-value lane, the needed checked interface is:
+
+1. Symbolic integer addition/subtraction, exact Erlang signed `bsl`, `bsr`
+   and `band`, and comparisons, with failures and guard semantics preserved.
+2. A usable returned-true guard fact for `I < (1 bsl (S + 4))`, sufficient
+   to select the identical worker branch; and the dual fact for recursion.
+3. An induction measure over nonnegative multiples of four, with the
+   induction hypothesis generalized over the tree accumulator, capable of
+   relating `S + 4` and `S - 4` without assuming termination.
+4. For `set_leaf_1`, a witness for `(I bsr S) band 15` in `0..15` and the
+   corresponding one-based `setelement` position, including arbitrary
+   successful, potentially noncanonical, input terms.
+
+Once these are available, use the direct-worker bridge to prove the recursive
+growth relation and its tracked-path lookup, with an independent wrong-child
+mutation. Then connect that checked relation to `set/3` and the original law;
+the scratch module by itself does not supply this connection.

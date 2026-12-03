@@ -16,9 +16,9 @@ the proof is traversed. Rule patterns bind distinct formula variables;
 premises can use the same context, its tail (with a nonempty guard), or extend
 it with a bound formula, and must consume each bound subproof exactly once.
 Only head-equality and nonempty guards are supported.
-This is a deliberately restricted proof-of-concept, not a proof of the
-compiler's correctness or a trusted validator of arbitrary rule tables:
-changing the table changes the relation accepted.
+The model verifies inference and positional elaboration for these rules.
+Changing the rule table changes the accepted relation; the model does not
+verify Python code generation or Shen execution.
 
 Run the static tests with:
 

@@ -1,0 +1,216 @@
+{
+  "workload": "paired requests from lean-request.json and shen-request.json",
+  "laws": [
+    [
+      "Erlang.shen_team_root.laws",
+      "roundtrip/0"
+    ]
+  ],
+  "fixture_sha256": "9fc5bbf5217a5560aa220a4c858dac623f607b01b446a16e627640661660ad68",
+  "shen_request_sha256": "ec0a41e48e35e733341f631cdb986066fc3da98dc66e7bef9d5cedc12fd6f12e",
+  "checker_source_sha256": {
+    "codec.shen": "d27ec0eb504429be2c6bbb67339a54583c0d5ad4e652b188e67e15015b07405e",
+    "concurrent.shen": "565ee14f54f4808d7b85dffaae2a82b956c7aa029992ca1cf0997f6235dab3aa",
+    "control.shen": "f22370631f5870ad81ed2a0e8156c4f931264284bd124a82eeef4146d6583f5f",
+    "core_value_arity_after_bind.shen": "601cdb1f5b632c620df3343cae4c29437c3c4b596d0929a44c20b0add525759a",
+    "core_value_arity_bind_results.shen": "3c2ddc8f1a09aede2efabb235c31d8a7a8db776c3d4e873af66fb1d9f1469dfb",
+    "core_value_arity_bind_validation.shen": "2877cd2302dbd0935b3274171622e6b7ab894a1ca467de8f9a5329462f347c07",
+    "core_value_arity_bind_value.shen": "36c4d7a24df5bfb2fd146eb8fb2fe04ddc04161225e6e15917934ff7e988a434",
+    "core_value_arity_eval_return.shen": "aeb3a6605e1dd63a13c30d9dd8b9e87f3d52659a46cad02855b9b4387e05ce65",
+    "core_value_arity_return_validation.shen": "b0234308a094282131e82309d311469f2c23a619e56c6f15eb365048f5a9769a",
+    "dictionary_certificate.shen": "9f47bc36e431e07887dfa75c68016a4a4da394aad7258569a23b14d04226f326",
+    "driver.shen": "2dfbc63159c84b90debc1a4e7d4ddb0e360b63d556fe84d8102ed6fbd907be94",
+    "exception_token_after_try.shen": "b87effb18f8e813d1a6abea705c0b13182479aaa986d513e0e8ea00f7efe6f56",
+    "exception_token_eval_return.shen": "aeb3a6605e1dd63a13c30d9dd8b9e87f3d52659a46cad02855b9b4387e05ce65",
+    "exception_token_exception_check.shen": "7196326199fa987c2b84206b50375b7e2db18cbc973590787140dddfea155163",
+    "exception_token_handler_env.shen": "68dba0e6884acd988eda5491a7227ce5528cf4014da0ef14b074b4cea7edc3c0",
+    "exception_token_has_exception.shen": "df6230a373387570d88f920ee03a22c359315618481025c82a6e15dd151d7b09",
+    "exception_token_raise_dynamic_eval.shen": "23d001a3f517dc6a8c7da356af02a3027b0b649a0309feb2bc543bac57710291",
+    "exception_token_raise_dynamic_validation.shen": "5aad0132e57ff5badddfbea1b19cf9ed2d8892240eda8a37560c312b3dbedfd7",
+    "exception_token_reraise.shen": "9b967345f088317e848c83ce003d48e64e30d945ccfa2a67411c8a376393b947",
+    "exception_token_reraise_eval.shen": "993828d20bb94055cd44aa4fa1c96af3321bbba7392607bd3a53d9a50cb9f772",
+    "exception_token_reraise_validation.shen": "255bf86cd56aa54d9ce0ee8d9ab1e2ad71e004f0f6c5527fe145bf7da53c28b1",
+    "exception_token_stacktrace.shen": "0948b36e8293cf98677444cf42c334f215ab0306de10fabd50e371dfbf69a93e",
+    "exception_token_stacktrace_eval.shen": "ce756f388b206bb520b55c49d1551854650bd9a8c165f593be8bb1b75a13c02a",
+    "exception_token_stacktrace_validation.shen": "2ef37a6a4cb9a7342ee9241cdc7f034f3477e3787cfbc0a6ccef3d6c38c6d968",
+    "exception_token_term_bound.shen": "ea0fe220fae5cbd908be95732a99b8e249ed6c19f17de9e351a0537dbc7b315c",
+    "exception_token_token_bound.shen": "090bbdde7d362507c0b9201d3860bae72cd4c802c5a8cd426754f8d987b190e0",
+    "exception_token_try_validation.shen": "f0c47d0ba5e797e10f386f6505f583764e753b26c2214468da43be9d9452fd21",
+    "exception_token_value_kind.shen": "f456473719f4e08244b54024f67f59507b61273703776df9f1058fbb85e96098",
+    "exception_token_values_have.shen": "b6e4b0323e99ccd2eccdeb370fff3e462942e4bf232f71cf981695e0b679480c",
+    "exception_token_values_validation.shen": "fc41eccb359b8ccb22589db259b68539cc04dfa35167d5889fdcbf4dd92b6b0c",
+    "field_helper_entries.shen": "6b588ac90c6a454ccd060d424d7a1736c0651903faf12a0cf18e670ff8db0795",
+    "field_helper_fields.shen": "59d144f203f336421bb139385251830557b59d3ff67c40527d01d902708152b3",
+    "field_helper_get-list.shen": "0050fbc0a2a4942a1d02a87ea34d0990ec335dcde39b1f3c75f40123b862048d",
+    "field_helper_get.shen": "97518ce9c93e6a4c7571203a75f1d7b43124d6753bfc14805e07aa0b6dbf098d",
+    "field_helper_keys-ok.shen": "65b39931d52f752303d16418fcbf05424c19ddc62c9bdc64b41b9b66dd7eaa05",
+    "kernel.shen": "2b22e5b5d64600c53190f90a0b21b4ac09d5508791fdb4c7ae530534b1c16b9f",
+    "logic.shen": "2bc86f87a9c1f78bbab8010e079429b67b1f4eba063390504e4435bb57b94ce1",
+    "numeric.shen": "a740e311ffccf050f5e83607a8a05be86c767790e60ef5b39191c92371f8db97",
+    "reaches.shen": "c7fb108336853871665973be62c87eaa1fc71af0edeb223ae1afc6c675aca415",
+    "replay_driver_0.shen": "f7b2ab5eed12cb17601134989dfb862b432da5122f7cf42af6d8895ddd1a8d55",
+    "replay_driver_1.shen": "a132e00229b81067914560a90dadd2c29b7ad4055005291f4bc022bab795b47b",
+    "replay_driver_2.shen": "22ee917b63b281d0b978f46aa5f3b326cb38d2bbdad9e3f5395f6e2da0d83e88",
+    "replay_driver_3.shen": "3004c6a13b822214d4d060d1bca965f27e7d4f6fada27bcd6906dfe288e7c0ab",
+    "replay_driver_4.shen": "6e544278eaaa4ad10648a2a64be05dd7bdf0e65e595f1e78436eb5672badf632",
+    "replay_driver_5.shen": "098157cbd6f91b79dac6cfe02a2d9102f8b180f5d4246ef0de53890e001985d5",
+    "replay_driver_6.shen": "61ddc462b8d193a47151f92a3a3e0bd26d9ee3f4fd9a61201b5b8bd758b385ba",
+    "replay_driver_7.shen": "f1c0cbd9a618e92f59c2c25e1c84cf135aa9bf1e3167cce4f526519d7c921a13",
+    "replay_driver_8.shen": "d7bd1bb4c1a311ac1fe2a94e8b22caaf55af72e536016668dd5b2336d0adf606",
+    "replay_driver_9.shen": "b9bb7d0619c49704e5186e6cd7bd8d30658ffede552517c651e1c3793a3fe0ee",
+    "return_judgment.shen": "74d6e4a3c7c298e86c9dd0b40a6295654d33a6e6c70abfe19138012da0add47a",
+    "runtime.shen": "7e2bca08b3ade26eb9b44534c5dccfc7d147801a604a836c86ccc93f702953c6",
+    "sequential.shen": "65be6ae159d0207b5371e86283e4a482715f227ab73331b41ba90e6add5da993",
+    "single_root_probe.shen": "a743f824488ab629817675b50d362f87bd82fef173aaa9be0f65fe7538d933e6",
+    "single_root_replay.shen": "211149fd127502fcebb38857bbec091e74a9c235c29d92d063f22768a6127680",
+    "single_root_replay_atom_goal.shen": "bd0148dfc41bb35ddc14cfd381140e8e9f0cab73e4558279db7f20458e0b17e2",
+    "single_root_replay_decision.shen": "97341ac789aba5afce1f765a51a6f534d93618515a0f2290e15f54250941a291",
+    "single_root_replay_decrement.shen": "adc4fee49f74d029224b965731400958babd1d16854c589a9b4547881dda98b3",
+    "single_root_replay_generated.shen": "3d86634a816c08bf154eabcc367117f58ba0195e9048655a89da728cf4a5b108",
+    "single_root_replay_handle.shen": "42ce9b9a3a011c0e788e36b1bc69b59431333220f78961023834736e68470062",
+    "single_root_replay_keep.shen": "03dff6f7bb43da2e2aa96e6e2b8aeb903e44d228f4f19c00df5a55b10c34e329",
+    "single_root_replay_pick.shen": "f35cf5c507663268f6284f2d9ceec7d15542390d0b1149368996ebf670f79937",
+    "single_root_replay_receive.shen": "f22dbd5b182093e09c274da89c8953fa2fbdbd7f7ea7f190aaccc5ea188f6011",
+    "single_root_replay_received.shen": "e2016816f49a5efe01e187ffa876cebf444df4053515707782a4df4f279ce704",
+    "single_root_replay_return.shen": "8a4c898d83c54c4c09764495f7d5b0d84a55b2d7af58274d206b0ab6583bcb46",
+    "single_root_replay_select.shen": "9ce9922b58f4ecb567823ffaa3c21e033e06736b2304007dd53c6e54b672cc0b",
+    "single_root_replay_self.shen": "4c079f4433ae1965c169a26a71a9ad6717975a679db7db2201839fdf795c9ee7",
+    "single_root_replay_send.shen": "e1bcb5119bdaa9a735244abc1013ffb849c10062134cc1b4e6d15a6e7f21b76e",
+    "single_root_replay_steps.shen": "77e4132d85c785af6f63694f897267f62b6934ddbc9e0356be12c71dc8d61fe4",
+    "step_decoder_event.shen": "47b851c7a9a3530c504f1a04667fdeb168f56689f4404b90efbaf4b364779582",
+    "step_decoder_index.shen": "074e656990f2c52bc30092037ac0c404832bb22142884e49200352906a0ddc1e",
+    "step_decoder_step-values.shen": "39ae4fc938e63be6c3396bfb9860e62f1c63aece08b925fce0e4ba81487a8b28",
+    "step_decoder_step.shen": "17d3fa9c34289afdf787fd0566c973b5d766203cde6f6ca1c72c217b7c3695f2",
+    "terms.shen": "7d0aec8c27a71fe229a714b584591dfa5b4b69c849ca3373b31fd22cd6604b54"
+  },
+  "protocol_adapter_sha256": "49aa25948bc6e5d7f9eef0ed4dbdee4d921622b41398f40fbfcd1d6e77989718",
+  "lean_runner_sha256": "f2f19748ff97121329803df5b940949e50eb899ffdfd76fcc10ec8663a4f7bad",
+  "native_checker_sha256": "2517307367478c761f9474dc32b4ab349634677f01b5dc63e636f62204723ec5",
+  "comparison_baseline": {
+    "path": "Shen/evaluation/shen/benchmark-results-baseline.json",
+    "sha256": "b8c6fd9737fd0f344669a8e8949e853bbf9a33b865fb3f16b52946785d4236af",
+    "immutable": true
+  },
+  "program_and_predicates_identical": true,
+  "only_proof_payloads_differ": true,
+  "measured_boundary": "JSON verification protocol; includes verifier startup for fresh_process, excludes toolchain build and shared Erlang/Elixir frontend",
+  "cache": "proof result cache unused; OS file caches warmed",
+  "machine": {
+    "platform": "Linux-7.2.12-orbstack-00394-gbecdd6130068-aarch64-with-glibc2.43",
+    "cpu_count": 10
+  },
+  "rounds": 3,
+  "results": {
+    "shen_jit_0.13_host": {
+      "fresh_process": {
+        "samples": 3,
+        "median_ms": 190.676494,
+        "min_ms": 174.098888,
+        "max_ms": 227.820629,
+        "p95_ms": 227.820629,
+        "samples_ms": [
+          190.676494,
+          227.820629,
+          174.098888
+        ]
+      },
+      "retained_process": {
+        "samples": 3,
+        "median_ms": 194.862371,
+        "min_ms": 165.1659,
+        "max_ms": 258.143428,
+        "p95_ms": 258.143428,
+        "samples_ms": [
+          194.862371,
+          258.143428,
+          165.1659
+        ]
+      }
+    },
+    "shen_jit_0.13_yggdrasil": {
+      "fresh_process": {
+        "samples": 3,
+        "median_ms": 43.718509,
+        "min_ms": 42.72807,
+        "max_ms": 47.053225,
+        "p95_ms": 47.053225,
+        "samples_ms": [
+          47.053225,
+          43.718509,
+          42.72807
+        ]
+      },
+      "retained_process": {
+        "samples": 3,
+        "median_ms": 17.061572,
+        "min_ms": 16.058257,
+        "max_ms": 18.74485,
+        "p95_ms": 18.74485,
+        "samples_ms": [
+          17.061572,
+          16.058257,
+          18.74485
+        ]
+      }
+    },
+    "lean_4.36.0": {
+      "fresh_process": {
+        "samples": 3,
+        "median_ms": 1236.926552,
+        "min_ms": 1211.485388,
+        "max_ms": 1263.74506,
+        "p95_ms": 1263.74506,
+        "samples_ms": [
+          1236.926552,
+          1263.74506,
+          1211.485388
+        ]
+      },
+      "retained_process": {
+        "samples": 3,
+        "median_ms": 963.948974,
+        "min_ms": 952.958388,
+        "max_ms": 969.903605,
+        "p95_ms": 969.903605,
+        "samples_ms": [
+          952.958388,
+          963.948974,
+          969.903605
+        ]
+      }
+    }
+  },
+  "configuration": [
+    {
+      "name": "shen_jit_0.13_host",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "python3",
+        "Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "shen_jit_0.13_yggdrasil",
+      "version": "43.7 (port (\"native\" \"0.13\") implementation (\"shen-jit\" \"0.13\"))",
+      "command": [
+        "python3",
+        "Shen/scripts/runner.py",
+        "--stdio"
+      ]
+    },
+    {
+      "name": "lean_4.36.0",
+      "version": "Lean 4.36.0",
+      "command": [
+        "Lean/.lake/build/bin/Lynx-Runner"
+      ]
+    }
+  ],
+  "limitations": [
+    "Measures the supplied laws and proof payloads",
+    "Shen fixed certificate checker and Lean kernel provide different trust guarantees",
+    "Existing Shen adapter re-launches checker per request, even in retained_process mode",
+    "Single virtual machine, not a controlled hardware benchmark"
+  ]
+}

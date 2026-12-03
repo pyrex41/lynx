@@ -180,3 +180,33 @@ Pass `--example reverse` to measure `reverse_empty` and the accumulator-
 generalized `reverse_list` induction on the same three backends. All three
 execute `examples/reverse.exs` and select their proof through the example's
 backend setting.
+
+## Replay one-law verifier benchmark
+
+`shen/root-replay/` contains a paired, one-law `reaches:` request exercising
+the single-root self/send/receive/exit replay path. The verifier input is
+captured from a true-returning helper: its program sends `hello` to itself,
+receives it, and returns `true`; this is distinct from the ordinary
+`Shen/tests/fixtures/self_roundtrip.erl` fixture, whose return value is `hello`.
+The request records that fixture's repository-relative source origin for
+traceability; do not infer the captured helper's return value from the fixture
+alone. The paired Shen and Lean requests differ only in proof payload.
+
+Run from the repository root, after building the native checker and Lean
+runner as above:
+
+```sh
+python3 Shen/evaluation/shen/benchmark_backends.py --current-only \
+  --shen-host "$LYNX_SHEN_HOST" --shen-native-checker "$LYNX_SHEN_CHECKER" \
+  --lean-request Shen/evaluation/shen/root-replay/lean-request.json \
+  --shen-request Shen/evaluation/shen/root-replay/shen-request.json \
+  --rounds 3 --output Shen/evaluation/shen/root-replay/benchmark-results.json
+```
+
+The recorded Linux arm64 run reports protocol medians (fresh / retained
+verifier, milliseconds): Shen/JIT 0.13 host **174.6 / 150.9**, Yggdrasil
+native **43.7 / 17.1**, and Lean 4.36.0 **1,236.9 / 964.0**. These are
+one-law verifier-only measurements, not frontend timings. For comparison, the
+separate live sum frontend benchmark above includes Mix startup, compilation,
+translation, and verification; its reported numbers must not be conflated with
+these protocol medians.

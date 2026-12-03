@@ -1,0 +1,183 @@
+{
+  "files": [
+    {
+      "contents": [
+        {
+          "body": {
+            "body": {
+              "body": {
+                "after": {
+                  "kind": "return",
+                  "span": [],
+                  "values": [
+                    {
+                      "kind": "atom",
+                      "span": [],
+                      "value": "true"
+                    }
+                  ]
+                },
+                "cases": [
+                  {
+                    "body": {
+                      "kind": "return",
+                      "span": [
+                        3,
+                        43
+                      ],
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "span": [
+                            3,
+                            43
+                          ],
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    "guard": {
+                      "kind": "return",
+                      "span": [],
+                      "values": [
+                        {
+                          "kind": "atom",
+                          "span": [],
+                          "value": "true"
+                        }
+                      ]
+                    },
+                    "pattern": {
+                      "kind": "atom",
+                      "span": [
+                        3,
+                        34
+                      ],
+                      "value": "hello"
+                    },
+                    "span": [
+                      3,
+                      34
+                    ],
+                    "vars": []
+                  }
+                ],
+                "kind": "receive",
+                "message": {
+                  "kind": "var",
+                  "name": 1,
+                  "span": []
+                },
+                "span": [],
+                "timeout": {
+                  "kind": "atom",
+                  "span": [],
+                  "value": "infinity"
+                }
+              },
+              "computation": {
+                "args": [
+                  {
+                    "kind": "var",
+                    "name": 0,
+                    "span": [
+                      3,
+                      10
+                    ]
+                  },
+                  {
+                    "kind": "atom",
+                    "span": [
+                      3,
+                      19
+                    ],
+                    "value": "hello"
+                  }
+                ],
+                "kind": "remote_call",
+                "module": "Erlang.erlang",
+                "name": "send",
+                "purity": "concurrent",
+                "span": [
+                  3,
+                  17
+                ]
+              },
+              "kind": "bind",
+              "span": [],
+              "vars": [
+                {
+                  "kind": "wildcard",
+                  "span": []
+                }
+              ]
+            },
+            "computation": {
+              "args": [],
+              "kind": "remote_call",
+              "module": "Erlang.erlang",
+              "name": "self",
+              "purity": "sequential",
+              "span": [
+                3,
+                10
+              ]
+            },
+            "kind": "bind",
+            "span": [],
+            "vars": [
+              {
+                "kind": "var",
+                "name": 0,
+                "span": [
+                  3,
+                  10
+                ]
+              }
+            ]
+          },
+          "kind": "def",
+          "name": "run",
+          "params": [],
+          "purity": "concurrent",
+          "span": [
+            3,
+            1
+          ]
+        }
+      ],
+      "file": "Shen/tests/fixtures/self_roundtrip.erl",
+      "imports": [
+        "Erlang.erlang"
+      ],
+      "module": "Erlang.shen_team_root"
+    },
+    {
+      "contents": [
+        {
+          "kind": "theorem",
+          "name": "roundtrip",
+          "params": [],
+          "proof": {
+            "source": "refine \u27e81, Lynx.reachable_of_schedule _ Lynx.Outcome.isTrue (fun _ _ => 0) (by lynx_witness) ?_\u27e9; intro result h; exact Lynx.Outcome.eq_of_isTrue h",
+            "indentation": 0,
+            "span": []
+          },
+          "reaches": {
+            "name": "run",
+            "purity": "concurrent"
+          },
+          "span": []
+        }
+      ],
+      "file": "Shen/tests/fixtures/self_roundtrip.erl",
+      "imports": [
+        "Erlang.shen_team_root"
+      ],
+      "module": "Erlang.shen_team_root.laws"
+    }
+  ],
+  "version": "1.0",
+  "command": "verify",
+  "options": {}
+}

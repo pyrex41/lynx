@@ -140,6 +140,20 @@ class NumericPrimitiveTests(unittest.TestCase):
             with self.subTest(mask=candidate, context=context):
                 self.assertEqual(self.expr(f'(sn.mask-preserves? "x" "{candidate}" {context})').strip(), "false")
 
+    def test_additive_cancellation_preserves_exact_factor(self):
+        a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
+        neg_b = f'[ev-var [integer-negation {b}]]'
+        neg_c = f'[ev-var [integer-negation {c}]]'
+        ctx = '[["a" integer] ["b" integer] ["c" integer]]'
+        for left, right in ((f'[ev-add {a} {neg_b}]', b),
+                            (b, f'[ev-add {a} {neg_b}]'),
+                            (f'[ev-add {a} {b}]', neg_b),
+                            (neg_b, f'[ev-add {a} {b}]')):
+            self.assertEqual(self.expr(f'(sn.builtin "+" [{left} {right}] {ctx})').strip(),
+                             "[ok [ev-var a]]")
+        self.assertNotEqual(self.expr(f'(sn.builtin "+" [[ev-add {a} {b}] {neg_c}] {ctx})').strip(),
+                            "[ok [ev-var a]]")
+
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)
         cases = [(0, 1), (1, -1), (-(2**200), 2**199)]

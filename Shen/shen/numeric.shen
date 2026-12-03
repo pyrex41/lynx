@@ -88,6 +88,10 @@
   Left [ev-int "0"] -> Left
   [ev-var [integer-negation Value]] Value -> [ev-int "0"]
   Value [ev-var [integer-negation Value]] -> [ev-int "0"]
+  [ev-add Base [ev-var [integer-negation Value]]] Value -> Base
+  Value [ev-add Base [ev-var [integer-negation Value]]] -> Base
+  [ev-add Base Value] [ev-var [integer-negation Value]] -> Base
+  [ev-var [integer-negation Value]] [ev-add Base Value] -> Base
   [ev-add A B] Right -> (sn.add-normal A (sn.add-normal B Right))
   [ev-int A] [ev-add Value [ev-int B]] ->
     (sn.add-normal Value [ev-int (sn.add-signed A B)])

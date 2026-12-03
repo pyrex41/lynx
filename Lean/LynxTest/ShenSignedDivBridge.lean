@@ -103,6 +103,12 @@ theorem truncatingQuotientSigns (a b : Int) :
   have h := Int.tdiv_nonneg (show 0 ≤ -a by omega) hb
   simpa using (show -((-a).tdiv b) ≤ 0 by omega)
 
+theorem additiveCancellation (base value : Int) :
+    (base + -value) + value = base ∧
+    value + (base + -value) = base ∧
+    (base + value) + -value = base ∧
+    -value + (base + value) = base := by omega
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
@@ -112,3 +118,4 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingQuotientSigns
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.additiveCancellation

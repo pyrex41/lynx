@@ -76,59 +76,61 @@ defmodule SVBench.GcdTest do
           """
         )
 
-    if @backend == :lean do
-      law gcd02(m, n),
-        requires: is_integer(m) and is_integer(n) and m > 0 and n > 0,
-        expects: divides(checked_gcd(m, n), m),
-        proof: ~LEAN"""
-        have gcd (k : Nat) : ∀ a b : Int, 0 < a → 0 < b → a + b ≤ k →
-            ∃ r : Int, «checked_gcd/2» (.integer a) (.integer b) = .ok (.integer r) ∧
-              1 ≤ r ∧ r ∣ a ∧ r ∣ b := by
-          induction k with
-          | zero => intro a b _ _ _; omega
-          | succ k ih =>
-            intro a b a0 b0 bound
-            rw [«checked_gcd/2».eq_def]
-            by_cases same : a = b
-            · subst same
-              exact ⟨a, by simp [show ¬ a ≤ 0 by omega], by omega,
-                Int.dvd_refl a, Int.dvd_refl a⟩
-            · by_cases larger : b < a
-              · obtain ⟨r, returned, one, ra, rb⟩ := ih (a - b) b (by omega) b0 (by omega)
-                refine ⟨r, by simp [show ¬ a ≤ 0 by omega, show ¬ b ≤ 0 by omega,
-                  show ¬ b = a by omega, larger, returned], one, ?_, rb⟩
-                simpa using Int.dvd_add ra rb
-              · obtain ⟨r, returned, one, ra, rb⟩ := ih a (b - a) a0 (by omega) (by omega)
-                refine ⟨r, by simp [show ¬ a ≤ 0 by omega, show ¬ b ≤ 0 by omega,
-                  show ¬ b = a by omega, larger, returned], one, ra, ?_⟩
-                simpa using Int.dvd_add rb ra
-        have divides (k : Nat) : ∀ r m : Int, 1 ≤ r → 0 ≤ m → r ∣ m → m ≤ k →
-            «divides/2» (.integer r) (.integer m) = .ok (.atom "true") := by
-          induction k with
-          | zero =>
-            intro r m _ _ _ _
-            obtain rfl : m = 0 := by omega
-            rw [«divides/2».eq_def]
-            rfl
-          | succ k ih =>
-            intro r m one nonneg dvd bound
-            rw [«divides/2».eq_def]
-            split
-            · rfl
-            · rename_i nonzero
-              have positive : 0 < m := by
-                by_cases zero : m = 0
-                · subst zero; simp at nonzero
-                · omega
-              have le : r ≤ m := Int.le_of_dvd positive dvd
-              simp [show ¬ m < r by omega]
-              exact ih r (m - r) one (by omega) (Int.dvd_sub dvd (Int.dvd_refl r)) (by omega)
-        cases m <;> simp [«gcd02:requires/2», Erlang.erlang.«is_integer/1»] at requires
-        cases n <;> simp at requires
-        rename_i m n
-        obtain ⟨r, returned, one, rm, _⟩ := gcd (m + n).toNat m n requires.1 requires.2 (by omega)
-        simp [«gcd02:ensures/2», returned, divides m.toNat r m one (by omega) rm (by omega)]
-        """
-    end
+    law gcd02(m, n),
+      requires: is_integer(m) and is_integer(n) and m > 0 and n > 0,
+      expects: divides(checked_gcd(m, n), m),
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_gcd02.sexp", __DIR__)),
+          else: ~LEAN"""
+          have gcd (k : Nat) : ∀ a b : Int, 0 < a → 0 < b → a + b ≤ k →
+              ∃ r : Int, «checked_gcd/2» (.integer a) (.integer b) = .ok (.integer r) ∧
+                1 ≤ r ∧ r ∣ a ∧ r ∣ b := by
+            induction k with
+            | zero => intro a b _ _ _; omega
+            | succ k ih =>
+              intro a b a0 b0 bound
+              rw [«checked_gcd/2».eq_def]
+              by_cases same : a = b
+              · subst same
+                exact ⟨a, by simp [show ¬ a ≤ 0 by omega], by omega,
+                  Int.dvd_refl a, Int.dvd_refl a⟩
+              · by_cases larger : b < a
+                · obtain ⟨r, returned, one, ra, rb⟩ := ih (a - b) b (by omega) b0 (by omega)
+                  refine ⟨r, by simp [show ¬ a ≤ 0 by omega, show ¬ b ≤ 0 by omega,
+                    show ¬ b = a by omega, larger, returned], one, ?_, rb⟩
+                  simpa using Int.dvd_add ra rb
+                · obtain ⟨r, returned, one, ra, rb⟩ := ih a (b - a) a0 (by omega) (by omega)
+                  refine ⟨r, by simp [show ¬ a ≤ 0 by omega, show ¬ b ≤ 0 by omega,
+                    show ¬ b = a by omega, larger, returned], one, ra, ?_⟩
+                  simpa using Int.dvd_add rb ra
+          have divides (k : Nat) : ∀ r m : Int, 1 ≤ r → 0 ≤ m → r ∣ m → m ≤ k →
+              «divides/2» (.integer r) (.integer m) = .ok (.atom "true") := by
+            induction k with
+            | zero =>
+              intro r m _ _ _ _
+              obtain rfl : m = 0 := by omega
+              rw [«divides/2».eq_def]
+              rfl
+            | succ k ih =>
+              intro r m one nonneg dvd bound
+              rw [«divides/2».eq_def]
+              split
+              · rfl
+              · rename_i nonzero
+                have positive : 0 < m := by
+                  by_cases zero : m = 0
+                  · subst zero; simp at nonzero
+                  · omega
+                have le : r ≤ m := Int.le_of_dvd positive dvd
+                simp [show ¬ m < r by omega]
+                exact ih r (m - r) one (by omega) (Int.dvd_sub dvd (Int.dvd_refl r)) (by omega)
+          cases m <;> simp [«gcd02:requires/2», Erlang.erlang.«is_integer/1»] at requires
+          cases n <;> simp at requires
+          rename_i m n
+          obtain ⟨r, returned, one, rm, _⟩ := gcd (m + n).toNat m n requires.1 requires.2 (by omega)
+          simp [«gcd02:ensures/2», returned, divides m.toNat r m one (by omega) rm (by omega)]
+          """
+        )
   end
 end

@@ -6,7 +6,7 @@ import subprocess
 if not str(Path.cwd()).startswith("/tmp/teams-"):
     raise SystemExit("Run only in the pinned wrapper's disposable container copy.")
 
-example = Path("examples/svbench/recursive/ackermann_shen_probe.exs")
+example = Path("examples/svbench/recursive/ackermann.exs")
 certificate = Path("Shen/proofs/svbench_ackermann01_2.sexp")
 env = dict(os.environ, LYNX_BACKEND="shen", MIX_ENV="test")
 
@@ -37,7 +37,7 @@ def mutation(path, old, new, label, occurrences=1):
 check("original", True)
 subprocess.run(
     ["elixir", "-e", r'''
-      clauses = File.read!("examples/svbench/recursive/ackermann_shen_probe.exs")
+      clauses = File.read!("examples/svbench/recursive/ackermann.exs")
         |> String.split("\n")
         |> Enum.filter(&String.starts_with?(&1, "  def ackermann("))
         |> Enum.join("\n")

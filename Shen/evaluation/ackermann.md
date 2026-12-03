@@ -1,8 +1,7 @@
-# Ackermann Shen prototype
+# Ackermann nonnegativity
 
-`examples/svbench/recursive/ackermann_shen_probe.exs` isolates the original
-`ackermann01_2` function and predicates; it does not yet select Shen for the
-complete example or prove its other two laws.
+`examples/svbench/recursive/ackermann.exs` verifies the original `ackermann01_2`
+law under `LYNX_BACKEND=shen`. Its other two laws still run under Lean.
 
 The certificate proves, for every non-negative integer pair, the existence of a
 non-negative integer returned by `ackermann`. The outer induction is on `m`;
@@ -11,7 +10,7 @@ uses the inner hypothesis at `(m, n - 1)` and then the outer hypothesis at
 `(m - 1, result)`. Their context records retain different induction kinds and
 binders. The proof then specializes this result to the original predicate.
 
-The accompanying calculus draft is intended for review:
+The certificate uses two scoped checker rules:
 
 * Strong induction validates its predicate with the existing typed scope rather
   than requiring it to be closed. Variables in the surrounding refinements are

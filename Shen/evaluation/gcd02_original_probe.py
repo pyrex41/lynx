@@ -1,10 +1,8 @@
 #!/usr/bin/env python3
 """Check the unchanged gcd02 law, then an OTP-confirmed false mutation."""
 import argparse
-import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 
@@ -12,25 +10,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / "examples/svbench/recursive/gcd.exs"
 EXPECT = "divides(checked_gcd(m, n), m)"
 MUTANT = "not divides(checked_gcd(m, n), m)"
-
-
-def scratch(certificate, mutation):
-    source = SOURCE.read_text()
-    assert source.count("  use Lynx.Case\n") == 1
-    source = source.replace("  use Lynx.Case\n", "  use Lynx.Case, backend: :shen\n")
-    source, count = re.subn(r'^    termination_suffix .*?\n', '', source, flags=re.M)
-    assert count == 3
-    first = source.index("    law gcd01_1(m, n),")
-    second = source.index("    law gcd02(m, n),")
-    source = source[:first] + source[second:]
-    assert source.count("expects: " + EXPECT) == 1
-    if mutation:
-        source = source.replace("expects: " + EXPECT, "expects: " + MUTANT)
-    source, count = re.subn(r'proof: ~LEAN""".*?"""',
-                            lambda _: "proof: " + json.dumps(certificate),
-                            source, flags=re.S)
-    assert count == 1
-    return source
 
 
 def check_otp(path, env):
@@ -57,20 +36,21 @@ IO.puts("OTP: original true over 1..20 pairs; mutation false at (12, 8)")
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--certificate", type=Path, required=True)
     parser.add_argument("--checker")
     args = parser.parse_args()
-    env = dict(os.environ, LYNX_CACHE="0", LYNX_DEBUG="shen")
+    env = dict(os.environ, LYNX_BACKEND="shen", LYNX_CACHE="0", LYNX_DEBUG="shen")
     env.pop("LYNX_SHEN_CHECKER", None)
     if args.checker:
         env["LYNX_SHEN_CHECKER"] = args.checker
-    with tempfile.TemporaryDirectory(prefix="gcd02-original-") as tmp:
-        path = Path(tmp) / "gcd.exs"
+    with tempfile.NamedTemporaryFile(dir=SOURCE.parent, prefix=".gcd-mutation-", suffix=".exs") as scratch:
+        path = Path(scratch.name)
         for mutation in (False, True):
             if mutation:
                 check_otp(path, env)
-            path.write_text(scratch(args.certificate.read_text(), mutation))
-            result = subprocess.run(["mix", "run", str(path)], cwd=ROOT, env=env,
+                source = SOURCE.read_text()
+                assert source.count("expects: " + EXPECT) == 1
+                path.write_text(source.replace("expects: " + EXPECT, "expects: " + MUTANT))
+            result = subprocess.run(["mix", "run", str(path if mutation else SOURCE)], cwd=ROOT, env=env,
                                     text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
             print("false mutation" if mutation else "original",
                   "rejected" if result.returncode else "accepted", flush=True)

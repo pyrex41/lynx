@@ -31,41 +31,45 @@ defmodule SVBench.HanoiTest do
       termination_suffix &__MODULE__.apply_hanoi/4, ~LEAN"partial_fixpoint"
 
       prelude "hanoi/prelude"
-
-      law rec_hanoi01(n),
-        requires: is_integer(n) and n >= 1,
-        expects: hanoi(n) == apply_hanoi(n, 1, 3, 2),
-        proof: ~LEAN"""
-        have hanoi (k : Nat) :
-            «hanoi/1» (.integer ((k : Int) + 1)) = .ok (.integer (2 ^ (k + 1) - 1)) := by
-          induction k with
-          | zero => rw [«hanoi/1».eq_def]; rfl
-          | succ k ih =>
-            rw [«hanoi/1».eq_def]
-            split
-            · simp_all <;> omega
-            · simp [ih, Int.pow_succ]
-              omega
-        have moves (k : Nat) : ∀ source target via,
-            «apply_hanoi/4» (.integer k) source target via = .ok (.integer (2 ^ k - 1)) := by
-          induction k with
-          | zero => intro source target via; rw [«apply_hanoi/4».eq_def]; rfl
-          | succ k ih =>
-            intro source target via
-            rw [«apply_hanoi/4».eq_def]
-            split
-            · simp_all <;> omega
-            · simp [ih, Int.pow_succ]
-              omega
-        cases n <;> simp [«rec_hanoi01:requires/1», Erlang.erlang.«is_integer/1»] at requires
-        rename_i n
-        have h := hanoi (n - 1).toNat
-        have m := moves n.toNat (.integer 1) (.integer 3) (.integer 2)
-        rw [show (((n - 1).toNat : Nat) : Int) + 1 = n by omega, show (n - 1).toNat + 1 = n.toNat by omega] at h
-        rw [Int.toNat_of_nonneg (by omega)] at m
-        simp [«rec_hanoi01:ensures/1», h, m]
-        """
     end
+
+    law rec_hanoi01(n),
+      requires: is_integer(n) and n >= 1,
+      expects: hanoi(n) == apply_hanoi(n, 1, 3, 2),
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_hanoi01.sexp", __DIR__)),
+          else: ~LEAN"""
+          have hanoi (k : Nat) :
+              «hanoi/1» (.integer ((k : Int) + 1)) = .ok (.integer (2 ^ (k + 1) - 1)) := by
+            induction k with
+            | zero => rw [«hanoi/1».eq_def]; rfl
+            | succ k ih =>
+              rw [«hanoi/1».eq_def]
+              split
+              · simp_all <;> omega
+              · simp [ih, Int.pow_succ]
+                omega
+          have moves (k : Nat) : ∀ source target via,
+              «apply_hanoi/4» (.integer k) source target via = .ok (.integer (2 ^ k - 1)) := by
+            induction k with
+            | zero => intro source target via; rw [«apply_hanoi/4».eq_def]; rfl
+            | succ k ih =>
+              intro source target via
+              rw [«apply_hanoi/4».eq_def]
+              split
+              · simp_all <;> omega
+              · simp [ih, Int.pow_succ]
+                omega
+          cases n <;> simp [«rec_hanoi01:requires/1», Erlang.erlang.«is_integer/1»] at requires
+          rename_i n
+          have h := hanoi (n - 1).toNat
+          have m := moves n.toNat (.integer 1) (.integer 3) (.integer 2)
+          rw [show (((n - 1).toNat : Nat) : Int) + 1 = n by omega, show (n - 1).toNat + 1 = n.toNat by omega] at h
+          rw [Int.toNat_of_nonneg (by omega)] at m
+          simp [«rec_hanoi01:ensures/1», h, m]
+          """
+        )
 
     law rec_hanoi02_2(n),
       requires: is_integer(n) and n >= 1,

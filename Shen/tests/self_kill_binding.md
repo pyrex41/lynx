@@ -23,3 +23,12 @@ entries requires a separate proved account of closure captures, dispatch
 depth, process effects, and correspondence with the all-runs scheduler.
 The existing spawn-certificate recognizer is also a different, narrowly shaped
 proof path; it cannot establish the self-kill law by itself.
+
+The isolated `ShenSelfKillSyntax`, `ShenSelfKillDispatch`, and
+`ShenSelfKillReach` Lean audits additionally cover the modeled `exit` and `=:=`
+nodes, field-accessor transport, both frozen dispatch entries, guard branch
+semantics, and an actual six-step run of the frozen closed program ending in
+its synchronous self-exit request. Fixture tests compare the captured guard and
+both closure entries with the expected fields. These checks still do not prove
+that the production parser or translator creates those Lean definitions, or
+that Shen's concurrent evaluator implements the Lean transition system.

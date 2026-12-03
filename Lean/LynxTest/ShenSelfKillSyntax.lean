@@ -101,6 +101,41 @@ theorem exit_purity_source :
   simpa [exitFields, fieldLookup, lookupEncoding] using
     get_source_exact "purity" exitFields 0
 
+/-- The guard node compares message variable `4` with captured child pid. -/
+def guardCall : Value :=
+  .object (.cons "args"
+    (.array (.cons
+      (.object (.cons "kind" (.text "var") (.cons "name" (.integer "4") .nil)))
+      (.cons (.object (.cons "kind" (.text "var")
+        (.cons "name" (.text "_child@1") .nil))) .nil)))
+    (.cons "kind" (.text "remote_call")
+    (.cons "module" (.text "Erlang.erlang")
+    (.cons "name" (.text "=:=")
+    (.cons "purity" (.text "pure") .nil)))))
+
+def guardFields : List (String × SValue) :=
+  [("args", .list [.symbol "ja", .list [
+      fieldObjectEncoding [("kind", .string "var"), ("name", .list [.symbol "ji", .string "4"])],
+      fieldObjectEncoding [("kind", .string "var"), ("name", .string "_child@1")]]]),
+   ("kind", .string "remote_call"), ("module", .string "Erlang.erlang"),
+   ("name", .string "=:="), ("purity", .string "pure")]
+
+theorem guard_transport :
+    toSValue (expected guardCall) = some (fieldObjectEncoding guardFields) := by
+  rfl
+
+theorem guard_name_source :
+    runFieldSource (2 * guardFields.length + 10) "sd.get"
+      [fieldObjectEncoding guardFields, .string "name"] = some (.string "=:=") := by
+  simpa [guardFields, fieldLookup, lookupEncoding] using
+    get_source_exact "name" guardFields 0
+
+theorem guard_purity_source :
+    runFieldSource (2 * guardFields.length + 10) "sd.get"
+      [fieldObjectEncoding guardFields, .string "purity"] = some (.string "pure") := by
+  simpa [guardFields, fieldLookup, lookupEncoding] using
+    get_source_exact "purity" guardFields 0
+
 /-- The corresponding emitted operation is precisely the synchronous request
 for the decoded reason. -/
 theorem emitted_exit (dispatch : Lynx.Dispatcher) (id : Lynx.PID) :

@@ -67,6 +67,53 @@ class OriginalSelfKillRequestTest(unittest.TestCase):
             "purity": "concurrent",
         })
 
+    def test_exact_closure_dispatch_and_guard_nodes(self):
+        request = json.loads(FIXTURE.read_text())
+        table = next(f for f in request["files"] if f["module"] == "Erlang.program")
+        entries = table["contents"][0]["entries"]
+        self.assertEqual(len(entries), 2)
+        for entry, target in zip(entries, ["-self_kill/0-fun-0-", "-self_signal/0-fun-0-"]):
+            self.assertEqual(
+                {key: entry[key] for key in ("module", "name", "purity", "args")},
+                {"module": "Elixir.SelfKillProofsTest", "name": target,
+                 "purity": "concurrent", "args": []},
+            )
+            self.assertEqual(
+                [{key: value for key, value in arg.items() if key != "span"}
+                 for arg in entry["captures"]],
+                [{"kind": "var", "name": "cap1"}],
+            )
+            body = {key: value for key, value in entry["body"].items() if key != "span"}
+            body["args"] = [{key: value for key, value in arg.items() if key != "span"}
+                            for arg in body["args"]]
+            self.assertEqual(body, {
+                "kind": "remote_call", "module": "Elixir.SelfKillProofsTest",
+                "name": target, "purity": "concurrent",
+                "args": [{"kind": "var", "name": "cap1"}],
+            })
+
+        source = next(f for f in request["files"] if f["module"] == "Elixir.SelfKillProofsTest")
+        root = next(d for d in source["contents"] if d.get("name") == "self_kill")
+        def nodes(value):
+            if isinstance(value, dict):
+                yield value
+                for nested in value.values():
+                    yield from nodes(nested)
+            elif isinstance(value, list):
+                for nested in value:
+                    yield from nodes(nested)
+        guards = [node for node in nodes(root) if node.get("kind") == "remote_call"
+                  and node.get("name") == "=:="]
+        self.assertEqual(len(guards), 1)
+        guard = {key: value for key, value in guards[0].items() if key != "span"}
+        guard["args"] = [{key: value for key, value in arg.items() if key != "span"}
+                         for arg in guard["args"]]
+        self.assertEqual(guard, {
+            "kind": "remote_call", "module": "Erlang.erlang", "name": "=:=",
+            "purity": "pure",
+            "args": [{"kind": "var", "name": 4}, {"kind": "var", "name": "_child@1"}],
+        })
+
 
 if __name__ == "__main__":
     unittest.main()

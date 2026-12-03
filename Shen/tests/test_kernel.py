@@ -1010,6 +1010,26 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(arity=1, requires=requires, body=twice), proof)
         self.rejected(fixture(arity=1, body=twice), proof)
 
+    def test_symbolic_integer_offsets_cancel_across_a_sum(self):
+        def bind(computation, name, continuation):
+            return {"kind": "bind", "vars": [var(name)], "computation": computation,
+                    "body": continuation, "span": []}
+
+        x, y = var(0), var(1)
+        requires = {"kind": "andalso", "left": remote("is_integer", x),
+                    "right": remote("is_integer", y), "span": []}
+        for offset in (1, -1):
+            body = bind(remote("+", x, y), "expected",
+                        bind(remote("+", x, integer(offset)), "left",
+                             bind(remote("+", y, integer(-offset)), "right",
+                                  bind(remote("+", var("left"), var("right")), "result",
+                                       remote("=:=", var("result"), var("expected"))))))
+            program = fixture(arity=2, body=body, requires=requires)
+            proof = node("cases-integer", "x0",
+                         node("cases-integer", "x1", node("normalize"), node("vacuous")),
+                         node("vacuous"))
+            self.verified(program, proof)
+
     def test_integer_negation_reverses_bounds_and_preserves_abs(self):
         def requires(operator, bound):
             return {

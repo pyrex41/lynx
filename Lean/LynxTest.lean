@@ -101,6 +101,7 @@ import LynxTest.ShenTwoProcess
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding
+import LynxTest.SpawnCertificateBinding
 import LynxTest.ShenSubtermInduction
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

@@ -11,8 +11,6 @@ SHEN = ROOT / "Shen"
 sys.path.insert(0, str(SHEN / "scripts"))
 import runner
 
-# The parent session wires this module into runner.py; load it locally here so
-# this isolated worktree can exercise the same public runner path.
 class SpawnCertificateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -21,8 +19,6 @@ class SpawnCertificateTests(unittest.TestCase):
 
     def request(self, mutate=None):
         program = copy.deepcopy(self.fixture)
-        program["files"][2]["contents"][0]["proof"]["source"] = \
-            "(spawn-send-all-runs)"
         if mutate:
             mutate(program)
         return program

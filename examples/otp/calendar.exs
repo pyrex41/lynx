@@ -33,7 +33,8 @@ defmodule CalendarLeapYearProofsTest do
               Erlang.calendar.«is_leap_year1/1»,
               Erlang.erlang.«rem/2», Int.tmod_eq_emod_of_nonneg nonnegative,
               Int.tmod_eq_emod_of_nonneg shifted, Int.add_emod, four, century,
-              fourHundred, Erlang.erlang.«and/2», Erlang.erlang.«=:=/2», Erlang.erlang.«=/=/2»]
+              fourHundred, Erlang.erlang.«and/2», Erlang.erlang.«=:=/2», Erlang.erlang.«=/=/2»,
+              nonnegative, shifted, show (0 < n % 100) ↔ n % 100 ≠ 0 by omega]
           """
         )
   end

@@ -488,6 +488,8 @@
   [ev-var [bitstring-measure _ _]] _ -> yes
   [ev-var [integer-negation _]] _ -> yes
   [ev-var [integer-product _ _]] _ -> yes
+  [ev-var [integer-tdiv _ _]] _ -> yes
+  [ev-var [integer-trem _ _]] _ -> yes
   [ev-var Name] Context ->
     (sr.refinement-status (sr.refinement Name Context))
   [ev-float _ _ _] _ -> no
@@ -519,6 +521,8 @@
   [ev-var [bitstring-measure _ _]] _ -> no
   [ev-var [integer-negation _]] _ -> no
   [ev-var [integer-product _ _]] _ -> no
+  [ev-var [integer-tdiv _ _]] _ -> no
+  [ev-var [integer-trem _ _]] _ -> no
   [ev-var Name] Context -> (sr.refined-float-status (sr.refinement Name Context))
   Value _ -> (if (= (sr.shape Value) unknown) unknown no))
 
@@ -636,6 +640,8 @@
   [ev-var [bitstring-measure _ _]] -> integer
   [ev-var [integer-negation _]] -> integer
   [ev-var [integer-product _ _]] -> integer
+  [ev-var [integer-tdiv _ _]] -> integer
+  [ev-var [integer-trem _ _]] -> integer
   [ev-atom _] -> atom
   [ev-nil] -> nil
   [ev-cons _ _] -> cons

@@ -399,8 +399,22 @@
   "rem" [Dividend [ev-int "2"]] Context ->
     (sn.parity-remainder (sn.expression-parity Dividend Context))
     where (and (= (sr.integer-status Dividend Context) yes)
-               (= (sn.integer-expression-cut Dividend "0" Context) at-least))
+               (and (= (sn.integer-expression-cut Dividend "0" Context) at-least)
+                    (not (= (sn.expression-parity Dividend Context) unknown))))
+  "div" [Dividend Divisor] Context ->
+    [ok [ev-var [integer-tdiv Dividend Divisor]]]
+    where (sn.division-operands? Dividend Divisor Context)
+  "rem" [Dividend Divisor] Context ->
+    [ok [ev-var [integer-trem Dividend Divisor]]]
+    where (sn.division-operands? Dividend Divisor Context)
   _ _ _ -> [blocked "integer operation requires concrete integers"])
+
+(define sn.division-operands?
+  Dividend Divisor Context ->
+    (and (= (sr.integer-status Dividend Context) yes)
+      (and (= (sr.integer-status Divisor Context) yes)
+        (or (= (sn.integer-expression-cut Divisor "1" Context) at-least)
+            (= (sn.integer-expression-cut Divisor "0" Context) below)))))
 
 (define sn.expression-parity
   [ev-var Name] Context -> (sn.integer-parity Name Context)
@@ -440,6 +454,16 @@
        [blocked "addition requires a known integer case"])))
 
 (define sn.add-integers
+  [ev-var [integer-trem Dividend Divisor]]
+  [ev-var [integer-product [ev-var [integer-tdiv Dividend Divisor]] Divisor]] _ ->
+    [ok Dividend]
+  [ev-var [integer-trem Dividend Divisor]]
+  [ev-var [integer-product Divisor [ev-var [integer-tdiv Dividend Divisor]]]] _ ->
+    [ok Dividend]
+  [ev-var [integer-product [ev-var [integer-tdiv Dividend Divisor]] Divisor]]
+  [ev-var [integer-trem Dividend Divisor]] _ -> [ok Dividend]
+  [ev-var [integer-product Divisor [ev-var [integer-tdiv Dividend Divisor]]]]
+  [ev-var [integer-trem Dividend Divisor]] _ -> [ok Dividend]
   Left Right Context ->
     (let Fold (sn.add-product-step Left Right Context)
       (if (= Fold no-fold)

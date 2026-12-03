@@ -69,9 +69,18 @@ theorem exactProduct (count step : Int) (nonzero : step ≠ 0) :
   · rw [Erlang.erlang.«div/2_integers» _ _ nonzero, Int.mul_tdiv_cancel _ nonzero]
   · rw [Erlang.erlang.«div/2_integers» _ _ nonzero, Int.mul_tdiv_cancel_left _ nonzero]
 
+/-- The symbolic reconstruction rule uses the same operands for both operations. -/
+theorem truncatingReconstruction (a b : Int) (nonzero : b ≠ 0) :
+    Erlang.erlang.«div/2» (.integer a) (.integer b) = .ok (.integer (a.tdiv b)) ∧
+    Erlang.erlang.«rem/2» (.integer a) (.integer b) = .ok (.integer (a.tmod b)) ∧
+    a.tmod b + a.tdiv b * b = a := by
+  exact ⟨Erlang.erlang.«div/2_integers» a b nonzero,
+    Erlang.erlang.«rem/2_integers» a b nonzero, Int.tmod_add_tdiv_mul a b⟩
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.signedAdjustment
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction

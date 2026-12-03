@@ -58,6 +58,34 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assertEqual(self.expr(f'(sn.builtin "{op}" [{variable} {zero}] [])').strip(),
                              "[error error [ev-atom badarith]]")
 
+    def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
+        a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
+        positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'
+        negative = '[["a" integer] ["b" integer] [integer-bound "b" "0" below]]'
+        unknown = '[["a" integer] ["b" integer]]'
+        for context in (positive, negative):
+            q = f'[ev-var [integer-tdiv {a} {b}]]'
+            r = f'[ev-var [integer-trem {a} {b}]]'
+            for op, tag in (("div", "integer-tdiv"), ("rem", "integer-trem")):
+                self.assertEqual(self.expr(f'(sn.builtin "{op}" [{a} {b}] {context})').strip(),
+                                 f"[ok [ev-var [{tag} [ev-var a] [ev-var b]]]]")
+            for product in (f'[ev-var [integer-product {q} {b}]]',
+                            f'[ev-var [integer-product {b} {q}]]'):
+                for left, right in ((r, product), (product, r)):
+                    self.assertEqual(self.expr(f'(sn.builtin "+" [{left} {right}] {context})').strip(),
+                                     "[ok [ev-var a]]")
+            wrong = f'[ev-var [integer-trem {a} {c}]]'
+            product = f'[ev-var [integer-product {q} {b}]]'
+            self.assertNotEqual(self.expr(f'(sn.builtin "+" [{wrong} {product}] {context})').strip(),
+                                "[ok [ev-var a]]")
+            wrong_quotient = f'[ev-var [integer-tdiv {c} {b}]]'
+            wrong_product = f'[ev-var [integer-product {wrong_quotient} {b}]]'
+            self.assertNotEqual(self.expr(f'(sn.builtin "+" [{r} {wrong_product}] {context})').strip(),
+                                "[ok [ev-var a]]")
+        for op in ("div", "rem"):
+            self.assertIn("[blocked", self.expr(f'(sn.builtin "{op}" [{a} {b}] {unknown})'))
+            self.assertIn("badarith", self.expr(f'(sn.builtin "{op}" [{a} [ev-int "0"]] {unknown})'))
+
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)
         cases = [(0, 1), (1, -1), (-(2**200), 2**199)]

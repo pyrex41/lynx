@@ -1,5 +1,6 @@
 import Lynx.Term
 import Std.Tactic
+import LynxTest.ProofAudit
 
 namespace LynxTest.ShenMutualParity
 
@@ -8,6 +9,11 @@ open Lynx
 /-- Euclidean parity of the predecessor reverses, including for negative inputs. -/
 theorem predecessorParity (n : Int) :
     (n - 1) % 2 = 1 - n % 2 := by
+  omega
+
+theorem nonnegativeRemTwo (n : Int) (nonnegative : 0 ≤ n) :
+    n.tmod 2 = 0 ∨ n.tmod 2 = 1 := by
+  rw [Int.tmod_eq_emod_of_nonneg nonnegative]
   omega
 
 /-- The translated workers have separate 0 and 1 clauses, and otherwise
@@ -62,5 +68,8 @@ theorem oddReturnsRem
 
 end LynxTest.ShenMutualParity
 
-#print axioms LynxTest.ShenMutualParity.pairedReturns
-#print axioms LynxTest.ShenMutualParity.oddReturnsRem
+run_cmd do
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenMutualParity.predecessorParity
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenMutualParity.nonnegativeRemTwo
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenMutualParity.pairedReturns
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenMutualParity.oddReturnsRem

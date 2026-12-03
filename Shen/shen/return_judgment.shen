@@ -890,8 +890,8 @@
   [[Name _] | More] -> [Name | (sj.refinement-names More)]
   [_ | More] -> (sj.refinement-names More))
 
-\\ Only strict prefixes are followed. No catch/try, match branch, callback,
-\\ dispatcher table guess, or later bind continuation can establish a call.
+\\ Follow strict prefixes, a decided unguarded match, and the continuation
+\\ of a concrete list test. Never cross catch/try or an unresolved guard.
 (define sj.required-call?
   _ Module Name Args Module Name Args Fuel -> (> Fuel 0)
   Files Module Name Args TargetModule TargetName TargetArgs Fuel ->
@@ -959,7 +959,8 @@
 
 (define sj.required-after-match
   [matched Bindings] Files Module Case _ _ Env TM TN TA Fuel ->
-    (sj.required-node? Files Module (sr.get Case "body") (append Bindings Env) TM TN TA Fuel)
+    (and (= (sr.get-or Case "guard" missing) missing)
+      (sj.required-node? Files Module (sr.get Case "body") (append Bindings Env) TM TN TA Fuel))
   no Files Module _ More Values Env TM TN TA Fuel ->
     (sj.required-matched-cases? Files Module More Values Env TM TN TA Fuel)
   _ _ _ _ _ _ _ _ _ _ _ -> false)

@@ -78,6 +78,11 @@ class ReturnJudgmentTests(unittest.TestCase):
             {"patterns": [atom("false")], "body": returned(atom("true")), "span": []},
         ], "span": []}
         check_body(selected, "true")
+        selected["cases"][0]["guard"] = returned(atom("false"))
+        selected["cases"][1]["patterns"] = [atom("true")]
+        check_body(selected, "false")
+        del selected["cases"][0]["guard"]
+        selected["cases"][1]["patterns"] = [atom("false")]
         selected["expressions"] = [atom("false")]
         check_body(selected, "false")
 

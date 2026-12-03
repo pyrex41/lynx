@@ -100,31 +100,33 @@ defmodule SVBench.HanoiTest do
           """
         )
 
-    if @backend != :shen do
-      law rec_hanoi03_2(n),
-        requires: is_integer(n) and n >= 1,
-        expects: hanoi(n) >= n,
-        proof: ~LEAN"""
-        have hanoi (k : Nat) :
-            «hanoi/1» (.integer ((k : Int) + 1)) = .ok (.integer (2 ^ (k + 1) - 1)) := by
-          induction k with
-          | zero => rw [«hanoi/1».eq_def]; rfl
-          | succ k ih =>
-            rw [«hanoi/1».eq_def]
-            split
-            · simp_all <;> omega
-            · simp [ih, Int.pow_succ]
-              omega
-        cases n <;> simp [«rec_hanoi03_2:requires/1», Erlang.erlang.«is_integer/1»] at requires
-        rename_i n
-        have h := hanoi (n - 1).toNat
-        rw [show (((n - 1).toNat : Nat) : Int) + 1 = n by omega,
-          show (n - 1).toNat + 1 = n.toNat by omega] at h
-        have := HanoiProof.moves_ge (n - 1).toNat
-        rw [show (n - 1).toNat + 1 = n.toNat by omega] at this
-        simp [«rec_hanoi03_2:ensures/1», h]
-        omega
-        """
-    end
+    law rec_hanoi03_2(n),
+      requires: is_integer(n) and n >= 1,
+      expects: hanoi(n) >= n,
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_hanoi03.sexp", __DIR__)),
+          else: ~LEAN"""
+          have hanoi (k : Nat) :
+              «hanoi/1» (.integer ((k : Int) + 1)) = .ok (.integer (2 ^ (k + 1) - 1)) := by
+            induction k with
+            | zero => rw [«hanoi/1».eq_def]; rfl
+            | succ k ih =>
+              rw [«hanoi/1».eq_def]
+              split
+              · simp_all <;> omega
+              · simp [ih, Int.pow_succ]
+                omega
+          cases n <;> simp [«rec_hanoi03_2:requires/1», Erlang.erlang.«is_integer/1»] at requires
+          rename_i n
+          have h := hanoi (n - 1).toNat
+          rw [show (((n - 1).toNat : Nat) : Int) + 1 = n by omega,
+            show (n - 1).toNat + 1 = n.toNat by omega] at h
+          have := HanoiProof.moves_ge (n - 1).toNat
+          rw [show (n - 1).toNat + 1 = n.toNat by omega] at this
+          simp [«rec_hanoi03_2:ensures/1», h]
+          omega
+          """
+        )
   end
 end

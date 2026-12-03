@@ -203,6 +203,16 @@ class ReturnJudgmentTests(unittest.TestCase):
         escaped = '[returns "Erlang.erlang" "is_integer" [[ev-var "fresh"]] [ev-atom "true"]]'
         self.check(f'(sj.check-context [] [] [] [{claim}] {escaped} {opened})', 'false')
 
+    def test_integer_plus_nonnegative_is_at_least_base(self):
+        comparison = '(sn.numeric ">=" [[ev-add [ev-var "n"] [ev-var "r"]] [ev-var "n"]] {context})'
+        positive = '[["n" integer] ["r" integer] [integer-bound "r" "0" at-least]]'
+        negative = '[["n" integer] ["r" integer] [integer-bound "r" "0" below]]'
+        untyped = '[["n" integer] [integer-bound "r" "0" at-least]]'
+        untyped_base = '[["r" integer] [integer-bound "r" "0" at-least]]'
+        for context, expected in [(positive, 'true'), (negative, 'false'),
+                                  (untyped, 'false'), (untyped_base, 'false')]:
+            self.check(f'(= {comparison.format(context=context)} [ok [ev-atom "true"]])', expected)
+
     def test_integer_witness_literal_must_be_canonical(self):
         claim = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
         goal = f'[exists-integer "n" [implies {claim} {claim}]]'

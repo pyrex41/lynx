@@ -15,7 +15,8 @@ defmodule Lynx.ShenHanoiTest do
     for {original, falsehood} <- [
           {"expects: hanoi(n) == apply_hanoi(n, 1, 3, 2)",
            "expects: hanoi(n) != apply_hanoi(n, 1, 3, 2)"},
-          {"expects: hanoi(n) >= 0", "expects: hanoi(n) < 0"}
+          {"expects: hanoi(n) >= 0", "expects: hanoi(n) < 0"},
+          {"expects: hanoi(n) >= n", "expects: hanoi(n) < n"}
         ] do
       assert length(:binary.matches(source, original)) == 1
 

@@ -439,6 +439,10 @@
     (if (= (sr.integer-status Value Context) yes) [ok Value]
       (sn.rounding-unknown Value Context))
     where (element? Op ["floor" "ceil" "round" "trunc"])
+  ">=" [[ev-add Base Offset] Base] Context -> [ok [ev-atom "true"]]
+    where (and (= (sr.integer-status Base Context) yes)
+      (and (= (sr.integer-status Offset Context) yes)
+           (= (sn.integer-expression-cut Offset "0" Context) at-least)))
   Op [Value [ev-int Bound]] Context ->
     (sn.cut-comparison Op Value Bound Context)
     where (and (element? Op ["<" "=<" ">" ">="])

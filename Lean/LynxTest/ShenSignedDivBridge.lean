@@ -123,13 +123,22 @@ theorem exactReconstruction (a b : Int) (h : a.tmod b = 0) :
 theorem remainderCutExhaustive (a b cut : Int) :
     a.tmod b < cut ∨ cut ≤ a.tmod b := by omega
 
-/-- Adding a modulus preserves Erlang's signed remainder while the dividend
-stays nonnegative, as it does under the calendar's valid-year guard. -/
-theorem tmodShift400_nonnegative (year : Int) (nonnegative : 0 ≤ year) :
-    (year + 400).tmod 400 = year.tmod 400 := by
-  rw [Int.tmod_eq_emod_of_nonneg (by omega : 0 ≤ year + 400)]
-  rw [Int.tmod_eq_emod_of_nonneg nonnegative]
-  omega
+/-- A multiple of the divisor preserves signed remainder if the two
+dividends are on the same side of zero. -/
+theorem tmodShift (value multiple divisor : Int)
+    (sameSide : (0 ≤ value ∧ 0 ≤ value + multiple * divisor) ∨
+      (value < 0 ∧ value + multiple * divisor < 0)) :
+    (value + multiple * divisor).tmod divisor = value.tmod divisor := by
+  rcases sameSide with ⟨before, after⟩ | ⟨before, after⟩
+  · rw [Int.tmod_eq_emod_of_nonneg after, Int.tmod_eq_emod_of_nonneg before,
+      Int.add_mul_emod_self_right]
+  · have neg_shift : -(value + multiple * divisor) = -value + (-multiple) * divisor := by
+      rw [Int.neg_mul]
+      omega
+    have same : (-(value + multiple * divisor)).tmod divisor = (-value).tmod divisor := by
+      rw [Int.tmod_eq_emod_of_nonneg (by omega), Int.tmod_eq_emod_of_nonneg (by omega),
+        neg_shift, Int.add_mul_emod_self_right]
+    simpa only [Int.neg_tmod, Int.neg_inj] using same
 
 /-- Crossing zero changes Erlang's truncating remainder. -/
 theorem tmodShift400_crossesZero :
@@ -159,7 +168,7 @@ end LynxTest.ShenSignedDivBridge
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.signedAdjustment
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
-  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift400_nonnegative
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift400_crossesZero
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction

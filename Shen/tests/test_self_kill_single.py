@@ -27,6 +27,8 @@ class SingleLawCandidateTests(unittest.TestCase):
         )
         output = subprocess.run(
             [str(HOST), "eval", "-q",
+             "-l", str(ROOT / "Shen/shen/codec.shen"),
+             "-l", str(ROOT / "Shen/shen/self_kill_source_compare.shen"),
              "-l", str(ROOT / "Shen/shen/self_kill_single_generated.shen"),
              "-l", str(ROOT / "Shen/tests/concurrent_oracle_encode.shen"),
              "-e", expression],

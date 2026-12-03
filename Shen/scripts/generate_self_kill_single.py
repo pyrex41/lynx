@@ -54,7 +54,7 @@ def main():
         "(define scx.single-candidate\n"
         '  Input "ensures" [["Elixir.SelfKillProofsTest.laws" "self_kill_is_final" 0 '
         '[self-kill-all-runs 2 64]]] ->\n'
-        "    (if (= (scx.single-snapshot 0) Input) [candidate-only all-runs] [rejected])\n"
+        "    (scx.source-compare [(lj.decode-json Input) (lj.decode-json (scx.single-snapshot 0))])\n"
         "  _ _ _ -> [rejected])\n"
     )
 

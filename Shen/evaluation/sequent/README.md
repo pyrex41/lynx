@@ -13,8 +13,10 @@ Production law verification still uses the existing checker.
   The same rule table now generates both the host `datatype` and the runtime
   checker; those outputs also agree on nine explicit-context cases.
 - [Lean model](../../../Lean/LynxTest/ShenSequentFragment.lean) proves that a
-  finite checker accepts exactly the derivations of its modeled rules. It
-  does not verify the Shen generator or the compiled executable.
+  finite checker accepts exactly the derivations of its modeled rules,
+  that positional elaboration preserves decisions, and that accepted proofs
+  are semantically valid under an explicit sound-leaf contract. It does not
+  verify the Shen generator or the compiled executable.
 - [Live even/odd bridge](parity_bridge_notes.md) routes implication and
   conjunction introduction and hypothesis lookup through generated rules.
   The unchanged example passes on the pinned host and eval-free native

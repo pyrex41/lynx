@@ -298,11 +298,12 @@ its source modules and failed at its theorem; parser/setup rejection was not
 counted as semantic agreement. Four true arithmetic laws rejected by the
 original four-primitive backend now pass.
 
-The host regression suite passed 65 tests, followed by two additional targeted
-exception-token regressions (67 distinct backend tests total). The frontend and
-live integration run reported `1 laws, 118 tests, 0 failures, 2 excluded`; the
-two excluded tests are the existing Lean-cache tests. Native validation repeated
-17 kernel tests, three protocol tests, and all nine live integration entries.
+The clean Debian arm64 build at `b3bbd6e` ran without Lean or Lake using the
+default pins (OTP 27.3.4.1 and Elixir 1.18.4). The host verification suite
+passed 331 Python tests; the native suite passed 81 kernel tests, four
+protocol tests, four closed-root law tests, and three tuple-field induction
+tests, along with their live frontend runs. Example skips identify laws or
+OTP/Elixir functions that the selected backend or runtime does not yet support.
 
 The tests include exact large integers, large source identifiers, lexical
 capture, unknown earlier match clauses, divergence, improper lists, loose

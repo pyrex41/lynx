@@ -208,6 +208,16 @@ theorem check_elaborate (validate : Validator) (Γ : Context) (A : Formula) (p :
   | both p q ihp ihq => cases A <;> simp [elaborate, check, checkSource, ihp, ihq]
   | leaf => simp [elaborate, check, checkSource]
 
+/-- A byte rule may use closed checks provided it tests the whole range.
+    This lemma separates the finite coverage argument from evaluator soundness. -/
+theorem check_byte_range (test : Int → Bool) (valid : Int → Prop)
+    (sound : ∀ n, test n = true → valid n)
+    (checked : (List.range 256).all (fun n => test n) = true)
+    (n : Int) (lo : 0 ≤ n) (hi : n < 256) : valid n := by
+  have mem : n.toNat ∈ List.range 256 := List.mem_range.mpr (by omega)
+  apply sound
+  simpa only [Int.toNat_of_nonneg lo] using List.all_eq_true.mp checked _ mem
+
 example : check rejectSeals [] (.imp (.atom 0) (.conj (.atom 0) (.atom 0)))
     (.impIntro (.conjIntro .assumption .assumption)) = true := by decide
 
@@ -241,5 +251,6 @@ example : Derivation (fun s Γ A => s = 7 ∧ Γ = [] ∧ A = .atom 3)
 #print axioms check_iff_derivation
 #print axioms check_sound
 #print axioms check_elaborate
+#print axioms check_byte_range
 
 end ShenSequentFragment

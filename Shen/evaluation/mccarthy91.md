@@ -1,11 +1,9 @@
 # McCarthy 91 certificate
 
-`Shen/proofs/svbench_mccarthy91.sexp` checks both original law expressions
-without changing `examples/svbench/recursive/mccarthy91.exs`. The scratch
-driver `Shen/evaluation/mccarthy_original_probe.py` selects the Shen backend,
-removes the Lean-only termination suffix, and installs that certificate. It
-first requires both original laws to pass, then changes the low-branch result
-from 91 to 92 and requires both mutations to be rejected.
+`examples/svbench/recursive/mccarthy91.exs` selects
+`Shen/proofs/svbench_mccarthy91.sexp` under `LYNX_BACKEND=shen`. The probe
+first runs the original example, then verifies that changing each law's
+expected low-branch result from 91 to 92 is rejected.
 
 The auxiliary proposition is the exact return `f91(n + 101) = 91` for
 nonpositive integers `n`. Negative strong induction splits the step at
@@ -21,11 +19,8 @@ With the pinned toolchain, run:
 ```sh
 bash ../lynx-shen-team python3 Shen/evaluation/mccarthy_original_probe.py
 bash ../lynx-shen-team Shen/bin/lynx-shen build-checker
-bash ../lynx-shen-team python3 Shen/evaluation/mccarthy_original_probe.py \
-  --checker /tmp/teams-shen-resume-mccarthy/Shen/build/checker/lynx-shen-checker
+bash ../lynx-shen-team sh -ec 'python3 Shen/evaluation/mccarthy_original_probe.py \
+  --checker "$PWD/Shen/build/checker/lynx-shen-checker"'
 bash ../lynx-shen-team env PYTHONPATH=Shen/tests \
   python3 -m unittest -v test_mccarthy_induction_probe test_negative_induction
 ```
-
-The native checker path above reflects this worktree's name; use the build
-output path for a differently named worktree.

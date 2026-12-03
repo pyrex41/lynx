@@ -30,28 +30,29 @@ defmodule SVBench.EvenOddTest do
     law evenodd01_1(n),
       requires: is_integer(n) and n >= 0,
       expects: odd?(n) == rem(n, 2),
-      proof: if(@backend == :shen,
-        do: File.read!(Path.expand("../../../Shen/proofs/svbench_even_odd.sexp", __DIR__)),
-        else: ~LEAN"""
-      have parity (k : Nat) :
-          «odd?/1» (.integer k) = .ok (.integer (k % 2)) ∧
-            «even?/1» (.integer k) = .ok (.integer (1 - k % 2)) := by
-        induction k with
-        | zero => constructor <;> (first | rw [«odd?/1».eq_def] | rw [«even?/1».eq_def]) <;> simp
-        | succ k ih =>
-          constructor
-          · rw [«odd?/1».eq_def]
-            split <;> simp_all <;> omega
-          · rw [«even?/1».eq_def]
-            split <;> simp_all <;> omega
-      cases n <;> simp [«evenodd01_1:requires/1», Erlang.erlang.«is_integer/1»] at requires
-      rename_i n
-      by_cases n0 : 0 ≤ n <;> simp [n0] at requires
-      have returned := (parity n.toNat).1
-      rw [Int.toNat_of_nonneg n0] at returned
-      simp [«evenodd01_1:ensures/1», returned, Erlang.erlang.«rem/2»,
-        Int.tmod_eq_emod_of_nonneg n0]
-      """
-      )
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_even_odd.sexp", __DIR__)),
+          else: ~LEAN"""
+          have parity (k : Nat) :
+              «odd?/1» (.integer k) = .ok (.integer (k % 2)) ∧
+                «even?/1» (.integer k) = .ok (.integer (1 - k % 2)) := by
+            induction k with
+            | zero => constructor <;> (first | rw [«odd?/1».eq_def] | rw [«even?/1».eq_def]) <;> simp
+            | succ k ih =>
+              constructor
+              · rw [«odd?/1».eq_def]
+                split <;> simp_all <;> omega
+              · rw [«even?/1».eq_def]
+                split <;> simp_all <;> omega
+          cases n <;> simp [«evenodd01_1:requires/1», Erlang.erlang.«is_integer/1»] at requires
+          rename_i n
+          by_cases n0 : 0 ≤ n <;> simp [n0] at requires
+          have returned := (parity n.toNat).1
+          rw [Int.toNat_of_nonneg n0] at returned
+          simp [«evenodd01_1:ensures/1», returned, Erlang.erlang.«rem/2»,
+            Int.tmod_eq_emod_of_nonneg n0]
+          """
+        )
   end
 end

@@ -1,0 +1,54 @@
+module
+
+public import Lynx.Modules.Erlang.lists
+public import Lynx.Modules.Erlang.erlang.Guards
+meta import LynxTest.ProofAudit
+
+@[expose] public section
+
+namespace LynxTest.ShenReverseAccumulator
+open Lynx
+
+/-- Attach a Lean list of heads to an arbitrary Erlang tail, possibly improper. -/
+def onto (xs : List Term) (tail : Term) : Term :=
+  xs.foldr Term.cons tail
+
+/-- The runtime reverse accepts any accumulator, not just a proper list. -/
+theorem reverse_onto (xs : List Term) (tail : Term) :
+    Erlang.lists.«reverse/2» (Term.list xs) tail = .ok (onto xs.reverse tail) := by
+  induction xs generalizing tail with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [Erlang.lists.«reverse/2»]
+    rw [ih]
+    simp [onto, List.foldr_append]
+
+/-- In particular this is the correspondence used locally by the zip proof. -/
+theorem reverse_proper (xs acc : List Term) :
+    Erlang.lists.«reverse/2» (Term.list xs) (Term.list acc) =
+      .ok (Term.list (xs.reverse ++ acc)) := by
+  rw [reverse_onto]
+  have attach (l : List Term) : onto l (Term.list acc) = Term.list (l ++ acc) := by
+    induction l with
+    | nil => rfl
+    | cons x rest ih => simpa [onto] using congrArg (Term.cons x) ih
+  rw [attach]
+
+/-- For proper inputs and accumulator, runtime length is the sum of lengths. -/
+theorem reverse_length (xs acc : List Term) :
+    Erlang.lists.«reverse/2» (Term.list xs) (Term.list acc) =
+      .ok (Term.list (xs.reverse ++ acc)) ∧
+    Erlang.erlang.«length/1» (Term.list (xs.reverse ++ acc)) =
+      .ok (.integer (xs.length + acc.length)) := by
+  refine ⟨reverse_proper xs acc, ?_⟩
+  have lengthModel (l : List Term) :
+      Erlang.erlang.«length/1» (Term.list l) = .ok (.integer l.length) := by
+    induction l with
+    | nil => rfl
+    | cons x xs ih => simp [Erlang.erlang.«length/1», ih, Int.natCast_add]
+  simpa using lengthModel (xs.reverse ++ acc)
+
+run_cmd do
+  LynxTest.ProofAudit.checkModule `LynxTest.ShenReverseAccumulator
+
+end LynxTest.ShenReverseAccumulator

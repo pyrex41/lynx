@@ -85,6 +85,41 @@ class NumericPrimitiveTests(unittest.TestCase):
         for op in ("div", "rem"):
             self.assertIn("[blocked", self.expr(f'(sn.builtin "{op}" [{a} {b}] {unknown})'))
             self.assertIn("badarith", self.expr(f'(sn.builtin "{op}" [{a} [ev-int "0"]] {unknown})'))
+        q = f'[ev-var [integer-tdiv {a} {b}]]'
+        r = f'[ev-var [integer-trem {a} {b}]]'
+        product = f'[ev-var [integer-product {q} {b}]]'
+        self.assertNotEqual(self.expr(f'(sn.builtin "+" [{r} {product}] {unknown})').strip(),
+                            "[ok [ev-var a]]")
+
+    def test_symbolic_remainder_bounds_require_matching_checked_context(self):
+        a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
+        r = f'[ev-var [integer-trem {a} {b}]]'
+        pos = '[["a" integer] ["b" integer] [integer-bound "a" "0" at-least] [integer-bound "b" "1" at-least]]'
+        neg = '[["a" integer] ["b" integer] [integer-bound "a" "1" below] [integer-bound "b" "0" below]]'
+        unknown = '[["a" integer] ["b" integer]]'
+        for ctx, cut, expected, divisor_order in (
+            (pos, "0", "at-least", "lt"), (neg, "1", "below", "gt")
+        ):
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {r} "{cut}" {ctx})').strip(), expected)
+            self.assertEqual(self.expr(f'(sn.refined-integer-order {r} {b} {ctx})').strip(), divisor_order)
+            self.assertEqual(self.expr(f'(sn.refined-integer-order {r} {c} {ctx})').strip(), "unknown")
+            self.assertEqual(self.expr(f'(sn.refined-integer-order {r} {b} {unknown})').strip(), "unknown")
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {r} "{cut}" {unknown})').strip(), "unknown")
+
+    def test_symbolic_quotient_sign_requires_both_checked_operand_signs(self):
+        a, b = '[ev-var "a"]', '[ev-var "b"]'
+        q = f'[ev-var [integer-tdiv {a} {b}]]'
+        for a_sign in ("at-least", "below"):
+            for b_sign in ("at-least", "below"):
+                a_cut = "0" if a_sign == "at-least" else "1"
+                b_cut = "1" if b_sign == "at-least" else "0"
+                ctx = (f'[["a" integer] ["b" integer] [integer-bound "a" "{a_cut}" {a_sign}] '
+                       f'[integer-bound "b" "{b_cut}" {b_sign}]]')
+                same = a_sign == b_sign
+                cut, expected = ("0", "at-least") if same else ("1", "below")
+                self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "{cut}" {ctx})').strip(), expected)
+        unknown = '[["a" integer] ["b" integer] [integer-bound "a" "0" at-least]]'
+        self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "0" {unknown})').strip(), "unknown")
 
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)

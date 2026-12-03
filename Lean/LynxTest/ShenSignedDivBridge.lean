@@ -77,6 +77,32 @@ theorem truncatingReconstruction (a b : Int) (nonzero : b ≠ 0) :
   exact ⟨Erlang.erlang.«div/2_integers» a b nonzero,
     Erlang.erlang.«rem/2_integers» a b nonzero, Int.tmod_add_tdiv_mul a b⟩
 
+/-- Sign and strict divisor-relative bounds used for a checked remainder. -/
+theorem truncatingRemainderBounds (a b : Int) :
+    (0 ≤ a → 0 ≤ a.tmod b) ∧
+    (a ≤ 0 → a.tmod b ≤ 0) ∧
+    (0 < b → a.tmod b < b) ∧
+    (b < 0 → b < a.tmod b) := by
+  refine ⟨Int.tmod_nonneg b, ?_, Int.tmod_lt_of_pos a, ?_⟩
+  · intro ha
+    have h := Int.tmod_nonneg b (show 0 ≤ -a by omega)
+    simpa using h
+  · intro hb
+    have h := Int.lt_tmod_of_pos a (show 0 < -b by omega)
+    simpa using h
+
+/-- Truncation may yield zero, so opposite signs imply nonpositivity, not negativity. -/
+theorem truncatingQuotientSigns (a b : Int) :
+    (0 ≤ a → 0 ≤ b → 0 ≤ a.tdiv b) ∧
+    (a ≤ 0 → b ≤ 0 → 0 ≤ a.tdiv b) ∧
+    (0 ≤ a → b ≤ 0 → a.tdiv b ≤ 0) ∧
+    (a ≤ 0 → 0 ≤ b → a.tdiv b ≤ 0) := by
+  refine ⟨Int.tdiv_nonneg, Int.tdiv_nonneg_of_nonpos_of_nonpos,
+    Int.tdiv_nonpos_of_nonneg_of_nonpos, ?_⟩
+  intro ha hb
+  have h := Int.tdiv_nonneg (show 0 ≤ -a by omega) hb
+  simpa using (show -((-a).tdiv b) ≤ 0 by omega)
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
@@ -84,3 +110,5 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingQuotientSigns

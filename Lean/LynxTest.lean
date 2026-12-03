@@ -108,6 +108,7 @@ import LynxTest.ShenBoundedPositiveTimers
 import LynxTest.ShenZeroTimerRoundtrip
 import LynxTest.ZeroTimerGenerated
 import LynxTest.ShenTwoProcess
+import LynxTest.ShenSelfKillSchedule
 import LynxTest.SpawnTrace
 import LynxTest.SpawnLiteralGeneral
 import LynxTest.SpawnWitnessBinding

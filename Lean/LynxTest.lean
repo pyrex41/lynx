@@ -63,6 +63,7 @@ import LynxTest.ShenClosedWitness
 import LynxTest.ShenApplyMapListJson
 import LynxTest.ShenIntegerSign
 import LynxTest.ShenOtpSequenceWorker
+import LynxTest.ShenOtpZip
 import LynxTest.ShenFloatBounds
 import LynxTest.ShenBitstringCases
 import LynxTest.ShenTupleCases
@@ -93,6 +94,7 @@ import LynxTest.ShenKnownComparison
 import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
 import LynxTest.ShenTwoProcess
+import LynxTest.SpawnTrace
 import LynxTest.ShenSubtermInduction
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

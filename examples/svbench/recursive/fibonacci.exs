@@ -88,38 +88,40 @@ defmodule SVBench.FibonacciTest do
           """
         )
 
-    if @backend == :lean do
-      law fibonacci03(x),
-        requires: is_integer(x),
-        expects: x < 9 or fibonacci(x) >= 34,
-        proof: ~LEAN"""
-        have below (n : Int) (low : n < 1) :
-            «fibonacci/1» (.integer n) = .ok (.integer 0) := by
-          rw [«fibonacci/1».eq_def]
-          simp [low]
-        have bridge (k : Nat) :
-            «fibonacci/1» (.integer k) = .ok (.integer (FibonacciProof.fibNat k)) := by
-          induction k using FibonacciProof.fibNat.induct with
-          | case1 => simpa [FibonacciProof.fibNat] using below 0 (by omega)
-          | case2 => rw [«fibonacci/1».eq_def]; simp [FibonacciProof.fibNat]
-          | case3 k next previous =>
+    law fibonacci03(x),
+      requires: is_integer(x),
+      expects: x < 9 or fibonacci(x) >= 34,
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_fibonacci03.sexp", __DIR__)),
+          else: ~LEAN"""
+          have below (n : Int) (low : n < 1) :
+              «fibonacci/1» (.integer n) = .ok (.integer 0) := by
             rw [«fibonacci/1».eq_def]
-            simp only [Lynx.Except.guard_eq, Erlang.erlang.«</2_integers», Lynx.Except.tryWith_ok,
-              show ¬ ((k + 2 : Nat) : Int) < 1 by omega, ite_false, Lynx.Term.false]
-            split
-            · rename_i one; simp at one
-            · push_cast at next previous
-              simp [show (k : Int) + 1 + 1 - 2 = k by omega, next, previous, FibonacciProof.fibNat]
-        cases x <;> simp [«fibonacci03:requires/1», Erlang.erlang.«is_integer/1»] at requires
-        rename_i x
-        by_cases small : x < 9
-        · simp [«fibonacci03:ensures/1», small]
-        · obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ x by omega)
-          have := FibonacciProof.fibNat_mono (show 9 ≤ k by omega)
-          rw [show FibonacciProof.fibNat 9 = 34 by rfl] at this
-          simp [«fibonacci03:ensures/1», bridge k, small]
-          omega
-        """
-    end
+            simp [low]
+          have bridge (k : Nat) :
+              «fibonacci/1» (.integer k) = .ok (.integer (FibonacciProof.fibNat k)) := by
+            induction k using FibonacciProof.fibNat.induct with
+            | case1 => simpa [FibonacciProof.fibNat] using below 0 (by omega)
+            | case2 => rw [«fibonacci/1».eq_def]; simp [FibonacciProof.fibNat]
+            | case3 k next previous =>
+              rw [«fibonacci/1».eq_def]
+              simp only [Lynx.Except.guard_eq, Erlang.erlang.«</2_integers», Lynx.Except.tryWith_ok,
+                show ¬ ((k + 2 : Nat) : Int) < 1 by omega, ite_false, Lynx.Term.false]
+              split
+              · rename_i one; simp at one
+              · push_cast at next previous
+                simp [show (k : Int) + 1 + 1 - 2 = k by omega, next, previous, FibonacciProof.fibNat]
+          cases x <;> simp [«fibonacci03:requires/1», Erlang.erlang.«is_integer/1»] at requires
+          rename_i x
+          by_cases small : x < 9
+          · simp [«fibonacci03:ensures/1», small]
+          · obtain ⟨k, rfl⟩ := Int.eq_ofNat_of_zero_le (show 0 ≤ x by omega)
+            have := FibonacciProof.fibNat_mono (show 9 ≤ k by omega)
+            rw [show FibonacciProof.fibNat 9 = 34 by rfl] at this
+            simp [«fibonacci03:ensures/1», bridge k, small]
+            omega
+          """
+        )
   end
 end

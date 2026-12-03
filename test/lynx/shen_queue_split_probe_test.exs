@@ -6,43 +6,57 @@ defmodule Lynx.ShenQueueSplitProbeTest do
   end
 
   @tag :tmp_dir
-  test "closed empty queue split is checked and rejects a false partition", context do
+  test "symbolic front-element split is checked and rejects a false partition", context do
     {module, beam} = compile_probe(context.tmp_dir)
     {:module, ^module} = :code.load_binary(module, ~c"queue_split_probe", beam)
 
-    assert apply(module, :empty_split, [])
-
-    reports =
-      Lynx.verify(
-        beam,
-        [%{name: {:empty_split, []}, ensures: :empty_split, proof: "(returns (evaluate))"}],
-        backend: :shen,
-        cache: false,
-        debug_dir: Path.join(context.tmp_dir, "positive")
-      )
-
-    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
-           inspect(reports, pretty: true)
-
-    refute apply(module, :false_empty_split, [])
+    value = {:payload, make_ref()}
+    assert apply(module, :front_element_split, [value])
 
     reports =
       Lynx.verify(
         beam,
         [
           %{
-            name: {:false_empty_split, []},
-            ensures: :false_empty_split,
+            name: {:front_element_split, [Lynx.var(:element)]},
+            ensures: :front_element_split,
             proof: "(returns (evaluate))"
           }
         ],
         backend: :shen,
         cache: false,
-        debug_dir: Path.join(context.tmp_dir, "negative")
+        debug_dir: debug_dir(context.tmp_dir, "positive")
+      )
+
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+           inspect(reports, pretty: true)
+
+    refute apply(module, :false_front_element_split, [value])
+
+    reports =
+      Lynx.verify(
+        beam,
+        [
+          %{
+            name: {:false_front_element_split, [Lynx.var(:element)]},
+            ensures: :false_front_element_split,
+            proof: "(returns (evaluate))"
+          }
+        ],
+        backend: :shen,
+        cache: false,
+        debug_dir: debug_dir(context.tmp_dir, "negative")
       )
 
     assert reports != [] and Enum.any?(reports, &(&1.status == :error)),
            "false queue partition unexpectedly accepted: #{inspect(reports, pretty: true)}"
+  end
+
+  defp debug_dir(fallback, label) do
+    case System.get_env("LYNX_SHEN_QUEUE_DEBUG_DIR") do
+      nil -> Path.join(fallback, label)
+      root -> Path.join(root, label)
+    end
   end
 
   defp compile_probe(directory) do
@@ -52,15 +66,15 @@ defmodule Lynx.ShenQueueSplitProbeTest do
       path,
       """
       -module(queue_split_probe).
-      -export([empty_split/0, false_empty_split/0]).
-      empty_split() ->
-          {Left, Right} = queue:split(0, {[], []}),
+      -export([front_element_split/1, false_front_element_split/1]).
+      front_element_split(Element) ->
+          {Left, Right} = queue:split(0, {[], [Element]}),
           queue:len(Left) =:= 0 andalso
-              queue:to_list(Left) ++ queue:to_list(Right) =:= [].
-      false_empty_split() ->
-          {Left, Right} = queue:split(0, {[], []}),
+              queue:to_list(Left) ++ queue:to_list(Right) =:= [Element].
+      false_front_element_split(Element) ->
+          {Left, Right} = queue:split(0, {[], [Element]}),
           queue:len(Left) =:= 0 andalso
-              queue:to_list(Left) ++ queue:to_list(Right) =:= [not_the_empty_list].
+              queue:to_list(Left) ++ queue:to_list(Right) =:= [wrong, Element].
       """
     )
 

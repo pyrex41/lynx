@@ -370,7 +370,7 @@ all original Lynx laws. Open milestones include the general OTP sequence,
 queue split, sort, array update, symbolic codecs,
 Gregorian and ISO conversion, and additional quantified SVBench laws.
 The original Gregorian leap-year cycle, multiplication commutativity,
-Ackermann nonnegativity, all three Fibonacci and Hanoi laws, and both GCD and
+all three Ackermann, Fibonacci, and Hanoi laws, and both GCD and
 McCarthy 91 laws verify on both Shen checkers. Both original zip/unzip
 roundtrips verify from fresh translations; the
 [`zip_unzip/1` check](scripts/verify_original_zip_unzip.exs) explicitly includes

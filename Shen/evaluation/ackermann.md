@@ -1,7 +1,7 @@
 # Ackermann nonnegativity
 
-`examples/svbench/recursive/ackermann.exs` verifies the original `ackermann01_2`
-law under `LYNX_BACKEND=shen`. Its other two laws still run under Lean.
+`examples/svbench/recursive/ackermann.exs` verifies all three original laws
+under `LYNX_BACKEND=shen`. This note describes the `ackermann01_2` proof.
 
 The certificate proves, for every non-negative integer pair, the existence of a
 non-negative integer returned by `ackermann`. The outer induction is on `m`;

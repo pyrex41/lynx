@@ -21,8 +21,8 @@ For the step, strongly induct on `n` with the outer hypothesis fixed:
   `4 * n + 5 + 2 * d + e`, hence the new slack is
   `2 * n + 2 + 2 * d + e`, which is non-negative.
 
-Finally use `a = m - 2` when `m >= 2`. The isolated probe preserves the
-original function and law. `ackermann04_generate.py` embeds the checked
+Finally use `a = m - 2` when `m >= 2`. The original example uses this
+certificate under `LYNX_BACKEND=shen`. `ackermann04_generate.py` embeds the checked
 `ackermann03` certificate and generates the lower-bound certificate; the
 checker validates both nested witnesses and the original law. The final
 comparison uses the separate integer-only non-negative-slack rule.

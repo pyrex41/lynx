@@ -93,38 +93,40 @@ defmodule SVBench.AckermannTest do
           """
         )
 
-    if @backend == :lean do
-      law ackermann04(m, n),
-        requires: is_integer(m) and m >= 0 and is_integer(n) and n >= 0,
-        expects: m < 2 or ackermann(m, n) >= 2 * n + 3,
-        proof: ~LEAN"""
-        open SVBench.Ackermann in
-        have bridge (m : Nat) : ∀ n : Nat,
-            «ackermann/2» (.integer m) (.integer n) = .ok (.integer (ack m n)) := by
-          induction m with
-          | zero => intro n; rw [«ackermann/2».eq_def]; simp [ack_zero]
-          | succ m outer =>
-            intro n
-            induction n with
-            | zero =>
-              have := outer 1
-              rw [«ackermann/2».eq_def]
-              split <;> simp_all [ack_succ_zero] <;> omega
-            | succ n inner =>
-              have := outer (ack (m + 1) n)
-              rw [«ackermann/2».eq_def]
-              split <;> simp_all [ack_succ_succ] <;> omega
-        cases m <;> simp [«ackermann04:requires/2», Erlang.erlang.«is_integer/1»] at requires
-        cases n <;> simp at requires
-        rename_i m n
-        have returned := bridge m.toNat n.toNat
-        rw [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)] at returned
-        by_cases small : m < 2
-        · simp [«ackermann04:ensures/2», small]
-        · have bound := SVBench.Ackermann.ack_ge m.toNat n.toNat (by omega)
-          simp [«ackermann04:ensures/2», small, returned]
-          omega
-        """
-    end
+    law ackermann04(m, n),
+      requires: is_integer(m) and m >= 0 and is_integer(n) and n >= 0,
+      expects: m < 2 or ackermann(m, n) >= 2 * n + 3,
+      proof:
+        if(@backend == :shen,
+          do: File.read!(Path.expand("../../../Shen/proofs/svbench_ackermann04.sexp", __DIR__)),
+          else: ~LEAN"""
+          open SVBench.Ackermann in
+          have bridge (m : Nat) : ∀ n : Nat,
+              «ackermann/2» (.integer m) (.integer n) = .ok (.integer (ack m n)) := by
+            induction m with
+            | zero => intro n; rw [«ackermann/2».eq_def]; simp [ack_zero]
+            | succ m outer =>
+              intro n
+              induction n with
+              | zero =>
+                have := outer 1
+                rw [«ackermann/2».eq_def]
+                split <;> simp_all [ack_succ_zero] <;> omega
+              | succ n inner =>
+                have := outer (ack (m + 1) n)
+                rw [«ackermann/2».eq_def]
+                split <;> simp_all [ack_succ_succ] <;> omega
+          cases m <;> simp [«ackermann04:requires/2», Erlang.erlang.«is_integer/1»] at requires
+          cases n <;> simp at requires
+          rename_i m n
+          have returned := bridge m.toNat n.toNat
+          rw [Int.toNat_of_nonneg (by omega), Int.toNat_of_nonneg (by omega)] at returned
+          by_cases small : m < 2
+          · simp [«ackermann04:ensures/2», small]
+          · have bound := SVBench.Ackermann.ack_ge m.toNat n.toNat (by omega)
+            simp [«ackermann04:ensures/2», small, returned]
+            omega
+          """
+        )
   end
 end

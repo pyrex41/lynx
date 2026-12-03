@@ -193,7 +193,10 @@
                    (sj.substitute Name [ev-var Fresh] Body) Step)))))))
   Files Allowed Refinements Context Facts
     [forall-nonnegative-integer Name Body] [induct-nonnegative-integer-strong Fresh Base Step] ->
-    (and (sj.valid-proposition? Files [forall-nonnegative-integer Name Body] [])
+    \\ Parameters already in scope remain fixed throughout the induction.
+    (and (sj.valid-proposition-typed? Files [forall-nonnegative-integer Name Body]
+           (sj.refinement-names Refinements)
+           (sj.refinement-integers (sj.refinement-names Refinements) Refinements))
       (and (sj.name? Fresh)
         (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
           (and (sj.capture-free? Name [ev-int "0"] Body)
@@ -1026,11 +1029,14 @@
       (or (= (sr.refinement Name Refinements) nonnegative-integer)
         (= (sn.integer-cut Name "0" Refinements) at-least)))
   [ev-add [ev-var Name] [ev-int Negative]] Refinements ->
-    (and (sj.negative-decimal? Negative)
+    \\ This pattern also matches nonnegative offsets, before the generic add case.
+    (if (sj.negative-decimal? Negative)
       (and (sj.integer-witness? [ev-var Name] Refinements)
         (let Amount (sn.negate Negative)
           (and (not (= Amount "0"))
-            (= (sn.integer-cut Name Amount Refinements) at-least)))))
+            (= (sn.integer-cut Name Amount Refinements) at-least))))
+      (and (sj.nonnegative-integer-witness? [ev-var Name] Refinements)
+           (sj.nonnegative-integer-witness? [ev-int Negative] Refinements)))
   [ev-add Left Right] Refinements ->
     (if (and (sj.nonnegative-integer-witness? Left Refinements)
              (sj.nonnegative-integer-witness? Right Refinements)) true

@@ -97,6 +97,15 @@ defmodule Lynx.ShenReplayFrontendTest do
     assert reports != []
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
+    expectation =
+      law
+      |> Map.delete(:reaches)
+      |> Map.merge(%{ensures: :run, proof: "(single-root-all-runs)"})
+
+    all_runs = Lynx.verify(beam, [expectation], backend: :shen, cache: false)
+    assert [%{status: :ok} | _] = all_runs
+    assert Enum.all?(all_runs, &(&1.status == :ok)), inspect(all_runs, pretty: true)
+
     reject = fn beam, proof, name ->
       reports =
         Lynx.verify(beam, [%{law | proof: proof}],
@@ -127,6 +136,7 @@ defmodule Lynx.ShenReplayFrontendTest do
       :compile.file(String.to_charlist(mismatched_source), [:binary, :debug_info, :return_errors])
 
     reject.(mismatched_beam, certificate, "mismatched-source")
+
     reject.(
       mismatched_beam,
       self_roundtrip_certificate(false_terminal: true),

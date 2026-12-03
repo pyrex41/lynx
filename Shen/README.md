@@ -253,8 +253,10 @@ uses a tagged JSON array of indexed events, with literal Shen strings; the
 checker requires the original helper to terminate with atom `true`. The
 [replay documentation](tests/single_root_replay.md) describes the event
 format. The Lean theorem covers the decoded model; correspondence with the
-shipped Shen reader and interpreter has executable tests. General concurrent
-`reaches:` and concurrent `expects:` are outside this rule.
+shipped Shen reader and interpreter has executable tests. The same closed
+shape supports `(single-root-all-runs)` for `expects:` when the sent atom
+matches the receive pattern and the result is atom `true`. Other concurrent
+programs remain outside these rules.
 
 ## Validation
 

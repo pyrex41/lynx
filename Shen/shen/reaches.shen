@@ -1,24 +1,34 @@
-\\ Closed single-root reachability: the proof contains only a portable trace.
-(define sk.reaches-declarations?
-  [] -> false
-  [D | Ds] ->
-    (or (and (= (sr.get-or D "kind" "") "theorem")
-             (not (= (sr.get-or D "reaches" missing) missing)))
-        (sk.reaches-declarations? Ds)))
+\\ Proofs for a closed self/send/receive/return fragment.
+(define sk.root-law?
+  "reaches" Law -> (not (= (sr.get-or Law "reaches" missing) missing))
+  "ensures" Law ->
+    (= (sr.get-or (sr.get-or Law "ensures" [jo []]) "purity" "") "concurrent"))
 
-(define sk.reaches-files?
-  [] -> false
-  [F | Fs] -> (or (sk.reaches-declarations? (sr.array (sr.get F "contents")))
-                  (sk.reaches-files? Fs)))
+(define sk.root-law-declarations?
+  _ [] -> false
+  Field [D | Ds] ->
+    (or (and (= (sr.get-or D "kind" "") "theorem") (sk.root-law? Field D))
+        (sk.root-law-declarations? Field Ds)))
 
-(define sk.reaches-request?
-  Request -> (sk.reaches-files? (sr.files Request)))
+(define sk.root-law-files?
+  _ [] -> false
+  Field [F | Fs] -> (or (sk.root-law-declarations? Field (sr.array (sr.get F "contents")))
+                        (sk.root-law-files? Field Fs)))
 
-(define sk.reaches-proof
-  [single-root-replay [ja Trace]] Code ->
+(define sk.root-all-runs?
+  [[self "$self"]
+   [send "$send" [literal [pid 0]] [literal [atom Message]]]
+   [receive "$receive" [equals [literal [atom Pattern]]]]
+   [return [literal [atom "true"]]]] -> (= Message Pattern)
+  _ -> false)
+
+(define sk.root-law-proof
+  "reaches" [single-root-replay [ja Trace]] Code ->
     (sk.require (= (cr.replay Trace (cc.start Code) "true" 64) [witness])
                 "reachability replay rejected")
-  _ _ -> (simple-error "invalid single-root-replay certificate"))
+  "ensures" [single-root-all-runs] Code ->
+    (sk.require (sk.root-all-runs? Code) "the closed root does not return true in every run")
+  _ _ _ -> (simple-error "invalid closed single-root certificate"))
 
 (define sk.reaches-namespace?
   ["E" "r" "l" "a" "n" "g" "." _ | _] -> true
@@ -50,8 +60,8 @@
       (sk.require (sk.reaches-span? (sr.get Proof "span"))
                   "invalid reachability proof span")))
 
-(define sk.reaches-check
-  Certificates [Source LawFile] ->
+(define sk.root-law-check
+  Field Certificates [Source LawFile] ->
     (let SourceFields (sk.fields! Source ["file" "module" "imports" "contents"])
          LawFields (sk.fields! LawFile ["file" "module" "imports" "contents"])
          SourceModule (sr.get Source "module")
@@ -70,34 +80,34 @@
                             "reachability requires one definition and one theorem")
          Definition (hd Definitions)
          Law (hd Laws)
-         Fields (sk.fields! Law ["kind" "name" "params" "reaches" "proof" "span"])
+         Fields (sk.fields! Law ["kind" "name" "params" Field "proof" "span"])
          Kind (sk.require (= (sr.get Law "kind") "theorem") "expected reachability theorem")
          Name (sr.get Law "name")
          NameOK (sk.require (sk.name? Name) "invalid theorem name")
          Params (sk.require (= (sr.get Law "params") [ja []]) "reachability must be closed")
          Span (sk.require (sk.reaches-span? (sr.get Law "span")) "invalid reachability theorem span")
          ProofOK (sk.reaches-proof-metadata! (sr.get Law "proof"))
-         Helper (sr.get Law "reaches")
+         Helper (sr.get Law Field)
          HelperFields (sk.fields! Helper ["name" "purity"])
          HelperName (sr.get Helper "name")
          HelperOK (sk.require (and (sk.name? HelperName)
                                    (= (sr.get Helper "purity") "concurrent"))
                               "invalid reachability helper")
          Decoded (sd.definition Definition HelperName)
-      (sk.reaches-result Certificates [LawModule Name 0] Decoded))
-   _ _ -> (simple-error "reachability requires exactly two files"))
+      (sk.root-law-result Field Certificates [LawModule Name 0] Decoded))
+   _ _ _ -> (simple-error "reachability requires exactly two files"))
 
-(define sk.reaches-result
-  [[Module Name 0 Proof]] [Module Name 0] [ok Code] ->
-    (let Checked (sk.reaches-proof Proof Code) [verified [[Module Name 0]]])
-  _ _ _ -> (simple-error "invalid reachability certificate key or source"))
+(define sk.root-law-result
+  Field [[Module Name 0 Proof]] [Module Name 0] [ok Code] ->
+    (let Checked (sk.root-law-proof Field Proof Code) [verified [[Module Name 0]]])
+  _ _ _ _ -> (simple-error "invalid reachability certificate key or source"))
 
-(define sk.closed-reaches
-  Request Certificates ->
+(define sk.closed-root-law
+  Field Request Certificates ->
     (let JSON (sr.json! Request)
          Fields (sr.fields! Request ["version" "files" "command" "options" "debug_dir"])
          Version (sk.require (= (sr.get Request "version") "1.0") "unsupported leanJ version")
          Command (sk.require (= (sr.get-or Request "command" "verify") "verify") "unsupported Lynx backend command")
          Options (sk.require (= (sr.get-or Request "options" [jo []]) [jo []]) "Shen backend options are not implemented")
          Debug (sk.require (string? (sr.get-or Request "debug_dir" "")) "debug_dir must be a string")
-       (sk.reaches-check Certificates (sr.files Request))))
+       (sk.root-law-check Field Certificates (sr.files Request))))

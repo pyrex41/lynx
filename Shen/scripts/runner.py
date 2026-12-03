@@ -234,6 +234,15 @@ def standard_reports(request, verdict, elapsed):
     return reports
 
 
+def law_semantics(laws):
+    if any("reaches" in law for _, law in laws):
+        return "one terminal execution returns true from the original reaches helper"
+    if any(isinstance(helper, dict) and helper.get("purity") == "concurrent"
+           for helper in (law.get("ensures") for _, law in laws)):
+        return "every execution terminates and returns true from the original expects helper"
+    return "for all Erlang terms, requires returns true implies ensures returns true"
+
+
 def verify(request, *, proofs=None, checker=None, out=None, timeout=120):
     laws = law_entries(request)
     checker = checker or os.environ.get("LYNX_SHEN_CHECKER")
@@ -245,9 +254,7 @@ def verify(request, *, proofs=None, checker=None, out=None, timeout=120):
                   "profile": LOCK["profile"], "upstream_commit": LOCK["lynx"]["commit"],
                   "checker_source_sha256": checker_hashes(),
                   "frontend_sha256": {name: sha(REPO / name) for name in FRONTEND},
-                  "law_semantics": ("one terminal execution returns true from the original reaches helper"
-                                    if any("reaches" in law for _, law in laws)
-                                    else "for all Erlang terms, requires returns true implies ensures returns true"),
+                  "law_semantics": law_semantics(laws),
                   "trusted": ["upstream Lynx translator", "JSON transport", "ported Shen runtime",
                               "Shen certificate checker", "Shen runtime and native build toolchain"],
                   "soundness_metatheorem": "not mechanically proved"}

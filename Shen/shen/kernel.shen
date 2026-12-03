@@ -656,6 +656,9 @@
 
 (define sk.verify
   Request Certificates ->
-    (if (sk.reaches-request? Request)
-      (sk.closed-reaches Request Certificates)
-      (sk.verify-ensures Request Certificates)))
+    (let Files (sr.files Request)
+      (if (sk.root-law-files? "reaches" Files)
+        (sk.closed-root-law "reaches" Request Certificates)
+        (if (sk.root-law-files? "ensures" Files)
+          (sk.closed-root-law "ensures" Request Certificates)
+          (sk.verify-ensures Request Certificates)))))

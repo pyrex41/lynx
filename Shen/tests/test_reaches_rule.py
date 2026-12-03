@@ -39,7 +39,7 @@ def trace():
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the pinned Shen/JIT executable")
 class ReachesRuleTests(unittest.TestCase):
-    def check(self, program, steps, key=None):
+    def check(self, program, steps, key=None, proof=None):
         module = program["files"][0]["module"] + ".laws"
         key = key or [module, "roundtrip", 0]
         def certificate_value(value):
@@ -56,7 +56,7 @@ class ReachesRuleTests(unittest.TestCase):
                 for field, item in value.items()
             ) + "))"
 
-        proof = f"(single-root-replay {certificate_value(steps)})"
+        proof = proof or f"(single-root-replay {certificate_value(steps)})"
         with tempfile.TemporaryDirectory() as directory:
             certificates = Path(directory) / "proofs.sexp"
             certificates.write_text(runner.sexp_data([[*key, proof]]) + "\n")
@@ -67,6 +67,22 @@ class ReachesRuleTests(unittest.TestCase):
                     raise
                 return False
         return record["status"] == "verified"
+
+    def test_closed_expects_requires_matching_receive_and_true_result(self):
+        p, t = request(), trace()
+        law = p["files"][1]["contents"][0]
+        law["ensures"] = law.pop("reaches")
+        self.assertTrue(self.check(p, t, proof="(single-root-all-runs)"))
+        self.assertFalse(self.check(p, t))
+
+        body = p["files"][0]["contents"][0]["body"]
+        clause = body["body"]["body"]["cases"][0]
+        clause["pattern"]["value"] = "other"
+        self.assertFalse(self.check(p, t, proof="(single-root-all-runs)"))
+
+        clause["pattern"]["value"] = "hello"
+        clause["body"]["values"][0]["value"] = "false"
+        self.assertFalse(self.check(p, t, proof="(single-root-all-runs)"))
 
     def test_valid_and_rejects_trace_mutations(self):
         p, t = request(), trace()

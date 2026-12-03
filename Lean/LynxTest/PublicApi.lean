@@ -24,6 +24,7 @@ public import Lynx.Shen.ReplayTransportTrace
 public import Lynx.Shen.SchedulerCompleteness
 public import Lynx.Shen.SchedulerWalk
 public import Lynx.Shen.KnownComparison
+public import Lynx.Shen.ShenBitstringInduction
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.SymbolicDictionaryKeys
 
@@ -1682,6 +1683,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SendRuleSpec.instReprEnvironmentExpr",
   "Lynx.Shen.SendRuleSpec.instReprPlan",
   "Lynx.Shen.SendRuleSpec.instReprQueueExpr",
+  "Lynx.Shen.ShenBitstringInduction.Aligned",
   "Lynx.Shen.SingleRootCore.Core",
   "Lynx.Shen.SingleRootCore.Core.atom",
   "Lynx.Shen.SingleRootCore.Core.bind",

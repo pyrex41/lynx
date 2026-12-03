@@ -80,4 +80,5 @@ import LynxTest.ShenReplayDriverCoverage
 import LynxTest.ShenSchedulerCompleteness
 import LynxTest.ShenSchedulerWalk
 import LynxTest.ShenKnownComparison
+import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

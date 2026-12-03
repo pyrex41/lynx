@@ -65,6 +65,7 @@ import LynxTest.ShenIntegerSign
 import LynxTest.ShenOtpSequenceWorker
 import LynxTest.ShenSequenceWrapper
 import LynxTest.ShenReturnListLength
+import LynxTest.ShenPureReturnUniqueness
 import LynxTest.ShenSignedAddition
 import LynxTest.ShenAffineBounds
 import LynxTest.ShenOtpZip

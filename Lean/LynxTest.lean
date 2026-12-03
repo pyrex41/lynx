@@ -68,6 +68,7 @@ import LynxTest.ShenReturnListLength
 import LynxTest.ShenPureReturnUniqueness
 import LynxTest.ShenSignedAddition
 import LynxTest.ShenMutualParity
+import LynxTest.ShenBytePatternBridge
 import LynxTest.ShenAffineBounds
 import LynxTest.ShenOtpZip
 import LynxTest.ShenZipCoordinated

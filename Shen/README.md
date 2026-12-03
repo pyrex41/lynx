@@ -274,6 +274,11 @@ the process-dictionary key. The recognized checks are strict equality of
 `get(Key)` with the value just inserted or with `undefined` after erasure,
 respectively. The proof applies to arbitrary Erlang keys and values.
 
+The live OTP sequence tests also check that `lists:seq(1, n, 1)` has length
+`n` and first element `1` for symbolic positive `n`. One induction binds both
+observations to the same returned list. The original sequence law for
+arbitrary start, step, and index still needs a Shen certificate.
+
 ## Validation
 
 The original milestone's reports remain under `Shen/evidence/`. The current

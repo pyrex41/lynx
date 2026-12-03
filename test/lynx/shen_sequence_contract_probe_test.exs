@@ -6,6 +6,90 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "unbounded nonunit sequence length through the OTP worker", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    n = ~s|(ev-var "n")|
+    s = ~s|(ev-var "step")|
+    nil_term = "(ev-nil)"
+    x = ~s|(ev-mul #{s} #{n})|
+    zero = ~s|(ev-int "0")|
+    exists = generic_exists(n, x, s, nil_term, zero)
+    invariant = generic_invariant()
+    initial = ~s|(forall-elim-many #{invariant} (#{n} #{x} #{s} #{nil_term} #{zero}) (hypothesis))|
+    loop = generic_loop(n, x, s, nil_term, ~s|(ev-var "final_result")|)
+    len = length_return(~s|(ev-var "final_result")|, ~s|(ev-add #{n} #{zero})|)
+    body = ~s|(returns (intro
+          (with-aux #{invariant} #{generic_step_proof()}
+              (exists-elim #{exists} "final_result"
+                (apply #{length_return(nil_term, zero)} #{initial} (evaluate-known))
+                (with-fact #{loop} (and-left #{len} (hypothesis))
+                  (with-list-length "final_result" #{n}
+                    (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+                    (evaluate)))))))|
+    proof = ~s|(cases-integer "n" (cases-integer-bound "n" "1" (vacuous)
+      (cases-integer "step" (cases-integer-bound "step" "2" (vacuous) #{body})
+        (vacuous))) (vacuous))|
+    law = %{name: {:sequence_nonunit_length, [Lynx.var(:n), Lynx.var(:step)]},
+      requires: :sequence_nonunit_length_requires, ensures: :sequence_nonunit_length, proof: proof}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-nonunit"))
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    negative_proof = ~s|(cases-integer "n" (cases-integer-bound "n" "1" (vacuous)
+      (cases-integer "step" (cases-integer-bound "step" "-1" #{body} (vacuous))
+        (vacuous))) (vacuous))|
+    negative = %{law | requires: :sequence_negative_length_requires, proof: negative_proof}
+    negative_reports = Lynx.verify(beam, [negative], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-negative"))
+    assert negative_reports != [] and Enum.all?(negative_reports, &(&1.status == :ok)),
+           inspect(negative_reports, pretty: true)
+
+    wrong = %{law | name: {:sequence_nonunit_wrong, [Lynx.var(:n), Lynx.var(:step)]},
+      ensures: :sequence_nonunit_wrong}
+    wrong_reports = Lynx.verify(beam, [wrong], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-wrong"))
+    assert Enum.any?(wrong_reports, &(&1.status == :error))
+    negative_wrong = %{wrong | requires: :sequence_negative_length_requires, proof: negative_proof}
+    negative_wrong_reports = Lynx.verify(beam, [negative_wrong], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-negative-wrong"))
+    assert Enum.any?(negative_wrong_reports, &(&1.status == :error))
+
+    # Symbolic products are opaque and order-sensitive, not a commutative equality oracle.
+    reversed = %{law | proof: String.replace(proof, x, ~s|(ev-mul #{n} #{s})|)}
+    reversed_reports = Lynx.verify(beam, [reversed], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-reversed"))
+    assert Enum.any?(reversed_reports, &(&1.status == :error))
+
+    invalid = %{law | proof: String.replace(proof, x, ~s|(ev-mul (ev-atom "bad") #{n})|)}
+    invalid_reports = Lynx.verify(beam, [invalid], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-invalid"))
+    assert Enum.any?(invalid_reports, &(&1.status == :error))
+
+    invalid_neg = %{law | proof: String.replace(proof, ~s|(ev-neg (ev-var "s"))|,
+      ~s|(ev-neg (ev-atom "bad"))|)}
+    invalid_neg_reports = Lynx.verify(beam, [invalid_neg], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-invalid-negation"))
+    assert Enum.any?(invalid_neg_reports, &(&1.status == :error))
+
+    unbound = %{law | proof: String.replace(proof, x, ~s|(ev-mul (ev-var "missing") #{n})|)}
+    unbound_reports = Lynx.verify(beam, [unbound], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-unbound"))
+    assert Enum.any?(unbound_reports, &(&1.status == :error))
+
+    captured = %{law | proof: String.replace(proof, ~s|(forall-integer "stride"|,
+      ~s|(forall-integer "n"|)}
+    captured_reports = Lynx.verify(beam, [captured], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-capture"))
+    assert Enum.any?(captured_reports, &(&1.status == :error))
+
+    bignum = %{name: {:sequence_big_integer, []}, ensures: :sequence_big_integer,
+      proof: "(returns (evaluate))"}
+    big_reports = Lynx.verify(beam, [bignum], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "unbounded-bignum"))
+    assert big_reports != [] and Enum.all?(big_reports, &(&1.status == :ok))
+  end
+
+  @tag :tmp_dir
   test "symbolic nonunit step reaches the OTP worker with two elements", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     proof = ~s|(cases-integer "step" (cases-integer-bound "step" "2"
@@ -203,6 +287,71 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp length_return(value, size),
     do: ~s|(returns "Erlang.erlang" "length" (#{value}) #{size})|
+
+  defp generic_loop(n, x, step, tail, result),
+    do: ~s|(returns "Erlang.lists" "seq_loop" (#{n} #{x} #{step} #{tail}) #{result})|
+
+  defp generic_exists(n, x, step, tail, size) do
+    result = ~s|(ev-var "result")|
+    ~s|(exists "result" (and #{generic_loop(n, x, step, tail, result)} #{length_return(result, ~s|(ev-add #{n} #{size})|)}))|
+  end
+
+  defp generic_invariant do
+    n = ~s|(ev-var "n")|
+    x = ~s|(ev-var "x")|
+    step = ~s|(ev-var "stride")|
+    tail = ~s|(ev-var "tail")|
+    size = ~s|(ev-var "m")|
+    ~s|(forall-nonnegative-integer "n" (forall-integer "x" (forall-integer "stride" (forall "tail" (forall-integer "m" (implies #{length_return(tail, size)} #{generic_exists(n, x, step, tail, size)}))))))|
+  end
+
+  defp generic_direct(count, tail) do
+    x = ~s|(ev-var "value")|
+    step = ~s|(ev-var "s")|
+    {result, _} =
+      Enum.reduce(1..count//1, {tail, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    ~s|(exists-intro #{result} (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known))))|
+  end
+
+  defp generic_step_proof do
+    k = ~s|(ev-var "k")|
+    x = ~s|(ev-var "value")|
+    s = ~s|(ev-var "s")|
+    xs = ~s|(ev-var "xs")|
+    m = ~s|(ev-var "size")|
+    result = ~s|(ev-var "loop_result")|
+    index = ~s|(ev-add #{k} (ev-int "-4"))|
+    next_x = Enum.reduce(1..4, x, fn _, a -> ~s|(ev-add #{a} (ev-neg #{s}))| end)
+    {tail4, _} =
+      Enum.reduce(1..4, {xs, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{s}))|}
+      end)
+    m4 = ~s|(ev-add #{m} (ev-int "4"))|
+    exists = generic_exists(index, next_x, s, tail4, m4)
+    loop = generic_loop(index, next_x, s, tail4, result)
+    len = length_return(result, ~s|(ev-add #{index} #{m4})|)
+    inner = ~s|(forall-integer "x" (forall-integer "stride" (forall "tail" (forall-integer "m"
+      (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)}
+        #{generic_exists(index, ~s|(ev-var "x")|, ~s|(ev-var "stride")|, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))))|
+    ih = ~s|(forall-elim-many #{inner} (#{next_x} #{s} #{tail4} #{m4})
+      (forall-nonnegative-integer-elim #{generic_invariant()} #{index} (hypothesis)))|
+    main = ~s|(exists-elim #{exists} "loop_result"
+      (apply #{length_return(tail4, m4)} #{ih} (normalize-return (evaluate-known)))
+      (with-fact #{loop} (and-left #{len} (hypothesis))
+        (apply #{len} (intro (exists-intro #{result}
+          (and-intro (normalize-return (evaluate-known)) (normalize-return (hypothesis)))))
+          (and-right #{loop} (hypothesis)))))|
+    below4 = ~s|(cases-integer-bound "k" "3" #{generic_direct(2, xs)} #{generic_direct(3, xs)})|
+    at_least4 = ~s|(cases-integer-bound "k" "5" #{generic_direct(4, xs)} #{main})|
+    intro = fn body ->
+      ~s|(forall-integer-intro "value" (forall-integer-intro "s" (forall-intro "xs"
+        (forall-integer-intro "size" (intro (with-list-length "xs" #{m} (hypothesis) #{body}))))))|
+    end
+    ~s|(induct-nonnegative-integer-from-two "k" #{intro.(generic_direct(0, xs))}
+      #{intro.(generic_direct(1, xs))} #{intro.(~s|(cases-integer-bound "k" "4" #{below4} #{at_least4})|)})|
+  end
 
   defp seq_length_exists(n, tail, m) do
     result = ~s|(ev-var "result")|
@@ -587,7 +736,18 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                sequence_step_integer_requires/2, sequence_step_quotient/2,
                sequence_step_quotient_reversed/2, sequence_step_wrong/2,
                sequence_nonunit_requires/1, sequence_negative_nonunit_requires/1,
-               sequence_integer_requires/1, sequence_two_steps/1, sequence_two_steps_wrong/1]).
+               sequence_integer_requires/1, sequence_two_steps/1, sequence_two_steps_wrong/1,
+               sequence_nonunit_length_requires/2, sequence_negative_length_requires/2,
+               sequence_nonunit_length/2, sequence_nonunit_wrong/2,
+               sequence_big_integer/0]).
+      sequence_nonunit_length_requires(N, Step) ->
+        is_integer(N) andalso N >= 1 andalso is_integer(Step) andalso Step > 1.
+      sequence_negative_length_requires(N, Step) ->
+        is_integer(N) andalso N >= 1 andalso is_integer(Step) andalso Step < -1.
+      sequence_nonunit_length(N, Step) -> length(lists:seq(Step, N * Step, Step)) =:= N.
+      sequence_nonunit_wrong(N, Step) -> length(lists:seq(Step, N * Step, Step)) =:= N + 1.
+      sequence_big_integer() ->
+        sequence_nonunit_length(2, 100000000000000000000000000000000000000000000000001).
       sequence_nonunit_requires(Step) -> is_integer(Step) andalso Step > 1.
       sequence_negative_nonunit_requires(Step) -> is_integer(Step) andalso Step < -1.
       sequence_integer_requires(Step) -> is_integer(Step).

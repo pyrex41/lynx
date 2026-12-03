@@ -356,7 +356,8 @@
   Files Allowed Refinements Context Facts Goal [with-fact Fact Proof Body] ->
     (and (sj.return? Fact)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)
-           (sj.derive-scoped Files Allowed Refinements Context [Fact | Facts] Goal Body)))
+           (sj.derive-scoped Files Allowed Refinements Context
+             [Fact (sj.normalize-fact Fact Refinements) | Facts] Goal Body)))
   Files Allowed Refinements Context Facts Goal [member-cases Callback Proofs] ->
     (sj.member-cases Files Allowed Refinements Context Facts Goal Callback Proofs)
   Files _ _ Context Facts [returns Module Name [Tail] [ev-atom "true"]]
@@ -468,6 +469,16 @@
   _ _ _ -> false)
 
 (define sj.valid-value-in-scope?
+  [ev-var [integer-negation Value]] Refinements ->
+    (and (sj.integer-witness? Value Refinements) (sj.valid-value-in-scope? Value Refinements))
+  [ev-var [integer-product Left Right]] Refinements ->
+    (and (sj.integer-witness? [ev-mul Left Right] Refinements)
+      (and (sj.valid-value-in-scope? Left Refinements) (sj.valid-value-in-scope? Right Refinements)))
+  [ev-neg Value] Refinements ->
+    (and (sj.integer-witness? Value Refinements) (sj.valid-value-in-scope? Value Refinements))
+  [ev-mul Left Right] Refinements ->
+    (and (sj.integer-witness? [ev-mul Left Right] Refinements)
+      (and (sj.valid-value-in-scope? Left Refinements) (sj.valid-value-in-scope? Right Refinements)))
   [ev-add Left Right] Refinements ->
     (and (sj.integer-witness? [ev-add Left Right] Refinements)
       (and (sj.valid-value-in-scope? Left Refinements) (sj.valid-value-in-scope? Right Refinements)))
@@ -478,12 +489,31 @@
 
 \\ Arithmetic normalization applies only to established integer expressions.
 (define sj.normalize-value
+  \\ These are certificate expressions, not new Erlang values.  Use exactly the
+  \\ runtime numeric semantics (including arbitrary-precision integers and
+  \\ conservative, order-sensitive symbolic products); no algebraic equality
+  \\ beyond that evaluator is assumed.
+  [ev-neg Value] Refinements ->
+    (sj.normalized-numeric (sn.numeric "-" [(sj.normalize-value Value Refinements)] Refinements))
+  [ev-mul Left Right] Refinements ->
+    (sj.normalized-numeric
+      (sn.numeric "*" [(sj.normalize-value Left Refinements) (sj.normalize-value Right Refinements)] Refinements))
   [ev-add Left Right] Refinements ->
     (sn.add-normal (sj.normalize-summand Left Refinements)
                    (sj.normalize-summand Right Refinements))
   [ev-cons Head Tail] Refinements ->
     [ev-cons (sj.normalize-value Head Refinements) (sj.normalize-value Tail Refinements)]
   Value _ -> Value)
+
+(define sj.normalized-numeric
+  [ok Value] -> Value
+  _ -> invalid-integer-expression)
+
+(define sj.normalize-fact
+  \\ Normalizing a proved fact permits evaluator lookup after expression
+  \\ substitution; it does not introduce an unproved return fact.
+  [returns Module Name Args Value] Refinements ->
+    [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)])
 
 (define sj.normalize-summand
   [ev-var Name] Refinements ->
@@ -536,6 +566,13 @@
   Files Proposition Scope -> (sj.valid-proposition-typed? Files Proposition Scope []))
 
 (define sj.valid-proposition-value?
+  [ev-neg Value] Scope Integers ->
+    (and (sj.integer-witness? Value (sj.integer-bindings Integers))
+         (sj.valid-proposition-value? Value Scope Integers))
+  [ev-mul Left Right] Scope Integers ->
+    (and (sj.integer-witness? [ev-mul Left Right] (sj.integer-bindings Integers))
+      (and (sj.valid-proposition-value? Left Scope Integers)
+           (sj.valid-proposition-value? Right Scope Integers)))
   [ev-add Left Right] Scope Integers ->
     (and (sj.integer-witness? [ev-add Left Right] (sj.integer-bindings Integers))
       (and (sj.valid-proposition-value? Left Scope Integers)
@@ -607,7 +644,13 @@
   [ev-int Digits] _ ->
     (and (string? Digits)
       (and (sr.decimal? Digits) (= Digits (sr.canonical-int Digits))))
+  [ev-var [integer-negation Value]] Refinements -> (sj.integer-witness? Value Refinements)
+  [ev-var [integer-product Left Right]] Refinements ->
+    (and (sj.integer-witness? Left Refinements) (sj.integer-witness? Right Refinements))
   [ev-var Name] Refinements -> (= (sr.refinement Name Refinements) integer)
+  [ev-neg Value] Refinements -> (sj.integer-witness? Value Refinements)
+  [ev-mul Left Right] Refinements ->
+    (and (sj.integer-witness? Left Refinements) (sj.integer-witness? Right Refinements))
   [ev-add Left Right] Refinements ->
     (and (sj.integer-witness? Left Refinements) (sj.integer-witness? Right Refinements))
   _ _ -> false)

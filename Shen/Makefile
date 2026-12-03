@@ -41,6 +41,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs
+	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/fibonacci.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/hanoi.exs
 	cd .. && $(PYTHON) -m unittest discover -s Shen/tests -v
 
@@ -55,6 +56,7 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/addition.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/even_odd.exs
+	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/fibonacci.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/svbench/recursive/hanoi.exs
 	cd .. && PYTHONPATH=Shen/tests LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" \
 		$(PYTHON) -m unittest -v test_kernel test_runner test_reaches_rule \

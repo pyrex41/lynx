@@ -1054,6 +1054,14 @@ class KernelBoundaryTests(unittest.TestCase):
         self.verified(fixture(arity=2, body=with_sum_at_least(200), requires=requires), proof)
         self.rejected(fixture(arity=2, body=with_sum_at_least(201), requires=requires), proof)
 
+        square_sum = {"kind": "bind", "vars": [var("square")],
+                      "computation": remote("*", x, x),
+                      "body": {"kind": "bind", "vars": [var("sum")],
+                               "computation": remote("+", var("square"), y),
+                               "body": remote(">=", var("sum"), integer(101)), "span": []},
+                      "span": []}
+        self.verified(fixture(arity=2, body=square_sum, requires=requires), proof)
+
     def test_integer_negation_reverses_bounds_and_preserves_abs(self):
         def requires(operator, bound):
             return {

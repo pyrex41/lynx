@@ -172,6 +172,11 @@
   [ev-add Left Right] Context ->
     (sn.add-lower-bounds (sn.integer-lower-bound Left Context)
                         (sn.integer-lower-bound Right Context))
+  [ev-var [integer-product Left Right]] Context ->
+    (cond
+      ((= (sn.known-integer-cut [integer-product Left Right] "1" Context) at-least) [lower "1"])
+      ((= (sn.known-integer-cut [integer-product Left Right] "0" Context) at-least) [lower "0"])
+      (true unknown))
   [ev-var Name] Context ->
     (let Default (if (= (sn.known-integer-cut Name "0" Context) at-least)
                     [lower "0"] unknown)

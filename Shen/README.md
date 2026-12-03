@@ -421,6 +421,7 @@ Useful overrides:
 | Variable | Meaning |
 | --- | --- |
 | `LYNX_BACKEND=shen` | Skip the Lean build during Mix compilation |
+| `LYNX_DEBUG=shen` | Print verification reports for law groups using Shen |
 | `LYNX_SHEN_HOST` | Shen/JIT executable used by the verifier |
 | `LYNX_SHEN_CHECKER` | Native checker plus adjacent `checker.json` metadata |
 | `LYNX_SHEN_PYTHON` | Python executable used by the Elixir protocol client |

@@ -205,7 +205,17 @@
       (and (sj.derive-scoped Files Allowed Refinements Context Facts
              [returns "Erlang.erlang" "is_integer" [[ev-var Name]] [ev-atom "true"]] Proof)
            (sj.derive-scoped Files Allowed [[Name integer] | Refinements]
-             Context Facts Goal Next)))
+              Context Facts Goal Next)))
+  \\ The length fact is checked before it becomes a lexical runtime witness.
+  \\ It describes the existing value, never a newly invented list.
+  Files Allowed Refinements Context Facts Goal [with-list-length Name Size Proof Next] ->
+    (and (sj.valid-value-in-scope? [ev-var Name] Refinements)
+      (and (sj.integer-witness? Size Refinements)
+        (and (sj.valid-value-in-scope? Size Refinements)
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [returns "Erlang.erlang" "length" [[ev-var Name]] Size] Proof)
+               (sj.derive-scoped Files Allowed [[list-length Name Size] | Refinements]
+                 Context Facts Goal Next)))))
   Files Allowed Refinements Context Facts Goal [cases-integer Name Yes No] ->
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed [[Name integer] | Refinements] Context Facts Goal Yes)

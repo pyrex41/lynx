@@ -2242,10 +2242,19 @@
 (define st.list-length
   [ev-nil] _ -> [ok [ev-int "0"]]
   [ev-cons _ Tail] Context -> (st.list-length-step (st.list-length Tail Context))
-  [ev-var Name] Context -> (st.symbolic-list-error Name Context "symbolic list length is undecided")
+  [ev-var Name] Context ->
+    (let Known (st.list-length-witness Name Context)
+      (if (= Known missing)
+        (st.symbolic-list-error Name Context "symbolic list length is undecided")
+        [ok Known]))
   _ _ -> [error "error" [ev-atom "badarg"]])
+(define st.list-length-witness
+  Name [[list-length Name Size] | _] -> Size
+  Name [_ | More] -> (st.list-length-witness Name More)
+  _ [] -> missing)
 (define st.list-length-step
   [ok [ev-int N]] -> [ok [ev-int (st.decimal-increment N)]]
+  [ok Size] -> [ok (sn.add-normal Size [ev-int "1"])]
   Other -> Other)
 (define st.decimal-increment
   Text -> (st.codes-string (reverse (st.increment-digits (reverse (st.string-codes Text))))))
@@ -2345,10 +2354,12 @@
         [ok [ev-atom (if (= Actual Expected) "true" "false")]])))
 (define st.symbolic-is-list
   Name Context ->
-    (if (or (= (sr.refinement Name Context) nonlist)
+    (if (not (= (st.list-length-witness Name Context) missing))
+      [ok [ev-atom "true"]]
+      (if (or (= (sr.refinement Name Context) nonlist)
             (not (= (sr.shape-in-context [ev-var Name] Context) unknown)))
       [ok [ev-atom "false"]]
-      [blocked "symbolic list predicate is undecided"]))
+      [blocked "symbolic list predicate is undecided"])))
 (define st.number-shape
   integer -> [ok [ev-atom "true"]]
   float -> [ok [ev-atom "true"]]

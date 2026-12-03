@@ -1,0 +1,32 @@
+"""A length witness is derived from a return fact and remains lexical."""
+from test_return_judgment import ReturnJudgmentTests
+
+
+class ListLengthWitnessTests(ReturnJudgmentTests):
+    def test_checked_tail_length_and_concrete_prefix(self):
+        tail = '[ev-var "tail"]'
+        n = '[ev-var "n"]'
+        fact = f'[returns "Erlang.erlang" "length" [{tail}] {n}]'
+        prefix = f'[ev-cons [ev-int "7"] [ev-cons [ev-atom "a"] {tail}]]'
+        size = '[ev-add [ev-var "n"] [ev-int "2"]]'
+        goal = f'[returns "Erlang.erlang" "length" [{prefix}] {size}]'
+        witness = '[with-list-length "tail" [ev-var "n"] [hypothesis] [evaluate-known]]'
+        refs = '[["tail" bound] ["n" integer]]'
+        self.check(f'(sj.check-context [] [] {refs} [{fact}] {goal} {witness})', 'true')
+        self.check(f'(sj.check-context [] [] {refs} [] {goal} {witness})', 'false')
+        self.check(f'(sj.check-context [] [] {refs} [{fact}] {goal} [evaluate-known])', 'false')
+        wrong = goal.replace('[ev-int "2"]', '[ev-int "3"]')
+        self.check(f'(sj.check-context [] [] {refs} [{fact}] {wrong} {witness})', 'false')
+        is_list = f'[returns "Erlang.erlang" "is_list" [{tail}] [ev-atom "true"]]'
+        self.check(f'(sj.check-context [] [] {refs} [{fact}] {is_list} {witness})', 'true')
+        self.check(f'(sj.check-context [] [] {refs} [] {is_list} [evaluate-known])', 'false')
+        self.check(f'(sj.check-context [] [] [["tail" bound] ["n" bound]] [{fact}] {goal} {witness})', 'false')
+
+    def test_improper_and_unrelated_tails_cannot_supply_a_witness(self):
+        bad = '[ev-cons [ev-int "1"] [ev-atom "bad"]]'
+        length = f'[returns "Erlang.erlang" "length" [{bad}] [ev-int "1"]]'
+        self.check(f'(sj.check [] [] {length} [evaluate-known])', 'false')
+        fact = '[returns "Erlang.erlang" "length" [[ev-var "other"]] [ev-int "1"]]'
+        goal = '[returns "Erlang.erlang" "is_list" [[ev-var "tail"]] [ev-atom "true"]]'
+        proof = '[with-list-length "tail" [ev-int "1"] [hypothesis] [evaluate-known]]'
+        self.check(f'(sj.check-context [] [] [["tail" bound] ["other" bound]] [{fact}] {goal} {proof})', 'false')

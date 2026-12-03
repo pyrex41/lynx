@@ -112,12 +112,32 @@ private theorem subtractSmallerDecreasesSum (larger smaller : Int)
     0 < larger - smaller ∧ ((larger - smaller) + smaller).toNat < (larger + smaller).toNat := by
   omega
 
+private theorem positivePairInduction (P : Int → Int → Prop)
+    (step : ∀ a b, 0 < a → 0 < b →
+      (a < b → P a (b - a)) → (b < a → P (a - b) b) → P a b)
+    (a b : Int) (aPositive : 0 < a) (bPositive : 0 < b) : P a b := by
+  suffices ∀ n : Nat, ∀ x y : Int, 0 < x → 0 < y → (x + y).toNat = n → P x y by
+    exact this _ a b aPositive bPositive rfl
+  intro n
+  induction n using Nat.strongRecOn with
+  | ind n ih =>
+    intro x y xPositive yPositive measure
+    apply step x y xPositive yPositive
+    · intro smaller
+      obtain ⟨positive, decrease⟩ := subtractSmallerDecreasesSum y x xPositive smaller
+      apply ih (x + (y - x)).toNat _ x (y - x) xPositive positive rfl
+      simpa only [Int.add_comm, ← measure] using decrease
+    · intro smaller
+      obtain ⟨positive, decrease⟩ := subtractSmallerDecreasesSum x y yPositive smaller
+      exact ih _ (by simpa only [measure] using decrease) (x - y) y positive yPositive rfl
+
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``erlangOrderCases
   LynxTest.ProofAudit.checkDeclaration ``integerRelationShift
   LynxTest.ProofAudit.checkDeclaration ``andAlso_true_inv
   LynxTest.ProofAudit.checkDeclaration ``intNonnegativeWitness
   LynxTest.ProofAudit.checkDeclaration ``subtractSmallerDecreasesSum
+  LynxTest.ProofAudit.checkDeclaration ``positivePairInduction
   LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases

@@ -9,25 +9,25 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import sys
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURE = ROOT / "Shen/tests/fixtures/workers_original_request.json"
 SCRIPT = ROOT / "Shen/scripts/concurrent_probe.py"
 PINNED_HOST = ROOT / "Shen/.tools/shen-jit/build/shen-jit"
-HOST = os.environ.get(
-    "LYNX_SHEN_HOST",
-    str(PINNED_HOST if PINNED_HOST.is_file()
-        else "/private/var/folders/nh/ncg8xhd91h925n5nzgysjs6c0000gn/T/opencode/lynx-shen-team"),
-)
+HOST = os.environ.get("LYNX_SHEN_HOST", str(PINNED_HOST))
 ELIXIR = os.environ.get("ELIXIR") or shutil.which("elixir")
 WORKERS_SOURCE = ROOT / "examples/concurrency/workers.exs"
+
+
 @unittest.skipUnless(Path(HOST).is_file(), "set LYNX_SHEN_HOST to the pinned Shen/JIT host")
 class OriginalWorkersScheduleTests(unittest.TestCase):
     def test_all_terminal_values_have_representative_original_schedules(self):
         result = subprocess.run(
             [
-                "python3", str(SCRIPT), str(FIXTURE),
+                sys.executable, str(SCRIPT), str(FIXTURE),
                 "--module", "Elixir.WorkersProofsTest",
                 "--function", "sum_workers",
                 "--host", HOST, "--fuel", "32",
@@ -100,7 +100,7 @@ unless OriginalWorkersOtpHelper.sum_workers() == 3,
   do: raise "original sum_workers/0 returned a non-3 result"
 IO.puts("OTP original helper result: 3")
 '''
-        with __import__("tempfile").NamedTemporaryFile(
+        with tempfile.NamedTemporaryFile(
             mode="w", suffix=".exs", encoding="utf-8"
         ) as helper:
             helper.write(script)

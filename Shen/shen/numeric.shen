@@ -449,6 +449,18 @@
     where (= (sr.integer-status Dividend Context) yes)
   "rem" [Dividend [ev-int Unit]] Context -> [ok [ev-int "0"]]
     where (and (element? Unit ["1" "-1"]) (= (sr.integer-status Dividend Context) yes))
+  "rem" [[ev-add Value [ev-int Offset]] [ev-int Divisor]] Context ->
+    (sn.numeric "rem" [Value [ev-int Divisor]] Context)
+    where (and (not (= Divisor "0"))
+               (= (sr.integer-status Value Context) yes)
+               (sn.rem-sign-compatible Value Offset Context)
+               (= (sn.divide Offset Divisor true) [ok [ev-int "0"]]))
+  "rem" [[ev-add [ev-int Offset] Value] [ev-int Divisor]] Context ->
+    (sn.numeric "rem" [Value [ev-int Divisor]] Context)
+    where (and (not (= Divisor "0"))
+               (= (sr.integer-status Value Context) yes)
+               (sn.rem-sign-compatible Value Offset Context)
+               (= (sn.divide Offset Divisor true) [ok [ev-int "0"]]))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "div" [[ev-add Divisor Divisor] Divisor] Context ->
@@ -485,6 +497,13 @@
     [ok [ev-var [integer-trem Dividend Divisor]]]
     where (sn.division-operands? Dividend Divisor Context)
   _ _ _ -> [blocked "integer operation requires concrete integers"])
+
+(define sn.rem-sign-compatible
+  Value Offset Context ->
+    (let ValueSign (sn.integer-expression-cut Value "0" Context)
+      (let ShiftedSign
+        (sn.integer-expression-cut [ev-add Value [ev-int Offset]] "0" Context)
+        (and (element? ValueSign [at-least below]) (= ValueSign ShiftedSign)))))
 
 (define sn.division-operands?
   Dividend Divisor Context ->

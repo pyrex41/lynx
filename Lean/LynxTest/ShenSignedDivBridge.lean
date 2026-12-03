@@ -123,11 +123,25 @@ theorem exactReconstruction (a b : Int) (h : a.tmod b = 0) :
 theorem remainderCutExhaustive (a b cut : Int) :
     a.tmod b < cut ∨ cut ≤ a.tmod b := by omega
 
+/-- Adding a modulus preserves Erlang's signed remainder while the dividend
+stays nonnegative, as it does under the calendar's valid-year guard. -/
+theorem tmodShift400_nonnegative (year : Int) (nonnegative : 0 ≤ year) :
+    (year + 400).tmod 400 = year.tmod 400 := by
+  rw [Int.tmod_eq_emod_of_nonneg (by omega : 0 ≤ year + 400)]
+  rw [Int.tmod_eq_emod_of_nonneg nonnegative]
+  omega
+
+/-- Crossing zero changes Erlang's truncating remainder. -/
+theorem tmodShift400_crossesZero :
+    ((-1 : Int) + 400).tmod 400 ≠ (-1 : Int).tmod 400 := by decide
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.signedAdjustment
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.erlangResults
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift400_nonnegative
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.tmodShift400_crossesZero
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds

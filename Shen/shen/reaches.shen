@@ -20,13 +20,24 @@
                 "reachability replay rejected")
   _ _ -> (simple-error "invalid single-root-replay certificate"))
 
+(define sk.reaches-namespace?
+  ["E" "r" "l" "a" "n" "g" "." _ | _] -> true
+  ["E" "l" "i" "x" "i" "r" "." _ | _] -> true
+  _ -> false)
+
+(define sk.reaches-source-module?
+  Module ->
+    (and (sk.name? Module)
+      (and (sk.reaches-namespace? (explode Module))
+        (not (element? Module ["Erlang.erlang" "Erlang.program"])))))
+
 (define sk.reaches-check
-  Request Certificates [Source LawFile] ->
+  Certificates [Source LawFile] ->
     (let SourceFields (sk.fields! Source ["file" "module" "imports" "contents"])
          LawFields (sk.fields! LawFile ["file" "module" "imports" "contents"])
          SourceModule (sr.get Source "module")
          LawModule (sr.get LawFile "module")
-         SourceOK (sk.require (and (sk.name? SourceModule)
+          SourceOK (sk.require (and (sk.reaches-source-module? SourceModule)
                                   (and (string? (sr.get Source "file"))
                                        (= (sr.get Source "imports") [ja ["Erlang.erlang"]])))
                               "invalid reachability source metadata")
@@ -54,7 +65,7 @@
                               "invalid reachability helper")
          Decoded (sd.definition Definition HelperName)
       (sk.reaches-result Certificates [LawModule Name 0] Decoded))
-  _ _ _ -> (simple-error "reachability requires exactly two files"))
+   _ _ -> (simple-error "reachability requires exactly two files"))
 
 (define sk.reaches-result
   [[Module Name 0 Proof]] [Module Name 0] [ok Code] ->
@@ -69,4 +80,4 @@
          Command (sk.require (= (sr.get-or Request "command" "verify") "verify") "unsupported Lynx backend command")
          Options (sk.require (= (sr.get-or Request "options" [jo []]) [jo []]) "Shen backend options are not implemented")
          Debug (sk.require (string? (sr.get-or Request "debug_dir" "")) "debug_dir must be a string")
-      (sk.reaches-check Request Certificates (sr.files Request))))
+       (sk.reaches-check Certificates (sr.files Request))))

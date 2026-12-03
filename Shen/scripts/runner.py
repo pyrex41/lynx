@@ -19,11 +19,38 @@ import sys
 import tempfile
 import time
 
-from replay_sources import REPLAY_SOURCES
-
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 LOCK = json.loads((ROOT / "toolchains.json").read_text())
+REPLAY_SOURCES = (
+    "concurrent.shen",
+    "single_root_probe.shen",
+    "field_helper_entries.shen",
+    "field_helper_get-list.shen",
+    "field_helper_get.shen",
+    "field_helper_keys-ok.shen",
+    "field_helper_fields.shen",
+    "single_root_replay_generated.shen",
+    "single_root_replay_pick.shen",
+    "single_root_replay_decision.shen",
+    "single_root_replay_decrement.shen",
+    "single_root_replay_atom_goal.shen",
+    "single_root_replay_self.shen",
+    "single_root_replay_send.shen",
+    "single_root_replay_handle.shen",
+    "single_root_replay_select.shen",
+    "single_root_replay_keep.shen",
+    "single_root_replay_received.shen",
+    "single_root_replay_receive.shen",
+    "single_root_replay_return.shen",
+    "single_root_replay_steps.shen",
+    "single_root_replay.shen",
+    "step_decoder_event.shen",
+    "step_decoder_index.shen",
+    "step_decoder_step.shen",
+    "step_decoder_step-values.shen",
+    *(f"replay_driver_{index}.shen" for index in range(10)),
+)
 MODULES = ["codec.shen", "runtime.shen", "numeric.shen", "terms.shen",
            "logic.shen", "control.shen", "sequential.shen", "return_judgment.shen", "kernel.shen",
            *REPLAY_SOURCES, "reaches.shen", "driver.shen"]

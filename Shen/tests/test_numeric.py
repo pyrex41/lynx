@@ -154,6 +154,26 @@ class NumericPrimitiveTests(unittest.TestCase):
         self.assertNotEqual(self.expr(f'(sn.builtin "+" [[ev-add {a} {b}] {neg_c}] {ctx})').strip(),
                             "[ok [ev-var a]]")
 
+    def test_remainder_split_preserves_exact_operand_identity(self):
+        a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
+        r = f'[integer-trem {a} {b}]'
+        ctx = (f'[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least] '
+               f'[integer-bound "a" "0" at-least] [integer-bound {r} "1" below]]')
+        q = f'[ev-var [integer-tdiv {a} {b}]]'
+        self.assertEqual(self.expr(f'(sn.builtin "rem" [{a} {b}] {ctx})').strip(), "[ok [ev-int 0]]")
+        self.assertEqual(self.expr(f'(sn.builtin "*" [{q} {b}] {ctx})').strip(), "[ok [ev-var a]]")
+        self.assertIn("[blocked", self.expr(f'(sn.builtin "rem" [{a} {c}] {ctx})'))
+        unresolved = '[["a" integer] ["b" integer] [integer-bound "b" "1" at-least]]'
+        self.assertNotEqual(self.expr(f'(sn.builtin "*" [{q} {b}] {unresolved})').strip(),
+                            "[ok [ev-var a]]")
+        product = f'[ev-var [integer-product [ev-add {q} [ev-int "-1"]] {b}]]'
+        remainder = f'[ev-add [ev-var {r}] {b}]'
+        self.assertEqual(self.expr(f'(sn.builtin "+" [{product} {remainder}] {unresolved})').strip(),
+                         "[ok [ev-var a]]")
+        wrong = f'[ev-add [ev-var [integer-trem {a} {c}]] {b}]'
+        self.assertNotEqual(self.expr(f'(sn.builtin "+" [{product} {wrong}] {unresolved})').strip(),
+                            "[ok [ev-var a]]")
+
     def test_arbitrary_precision_arithmetic_against_python_oracle(self):
         rng = random.Random(0x1A2B3C)
         cases = [(0, 1), (1, -1), (-(2**200), 2**199)]

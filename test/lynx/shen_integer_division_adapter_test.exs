@@ -13,6 +13,24 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
         @compile :debug_info
         def requires(dividend, divisor),
           do: is_integer(dividend) and is_integer(divisor) and divisor !== 0
+        def division_reconstructs(dividend, divisor),
+          do: Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend
+        def false_reconstruction(dividend, divisor),
+          do: Integer.floor_div(dividend, divisor) * divisor + Integer.mod(dividend, divisor) === dividend + 1
+        def division_contract(dividend, divisor) do
+          division_reconstructs(dividend, divisor) and
+            ceil_is_dual(dividend, divisor) and
+            remainder_in_bounds(Integer.mod(dividend, divisor), divisor)
+        end
+        def ceil_is_dual(dividend, divisor),
+          do: Integer.ceil_div(dividend, divisor) === -Integer.floor_div(-dividend, divisor)
+        def remainder_in_bounds(remainder, divisor) do
+          if divisor > 0 do
+            remainder >= 0 and remainder < divisor
+          else
+            remainder > divisor and remainder <= 0
+          end
+        end
         def floor_nonnegative(dividend, divisor) do
           if dividend >= 0 and divisor > 0 do
             Integer.floor_div(dividend, divisor) === div(dividend, divisor)
@@ -66,5 +84,60 @@ defmodule Lynx.ShenIntegerDivisionAdapterTest do
       )
 
     assert Enum.any?(rejected, &(&1.status == :error)), inspect(rejected, pretty: true)
+
+    negative = ~s|(cases-remainder-bound "dividend" "divisor" "0" (normalize) (normalize))|
+    nonnegative = ~s|(cases-remainder-bound "dividend" "divisor" "1" (normalize) (normalize))|
+    split = ~s|(cases-integer-sign "dividend" #{negative} #{nonnegative})|
+
+    reconstruct = %{
+      law
+      | name: {:division_reconstructs, [Lynx.var(:dividend), Lynx.var(:divisor)]},
+        ensures: :division_reconstructs,
+        proof:
+          ~s|(cases-integer "dividend" (cases-integer "divisor" (cases-integer-bound "divisor" "0" #{split} (cases-integer-bound "divisor" "1" (vacuous) #{split})) (vacuous)) (vacuous))|
+    }
+
+    reconstruction =
+      Lynx.verify(beam, [reconstruct],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "reconstruct")
+      )
+
+    assert Enum.all?(reconstruction, &(&1.status == :ok)), inspect(reconstruction, pretty: true)
+
+    false_reconstruction = %{
+      reconstruct
+      | name: {:false_reconstruction, [Lynx.var(:dividend), Lynx.var(:divisor)]},
+        ensures: :false_reconstruction
+    }
+
+    rejected_reconstruction =
+      Lynx.verify(beam, [false_reconstruction],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "false-reconstruct")
+      )
+
+    assert Enum.any?(rejected_reconstruction, &(&1.status == :error))
+
+    mismatched = %{
+      reconstruct
+      | proof:
+          String.replace(
+            reconstruct.proof,
+            ~s|(cases-remainder-bound "dividend" "divisor"|,
+            ~s|(cases-remainder-bound "divisor" "dividend"|
+          )
+    }
+
+    rejected_mismatch =
+      Lynx.verify(beam, [mismatched],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "mismatched")
+      )
+
+    assert Enum.any?(rejected_mismatch, &(&1.status == :error))
   end
 end

@@ -109,6 +109,20 @@ theorem additiveCancellation (base value : Int) :
     (base + value) + -value = base ∧
     -value + (base + value) = base := by omega
 
+theorem adjustedReconstruction (a b : Int) :
+    (a.tdiv b - 1) * b + (a.tmod b + b) = a := by
+  have h := Int.tmod_add_tdiv_mul a b
+  simp only [Int.sub_mul, Int.one_mul]
+  omega
+
+theorem exactReconstruction (a b : Int) (h : a.tmod b = 0) :
+    a.tdiv b * b = a := by
+  have reconstruct := Int.tmod_add_tdiv_mul a b
+  omega
+
+theorem remainderCutExhaustive (a b cut : Int) :
+    a.tmod b < cut ∨ cut ≤ a.tmod b := by omega
+
 end LynxTest.ShenSignedDivBridge
 
 run_cmd do
@@ -119,3 +133,6 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingQuotientSigns
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.additiveCancellation
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedReconstruction
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactReconstruction
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.remainderCutExhaustive

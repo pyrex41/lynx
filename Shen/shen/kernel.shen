@@ -573,6 +573,20 @@
                    (sk.rule Files [law Key Params Requirement Expectation] Checked
                      [[integer-bound Variable Cut at-least] | Refinements] Context AtLeastProof)))))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-remainder-bound Dividend Divisor Bound BelowProof AtLeastProof] ->
+    (and (and (element? Dividend Params) (element? Divisor Params))
+      (and (sr.decimal? Bound)
+        (let A [ev-var Dividend]
+             B [ev-var Divisor]
+             Cut (sr.canonical-int Bound)
+             R [integer-trem A B]
+          (and (sn.division-operands? A B Refinements)
+            (and (= (sn.integer-expression-cut [ev-var R] Cut Refinements) unknown)
+              (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                      [[integer-bound R Cut below] | Refinements] Context BelowProof)
+                   (sk.rule Files [law Key Params Requirement Expectation] Checked
+                      [[integer-bound R Cut at-least] | Refinements] Context AtLeastProof)))))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer-parity Variable EvenProof OddProof] ->
     (and (element? Variable Params)
       (and (= (sr.integer-status [ev-var Variable] Refinements) yes)

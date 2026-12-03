@@ -28,7 +28,9 @@ class SequentGrammarTest(unittest.TestCase):
                 failed = subprocess.run(command + ["-e", "(parse-sequent-proof " + malformed + ")"],
                                         text=True, capture_output=True, timeout=20)
                 self.assertNotEqual(failed.returncode, 0, failed.stdout + failed.stderr)
-                self.assertIn("parse error", (failed.stdout + failed.stderr).lower())
+                diagnostic = (failed.stdout + failed.stderr).lower()
+                self.assertTrue("syntax error" in diagnostic or "parse failure" in diagnostic,
+                                diagnostic)
 
 
 if __name__ == "__main__":

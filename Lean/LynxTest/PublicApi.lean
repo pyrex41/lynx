@@ -27,6 +27,7 @@ public import Lynx.Shen.KnownComparison
 public import Lynx.Shen.ShenBitstringInduction
 public import Lynx.Shen.ShenReplayDriverCoverage
 public import Lynx.Shen.ReplayAdapter
+public import Lynx.Shen.ClosedReachesBinding
 public import Lynx.Shen.SymbolicDictionaryKeys
 
 public import Lynx.Modules.Elixir.GenServer
@@ -1017,6 +1018,18 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.BasicRootRuleSpec.returnQueue",
   "Lynx.Shen.BasicRootRuleSpec.returnValue",
   "Lynx.Shen.BasicRootRuleSpec.selfEnvironment",
+  "Lynx.Shen.ClosedReachesBinding.Request",
+  "Lynx.Shen.ClosedReachesBinding.Request.certificateArity",
+  "Lynx.Shen.ClosedReachesBinding.Request.certificateModule",
+  "Lynx.Shen.ClosedReachesBinding.Request.certificateName",
+  "Lynx.Shen.ClosedReachesBinding.Request.helperName",
+  "Lynx.Shen.ClosedReachesBinding.Request.lawModule",
+  "Lynx.Shen.ClosedReachesBinding.Request.lawName",
+  "Lynx.Shen.ClosedReachesBinding.Request.mk",
+  "Lynx.Shen.ClosedReachesBinding.Request.source",
+  "Lynx.Shen.ClosedReachesBinding.Request.sourceModule",
+  "Lynx.Shen.ClosedReachesBinding.Request.trace",
+  "Lynx.Shen.ClosedReachesBinding.accepts",
   "Lynx.Shen.ConcurrentMachine.Config",
   "Lynx.Shen.ConcurrentMachine.Config.mk",
   "Lynx.Shen.ConcurrentMachine.Config.nextPid",
@@ -1471,7 +1484,6 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReceiveRuleSpec.instReprPlan",
   "Lynx.Shen.ReceiveRuleSpec.instReprScan",
   "Lynx.Shen.ReceiveRuleSpec.select",
-  "Lynx.Shen.ReplayAdapter.orderedChoices",
   "Lynx.Shen.ReplayDecision.Decision",
   "Lynx.Shen.ReplayDecision.Decision.continueStep",
   "Lynx.Shen.ReplayDecision.Decision.fuel",
@@ -1538,6 +1550,7 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.ReplayTransport.expectedEntries",
   "Lynx.Shen.ReplayTransport.expectedItems",
   "Lynx.Shen.ReplayTransport.indexLexeme",
+  "Lynx.Shen.ReplayTransport.orderedChoices",
   "Lynx.Shen.ReplayTransport.orderedStepNode",
   "Lynx.Shen.ReplayTransport.orderedStepValue",
   "Lynx.Shen.ReplayTransport.stepValue",

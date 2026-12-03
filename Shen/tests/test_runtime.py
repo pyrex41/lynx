@@ -1454,6 +1454,12 @@ class RuntimeBoundaryTests(unittest.TestCase):
         call["args"][2] = {"kind": "map", "entries": [
             {"key": atom("a"), "value": integer(7)}], "span": []}
         self.probe(program, expected=node("error", "error", value("atom", "fold_failure")))
+        # An empty map never invokes the callback, so even the same throwing
+        # callback returns the accumulator normally. This distinguishes the
+        # helper's iteration/return order from eager callback validation.
+        call["args"][2] = {"kind": "map", "entries": [], "span": []}
+        call["args"][1] = atom("false")
+        self.probe(program, expected=ok(value("atom", "false")))
 
         call["args"][0] = {**callback, "arity": 2}
         call["args"][2] = atom("not_a_map")

@@ -81,6 +81,13 @@
       (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-integer Name Body]]))
         (sj.derive-scoped Files Allowed [[Fresh integer] | Refinements] Context Facts
           (sj.substitute Name [ev-var Fresh] Body) Proof)))
+  Files Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]
+    [forall-nonnegative-integer-intro Fresh Proof] ->
+    (and (sj.name? Fresh)
+      (and (not (sj.occurs? Fresh [Allowed Refinements Context Facts [forall-nonnegative-integer Name Body]]))
+        (sj.derive-scoped Files Allowed
+          [[integer-bound Fresh "0" at-least] [Fresh integer] | Refinements] Context Facts
+          (sj.substitute Name [ev-var Fresh] Body) Proof)))
   Files Allowed Refinements Context Facts Goal [forall-integer-elim [forall-integer Name Body] Value Proof] ->
     (and (sj.integer-witness? Value Refinements)
       (and (sj.capture-free? Name Value Body)
@@ -94,6 +101,14 @@
           (and (= Goal (sj.substitute Name Value Body))
             (or (element? [forall-nonnegative-integer Name Body] Context)
               (sj.induction-hypothesis-index? Name Body Value Refinements Context))))))
+  Files Allowed Refinements Context Facts Goal
+    [forall-nonnegative-integer-elim [forall-nonnegative-integer Name Body] Value Proof] ->
+    (and (sj.valid-value-in-scope? Value Refinements)
+      (and (sj.nonnegative-integer-witness? Value Refinements)
+        (and (sj.capture-free? Name Value Body)
+          (and (= Goal (sj.substitute Name Value Body))
+            (sj.derive-scoped Files Allowed Refinements Context Facts
+              [forall-nonnegative-integer Name Body] Proof)))))
   Files Allowed Refinements Context Facts Goal
     [forall-nonpositive-integer-elim [forall-nonpositive-integer Name Body] Value [hypothesis]] ->
     (and (sj.valid-value-in-scope? Value Refinements)
@@ -257,8 +272,28 @@
                          (sj.substitute Variable Value Facts)
                          (sj.substitute Variable Value Goal) Pair)
                     (sj.derive-scoped Files Allowed
-                      [[Variable [not-tuple-arity 2]] | Refinements]
-                      Context Facts Goal Other)))))))))
+                       [[Variable [not-tuple-arity 2]] | Refinements]
+                       Context Facts Goal Other)))))))))
+  Files Allowed Refinements Context Facts Goal [cases-list Variable Head Tail Nil Cons Other] ->
+    (and (= (sr.refinement Variable Refinements) bound)
+      (and (sj.name? Head)
+        (and (sj.name? Tail)
+          (and (not (= Head Tail))
+            (and (not (sj.occurs? Head [Allowed Refinements Context Facts Goal]))
+              (and (not (sj.occurs? Tail [Allowed Refinements Context Facts Goal]))
+                (let Empty [ev-nil]
+                     Pair [ev-cons [ev-var Head] [ev-var Tail]]
+                  (and (sj.derive-scoped Files (sj.substitute Variable Empty Allowed)
+                         Refinements (sj.substitute Variable Empty Context)
+                         (sj.substitute Variable Empty Facts)
+                         (sj.substitute Variable Empty Goal) Nil)
+                    (and (sj.derive-scoped Files (sj.substitute Variable Pair Allowed)
+                           [[Head bound] [Tail bound] | Refinements]
+                           (sj.substitute Variable Pair Context)
+                           (sj.substitute Variable Pair Facts)
+                           (sj.substitute Variable Pair Goal) Cons)
+                      (sj.derive-scoped Files Allowed [[Variable nonlist] | Refinements]
+                        Context Facts Goal Other))))))))))
   Files Allowed Refinements Context Facts [and Left Right] [and-intro LeftProof RightProof] ->
     (and (sj.derive-scoped Files Allowed Refinements Context Facts Left LeftProof)
          (sj.derive-scoped Files Allowed Refinements Context Facts Right RightProof))
@@ -296,6 +331,29 @@
                  [returns "Erlang.erlang" "length" [[ev-var Name]] Size] Proof)
                (sj.derive-scoped Files Allowed [[list-length Name Size] | Refinements]
                  Context Facts Goal Next)))))
+  \\ A successful Erlang length of a cons proves its tail is proper and has
+  \\ exactly one fewer element. The premise is itself checked, not supplied by
+  \\ the certificate as an unchecked runtime assumption.
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "length" [Tail] [ev-add Size [ev-int "-1"]]]
+    [length-cons-tail Head Proof] ->
+    (and (sj.valid-value-in-scope? Head Refinements)
+      (and (sj.valid-value-in-scope? Tail Refinements)
+        (and (sj.valid-value-in-scope? Size Refinements)
+          (and (sj.integer-witness? Size Refinements)
+            (sj.derive-scoped Files Allowed Refinements Context Facts
+              [returns "Erlang.erlang" "length" [[ev-cons Head Tail]] Size] Proof)))))
+  Files Allowed Refinements Context Facts _ [length-empty-contradiction Size Proof] ->
+    (and (sj.valid-value-in-scope? Size Refinements)
+      (and (sj.integer-witness? Size Refinements)
+        (and (= (sr.bounded-integer-equality Size "0" Refinements) no)
+          (sj.derive-scoped Files Allowed Refinements Context Facts
+            [returns "Erlang.erlang" "length" [[ev-nil]] Size] Proof))))
+  Files Allowed Refinements Context Facts _ [length-nonlist-contradiction Name Size Proof] ->
+    (and (= (sr.refinement Name Refinements) nonlist)
+      (and (sj.valid-value-in-scope? Size Refinements)
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          [returns "Erlang.erlang" "length" [[ev-var Name]] Size] Proof)))
   Files Allowed Refinements Context Facts Goal [cases-integer Name Yes No] ->
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed [[Name integer] | Refinements] Context Facts Goal Yes)

@@ -7,6 +7,44 @@ import test_return_judgment
 class ListLengthWitnessTests(unittest.TestCase):
     check = test_return_judgment.ReturnJudgmentTests.check
 
+    def test_exhaustive_list_cases_and_length_contradictions(self):
+        goal = '[returns "m" "f" [[ev-var "xs"]] [ev-var "xs"]]'
+        self.check(f'(sj.check-context [] [] [["xs" bound]] [{goal}] {goal} '
+                   '[cases-list "xs" "h" "t" [hypothesis] [hypothesis] [hypothesis]])', 'true')
+        self.check(f'(sj.check-context [] [] [["xs" bound]] [{goal}] {goal} '
+                   '[cases-list "xs" "xs" "t" [hypothesis] [hypothesis] [hypothesis]])', 'false')
+        size = '[ev-add [ev-var "n"] [ev-var "extra"]]'
+        empty = f'[returns "Erlang.erlang" "length" [[ev-nil]] {size}]'
+        refs = '[["n" integer] [integer-bound "n" "1" at-least] ["extra" integer] [integer-bound "extra" "0" at-least]]'
+        self.check(f'(sj.check-context [] [] {refs} [{empty}] {goal} '
+                   f'[length-empty-contradiction {size} [hypothesis]])', 'true')
+        self.check(f'(sj.check-context [] [] [["n" integer] ["extra" integer]] [{empty}] {goal} '
+                   f'[length-empty-contradiction {size} [hypothesis]])', 'false')
+        nonlist = '[returns "Erlang.erlang" "length" [[ev-var "xs"]] [ev-int "0"]]'
+        self.check(f'(sj.check-context [] [] [["xs" nonlist]] [{nonlist}] {goal} '
+                   '[length-nonlist-contradiction "xs" [ev-int "0"] [hypothesis]])', 'true')
+        self.check(f'(sj.check-context [] [] [["xs" bound]] [{nonlist}] {goal} '
+                   '[length-nonlist-contradiction "xs" [ev-int "0"] [hypothesis]])', 'false')
+
+    def test_checked_cons_length_inversion(self):
+        head = '[ev-var "head"]'
+        tail = '[ev-var "tail"]'
+        size = '[ev-var "size"]'
+        source = f'[returns "Erlang.erlang" "length" [[ev-cons {head} {tail}]] {size}]'
+        goal = f'[returns "Erlang.erlang" "length" [{tail}] [ev-add {size} [ev-int "-1"]]]'
+        refs = '[["head" bound] ["tail" bound] ["other" bound] ["size" integer]]'
+        proof = f'[length-cons-tail {head} [hypothesis]]'
+        self.check(f'(sj.check-context [] [] {refs} [{source}] {goal} {proof})', 'true')
+        for bad_source in (source.replace('"tail"', '"other"'),
+                           source.replace('"head"', '"other"'),
+                           source.replace('[ev-cons', '[ev-tuple')):
+            self.check(f'(sj.check-context [] [] {refs} [{bad_source}] {goal} {proof})', 'false')
+        wrong = goal.replace('[ev-int "-1"]', '[ev-int "1"]')
+        self.check(f'(sj.check-context [] [] {refs} [{source}] {wrong} {proof})', 'false')
+        self.check(f'(sj.check-context [] [] {refs} [] {goal} {proof})', 'false')
+        impossible_tail = '[returns "Erlang.erlang" "length" [[ev-atom "bad"]] [ev-add [ev-int "1"] [ev-int "-1"]]]'
+        self.check(f'(sj.check [] [] {impossible_tail} [length-cons-tail [ev-int "0"] [evaluate-known]])', 'false')
+
     def test_checked_tail_length_and_concrete_prefix(self):
         tail = '[ev-var "tail"]'
         n = '[ev-var "n"]'

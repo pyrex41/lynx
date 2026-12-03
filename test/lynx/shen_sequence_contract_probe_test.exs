@@ -71,14 +71,21 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   @tag :tmp_dir
   test "accumulator length proves symbolic sequence length", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+
     law = %{
       name: {:sequence_length, [Lynx.var(:n)]},
       requires: :sequence_requires,
       ensures: :sequence_length,
       proof: seq_length_certificate()
     }
-    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
-      debug_dir: Path.join(context.tmp_dir, "sequence-length"))
+
+    reports =
+      Lynx.verify(beam, [law],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "sequence-length")
+      )
+
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
@@ -87,6 +94,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
   defp seq_length_exists(n, tail, m) do
     result = ~s|(ev-var "result")|
+
     ~s|(exists "result" (and #{seq_loop_returns(n, n, tail, result)} #{length_return(result, ~s|(ev-add #{n} #{m})|)}))|
   end
 
@@ -94,6 +102,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     n = ~s|(ev-var "n")|
     tail = ~s|(ev-var "tail")|
     m = ~s|(ev-var "m")|
+
     ~s|(forall-nonnegative-integer "n" (forall "tail" (forall-integer "m" (implies #{length_return(tail, m)} #{seq_length_exists(n, tail, m)}))))|
   end
 
@@ -106,26 +115,38 @@ defmodule Lynx.ShenSequenceContractProbeTest do
           ~s|(ev-cons (ev-int "#{value}") #{rest})|
         end)
       end
+
     ~s|(exists-intro #{result} (and-intro (evaluate-known) (normalize-return (evaluate-known))))|
   end
 
   defp seq_length_induction(invariant) do
     tail = ~s|(ev-var "step_tail")|
     m = ~s|(ev-var "step_m")|
+
     base = fn count ->
       ~s|(forall-intro "step_tail" (forall-integer-intro "step_m"
         (intro (with-list-length "step_tail" #{m} (hypothesis) #{seq_length_direct(count, tail)}))))|
     end
+
     recursive_n = ~s|(ev-add (ev-var "k") (ev-int "-4"))|
     recursive_tail = ~s|(ev-cons (ev-add (ev-var "k") (ev-int "-3"))
       (ev-cons (ev-add (ev-var "k") (ev-int "-2"))
       (ev-cons (ev-add (ev-var "k") (ev-int "-1")) (ev-cons (ev-var "k") #{tail}))))|
     recursive_m = ~s|(ev-add #{m} (ev-int "4"))|
     recursive_exists = seq_length_exists(recursive_n, recursive_tail, recursive_m)
-    recursive_return = seq_loop_returns(recursive_n, recursive_n, recursive_tail, ~s|(ev-var "recursive_result")|)
-    recursive_length = length_return(~s|(ev-var "recursive_result")|, ~s|(ev-add #{recursive_n} #{recursive_m})|)
-    tail_forall = ~s|(forall "tail" (forall-integer "m" (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)} #{seq_length_exists(recursive_n, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))|
-    int_forall = ~s|(forall-integer "m" (implies #{length_return(recursive_tail, ~s|(ev-var "m")|)} #{seq_length_exists(recursive_n, recursive_tail, ~s|(ev-var "m")|)}))|
+
+    recursive_return =
+      seq_loop_returns(recursive_n, recursive_n, recursive_tail, ~s|(ev-var "recursive_result")|)
+
+    recursive_length =
+      length_return(~s|(ev-var "recursive_result")|, ~s|(ev-add #{recursive_n} #{recursive_m})|)
+
+    tail_forall =
+      ~s|(forall "tail" (forall-integer "m" (implies #{length_return(~s|(ev-var "tail")|, ~s|(ev-var "m")|)} #{seq_length_exists(recursive_n, ~s|(ev-var "tail")|, ~s|(ev-var "m")|)})))|
+
+    int_forall =
+      ~s|(forall-integer "m" (implies #{length_return(recursive_tail, ~s|(ev-var "m")|)} #{seq_length_exists(recursive_n, recursive_tail, ~s|(ev-var "m")|)}))|
+
     ih = ~s|(forall-integer-elim #{int_forall} #{recursive_m}
       (forall-elim #{tail_forall} #{recursive_tail}
         (forall-nonnegative-integer-elim #{invariant} #{recursive_n} (hypothesis))))|
@@ -137,7 +158,10 @@ defmodule Lynx.ShenSequenceContractProbeTest do
           (exists-intro (ev-var "recursive_result")
             (and-intro (evaluate-known) (normalize-return (hypothesis)))))
           (and-right #{recursive_return} (hypothesis)))))|
-    below4 = ~s|(cases-integer-bound "k" "3" #{seq_length_direct(2, tail)} #{seq_length_direct(3, tail)})|
+
+    below4 =
+      ~s|(cases-integer-bound "k" "3" #{seq_length_direct(2, tail)} #{seq_length_direct(3, tail)})|
+
     at_least4 = ~s|(cases-integer-bound "k" "5" #{seq_length_direct(4, tail)} #{general})|
     step = ~s|(forall-intro "step_tail" (forall-integer-intro "step_m" (intro
       (with-list-length "step_tail" #{m} (hypothesis)

@@ -49,8 +49,25 @@ and Shen/JIT remain trusted. There is no soundness metatheorem. In particular
 the direct adversarial tests do not prove correctness of all encodings or
 fallback rules. This is an experiment, not a production checker interface.
 
-Native build was not attempted: the available `/Users/reuben/projects/yggdrasil`
-is at `d83f591`, not the pinned `32bb216`, and does not contain the required
-`builders/jit/build.sh`; no pinned local builder was found. A native run needs
-the pinned checkout and a scratch image containing the modified judgment plus
-generated code, with the usual `needs-eval=false` and `cannot-reach=eval` checks.
+For the pinned Linux toolchain, first commit these scratch files (the wrapper
+exports tracked files), then run explicitly from the isolated worktree:
+
+```sh
+bash /private/var/folders/nh/ncg8xhd91h925n5nzgysjs6c0000gn/T/opencode/lynx-shen-team \
+  python3 Shen/evaluation/sequent/parity_bridge_probe.py --native
+```
+
+Native mode exports only explicitly enumerated tracked inputs and the runner's
+module list to a temporary directory. It appends the generated bridge to the
+scratch return judgment so the native runner hashes the actual source. It
+builds using the normal `runner.py build-checker` and the pinned Yggdrasil,
+checks `needs-eval=false` and `cannot-reach=eval`, then runs the original and
+mutation with `LYNX_SHEN_CHECKER` pointing to the built image. Finally it
+builds a separate image from a separately hashed disabled bridge and requires
+the original theorem to be rejected. No original tracked source or existing
+cache is overwritten.
+
+The wrapper run passed on OTP 29: the native image accepted the original,
+the mutation test confirmed rejection, and the separately built disabled image
+rejected the original with the expected theorem diagnostic. Both manifests
+reported `needs-eval=false` and `cannot-reach=eval`.

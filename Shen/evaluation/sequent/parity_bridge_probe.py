@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 """Scratch-only bridge for original parity; requires LYNX_SHEN_HOST."""
 import json
+import argparse
 import os
 from pathlib import Path
+import runpy
+import shutil
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
-HOST = Path(os.environ["LYNX_SHEN_HOST"]).resolve(strict=True)
+HOST = Path(os.environ.get("LYNX_SHEN_HOST",
+            ROOT / "Shen/.tools/shen-jit/build/shen-jit")).resolve()
 SOURCE = ROOT / "Shen/shen/return_judgment.shen"
 COMPILER = ROOT / "Shen/evaluation/sequent/compile_rules.py"
 HELPER = ROOT / "Shen/evaluation/sequent/parity_bridge_scratch.shen"
@@ -35,9 +39,9 @@ def replace_once(text, old, new):
     return text.replace(old, new)
 
 
-def run(command, env, expected):
+def run(command, env, expected, cwd=ROOT):
     print("+", " ".join(command), flush=True)
-    result = subprocess.run(command, cwd=ROOT, env=env, text=True,
+    result = subprocess.run(command, cwd=cwd, env=env, text=True,
                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     print(result.stdout, flush=True)
     if (result.returncode == 0) != expected:
@@ -45,7 +49,70 @@ def run(command, env, expected):
     return result.stdout
 
 
+def export_native(destination, source, generated):
+    # Explicit tracked inputs only: no .tools, _build, native binaries or caches.
+    files = [
+        "mix.exs", "mix.lock", "lean-toolchain", "Lean/modules.json",
+        "lib/lynx.ex", "lib/lynx/application.ex", "lib/lynx/bytecode.ex",
+        "lib/lynx/case.ex", "lib/lynx/client.ex", "lib/lynx/commands.ex",
+        "lib/lynx/lean.ex", "lib/lynx/shen.ex", "lib/lynx/translation.ex",
+        "lib/lynx/var.ex", "src/lynx_core_to_leanj.erl",
+        "test/support/fixtures.ex", "test/support/protocols.ex",
+        "test/support/servers.ex", "test/support/sum_append_fixture.ex",
+        "test/test_helper.exs", "test/lynx/shen_even_odd_mutation_test.exs",
+        "examples/svbench/recursive/even_odd.exs",
+        "Shen/proofs/svbench_even_odd.sexp", "Shen/toolchains.json",
+        "Shen/scripts/runner.py",
+    ]
+    modules = runpy.run_path(str(ROOT / "Shen/scripts/runner.py"))["MODULES"]
+    files += ["Shen/shen/" + module for module in modules]
+    for name in files:
+        target = destination / name
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / name, target)
+    (destination / "Shen/shen/return_judgment.shen").write_text(
+        source + "\n" + generated + "\n" + HELPER.read_text())
+
+
+def native_probe(temp, source, generated, broken, env):
+    export = temp / "export"
+    export_native(export, source, generated)
+    env = dict(env, LYNX_SHEN_HOST=str(HOST),
+               LYNX_SHEN_YGGDRASIL=str((ROOT / "Shen/.tools/yggdrasil").resolve()))
+    env.pop("LYNX_SHEN_CHECKER", None)
+    runner = export / "Shen/scripts/runner.py"
+    positive = ["mix", "run", "examples/svbench/recursive/even_odd.exs"]
+    mutation = ["mix", "test", "test/lynx/shen_even_odd_mutation_test.exs"]
+
+    def build(directory):
+        run(["python3", str(runner), "build-checker", "--out", str(directory)],
+            env, True, cwd=export)
+        manifest = (directory / "slice/yggdrasil.manifest.txt").read_text().splitlines()
+        if "needs-eval=false" not in manifest or "cannot-reach=eval" not in manifest:
+            raise RuntimeError("native manifest permits eval")
+        print("native manifest: needs-eval=false; cannot-reach=eval", flush=True)
+        return str(directory / "lynx-shen-checker")
+
+    checker = build(temp / "native")
+    test_env = dict(env, LYNX_SHEN_CHECKER=checker)
+    run(positive, test_env, True, cwd=export)
+    run(mutation, test_env, True, cwd=export)
+    # Build a second image from a separately hashed scratch source, so the
+    # native positive control cannot accidentally reuse the first binary.
+    (export / "Shen/shen/return_judgment.shen").write_text(
+        source + "\n" + broken + "\n" + HELPER.read_text())
+    disabled = build(temp / "native-disabled")
+    output = run(positive, dict(env, LYNX_SHEN_CHECKER=disabled), False, cwd=export)
+    if "certificate does not prove the original Lynx theorem" not in output:
+        raise RuntimeError("native disabled control failed for another reason")
+    print("parity bridge native probe passed; scratch export removed", flush=True)
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--native", action="store_true",
+                        help="build and exercise isolated native checker images")
+    args = parser.parse_args()
     lock = json.loads((ROOT / "Shen/toolchains.json").read_text())["shen_jit"]
     version = subprocess.check_output([str(HOST), "--version"], text=True).strip()
     if not version.startswith(lock["kernel"] + " ") or \
@@ -80,6 +147,12 @@ def main():
         seq = temp / "generated.shen"
         seq.write_text(generated + "\n" + HELPER.read_text())
         run([str(HOST), "eval", "-l", str(seq), "-l", str(CASES)], os.environ, True)
+        broken = replace_once(generated,
+            "(seqgen.derives Files Allowed Refinements Facts Context Goal Proof))))",
+            "false)))")
+        if args.native:
+            native_probe(temp, source, generated, broken, env)
+            return
         bridge = temp / "return_judgment.shen"
         bridge.write_text(source)
         wrapper = temp / "shen-host"
@@ -104,9 +177,6 @@ os.execv(os.environ["PARITY_HOST"], [os.environ["PARITY_HOST"], *args])
         mutation = ["mix", "test", "test/lynx/shen_even_odd_mutation_test.exs"]
         run(positive, env, True)
         run(mutation, env, True)
-        broken = replace_once(generated,
-            "(seqgen.derives Files Allowed Refinements Facts Context Goal Proof))))",
-            "false)))")
         seq.write_text(broken + "\n" + HELPER.read_text())
         output = run(positive, env, False)
         if "certificate does not prove the original Lynx theorem" not in output:

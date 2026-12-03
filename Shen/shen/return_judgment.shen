@@ -236,6 +236,7 @@
   Files Allowed Refinements Context Facts Goal
     [use-strong-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.strong-induction-hypothesis? Fresh Negative Goal Refinements Context)
+  Files Allowed Refinements Context Facts Goal
     [cases-integer-relation Left Right Below AtLeast] ->
     (and (sj.name? Left)
       (and (sj.name? Right)

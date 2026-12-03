@@ -102,11 +102,13 @@ Measured on the checked-in `svbench_even_odd.sexp`:
 | Representation | Bytes | Lines |
 | --- | ---: | ---: |
 | Original formatted certificate | 34,183 | 674 |
+| Original minified with the same renderer | 13,137 | 1 |
 | Compact static-dictionary certificate | 3,453 | 1 |
 
 The standalone program reports **exact structural AST equality** after
 expansion. The compact file has 31 static definitions and is deliberately
-minified; the one-line result is a transport/code-size measurement, not a claim
+minified. Sharing reduces size by 73.7% relative to the minified original;
+the one-line result is a transport/code-size measurement, not a claim
 of improved hand-editability or a formatted surface. The prototype and
 generated output are not wired into certificate acceptance. The reduction is
 source representation only: the same proof AST is restored before the existing

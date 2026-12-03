@@ -186,6 +186,9 @@ def main():
         raise AssertionError("expanded structural AST differs from original")
 
     print(f"original source: {len(original_text.encode())} bytes, {len(original_text.splitlines())} lines")
+    minified_size = len(render(original).encode()) + 1
+    print(f"original minified: {minified_size} bytes")
+    print(f"reduction against minified: {100 * (1 - len(compact_text.encode()) / minified_size):.1f}%")
     print(f"compact source:  {len(compact_text.encode())} bytes, {len(compact_text.splitlines())} line")
     print(f"source reduction: {100 * (1 - len(compact_text.encode()) / len(original_text.encode())):.1f}%")
     print(f"static definitions: {len(definitions)}")

@@ -1,6 +1,10 @@
 """Symbolic checks against workers translated from pinned OTP 29.1.2."""
 import json
 import copy
+import re
+import os
+import subprocess
+import tempfile
 from pathlib import Path
 import unittest
 
@@ -22,6 +26,26 @@ def data(value):
     if isinstance(value, list):
         return '[ja [' + ' '.join(map(data, value)) + ']]'
     return '[jo [' + ' '.join(f'[{data(k)} {data(v)}]' for k, v in value.items()) + ']]'
+
+
+def certificate_data(source):
+    tokens = re.findall(r'"(?:\\.|[^"\\])*"|\[|\]|[^\s\[\]]+', source)
+    def parse(pos):
+        token = tokens[pos]
+        if token == '[':
+            values = []
+            pos += 1
+            while tokens[pos] != ']':
+                value, pos = parse(pos)
+                values.append(value)
+            return values, pos + 1
+        if token.startswith('"'):
+            return json.loads(token), pos + 1
+        return (int(token) if re.fullmatch(r'-?\d+', token) else tk.Symbol(token)), pos + 1
+    result, end = parse(0)
+    if end != len(tokens):
+        raise ValueError("trailing certificate tokens")
+    return result
 
 
 @unittest.skipUnless(judgment.HOST.is_file(), "set LYNX_SHEN_HOST to Shen/JIT")
@@ -477,7 +501,7 @@ class OtpUnzipWorker(unittest.TestCase):
     def test_exact_projection_given_reverse_wrapper_compatibility(self):
         self.exact_projection_certificate()
 
-    def test_joint_zip_worker_and_unzip_accumulator_invariant(self):
+    def joint_zip_certificate(self):
         _, _, _, bridge, bridge_proof = self.exact_projection_certificate()
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_zip_unzip_workers.json").read_text())
         fs = '[' + ' '.join(map(data, files)) + ']'
@@ -576,6 +600,96 @@ class OtpUnzipWorker(unittest.TestCase):
                        f'[exists-elim {relation(source)} "p1" {obtain} '
                        f'[exists-elim {source_inner} "q1" [hypothesis] {result}]]]]]')
         self.check(f'(sj.check {fs} [validated-calls] {applied_goal} {application})', 'true')
+        return fs, applied_goal, application
+
+    def test_joint_zip_worker_and_unzip_accumulator_invariant(self):
+        self.joint_zip_certificate()
+
+    def original_zip_unzip_certificate(self):
+        _, joint, joint_proof = self.joint_zip_certificate()
+        request = json.loads((ROOT / "Shen/tests/fixtures/otp29_original_zip_laws.json").read_text())
+        fs = '[' + ' '.join(map(data, request["files"])) + ']'
+        val = '[ev-var "pairs"]'
+        nil, true = '[ev-nil]', '[ev-atom "true"]'
+        var = lambda name: f'[ev-var "{name}"]'
+        tup = lambda x, y: f'[ev-tuple [{x} {y}]]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        requires = call("Elixir.ListsProofsTest", "zip_unzip:requires", [val], true)
+        ensures = call("Elixir.ListsProofsTest", "zip_unzip:ensures", [val], true)
+        pair_list = call("Elixir.ListsProofsTest", "pair_list", [val], true)
+        zip2 = lambda p, q: call("Erlang.lists", "zip", [p, q], val)
+        unzip3 = lambda p, q: call("Erlang.lists", "unzip", [val, nil, nil], tup(p, q))
+        relation = (f'[exists "p" [exists "q" [and {zip2(var("p"), var("q"))} '
+                    f'{unzip3(var("p"), var("q"))}]]]')
+        inner = (f'[exists "q" [and {zip2(var("p1"), var("q"))} '
+                 f'{unzip3(var("p1"), var("q"))}]]')
+        z, u = zip2(var("p1"), var("q1")), unzip3(var("p1"), var("q1"))
+        get = (f'[apply {pair_list} [forall-elim {joint} {val} [hypothesis]] '
+               f'[local-forward-back "zip_unzip:requires" [hypothesis]]]')
+        finish = (f'[with-fact {z} [and-left {u} [hypothesis]] '
+                  f'[with-fact {u} [and-right {z} [hypothesis]] [evaluate-known]]]')
+        body = (f'[with-aux {joint} {joint_proof} [intro '
+                f'[exists-elim {relation} "p1" {get} '
+                f'[exists-elim {inner} "q1" [hypothesis] {finish}]]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] [["pairs" bound]] [] '
+                   f'[implies {requires} {ensures}] {body})', 'true')
+        forward = '[local-forward-back "zip_unzip:requires" [hypothesis]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] [["pairs" bound]] '
+                   f'[{requires}] {pair_list} {forward})', 'true')
+        for kind in ("wrong-argument", "impure-target"):
+            changed = copy.deepcopy(request)
+            defs = [entry for file in changed["files"] for entry in file["contents"]]
+            if kind == "wrong-argument":
+                req = next(entry for entry in defs if entry.get("name") == "zip_unzip:requires")
+                req["body"]["args"][0]["name"] = 1
+            else:
+                target = next(entry for entry in defs if entry.get("name") == "pair_list")
+                target["purity"] = "impure"
+            changed_fs = '[' + ' '.join(map(data, changed["files"])) + ']'
+            self.check(f'(sj.check-context {changed_fs} [validated-calls] [["pairs" bound]] '
+                       f'[{requires}] {pair_list} {forward})', 'false')
+        return request, body
+
+    def test_original_zip_unzip_return_judgment(self):
+        request, body = self.original_zip_unzip_certificate()
+        source = "(returns " + body.replace("[", "(").replace("]", ")") + ")\n"
+        self.assertEqual((ROOT / "Shen/proofs/otp29_zip_unzip.sexp").read_text(), source)
+        request["files"][-1]["contents"] = [
+            entry for entry in request["files"][-1]["contents"] if entry["name"] == "zip_unzip"
+        ]
+        request["files"][-1]["contents"][0]["proof"]["source"] = source
+        with tempfile.TemporaryDirectory(prefix="lynx-zip-original-") as directory:
+            fixture = Path(directory) / "request.json"
+            fixture.write_text(json.dumps(request))
+            command = [str(ROOT / "Shen/bin/lynx-shen"), "fixture", str(fixture),
+                       "--out", str(Path(directory) / "evidence")]
+            if os.environ.get("LYNX_SHEN_CHECKER"):
+                command.extend(["--checker", os.environ["LYNX_SHEN_CHECKER"]])
+            run = subprocess.run(command, cwd=ROOT, text=True, capture_output=True)
+            self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        kernel = tk.KernelBoundaryTests()
+        kernel.setUp()
+        try:
+            certificate = certificate_data(f'[returns {body}]')
+            kernel.verified(request, certificate)
+            mutated = copy.deepcopy(request)
+            contract = next(entry for file in mutated["files"] for entry in file["contents"]
+                            if entry.get("name") == "zip_unzip_contract")
+            equality = contract["body"]["body"]["cases"][0]["body"]["body"]
+            self.assertEqual(equality["name"], "=:=")
+            equality["name"] = "=/="
+            kernel.rejected(mutated, certificate)
+            wrong_wrapper = copy.deepcopy(request)
+            req = next(entry for file in wrong_wrapper["files"] for entry in file["contents"]
+                       if entry.get("name") == "zip_unzip:requires")
+            req["body"]["name"] = "proper_list"
+            kernel.rejected(wrong_wrapper, certificate)
+        finally:
+            kernel.tearDown()
+        mutated_fs = '[' + ' '.join(map(data, mutated["files"][:-1])) + ']'
+        false_result = ('[returns "Elixir.ListsProofsTest" "zip_unzip:ensures" '
+                        '[[ev-nil]] [ev-atom "false"]]')
+        self.check(f'(sj.check {mutated_fs} [validated-calls] {false_result} [evaluate-known])', 'true')
 
     def first_projection_certificate(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())

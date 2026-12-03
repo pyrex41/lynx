@@ -552,6 +552,11 @@
     [pair-list-predicate-tail] ->
     (and (sj.pair-list-predicate? Files Module Name)
          (sj.has-pair-list-cons-true? Module Name Tail (append Context Facts)))
+  Files Allowed Refinements Context Facts [returns Module Target Args Value]
+    [local-forward-back Source Proof] ->
+    (and (sj.local-forward? Files Module Source Target (length Args))
+      (sj.derive-scoped Files Allowed Refinements Context Facts
+        [returns Module Source Args Value] Proof))
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
@@ -1286,6 +1291,31 @@
   Module Name Tail [[returns Module Name [[ev-cons _ Tail]] [ev-atom "true"]] | _] -> true
   Module Name Tail [_ | More] -> (sj.has-list-cons-true? Module Name Tail More)
   _ _ _ [] -> false)
+
+\\ A direct same-module call with exactly the original variables forwards
+\\ successful returns unchanged. No evaluation of extra expressions occurs.
+(define sj.local-forward?
+  Files Module Source Target Arity ->
+    (if (and (sr.has-def? Files Module Source Arity)
+             (sr.has-def? Files Module Target Arity))
+      (let Definition (sr.lookup-def Files Module Source Arity)
+           TargetDefinition (sr.lookup-def Files Module Target Arity)
+           Params (sr.array (sr.get Definition "params"))
+           Body (sr.get Definition "body")
+           Args (sr.array (sr.get-or Body "args" [ja []]))
+        (and (= (sr.get-or Definition "purity" missing) "pure")
+          (and (= (sr.get-or TargetDefinition "purity" missing) "pure")
+            (and (= (sr.get Body "kind") "local_call")
+              (and (= (sr.get Body "name") Target)
+                (and (= (length Params) Arity) (sj.forward-params? Params Args)))))))
+      false))
+
+(define sj.forward-params?
+  [] [] -> true
+  [Param | Params] [Arg | Args] ->
+    (and (= (sr.get Param "kind") "var")
+      (and (sj.var-node? Arg (sr.binder Param)) (sj.forward-params? Params Args)))
+  _ _ -> false)
 
 \\ Exact translated pair-list control flow: [] returns true, a cons with a
 \\ two-variable tuple head tail-calls the same predicate on its tail, and all

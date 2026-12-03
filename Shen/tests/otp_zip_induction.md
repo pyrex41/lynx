@@ -101,7 +101,7 @@ witnesses; the proof discharges reverse totality. A mutation requiring the
 first field of one result to equal the second field of the other is false:
 a singleton pair of distinct atoms with empty accumulators is a concrete
 counterexample. This independence result does not characterize the first
-field as append/reverse of a projection, and neither roundtrip law is proved.
+field as append/reverse of a projection and by itself proves neither law.
 
 The independence theorem has a checked application that introduces a scoped
 first-projection witness from the empty-accumulator worker result and uses
@@ -129,7 +129,7 @@ second accumulator changes, and is the `rest` in a checked reverse/append
 relation for arbitrary proper prefixes and arbitrary accumulators. A
 swapped-field mutation is rejected (the singleton counterexample above
 applies). This does not yet prove that a nonempty first accumulator's worker
-output equals the composed value; both original roundtrip laws remain open.
+output equals the composed value; by itself it proves neither original law.
 
 `test_exact_projection_given_reverse_wrapper_compatibility` checks the
 two-field accumulator induction and discharges its reverse-wrapper premise.
@@ -161,7 +161,30 @@ the corresponding `zip/2` and empty-accumulator `unzip/3` results. Swapping
 the projections in the zip worker claim is rejected; singleton pairs with
 different elements are counterexamples. The witnesses are still existential,
 so this does not yet prove the original `unzip_zip/2` law for its fixed input
-lists or check either original law on the native checker.
+lists.
+
+The original OTP 29 `zip_unzip/1` law is now checked by both the pinned host
+and native production kernels against the scoped original translation in
+`fixtures/otp29_original_zip_laws.json`, using
+`Shen/proofs/otp29_zip_unzip.sexp`. Only the target theorem is selected; its
+original requirement, expectation, and translated program are unchanged.
+The fixture runner parses the checked-in proof source and verifies it through
+the selected production checker; the direct kernel test independently uses
+the corresponding certificate tree.
+The test changes the original contract's `=:=` to `=/=` and checks rejection
+on both kernels; the mutated expectation evaluates false on `[]`.
+
+The proof uses `local-forward-back` to derive `pair_list` from the original
+requirement. This rule checks that source and target are pure definitions in
+the same module and that the source body is exactly a local call of the
+target with all original parameters in order. It needs independent review.
+Wrong arguments, an impure target and a changed wrapper are rejected.
+
+The captured original fixture retains `proper_list` because the original group
+also contains `unzip_zip`. A fresh live extraction that removes the peer law
+prunes that helper and does not accept this certificate; the positive result
+is the scoped fixture check, not a claim that the fresh isolated Mix run
+passes. The fixed-input `unzip_zip/2` law remains unproved.
 
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause

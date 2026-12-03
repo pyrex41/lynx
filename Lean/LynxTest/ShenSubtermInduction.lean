@@ -62,7 +62,26 @@ example (field : Field) (sibling selected : Term) :
   · intro _ _; trivial
   · simp
 
+/-- The checked `k - d` form covers every strictly smaller nonnegative index.
+    Both the one-base and two-base schemes are instances of this principle. -/
+private theorem integerStrongInduction (P : Int → Prop) (start : Int)
+    (base : ∀ n, 0 ≤ n → n < start → P n)
+    (step : ∀ k, start ≤ k → (∀ d, 0 < d → 0 ≤ k - d → P (k - d)) → P k)
+    (n : Int) (nonneg : 0 ≤ n) : P n := by
+  suffices ∀ k : Nat, P (k : Int) by
+    simpa only [Int.toNat_of_nonneg nonneg] using this n.toNat
+  intro k
+  induction k using Nat.strongRecOn with
+  | ind k ih =>
+    by_cases low : (k : Int) < start
+    · exact base _ (by omega) low
+    · apply step _ (by omega)
+      intro d positive nonnegative
+      have smaller : ((k : Int) - d).toNat < k := by omega
+      simpa only [Int.toNat_of_nonneg nonnegative] using ih _ smaller
+
 run_cmd do
+  LynxTest.ProofAudit.checkDeclaration ``integerStrongInduction
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ShenSubtermInduction
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.tailStep_decreases
   LynxTest.ProofAudit.checkDeclaration ``Lynx.Shen.ShenSubtermInduction.productListInductionSound

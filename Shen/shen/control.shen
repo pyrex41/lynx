@@ -728,6 +728,7 @@
   _ -> other)
 
 (define sc.eval-kind
+  "cutoff" _ _ _ _ _ _ -> [blocked "translation cutoff"]
   "bitstring_constructor" Node Env _ _ Context Fuel ->
     (if (<= Fuel 0) [blocked "fuel-exhausted"]
       (sc.eval-bitstring-constructor (sr.array (sr.get Node "segments")) Env Context))

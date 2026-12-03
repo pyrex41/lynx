@@ -911,6 +911,17 @@ class KernelBoundaryTests(unittest.TestCase):
             for row in table
         ])
 
+    def test_cutoff_is_valid_syntax_but_cannot_prove_a_return_or_vacuity(self):
+        cutoff = {"kind": "cutoff", "span": []}
+        unreachable = fixture(extra_definitions=[definition("limited", 0, cutoff)])
+        self.verified(unreachable)
+        self.rejected(fixture(body=local("limited"),
+                              extra_definitions=[definition("limited", 0, cutoff)]))
+        self.rejected(fixture(requires=cutoff), node("closed-root-vacuous"))
+        self.rejected(fixture(extra_definitions=[
+            definition("limited", 0, {**cutoff, "value": atom("true")})
+        ]))
+
     def test_arbitrary_term_is_not_assumed_to_be_nonfunction(self):
         body = {"kind": "bind", "vars": [var(1)],
                 "computation": remote("is_function", var(0)),

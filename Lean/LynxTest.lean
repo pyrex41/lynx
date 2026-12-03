@@ -115,6 +115,7 @@ import LynxTest.ShenZeroTimerRoundtrip
 import LynxTest.ZeroTimerGenerated
 import LynxTest.ShenTwoProcess
 import LynxTest.ShenSelfKillSchedule
+import LynxTest.ShenSelfKillBinding
 import LynxTest.ShenGeneratedSelfKill
 import LynxTest.ShenWorkersOriginal
 import LynxTest.TwoWorkerMailboxAudit

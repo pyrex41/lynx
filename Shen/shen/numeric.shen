@@ -772,10 +772,20 @@
 \\ Relations are created only by a checked, exhaustive integer case split.
 (define sn.integer-relation
   Left Right [[integer-relation Left Right Sign] | _] -> Sign
+  Left Right [[integer-relation Right Left below] | _] -> above
+  Left Right [[integer-relation Right Left equal] | _] -> equal
   Left Right [_ | More] -> (sn.integer-relation Left Right More)
   _ _ [] -> unknown)
 
 (define sn.relation-comparison
+  "<" equal -> [ok [ev-atom "false"]]
+  "=<" equal -> [ok [ev-atom "true"]]
+  ">" equal -> [ok [ev-atom "false"]]
+  ">=" equal -> [ok [ev-atom "true"]]
+  "<" above -> [ok [ev-atom "false"]]
+  "=<" above -> [ok [ev-atom "false"]]
+  ">" above -> [ok [ev-atom "true"]]
+  ">=" above -> [ok [ev-atom "true"]]
   "<" below -> [ok [ev-atom "true"]]
   ">=" below -> [ok [ev-atom "false"]]
   "=<" below -> [ok [ev-atom "true"]]

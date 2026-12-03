@@ -262,6 +262,40 @@
   Files Allowed Refinements Context Facts Goal
     [use-strong-induction-hypothesis [ev-add [ev-var Fresh] [ev-int Negative]]] ->
     (sj.strong-induction-hypothesis? Fresh Negative Goal Refinements Context)
+  \\ Well-founded induction on the sum of two strictly positive integers.
+  \\ Each admitted recursive instance subtracts the smaller from the larger,
+  \\ preserving positivity and strictly decreasing the natural-number sum.
+  Files Allowed Refinements Context Facts
+    [forall-integer A [forall-integer B
+      [implies [returns "Erlang.erlang" ">" [[ev-var A] [ev-int "0"]] [ev-atom "true"]]
+       [implies [returns "Erlang.erlang" ">" [[ev-var B] [ev-int "0"]] [ev-atom "true"]] Body]]]]
+    [induct-positive-pair X Y Proof] ->
+    (and (sj.name? A) (and (sj.name? B) (and (not (= A B))
+      (and (sj.name? X) (and (sj.name? Y) (and (not (= X Y))
+        (and (not (element? X [A B])) (and (not (element? Y [A B]))
+        (and (not (sj.occurs? X [Allowed Refinements Context Facts Body]))
+          (and (not (sj.occurs? Y [Allowed Refinements Context Facts Body]))
+            (and (sj.capture-free? A [ev-var X] Body)
+              (and (sj.capture-free? B [ev-var Y] Body)
+                (sj.derive-scoped Files Allowed
+                  [[integer-bound X "1" at-least] [X integer]
+                   [integer-bound Y "1" at-least] [Y integer] | Refinements]
+                  [[positive-pair-hypothesis X Y A B Body] | Context] Facts
+                  (sj.substitute B [ev-var Y] (sj.substitute A [ev-var X] Body))
+                  Proof)))))))))))))
+  Files _ Refinements Context _ Goal [use-positive-pair-induction Left Right] ->
+    (sj.positive-pair-induction? Left Right Goal Refinements Context)
+  Files Allowed Refinements Context Facts Goal
+    [cases-integer-order Left Right Below Equal Above] ->
+    (and (sj.name? Left) (and (sj.name? Right) (and (not (= Left Right))
+      (and (sj.integer-witness? [ev-var Left] Refinements)
+        (and (sj.integer-witness? [ev-var Right] Refinements)
+          (and (sj.derive-scoped Files Allowed [[integer-relation Left Right below] | Refinements]
+                 Context Facts Goal Below)
+            (and (sj.derive-scoped Files Allowed [[integer-relation Left Right equal] | Refinements]
+                   Context Facts Goal Equal)
+                 (sj.derive-scoped Files Allowed [[integer-relation Right Left below] | Refinements]
+                   Context Facts Goal Above))))))))
   Files Allowed Refinements Context Facts Goal
     [cases-integer-relation Left Right Below AtLeast] ->
     (and (sj.name? Left)
@@ -1036,6 +1070,27 @@
       (and (= (sr.integer-status [ev-var Fresh] Refinements) yes)
         (and (= (sn.integer-cut Fresh (sn.negate Negative) Refinements) at-least)
           (sj.induction-hypothesis-context? Fresh Negative Goal Context)))))
+
+(define sj.positive-pair-induction?
+  Left Right Goal Refinements [[positive-pair-hypothesis X Y A B Body] | More] ->
+    (let Xv [ev-var X] Yv [ev-var Y]
+      (let XminusY [ev-add Xv [ev-var [integer-negation Yv]]]
+        (let YminusX [ev-add Yv [ev-var [integer-negation Xv]]]
+          (if (and (and (and (sj.integer-witness? Xv Refinements)
+                             (sj.integer-witness? Yv Refinements))
+                        (and (= (sn.integer-cut X "1" Refinements) at-least)
+                             (= (sn.integer-cut Y "1" Refinements) at-least)))
+                   (or (and (= Left XminusY)
+                            (and (= Right Yv) (= (sn.integer-relation Y X Refinements) below)))
+                       (and (= Left Xv)
+                            (and (= Right YminusX) (= (sn.integer-relation X Y Refinements) below)))))
+            (and (sj.capture-free? A Left Body)
+              (and (sj.capture-free? B Right Body)
+                (= Goal (sj.substitute B Right (sj.substitute A Left Body)))))
+            (sj.positive-pair-induction? Left Right Goal Refinements More)))))
+  Left Right Goal Refinements [_ | More] ->
+    (sj.positive-pair-induction? Left Right Goal Refinements More)
+  _ _ _ _ [] -> false)
 
 (define sj.combined-induction-hypothesis?
   Fresh Negative Sum Goal Refinements Context ->

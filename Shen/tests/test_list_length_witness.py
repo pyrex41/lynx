@@ -45,3 +45,15 @@ class ListLengthWitnessTests(unittest.TestCase):
                                 ('', 'false')):
             refs = f'[["tail" bound] ["n" integer] ["k" integer] [integer-bound "k" "2" at-least] {upper}]'
             self.check(f'(sj.check-context [] [] {refs} [{fact}] {goal} {proof})', expected)
+
+    def test_recursive_length_hypothesis_matches_after_checked_arithmetic(self):
+        refs = '[["tail" bound] ["other" bound] ["k" integer] ["n" integer]]'
+        goal = '[returns "Erlang.erlang" "length" [[ev-var "tail"]] [ev-add [ev-var "k"] [ev-var "n"]]]'
+        shifted = ('[ev-add [ev-add [ev-var "k"] [ev-int "-4"]]'
+                   ' [ev-add [ev-var "n"] [ev-int "4"]]]')
+        fact = f'[returns "Erlang.erlang" "length" [[ev-var "tail"]] {shifted}]'
+        proof = '[normalize-return [hypothesis]]'
+        self.check(f'(sj.check-context [] [] {refs} [{fact}] {goal} {proof})', 'true')
+        wrong_size = fact.replace('[ev-int "4"]', '[ev-int "5"]')
+        for context in ('[]', f'[{fact.replace("tail", "other")}]', f'[{wrong_size}]'):
+            self.check(f'(sj.check-context [] [] {refs} {context} {goal} {proof})', 'false')

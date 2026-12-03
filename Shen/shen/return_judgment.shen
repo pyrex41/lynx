@@ -281,6 +281,11 @@
   Files Allowed Refinements Context Facts Goal [evaluate-with Fact Proof] ->
     (sj.derive-scoped Files Allowed Refinements Context Facts Goal
       [with-fact Fact Proof [evaluate]])
+  _ _ Refinements Context _ [returns Module Name Args Value]
+    [normalize-return [hypothesis]] ->
+    (and (sj.valid-values-in-scope? Args Refinements)
+      (and (sj.valid-value-in-scope? Value Refinements)
+        (sj.normalized-hypothesis? Module Name Args Value Refinements Context)))
   Files Allowed Refinements Context Facts [returns Module Name Args Value] [normalize-return Proof] ->
     (and (sj.valid-values-in-scope? Args Refinements)
       (and (sj.valid-value-in-scope? Value Refinements)
@@ -377,6 +382,17 @@
   [] _ -> []
   [Value | More] Refinements ->
     [(sj.normalize-value Value Refinements) | (sj.normalize-values More Refinements)])
+
+(define sj.normalized-hypothesis?
+  _ _ _ _ _ [] -> false
+  Module Name Args Value Refinements [[returns Module Name FromArgs FromValue] | More] ->
+    (or (and (sj.valid-values-in-scope? FromArgs Refinements)
+          (and (sj.valid-value-in-scope? FromValue Refinements)
+            (and (= (sj.normalize-values Args Refinements) (sj.normalize-values FromArgs Refinements))
+                 (= (sj.normalize-value Value Refinements) (sj.normalize-value FromValue Refinements)))))
+        (sj.normalized-hypothesis? Module Name Args Value Refinements More))
+  Module Name Args Value Refinements [_ | More] ->
+    (sj.normalized-hypothesis? Module Name Args Value Refinements More))
 
 (define sj.valid-values-in-scope?
   [] _ -> true

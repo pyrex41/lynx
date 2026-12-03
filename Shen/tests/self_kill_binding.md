@@ -65,3 +65,21 @@ translated from every Core node. A future native implementation needs a
 separate proof that its parser and checker accept exactly the same modeled
 values and that its evaluator, dispatch and all-runs search correspond. Until
 then the complete modeled proof does not authorize production admission.
+
+The complete audit also defines an exact checker over the structural encoded
+`Wire` term. Lean proves it agrees with checking the decoded modeled `Value`
+when string encoding round-trips, and that successful modeled wire selection
+implies the reconstructed all-runs law. This is a term projection boundary,
+not a verified parser for JSON or Shen source text.
+
+For an executable cross-check, `Shen/scripts/emit_self_kill_transport.lean`
+prints the Lean-reified snapshot as inert Shen data. Set
+`LYNX_SELF_KILL_MODELED_TRANSPORT` to that output and run
+`Shen/tests/test_self_kill_exact_transport.py` against the pinned Shen host.
+The test compares the emitted text with the existing Python transport encoder,
+then uses the isolated `self_kill_exact_probe.shen` comparator on the original,
+span-only changes, and mutations of the exit, guard, closures, expectation and
+unknown fields. Duplicate JSON keys are rejected by the Python parser. These
+are executable parity checks: the Lean printer, Python parser/normalizer,
+Shen reader and native equality operation are not yet mechanically connected
+to the modeled term theorem. The probe is not loaded by the production checker.

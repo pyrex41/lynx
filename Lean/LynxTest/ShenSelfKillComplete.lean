@@ -16,6 +16,7 @@ namespace LynxTest.ShenSelfKillComplete
 open Lynx.Shen.ReplayTransport
 
 deriving instance DecidableEq for Value, Items, Entries
+deriving instance DecidableEq for Wire
 
 meta section
 open Lean Elab Term
@@ -173,6 +174,56 @@ theorem accepted_wire_exact {Bytes : Type} (bytes : String → Bytes)
     (input : Value) (accepted : check input = true) :
     encode bytes input = encode bytes snapshot := by
   rw [check_exact input accepted]
+
+/-- The exact selector may equivalently compare encoded structural terms,
+before any native JSON decoding. -/
+def checkWire {Bytes : Type} [DecidableEq Bytes] (bytes : String → Bytes)
+    (input : Wire Bytes) : Bool :=
+  decide (input = encode bytes snapshot)
+
+theorem checkWire_encode {Bytes : Type} [DecidableEq Bytes] (bytes : String → Bytes)
+    (unbytes : Bytes → String) (roundtrip : ∀ s, unbytes (bytes s) = s)
+    (input : Value) :
+    checkWire bytes (encode bytes input) = check input := by
+  by_cases h : input = snapshot
+  · subst input
+    simp [checkWire, check]
+  · have hw : encode bytes input ≠ encode bytes snapshot := by
+      intro equal
+      exact h (encode_injective bytes unbytes roundtrip input snapshot equal)
+    simp [checkWire, check, h, hw]
+
+/-- The modeled selector agrees for Lean's actual UTF-8 encoding, without a
+round-trip assumption supplied by its caller. -/
+theorem checkWire_utf8 (input : Value) :
+    checkWire String.toByteArray (encode String.toByteArray input) = check input :=
+  checkWire_encode String.toByteArray String.fromUTF8Lossy utf8_roundtrip input
+
+/-- A checked encoded value is exactly the snapshot's encoded value. -/
+theorem checkWire_exact {Bytes : Type} [DecidableEq Bytes] (bytes : String → Bytes)
+    (input : Wire Bytes) (accepted : checkWire bytes input = true) :
+    input = encode bytes snapshot := by
+  simpa [checkWire] using accepted
+
+/-- The modeled encoded-term selector is kept distinct from the native Shen
+probe. Only the former has this kernel-checked all-runs consequence. -/
+def decodeWire {Bytes : Type} [DecidableEq Bytes] (bytes : String → Bytes)
+    (input : Wire Bytes) : Option (Code Lynx.Term × Lynx.Term.FunTable) :=
+  if checkWire bytes input then some (expectation, reconstructedTable) else none
+
+theorem decodeWire_sound {Bytes : Type} [DecidableEq Bytes] (bytes : String → Bytes)
+    (input : Wire Bytes) (code : Code Lynx.Term) (table : Lynx.Term.FunTable)
+    (accepted : decodeWire bytes input = some (code, table)) :
+    input = encode bytes snapshot ∧
+      Lynx.concurrent (Lynx.apply (fun dispatch => denote dispatch code) table 2)
+        (.ok (.atom "true")) := by
+  simp only [decodeWire] at accepted
+  split at accepted
+  · rename_i h
+    simp only [Option.some.injEq, Prod.mk.injEq] at accepted
+    rcases accepted with ⟨rfl, rfl⟩
+    exact ⟨checkWire_exact bytes input h, reconstructed_all_runs⟩
+  · contradiction
 
 #eval do
   unless check snapshot do

@@ -31,6 +31,7 @@ public import Lynx.Shen.SourceStepInversion
 public import Lynx.Shen.ClosedReachesBinding
 public import Lynx.Shen.DictionaryRoundtrip
 public import Lynx.Shen.ShenSingleRootAllRuns
+public import Lynx.Shen.ShenSubtermInduction
 public import Lynx.Shen.RootElapsed
 public import Lynx.Shen.SymbolicDictionaryKeys
 
@@ -1707,6 +1708,12 @@ private def expectedDeclarations : Array String := #[
   "Lynx.Shen.SendRuleSpec.instReprQueueExpr",
   "Lynx.Shen.ShenBitstringInduction.Aligned",
   "Lynx.Shen.ShenSingleRootAllRuns.acceptsTrue",
+  "Lynx.Shen.ShenSubtermInduction.Field",
+  "Lynx.Shen.ShenSubtermInduction.Field.first",
+  "Lynx.Shen.ShenSubtermInduction.Field.second",
+  "Lynx.Shen.ShenSubtermInduction.TailStep",
+  "Lynx.Shen.ShenSubtermInduction.instDecidableEqField",
+  "Lynx.Shen.ShenSubtermInduction.plug",
   "Lynx.Shen.SingleRootCore.Core",
   "Lynx.Shen.SingleRootCore.Core.atom",
   "Lynx.Shen.SingleRootCore.Core.bind",

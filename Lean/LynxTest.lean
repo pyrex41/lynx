@@ -92,5 +92,6 @@ import LynxTest.ShenKnownComparison
 import LynxTest.ShenTimerRange
 import LynxTest.ShenTimerDomain
 import LynxTest.ShenTwoProcess
+import LynxTest.ShenSubtermInduction
 import LynxTest.ShenBitstringInduction
 import LynxTest.SymbolicDictionaryKeysAudit

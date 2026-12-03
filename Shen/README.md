@@ -368,8 +368,10 @@ version upgrade alone did not establish a material speed improvement.
 Shen can check the supported fragments without Lean, but does not yet cover
 all original Lynx laws. Open milestones include the general OTP sequence,
 zip/unzip, queue split, sort, array update, symbolic codecs,
-calendar, and quantified SVBench laws. The closed original Fibonacci assertion
-at 9 is checked separately from its quantified neighbors. The signed division
+Gregorian and ISO conversion, and quantified SVBench laws. The original
+Gregorian leap-year cycle and Hanoi nonnegativity laws verify on both Shen
+checkers. The original Fibonacci assertion at 9 is checked separately from
+its quantified neighbors. The signed division
 example uses `Integer.ceil_div/2`, absent in Elixir 1.18.4. The original
 signed division contract verifies on pinned Elixir 1.20.4 with both Shen
 checkers; the checker rejects a false remainder-sign mutation.

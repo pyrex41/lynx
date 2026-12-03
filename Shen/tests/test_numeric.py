@@ -131,6 +131,53 @@ class NumericPrimitiveTests(unittest.TestCase):
         unknown = self.expr('(sn.builtin "<" [[ev-var "x"] [ev-atom "a"]] [])')
         self.assertIn('[blocked term comparison requires the complete term order]', unknown, unknown)
 
+    def test_explicit_integer_product_step(self):
+        x, n = '[ev-var "x"]', '[ev-var "n"]'
+        context = '[["x" integer] ["n" integer]]'
+        for swapped in (False, True):
+            product = (f'[ev-var [integer-product {n} {x}]]' if swapped else
+                       f'[ev-var [integer-product {x} {n}]]')
+            for op, offset in (("+", "1"), ("-", "-1")):
+                count = f'[ev-add [ev-var n] [ev-int {offset}]]'
+                result = (f'[ev-var [integer-product {count} [ev-var x]]]' if swapped else
+                          f'[ev-var [integer-product [ev-var x] {count}]]')
+                orders = ((product, x), (x, product)) if op == "+" else ((product, x),)
+                for left, right in orders:
+                    with self.subTest(swapped=swapped, op=op, left=left):
+                        self.assertEqual(self.expr(f'(sn.builtin "{op}" [{left} {right}] {context})').strip(),
+                                         f'[ok {result}]')
+
+        # Adjusting a literal count also goes through multiplication's unit rules.
+        for count, op, expected in (("0", "+", "[ev-var x]"),
+                                    ("1", "-", "[ev-int 0]"),
+                                    ("2", "-", "[ev-var x]"),
+                                    ("-2", "+", "[ev-var [integer-negation [ev-var x]]]")):
+            product = f'[ev-var [integer-product {x} [ev-int "{count}"]]]'
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{product} {x}] {context})').strip(),
+                             f'[ok {expected}]')
+
+        for offset, op in (("-1", "+"), ("1", "-")):
+            count = f'[ev-add {n} [ev-int "{offset}"]]'
+            product = f'[ev-var [integer-product {x} {count}]]'
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{product} {x}] {context})').strip(),
+                             '[ok [ev-var [integer-product [ev-var x] [ev-var n]]]]')
+
+        opaque = '[ev-var "p"]'
+        self.assertEqual(self.expr(f'(sn.builtin "+" [{opaque} {x}] [["p" integer] ["x" integer]])').strip(),
+                         '[ok [ev-add [ev-var p] [ev-var x]]]')
+        self.assertIn('[blocked', self.expr(f'(sn.builtin "+" [{x} [ev-var [integer-product {x} {n}]]] [])'))
+        product = f'[ev-var [integer-product {x} {n}]]'
+        self.assertEqual(self.expr(f'(sn.builtin "+" [{product} [ev-var "y"]] '
+                                   '[["x" integer] ["n" integer] ["y" integer]])').strip(),
+                         '[ok [ev-add [ev-var [integer-product [ev-var x] [ev-var n]]] [ev-var y]]]')
+        self.assert_int_result("+", (3, 4), 7)
+        self.assert_int_result("-", (3, 4), -1)
+        for unit in ("0", "1", "-1"):
+            actual = self.expr(f'(sn.builtin "*" [{x} [ev-int "{unit}"]] {context})')
+            expected = {"0": "[ev-int 0]", "1": "[ev-var x]",
+                        "-1": "[ev-var [integer-negation [ev-var x]]]"}[unit]
+            self.assertEqual(actual.strip(), f'[ok {expected}]')
+
     def test_bitwise_complement_matches_unbounded_signed_integer_semantics(self):
         rng = random.Random(0xB17)
         values = [0, 1, -1, 2**200, -(2**200), 2**257 + 17, -(2**257 + 17)]

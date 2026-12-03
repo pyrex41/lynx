@@ -285,6 +285,8 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "-" [Value Value] Context -> [ok [ev-int "0"]]
     where (= (sr.integer-status Value Context) yes)
+  "-" [Left Right] Context -> (sn.product-step Left Right "-1" Context)
+    where (not (= (sn.product-step Left Right "-1" Context) no-fold))
   "-" [Left Right] Context -> [ok (sn.add-normal Left (sn.negated-integer Right))]
     where (and (= (sr.integer-status Left Context) yes) (= (sr.integer-status Right Context) yes))
   "*" [[ev-int A] [ev-int B]] _ -> (sn.multiply A B)
@@ -413,10 +415,32 @@
   Left Right Context ->
     (if (and (= (sr.integer-status Left Context) yes)
              (= (sr.integer-status Right Context) yes))
-      [ok (sn.add-normal Left Right)]
+      (let Fold (sn.product-step Left Right "1" Context)
+        (if (= Fold no-fold)
+          (let Reverse (sn.product-step Right Left "1" Context)
+            (if (= Reverse no-fold) [ok (sn.add-normal Left Right)] Reverse))
+          Fold))
       (if (or (sr.nonnumeric? Left) (sr.nonnumeric? Right))
         (sn.bad)
         [blocked "addition requires a known integer case"])))
+
+\\ Only an explicit product with a syntactically repeated, known integer
+\\ factor is folded. The ordinary multiplication path preserves unit cases.
+(define sn.product-step
+  [ev-var [integer-product Factor Count]] Factor Offset Context ->
+    (sn.product-step-checked Factor Count Offset Context false)
+  [ev-var [integer-product Count Factor]] Factor Offset Context ->
+    (sn.product-step-checked Factor Count Offset Context true)
+  _ _ _ _ -> no-fold)
+
+(define sn.product-step-checked
+  Factor Count Offset Context Swapped ->
+    (if (and (= (sr.integer-status Factor Context) yes)
+             (= (sr.integer-status Count Context) yes))
+      (let Next (sn.add-normal Count [ev-int Offset])
+        (if Swapped (sn.numeric "*" [Next Factor] Context)
+                    (sn.numeric "*" [Factor Next] Context)))
+      no-fold))
 (define sn.integer-only?
   Op -> (element? Op ["div" "rem" "bnot" "band" "bor" "bxor" "bsl" "bsr"]))
 

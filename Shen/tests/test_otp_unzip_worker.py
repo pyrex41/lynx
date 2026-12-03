@@ -136,6 +136,86 @@ class OtpUnzipWorker(unittest.TestCase):
         changed[1]["contents"][0]["body"]["cases"][1]["guard"] = tk.atom("true")
         check_with(changed, f'[implies {whole} {tail}]', 'false')
 
+    def test_guarded_worker_totality_by_list_induction(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp29_unzip_workers.json").read_text())
+        shen_files = '[' + ' '.join(map(data, files)) + ']'
+        v = lambda name: f'[ev-var "{name}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        proper = lambda x: call("Elixir.ListsProofsTest", "proper_list", [x], '[ev-atom "true"]')
+        pairs = lambda x: call("Elixir.ListsProofsTest", "pair_list", [x], '[ev-atom "true"]')
+        rev = lambda x, y: call("Erlang.lists", "reverse", [x], y)
+        unzip = lambda xs, a, b, out: call("Erlang.lists", "unzip", [xs, a, b], out)
+        exists = lambda n, p: f'[exists "{n}" {p}]'
+        all_ = lambda n, p: f'[forall "{n}" {p}]'
+        impl = lambda p, q: f'[implies {p} {q}]'
+        total_reverse = all_("z", impl(proper(v("z")), exists("r", rev(v("z"), v("r")))))
+        result = lambda xs, a, b: exists("l", exists("r",
+            unzip(xs, a, b, f'[ev-tuple [{v("l")} {v("r")}]]')))
+        accs = lambda xs: all_("a", all_("b",
+            impl(proper(v("a")), impl(proper(v("b")), result(xs, v("a"), v("b"))))))
+        motive = lambda xs: impl(pairs(xs), accs(xs))
+        goal = impl(total_reverse, all_("xs", motive(v("xs"))))
+
+        def reverse_witness(arg):
+            premise = exists("r", rev(arg, v("r")))
+            specialized = f'[forall-elim {total_reverse} {arg} [hypothesis]]'
+            return f'[apply {proper(arg)} {specialized} [hypothesis]]', premise
+
+        left_proof, left_exists = reverse_witness(v("aa"))
+        right_proof, right_exists = reverse_witness(v("bb"))
+        left_fact = rev(v("aa"), v("ra"))
+        right_fact = rev(v("bb"), v("rb"))
+        nil_result = (f'[exists-intro {v("ra")} [exists-intro {v("rb")} '
+                      f'[with-fact {left_fact} [hypothesis] '
+                      f'[with-fact {right_fact} [hypothesis] [evaluate-known]]]]]')
+        nil = (f'[intro [forall-intro "aa" [forall-intro "bb" [intro [intro '
+               f'[exists-elim {left_exists} "ra" {left_proof} '
+               f'[exists-elim {right_exists} "rb" {right_proof} {nil_result}]]]]]]]')
+
+        tail = v("tail")
+        head = v("head")
+        ca = cons(v("x"), v("aa"))
+        cb = cons(v("y"), v("bb"))
+        specialize_ih = (f'[forall-elim-many {accs(tail)} [{ca} {cb}] '
+                         f'[apply {pairs(tail)} [hypothesis] [pair-list-predicate-tail]]]')
+        prove_a = f'[with-fact {proper(v("aa"))} [hypothesis] [evaluate-known]]'
+        prove_b = f'[with-fact {proper(v("bb"))} [hypothesis] [evaluate-known]]'
+        tail_result = result(tail, ca, cb)
+        rec_proof = f'[apply {proper(cb)} [apply {proper(ca)} {specialize_ih} {prove_a}] {prove_b}]'
+        inner_tail_result = exists("r", unzip(tail, ca, cb, f'[ev-tuple [{v("left_result")} {v("r")}]]'))
+        answer = f'[ev-tuple [{v("left_result")} {v("right_result")}]]'
+        fact = unzip(tail, ca, cb, answer)
+        pair_proof = (f'[intro [forall-intro "aa" [forall-intro "bb" [intro [intro '
+                      f'[exists-elim {tail_result} "left_result" {rec_proof} '
+                      f'[exists-elim {inner_tail_result} "right_result" [hypothesis] '
+                      f'[exists-intro {v("left_result")} [exists-intro {v("right_result")} '
+                      f'[with-fact {fact} [hypothesis] [evaluate-known]]]]]]]]]]]')
+        step = f'[cases-pair "head" "x" "y" {pair_proof} [vacuous]]'
+        induction = f'[induct-list "head" "tail" {nil} {step} [vacuous]]'
+        proof = f'[intro {induction}]'
+        self.check(f'(sj.check {shen_files} [validated-calls] {goal} {proof})', 'true')
+        false_goal = goal.replace('[ev-tuple [[ev-var "l"] [ev-var "r"]]]',
+                                  '[ev-tuple [[ev-var "l"]]]')
+        self.assertNotEqual(false_goal, goal)
+        self.check(f'(sj.check {shen_files} [validated-calls] {false_goal} {proof})', 'false')
+        general = all_("xs", motive(v("xs")))
+        aux = all_("unused", goal)
+        empty = '[ev-nil]'
+        obtain_general = (f'[apply {total_reverse} '
+                          f'[forall-elim {aux} {empty} [hypothesis]] [hypothesis]]')
+        specialized = (f'[forall-elim-many {accs(v("input"))} [{empty} {empty}] '
+                       f'[apply {pairs(v("input"))} '
+                       f'[forall-elim {general} {v("input")} {obtain_general}] [hypothesis]]]')
+        apply_empty = (f'[apply {proper(empty)} [apply {proper(empty)} '
+                       f'{specialized} [evaluate-known]] [evaluate-known]]')
+        application_goal = impl(total_reverse, all_("input", impl(pairs(v("input")),
+            result(v("input"), empty, empty))))
+        application = (f'[intro [with-aux {aux} [forall-intro "unused1" {proof}] '
+                       f'[forall-intro "input1" [intro '
+                       f'{apply_empty.replace(chr(34) + "input" + chr(34), chr(34) + "input1" + chr(34))}]]]]')
+        self.check(f'(sj.check {shen_files} [validated-calls] {application_goal} {application})', 'true')
+
 
 if __name__ == "__main__":
     unittest.main()

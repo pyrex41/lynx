@@ -70,6 +70,17 @@ the weakened existential proposition itself is false. This conditional step
 has not yet been combined with a completed accumulator induction or an
 append/reverse relation.
 
+`test_guarded_worker_totality_by_list_induction` now checks a complete,
+generalized list induction over the translated OTP worker: assuming reverse/1
+returns on proper lists, a `pair_list` input and arbitrary proper-list
+accumulators produce a two-field tuple. The inductive cons case uses the
+checked tail guard and fresh pair fields; the nil case uses the stated reverse
+premise. A separately checked `with-aux` application specializes the result to
+empty accumulators. Replacing the required two-field output by a one-field
+tuple is rejected. This result remains conditional on reverse totality and
+does not relate the output fields to append/reverse; it is not a certificate
+for either original roundtrip law.
+
 The original translated `pair_list` also supports a checked tail-guard
 derivation. `pair-list-predicate-tail` accepts only the exact three-clause
 shape: nil returns true, a cons with a two-field tuple head directly tail-calls

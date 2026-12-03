@@ -6,6 +6,41 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "indexed sequence contract covers signed steps and rejects a false element", context do
+    {module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    {:module, ^module} = :code.load_binary(module, ~c"sequence_content_probe", beam)
+
+    for name <- ~w(contract_ascending_index contract_descending_index
+                   contract_empty contract_zero_step contract_outside)a do
+      assert apply(module, name, []), "native OTP #{name} did not return true"
+
+      reports =
+        Lynx.verify(beam, [%{name: {name, []}, ensures: name, proof: "(returns (evaluate))"}],
+          backend: :shen,
+          cache: false,
+          debug_dir: Path.join(context.tmp_dir, Atom.to_string(name))
+        )
+
+      assert reports != [] and Enum.all?(reports, &(&1.status == :ok)),
+             "#{name}: #{inspect(reports, pretty: true)}"
+    end
+
+    refute apply(module, :contract_wrong_index, [])
+
+    reports =
+      Lynx.verify(beam, [
+        %{name: {:contract_wrong_index, []}, ensures: :contract_wrong_index,
+          proof: "(returns (evaluate))"}
+      ],
+        backend: :shen,
+        cache: false,
+        debug_dir: Path.join(context.tmp_dir, "contract-wrong-index")
+      )
+
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
+  end
+
+  @tag :tmp_dir
   test "strong induction proves the first element for symbolic OTP sequence length", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
 
@@ -468,7 +503,25 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       -module(shen_otp_sequence_content_probe).
       -export([sequence_nth_matches/0, sequence_nth_mismatch/0, sequence_out_of_bounds/0,
                sequence_first/1, sequence_first_wrong/1, sequence_requires/1,
-               sequence_length_and_first/1, sequence_length/1, sequence_wrong_length/1]).
+               sequence_length_and_first/1, sequence_length/1, sequence_wrong_length/1,
+               contract_ascending_index/0, contract_descending_index/0, contract_empty/0,
+               contract_zero_step/0, contract_outside/0, contract_wrong_index/0]).
+      sequence_contract(First, Last, Step, Index) ->
+        Values = lists:seq(First, Last, Step),
+        Count = case Step of 0 -> 1; _ -> (Last - First + Step) div Step end,
+        length(Values) =:= Count andalso
+          (Index >= Count orelse lists:nth(Index + 1, Values) =:= First + Index * Step).
+      contract_ascending_index() -> sequence_contract(-5, 7, 3, 3).
+      contract_descending_index() -> sequence_contract(7, -5, -3, 3).
+      contract_empty() -> sequence_contract(5, 3, 2, 0).
+      contract_zero_step() -> sequence_contract(-3, -3, 0, 0).
+      contract_outside() -> sequence_contract(7, -5, -3, 5).
+      contract_wrong_index() ->
+        First = 7, Last = -5, Step = -3, Index = 3,
+        Values = lists:seq(First, Last, Step),
+        Count = (Last - First + Step) div Step,
+        length(Values) =:= Count andalso
+          (Index >= Count orelse lists:nth(Index + 1, Values) =:= First + (Index - 1) * Step).
       sequence_nth_matches() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 1.
       sequence_nth_mismatch() -> lists:nth(1, lists:seq(1, 2, 1)) =:= 2.
       sequence_first(N) -> lists:nth(1, lists:seq(1, N, 1)) =:= 1.

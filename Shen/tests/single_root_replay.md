@@ -3,8 +3,7 @@
 `Shen/scripts/single_root_replay.py` replays a portable JSON witness against
 the standalone Shen concurrency machine. It requires Python and Shen/JIT, not
 Lean. It returns `status: witness` or `status: rejected`, always with
-`accepted: false`; it is not a theorem certificate and is not imported by the
-kernel.
+`accepted: false`; the diagnostic command does not verify a theorem.
 
 The request is the narrow single-root translated JSON accepted by
 `single_root_probe.shen`. A witness has version `single-root-replay-v1`, an
@@ -44,3 +43,24 @@ transcribed scheduler model correct. The two implementations and selected
 mutations are tested against the same portable fixture; this is finite
 executable evidence, not a refinement proof. The broader standalone explorer
 and unsupported concurrent programs remain outside this witness format.
+
+## Closed `reaches:` certificates
+
+The host and native verifiers share the replay interpreter. A closed law for
+`run() -> self() ! hello, receive hello -> true end.` uses the following proof:
+
+```scheme
+(single-root-replay
+  (ja ((jo (("index" (ji "0")) ("event" (ja ("self" (ji "0"))))))
+       (jo (("index" (ji "0")) ("event" (ja ("send" (ji "0") (ji "0") (ja ("atom" "hello")))))))
+       (jo (("index" (ji "0")) ("event" (ja ("handle" (ji "0") (ji "0") (ja ("atom" "hello")))))))
+       (jo (("index" (ji "0")) ("event" (ja ("receive" (ji "0") (ja ("atom" "hello")))))))
+       (jo (("index" (ji "0")) ("event" (ja ("exit" (ji "0") (ja ("atom" "true"))))))))))
+```
+
+The certificate supplies only the trace. The verifier selects the helper named
+in the original `reaches` field, checks that the translated body has the
+supported self/send/receive/return shape, and uses atom `true` as the fixed
+terminal goal. The verifier has a fuel cap of 64 for this rule. Parameters,
+preconditions, dispatch tables, and additional definitions or laws are
+outside this fragment.

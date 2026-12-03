@@ -333,32 +333,47 @@ defmodule IntegerProofsTest do
       all_goals split <;> simp_all
       """
 
+  end
+end
+
+defmodule IntegerParityProofsTest do
+  use ExUnit.Case, async: true
+  @backend if System.get_env("LYNX_BACKEND") == "shen", do: :shen, else: :lean
+  use Lynx.Case, backend: @backend
+  require Integer
+
+  @parity_proof (if @backend == :shen do
+                   ~s|(cases-integer "integer" (cases-integer-parity "integer" (normalize) (normalize)) (vacuous))|
+                 else
+                   ~LEAN"""
+                  cases integer <;> simp [«parity_is_complementary:requires/1»,
+                    Erlang.erlang.«is_integer/1»] at requires
+                  rename_i n
+                  cases n with
+                  | ofNat n =>
+                    have mask : n &&& 1 = n % 2 := Nat.and_two_pow_sub_one_eq_mod n 1
+                    have bound : n % 2 < 2 := Nat.mod_lt n (by decide)
+                    have choices : n % 2 = 0 ∨ n % 2 = 1 := by omega
+                    rcases choices with choice | choice <;>
+                      simp [«parity_is_complementary:ensures/1», Erlang.erlang.«is_integer/1»,
+                        Erlang.erlang.«band/2», mask, choice, Erlang.erlang.«==/2»,
+                        Erlang.erlang.«not/1», Erlang.erlang.«=:=/2»]
+                  | negSucc n =>
+                    have mask : 1 &&& n = n % 2 := by simp [Nat.and_comm]
+                    have bound : n % 2 < 2 := Nat.mod_lt n (by decide)
+                    have choices : n % 2 = 0 ∨ n % 2 = 1 := by omega
+                    rcases choices with choice | choice <;>
+                      simp [«parity_is_complementary:ensures/1», Erlang.erlang.«is_integer/1»,
+                        Erlang.erlang.«band/2», mask, choice, Erlang.erlang.«==/2»,
+                        Erlang.erlang.«not/1», Erlang.erlang.«=:=/2»]
+                  """
+                 end)
+
+  laws "Integer parity" do
     law parity_is_complementary(integer),
       requires: is_integer(integer),
       expects: Integer.is_even(integer) === not Integer.is_odd(integer),
-      proof: ~LEAN"""
-      cases integer <;> simp [«parity_is_complementary:requires/1»,
-        Erlang.erlang.«is_integer/1»] at requires
-      rename_i n
-      cases n with
-      | ofNat n =>
-        have mask : n &&& 1 = n % 2 := Nat.and_two_pow_sub_one_eq_mod n 1
-        have bound : n % 2 < 2 := Nat.mod_lt n (by decide)
-        have choices : n % 2 = 0 ∨ n % 2 = 1 := by omega
-        rcases choices with choice | choice <;>
-          simp [«parity_is_complementary:ensures/1», Erlang.erlang.«is_integer/1»,
-            Erlang.erlang.«band/2», mask, choice, Erlang.erlang.«==/2»,
-            Erlang.erlang.«not/1», Erlang.erlang.«=:=/2»]
-      | negSucc n =>
-        have mask : 1 &&& n = n % 2 := by
-          simp [Nat.and_comm]
-        have bound : n % 2 < 2 := Nat.mod_lt n (by decide)
-        have choices : n % 2 = 0 ∨ n % 2 = 1 := by omega
-        rcases choices with choice | choice <;>
-          simp [«parity_is_complementary:ensures/1», Erlang.erlang.«is_integer/1»,
-            Erlang.erlang.«band/2», mask, choice, Erlang.erlang.«==/2»,
-            Erlang.erlang.«not/1», Erlang.erlang.«=:=/2»]
-      """
+      proof: @parity_proof
   end
 end
 

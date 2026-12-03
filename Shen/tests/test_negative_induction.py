@@ -1,0 +1,54 @@
+"""Checks for nonpositive quantification and scoped negative induction."""
+from test_return_judgment import ReturnJudgmentTests
+
+
+class NegativeInductionTests(ReturnJudgmentTests):
+    def test_nonpositive_witnesses_and_bounds(self):
+        for value, expected in [('"0"', "true"), ('"-2"', "true"),
+                                ('"1"', "false"), ('"-0"', "false")]:
+            self.check(f'(sj.nonpositive-integer-witness? [ev-int {value}] [])', expected)
+        for bound, amount, expected in [("0", "1", "true"), ("0", "2", "false"),
+                                        ("-1", "2", "true"), ("0", "0", "false"),
+                                        ("0", "-1", "false")]:
+            self.check(f'(sj.nonpositive-integer-witness? [ev-add [ev-var "x"] [ev-int "{amount}"]] '
+                       f'[[integer-bound "x" "{bound}" below] ["x" integer]])', expected)
+
+    def test_introduction_elimination_and_batch(self):
+        atom = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        prop = f'[forall-nonpositive-integer "n" [implies {atom} {atom}]]'
+        intro = '[forall-nonpositive-integer-intro "x" [intro [hypothesis]]]'
+        self.check(f'(sj.check [] [] {prop} {intro})', "true")
+        self.check(f'(sj.valid-proposition? [] {prop} [])', "true")
+        self.check(f'(sj.check [] [] {prop} [forall-nonpositive-integer-intro "n" [intro [hypothesis]]])', "false")
+        instantiated = atom.replace('[ev-var "n"]', '[ev-int "-1"]')
+        goal = f'[implies {instantiated} {instantiated}]'
+        self.check(f'(sj.check [] [] {goal} [forall-nonpositive-integer-elim {prop} [ev-int "-1"] {intro}])', "true")
+        self.check(f'(sj.check [] [] {goal} [forall-elim-many {prop} [[ev-int "-1"]] {intro}])', "true")
+        self.check(f'(sj.check [] [] {goal} [forall-nonpositive-integer-elim {prop} [ev-int "1"] {intro}])', "false")
+
+    def test_induction_hypothesis_is_scoped_and_decreases(self):
+        atom = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        prop = f'[forall-nonpositive-integer "n" [implies {atom} {atom}]]'
+        self.check(f'(sj.check [] [] {prop} [induct-nonpositive-integer "x" '
+                   '[intro [hypothesis]] [intro [hypothesis]]])', "true")
+        body = '[returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]'
+        for amount, bound, expected in [("1", "0", "true"), ("2", "0", "false"),
+                                        ("2", "-1", "true"), ("0", "0", "false"),
+                                        ("-1", "0", "false")]:
+            value = f'[ev-add [ev-var "x"] [ev-int "{amount}"]]'
+            goal = body.replace('[ev-var "n"]', value)
+            refs = f'[[integer-bound "x" "{bound}" below] ["x" integer]]'
+            context = f'[[negative-induction-hypothesis "x" "n" {body}]]'
+            self.check(f'(sj.check-context [] [] {refs} {context} {goal} '
+                       f'[use-induction-hypothesis {value}])', expected)
+            self.check(f'(sj.check-context [] [] {refs} [] {goal} '
+                       f'[use-induction-hypothesis {value}])', "false")
+            quant = f'[forall-nonpositive-integer "n" {body}]'
+            self.check(f'(sj.check-context [] [] {refs} {context} {goal} '
+                       f'[forall-nonpositive-integer-elim {quant} {value} [hypothesis]])', expected)
+
+    def test_capture_and_shadowing(self):
+        body = '[forall-nonpositive-integer "y" [returns "Erlang.erlang" "is_integer" [[ev-var "n"]] [ev-atom "true"]]]'
+        self.check(f'(sj.capture-free? "n" [ev-var "y"] {body})', "false")
+        self.check(f'(= (sj.substitute "y" [ev-int "-1"] {body}) {body})', "true")
+        self.check(f'(sj.valid-proposition? [] [forall-integer "y" {body}] [])', "false")

@@ -389,6 +389,12 @@
   "-" [[ev-int A] [ev-int B]] _ -> [ok [ev-int (sn.add-signed A (sn.negate B))]]
   "-" [Value Value] Context -> [ok [ev-int "0"]]
     where (= (sr.integer-status Value Context) yes)
+  "-" [Dividend [ev-var [integer-product [ev-var [integer-tdiv Dividend Divisor]] Divisor]]] Context ->
+    [ok [ev-var [integer-trem Dividend Divisor]]]
+    where (sn.division-operands? Dividend Divisor Context)
+  "-" [Dividend [ev-var [integer-product Divisor [ev-var [integer-tdiv Dividend Divisor]]]]] Context ->
+    [ok [ev-var [integer-trem Dividend Divisor]]]
+    where (sn.division-operands? Dividend Divisor Context)
   "-" [Left Right] Context ->
     (let Fold (sn.product-step Left Right "-1" Context)
       (if (= Fold no-fold) [ok (sn.add-normal Left (sn.negated-integer Right))] Fold))
@@ -637,7 +643,70 @@
     (and (= (sr.integer-status Dividend Context) yes)
       (and (= (sr.integer-status Divisor Context) yes)
         (or (= (sn.integer-expression-cut Divisor "1" Context) at-least)
-            (= (sn.integer-expression-cut Divisor "0" Context) below)))))
+             (= (sn.integer-expression-cut Divisor "0" Context) below)))))
+
+\\ This is a comparison view, not a replacement for the runtime quotient.
+\\ Erlang truncates toward zero, so both dividends must be nonnegative.
+(define sn.euclidean-quotient-view
+  [ev-add Base [ev-int Offset]] [ev-int Divisor] Context ->
+    (if (and (= (sn.compare-int Divisor "0") gt)
+             (= (sr.integer-status Base Context) yes))
+      (let R (sn.view-remainder Offset Divisor)
+           Canonical (sn.add-normal Base [ev-int R])
+           Original (sn.add-normal Base [ev-int Offset])
+        (if (and (= (sn.integer-expression-cut Original "0" Context) at-least)
+                 (= (sn.integer-expression-cut Canonical "0" Context) at-least))
+          [shift Canonical Divisor (sn.view-integer (sn.divide (sn.add-signed Offset (sn.negate R)) Divisor false))]
+          unknown))
+      unknown)
+  _ _ _ -> unknown)
+
+(define sn.view-remainder
+  Offset Divisor ->
+    (let R (sn.view-integer (sn.divide Offset Divisor true))
+      (if (= (sn.compare-int R "0") lt) (sn.add-signed R Divisor) R)))
+
+(define sn.view-integer
+  [ok [ev-int N]] -> N)
+
+\\ A view is used only to establish equality, never as an executable term.
+\\ Preserve the order of nonliteral summands; distribute literal factors and
+\\ collect offsets, with all operands already checked as integers.
+(define sn.equality-view
+  Expression Context -> (sn.view-sum Expression "1" Context))
+
+(define sn.view-sum
+  [ev-int N] Factor _ -> [view [] (sn.view-integer (sn.multiply N Factor))]
+  [ev-add A B] Factor Context ->
+    (sn.view-join (sn.view-sum A Factor Context) (sn.view-sum B Factor Context))
+  [ev-var [integer-negation A]] Factor Context ->
+    (sn.view-sum A (sn.negate Factor) Context)
+  [ev-var [integer-product [ev-int N] A]] Factor Context ->
+    (sn.view-sum A (sn.view-integer (sn.multiply Factor N)) Context)
+  [ev-var [integer-product A [ev-int N]]] Factor Context ->
+    (sn.view-sum A (sn.view-integer (sn.multiply Factor N)) Context)
+  [ev-var [integer-tdiv A B]] Factor Context ->
+    (sn.view-division tdiv A B Factor Context)
+  [ev-var [integer-trem A B]] Factor Context ->
+    (sn.view-division trem A B Factor Context)
+  [ev-var [integer-product A B]] Factor Context ->
+    [view [[term [product (sn.equality-view A Context) (sn.equality-view B Context)] Factor]] "0"]
+  Value Factor _ -> [view [[term Value Factor]] "0"])
+
+(define sn.view-join
+  [view A X] [view B Y] -> [view (append A B) (sn.add-signed X Y)])
+
+(define sn.view-division
+  Kind Dividend Divisor Factor Context ->
+    (sn.view-division-shift Kind Dividend Divisor Factor Context
+      (sn.euclidean-quotient-view Dividend Divisor Context)))
+
+(define sn.view-division-shift
+  Kind _ Divisor Factor Context [shift Canonical _ Quotient] ->
+    [view [[term [Kind (sn.equality-view Canonical Context) (sn.equality-view Divisor Context)] Factor]]
+      (if (= Kind tdiv) (sn.view-integer (sn.multiply Factor Quotient)) "0")]
+  Kind Dividend Divisor Factor Context unknown ->
+    [view [[term [Kind (sn.equality-view Dividend Context) (sn.equality-view Divisor Context)] Factor]] "0"])
 
 (define sn.remainder-zero?
   Dividend Divisor Context ->

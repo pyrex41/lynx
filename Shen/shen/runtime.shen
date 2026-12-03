@@ -611,6 +611,10 @@
     where (sr.atom-excluded? Name Atom Context)
   [ev-atom Atom] [ev-var Name] Context _ -> no
     where (sr.atom-excluded? Name Atom Context)
+  Left Right Context _ -> yes
+    where (and (= (sr.integer-status Left Context) yes)
+      (and (= (sr.integer-status Right Context) yes)
+           (= (sn.equality-view Left Context) (sn.equality-view Right Context))))
   [ev-var Left] [ev-var Right] Context _ ->
     (if (= (sn.integer-relation Left Right Context) equal) yes no)
     where (and (= (sr.integer-status [ev-var Left] Context) yes)

@@ -93,6 +93,8 @@ class NumericPrimitiveTests(unittest.TestCase):
                 for left, right in ((r, product), (product, r)):
                     self.assertEqual(self.expr(f'(sn.builtin "+" [{left} {right}] {context})').strip(),
                                      "[ok [ev-var a]]")
+                self.assertEqual(self.expr(f'(sn.builtin "-" [{a} {product}] {context})').strip(),
+                                 "[ok [ev-var [integer-trem [ev-var a] [ev-var b]]]]")
             wrong = f'[ev-var [integer-trem {a} {c}]]'
             product = f'[ev-var [integer-product {q} {b}]]'
             self.assertNotEqual(self.expr(f'(sn.builtin "+" [{wrong} {product}] {context})').strip(),
@@ -109,6 +111,8 @@ class NumericPrimitiveTests(unittest.TestCase):
         product = f'[ev-var [integer-product {q} {b}]]'
         self.assertNotEqual(self.expr(f'(sn.builtin "+" [{r} {product}] {unknown})').strip(),
                             "[ok [ev-var a]]")
+        self.assertNotEqual(self.expr(f'(sn.builtin "-" [{a} {product}] {unknown})').strip(),
+                            "[ok [ev-var [integer-trem [ev-var a] [ev-var b]]]]")
 
     def test_symbolic_remainder_bounds_require_matching_checked_context(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
@@ -124,6 +128,29 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assertEqual(self.expr(f'(sn.refined-integer-order {r} {c} {ctx})').strip(), "unknown")
             self.assertEqual(self.expr(f'(sn.refined-integer-order {r} {b} {unknown})').strip(), "unknown")
             self.assertEqual(self.expr(f'(sn.integer-expression-cut {r} "{cut}" {unknown})').strip(), "unknown")
+
+    def test_quotient_view_never_crosses_zero(self):
+        x = '[ev-var "x"]'
+        four = '[ev-int "4"]'
+        context = '[["x" integer] [integer-bound "x" "1" at-least] [integer-bound "x" "2" below]]'
+        positive = f'[ev-add {x} [ev-int "4"]]'
+        negative = f'[ev-add {x} [ev-int "-4"]]'
+        self.assertEqual(self.expr(f'(sn.euclidean-quotient-view {positive} {four} {context})').strip(),
+                         "[shift [ev-var x] 4 1]")
+        self.assertEqual(self.expr(f'(sn.euclidean-quotient-view {negative} {four} {context})').strip(),
+                         "unknown")
+        for divisor in ("0", "-4"):
+            self.assertEqual(
+                self.expr(f'(sn.euclidean-quotient-view {positive} [ev-int "{divisor}"] {context})').strip(),
+                "unknown",
+            )
+        self.assertEqual(self.expr('(sn.divide "5" "4" false)').strip(), "[ok [ev-int 1]]")
+        self.assertEqual(self.expr('(sn.divide "-3" "4" false)').strip(), "[ok [ev-int 0]]")
+        shifted_q = f'[ev-var [integer-tdiv {positive} {four}]]'
+        crossed_q = f'[ev-var [integer-tdiv {negative} {four}]]'
+        shifted = f'[ev-var [integer-product [ev-add {shifted_q} [ev-int "-2"]] {four}]]'
+        crossed = f'[ev-var [integer-product {crossed_q} {four}]]'
+        self.assertNotEqual(self.expr(f'(sr.equal {shifted} {crossed} {context} true)').strip(), "yes")
 
     def test_symbolic_quotient_sign_requires_both_checked_operand_signs(self):
         a, b = '[ev-var "a"]', '[ev-var "b"]'

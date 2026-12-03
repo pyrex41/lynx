@@ -119,7 +119,7 @@ import LynxTest.ShenSelfKillSchedule
 import LynxTest.ShenSelfKillBinding
 import LynxTest.ShenSelfKillSyntax
 import LynxTest.ShenSelfKillReach
-import LynxTest.ShenSelfKillReconstruct
+import LynxTest.ShenSelfKillComplete
 import LynxTest.ShenGeneratedSelfKill
 import LynxTest.ShenWorkersOriginal
 import LynxTest.TwoWorkerMailboxAudit

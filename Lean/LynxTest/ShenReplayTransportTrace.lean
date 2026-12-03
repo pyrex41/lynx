@@ -19,4 +19,5 @@ example : toSValue (decode String.fromUTF8Lossy (encode String.toByteArray (trac
     some (.list [.symbol "ja", .list []]) := trace_to_source []
 
 run_cmd do
+  LynxTest.ProofAudit.checkDeclaration ``trace_driver_first_step
   LynxTest.ProofAudit.checkModule `Lynx.Shen.ReplayTransportTrace

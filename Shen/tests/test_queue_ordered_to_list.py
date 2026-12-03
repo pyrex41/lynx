@@ -141,3 +141,32 @@ class QueueOrderedToList(unittest.TestCase):
         wrong = theorem.replace(target_ordered, append(right, p, v("output_whole")))
         self.assertNotEqual(wrong, theorem)
         self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {wrong} {proof})', 'false')
+        # Reconcile the association witness with the *existing* front from the
+        # caller, rather than proving only that some compatible front exists.
+        source = v("source")
+        known_front = append(p, suffix, source)
+        fixed_result = ex("output_whole", and_(
+            to_list(queue(rear, full), v("output_whole")),
+            and_(to_list(queue(rear, suffix), right), target_ordered)))
+        fixed_goal = fixed_result.replace(full, source)
+        fixed_inner = (f'[exists-intro {whole} [and-intro [evaluate-known] '
+                       f'[and-intro [evaluate-known] [and-right {full_append} [hypothesis]]]]]')
+        fixed_inner = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
+                       f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {fixed_inner}]]]')
+        fixed_inner = (f'[with-list-length "rear" {v("nr")} [hypothesis] '
+                       f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+                       f'[with-append-length {p} {suffix} "full" {n} {v("ns")} '
+                       f'[hypothesis] [hypothesis] [and-left {rest} [hypothesis]] {fixed_inner}]]]')
+        fixed_next = f'[exists-elim {rest} "whole" [and-right {first_append} [hypothesis]] {fixed_inner}]'
+        fixed_elim = (f'[exists-intrinsic-equal "Erlang.erlang" "++" {obs} "full" {source} '
+                      f'[{p} {suffix}] {fixed_result} {obtain} [hypothesis] '
+                      f'[and-left {rest} [hypothesis]] {fixed_next}]')
+        fixed_proof = f'[with-aux {assoc} {assoc_proof} [intro [intro [intro [intro [intro [intro {fixed_elim}]]]]]]]'
+        fixed_theorem = impl(len_p, impl(len_rear, impl(len_suffix,
+                        impl(rev_back, impl(right_append, impl(known_front, fixed_goal))))))
+        fixed_refs = refs[:-1] + ' ["source" bound]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {fixed_refs} [] {fixed_theorem} {fixed_proof})', 'true')
+        wrong_fixed = fixed_theorem.replace(append(p, right, v("output_whole")),
+                                            append(right, p, v("output_whole")))
+        self.assertNotEqual(wrong_fixed, fixed_theorem)
+        self.check(f'(sj.check-context {fs} [validated-calls] {fixed_refs} [] {wrong_fixed} {fixed_proof})', 'false')

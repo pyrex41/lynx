@@ -58,3 +58,9 @@ prefix ++ `to_list({rear, suffix})`. It derives the necessary front-list
 length from checked append and input lengths and rejects the opposite
 concatenation order. The worker's reversed accumulator still has to be related
 to the prefix for the original split law.
+
+The test additionally checks the decomposition for an **existing** front,
+not merely an existentially chosen one: a scoped deterministic append
+equality identifies the association witness with the front returned by the
+worker. Its length, reverse and append premises are still explicit; this is
+not yet the original interior-branch `ensures` certificate.

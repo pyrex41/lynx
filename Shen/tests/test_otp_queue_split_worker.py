@@ -14,6 +14,64 @@ ROOT = Path(__file__).resolve().parents[2]
 class OtpQueueSplitWorker(unittest.TestCase):
     check = judgment.ReturnJudgmentTests.check
 
+    def test_ordered_prefix_successor_composes_actual_operations(self):
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_split_workers.json").read_text())
+        fs = '[' + ' '.join(map(fixture.data, files)) + ']'
+        v = lambda x: f'[ev-var "{x}"]'
+        cons = lambda x, xs: f'[ev-cons {x} {xs}]'
+        call = lambda m, n, args, out: f'[returns "{m}" "{n}" [{" ".join(args)}] {out}]'
+        append = lambda xs, tail, out: call("Erlang.erlang", "++", [xs, tail], out)
+        reverse = lambda xs, acc, out: call("Erlang.lists", "reverse", [xs, acc], out)
+        length = lambda xs, n: call("Erlang.erlang", "length", [xs], n)
+        worker = lambda n, front, acc, out: call(
+            "Erlang.queue", "split_f1_to_r2",
+            [n, v("rear1"), front, acc, v("front2")], out)
+        h, prefix, tail, acc = map(v, ("h", "prefix", "tail", "acc"))
+        joined, rev, count = map(v, ("joined", "rev", "count"))
+        answer = f'[ev-tuple [[ev-tuple [{rev} {v("front2")}]] [ev-tuple [{v("rear1")} {tail}]]]]'
+        hypotheses = [
+            append(prefix, tail, joined),
+            reverse(prefix, cons(h, acc), rev),
+            length(prefix, count),
+            worker(count, joined, cons(h, acc), answer),
+        ]
+        conclusions = [
+            append(cons(h, prefix), tail, cons(h, joined)),
+            reverse(cons(h, prefix), acc, rev),
+            length(cons(h, prefix), f'[ev-add {count} [ev-int "1"]]'),
+            worker(f'[ev-add {count} [ev-int "1"]]', cons(h, joined), acc, answer),
+        ]
+        proofs = ['[evaluate-known]', '[evaluate-known]',
+                  f'[with-list-length "prefix" {count} [hypothesis] [normalize-return [evaluate-known]]]',
+                  '[evaluate-known]']
+        conjunction = conclusions[-1]
+        proof = proofs[-1]
+        for prop, item_proof in reversed(list(zip(conclusions[:-1], proofs[:-1]))):
+            conjunction = f'[and {prop} {conjunction}]'
+            proof = f'[and-intro {item_proof} {proof}]'
+        for fact in reversed(hypotheses):
+            proof = f'[with-fact {fact} [hypothesis] {proof}]'
+        goal = conjunction
+        for fact in reversed(hypotheses):
+            goal = f'[implies {fact} {goal}]'
+            proof = f'[intro {proof}]'
+        refs = ('[["h" bound] ["prefix" bound] ["tail" bound] ["acc" bound] '
+                '["joined" bound] ["rev" bound] ["rear1" bound] ["front2" bound] '
+                '["count" integer] [integer-bound "count" "0" at-least]]')
+        for index, conclusion in enumerate(conclusions):
+            individual = proofs[index]
+            for fact in reversed(hypotheses):
+                individual = f'[with-fact {fact} [hypothesis] {individual}]'
+            with self.subTest(index=index):
+                self.check(f'(sj.check-context {fs} [validated-calls] {refs} [{" ".join(hypotheses)}] {conclusion} {individual})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {goal} {proof})', 'true')
+        dropped = conclusions[0].replace(cons(h, joined), joined)
+        wrong_goal = goal.replace(conclusions[0], dropped)
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {wrong_goal} {proof})', 'false')
+        reversed_head = conclusions[0].replace(cons(h, joined), cons(joined, h))
+        wrong_goal = goal.replace(conclusions[0], reversed_head)
+        self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {wrong_goal} {proof})', 'false')
+
     def test_front_worker_unbounded_prefix_totality(self):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_split_workers.json").read_text())
         shen_files = '[' + ' '.join(map(fixture.data, files)) + ']'

@@ -16,3 +16,11 @@ length of the unconsumed suffix. The rear worker needs the symmetric invariant;
 the `split/2` caller must then select the appropriate worker using its
 front-length and rear-length arithmetic. No such decomposition theorem is
 claimed by the totality test.
+
+The ordered successor step is now checked separately: given recursive facts
+for prefix length, `++`, `lists:reverse/2`, and the translated worker, it
+derives the corresponding facts for a cons prefix and the exact output tuple.
+The step rejects dropped and swapped output shapes. It still needs to be
+connected to an induction whose existential witnesses include the moved
+prefix, remaining suffix, and reversed accumulator; checking the step alone
+does not establish that such witnesses exist for every input.

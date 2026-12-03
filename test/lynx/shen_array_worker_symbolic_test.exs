@@ -244,29 +244,34 @@ defmodule Lynx.ShenArrayWorkerSymbolicTest do
     end
     v = fn name -> ~s|(ev-var "#{name}")| end
     shifted = ~s|(ev-add #{v.("n")} (ev-int "-4"))|
-    child = ret.(v.("i0"), shifted, v.("c0"), v.("child"))
-    child_exists = ~s|(exists "child" #{child})|
-    ih_body = ~s|(forall "C" (exists "child" #{ret.(v.("i0"), shifted, v.("C"), v.("child"))}))|
-    all = ~s|(forall-integer "I" (forall-nonnegative-integer "S" (forall "C" (exists "out" #{ret.(v.("I"), v.("S"), v.("C"), v.("out"))}))))|
+    child = ret.(v.("i0"), shifted, v.("c0"), v.("out"))
+    child_exists = ~s|(exists "out" #{child})|
+    ih_body = ~s|(forall "C" (exists "out" #{ret.(v.("i0"), shifted, v.("C"), v.("out"))}))|
+    ih_all = ~s|(forall-integer "I" (forall "C" (exists "out" #{ret.(v.("I"), shifted, v.("C"), v.("out"))})))|
+    all = ~s|(forall-nonnegative-integer "S" (forall-integer "I" (forall "C" (exists "out" #{ret.(v.("I"), v.("S"), v.("C"), v.("out"))}))))|
     induction = """
     (returns
       (with-aux #{all}
-        (forall-integer-intro "i0"
-          (induct-nonnegative-integer "n"
-            (forall-intro "c0" (exists-evaluate))
-            (forall-intro "c0"
+        (induct-nonnegative-integer "n"
+            (forall-integer-intro "i0" (forall-intro "c0" (exists-evaluate)))
+            (forall-integer-intro "i0" (forall-intro "c0"
               (cases-integer-bound "n" "4"
                 (exists-evaluate)
                 (exists-elim #{child_exists} "r0"
                   (forall-elim #{ih_body} #{v.("c0")}
-                    (use-induction-hypothesis #{shifted}))
+                    (forall-integer-elim #{ih_all} #{v.("i0")}
+                      (use-induction-hypothesis #{shifted})))
                   (with-fact #{ret.(v.("i0"), shifted, v.("c0"), v.("r0"))}
                     (hypothesis) (exists-evaluate)))))))
         (evaluate)))
     """
     reports = Lynx.verify(beam, [%{witness | proof: induction}], backend: :shen, cache: false)
-    # The generic induction is not discharged yet; do not mistake a valid
-    # conditional step for a termination proof at arbitrary depth.
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    wrong_index = ~s|(ev-add #{v.("n")} (ev-int "-3"))|
+    wrong_induction = String.replace(induction, "(use-induction-hypothesis #{shifted})",
+      "(use-induction-hypothesis #{wrong_index})")
+    reports = Lynx.verify(beam, [%{witness | proof: wrong_induction}], backend: :shen, cache: false)
     assert Enum.any?(reports, &(&1.status == :error)), inspect(reports, pretty: true)
   end
 end

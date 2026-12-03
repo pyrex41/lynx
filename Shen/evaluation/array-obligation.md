@@ -165,11 +165,23 @@ the worker; replacing the scoped premise with the return at `S - 8` is
 rejected. This is partial correctness, not an axiom asserting that the
 recursive call terminates.
 
-For integer inputs and finite `S`, the OTP worker recurses by `S - 4` until
-the base branch, and each selected tuple position is in `1..16`. However,
-the candidate checked strong-induction certificate for that termination
-argument is currently rejected. The successful scoped implication does not
-establish that its antecedent holds, nor does it yet prove the full output
-shape or the original `set` law. The probe also measures and checks the actual
-OTP worker's selected path and untouched siblings at depths 0 through 256
-bits; these finite native runs do not replace the missing induction.
+For every nonnegative integer `S`, arbitrary integer `I`, and arbitrary term
+`C`, the probe now checks a strong-induction certificate that the **actual
+translated** `set_leaf_1(I,S,C)` returns. It handles `S < 4` by direct
+evaluation and uses the induction hypothesis at `S - 4` otherwise, binding
+the returned child as a scoped fact. Negative integer depths are covered by
+the separately checked base-branch law. A mutation that requests the
+induction hypothesis at `S - 3` is rejected. This proves totality for integer
+indices and depths, not the output shape or original `set` law. The probe also
+measures and checks the actual OTP worker's selected path and untouched
+siblings at depths 0 through 256 bits; those finite checks do not prove the
+general output shape.
+
+For the next composition theorem, OTP `get_leaf` tests `E = []` before testing
+`S = 0`, returning a default tuple in that case. Consequently
+`get_leaf(I,S,set_leaf_1(I,S,C),D) = C` needs at least `C ≠ []` and a depth
+that reaches zero by repeated subtraction of four. Arbitrary nonnegative
+depths suffice for `set_leaf_1` termination but not for this readback: e.g.
+depth 1 descends to -3, where `get_leaf` does not have its `S = 0` base case.
+The eventual `set/3` proof must derive the required aligned depth and cache
+facts from successful OTP execution, rather than assume canonical arrays.

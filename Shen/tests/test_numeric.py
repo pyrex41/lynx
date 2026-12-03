@@ -313,6 +313,12 @@ class NumericPrimitiveTests(unittest.TestCase):
         ctx = '[["n" integer] ["n" positive-integer] [integer-bound "n" "4" below]]'
         self.assertEqual(self.expr(f'(sn.builtin ">" [{value} [ev-int "0"]] {ctx})').strip(),
                          '[ok [ev-atom false]]')
+        large_ctx = '[["n" integer] ["n" positive-integer] [integer-bound "n" "4" at-least]]'
+        self.assertEqual(
+            self.expr(f'(sj.induction-hypothesis? "n" "-4" '
+                      f'[returns "m" "f" [{value}] [ev-atom "true"]] {large_ctx} '
+                      f'[[induction-hypothesis "n" "s" [returns "m" "f" [[ev-var "s"]] [ev-atom "true"]]]])').strip(),
+            'true')
 
     def test_radix_tuple_update_stays_exact_and_does_not_guess(self):
         digit = '[ev-var [integer-band15 [ev-var "x"]]]'

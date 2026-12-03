@@ -83,3 +83,19 @@ unknown fields. Duplicate JSON keys are rejected by the Python parser. These
 are executable parity checks: the Lean printer, Python parser/normalizer,
 Shen reader and native equality operation are not yet mechanically connected
 to the modeled term theorem. The probe is not loaded by the production checker.
+
+`ShenSelfKillCandidate` and `self_kill_candidate_probe.shen` model an isolated
+candidate dispatch for the **one** `self_kill_is_final` all-runs certificate.
+The Lean model proves that every selected modeled shape has the all-runs
+property and rejects witness mode and extra certificates. The no-Lean
+`test_self_kill_candidate.py` exercises the native probe and mutations.
+
+This is not a shipped verdict: the captured request contains four laws, and
+the runner requires a verified verdict to cover all four. Its proof source is
+also the capture placeholder `(capture-only)`; the experiment supplies its
+marker as a separate candidate certificate. The native probe takes its snapshot
+as an argument, so an untrusted caller can supply a matching mutated snapshot;
+the negative-boundary test demonstrates this deliberately. A real adapter
+would need a generated, trusted snapshot, proof-source binding, exact complete
+law coverage and a proved native-to-Lean correspondence. The probe is not
+imported by the shipped checker and must not return or be treated as `verified`.

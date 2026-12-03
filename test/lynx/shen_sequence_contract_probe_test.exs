@@ -6,6 +6,69 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "symbolic quotient length for arbitrary start and offset", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    first = ~s|(ev-var "first")|
+    delta = ~s|(ev-var "delta")|
+    s = ~s|(ev-var "step")|
+    count = ~s|(ev-div (ev-add #{delta} #{s}) #{s})|
+    x = ~s|(ev-add (ev-mul #{s} (ev-add #{count} (ev-int "-1"))) #{first})|
+    nil_term = "(ev-nil)"
+    zero = ~s|(ev-int "0")|
+    exists = generic_exists(count, x, s, nil_term, zero)
+    invariant = generic_invariant()
+    initial = ~s|(forall-elim-many #{invariant} (#{count} #{x} #{s} #{nil_term} #{zero}) (hypothesis))|
+    loop = generic_loop(count, x, s, nil_term, ~s|(ev-var "final_result")|)
+    len = length_return(~s|(ev-var "final_result")|, ~s|(ev-add #{count} #{zero})|)
+    body = ~s|(returns (intro (with-aux #{invariant} #{generic_step_proof()}
+      (exists-elim #{exists} "final_result"
+        (apply #{length_return(nil_term, zero)} #{initial} (evaluate-known))
+        (with-fact #{loop} (and-left #{len} (hypothesis))
+          (with-list-length "final_result" #{count}
+            (apply #{len} (intro (normalize-return (hypothesis))) (and-right #{loop} (hypothesis)))
+            (evaluate)))))))|
+    proof = ~s|(cases-integer "first"
+      (cases-integer "delta" (cases-integer-bound "delta" "0" (vacuous)
+        (cases-integer "step" (cases-integer-bound "step" "1" (vacuous) #{body}) (vacuous)))
+        (vacuous)) (vacuous))|
+    law = %{name: {:offset_length, [Lynx.var(:first), Lynx.var(:delta), Lynx.var(:step)]},
+      requires: :offset_requires, ensures: :offset_length, proof: proof}
+    reports = Lynx.verify(beam, [law], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "offset-length"))
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    negative_proof = ~s|(cases-integer "first"
+      (cases-integer "delta" (cases-integer-bound "delta" "1"
+        (cases-integer "step" (cases-integer-bound "step" "0" #{body} (vacuous)) (vacuous))
+        (vacuous)) (vacuous)) (vacuous))|
+    negative = %{law | requires: :offset_negative_requires, proof: negative_proof}
+    negative_reports = Lynx.verify(beam, [negative], backend: :shen, cache: false,
+      debug_dir: Path.join(context.tmp_dir, "offset-negative-length"))
+    assert negative_reports != [] and Enum.all?(negative_reports, &(&1.status == :ok)),
+           inspect(negative_reports, pretty: true)
+
+    for {label, candidate} <- [
+          {"offset-wrong", %{law | name: {:offset_wrong, [Lynx.var(:first), Lynx.var(:delta), Lynx.var(:step)]}, ensures: :offset_wrong}},
+          {"offset-negative-wrong", %{negative | name: {:offset_wrong, [Lynx.var(:first), Lynx.var(:delta), Lynx.var(:step)]}, ensures: :offset_wrong}}
+        ] do
+      wrong_reports = Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+      assert Enum.any?(wrong_reports, &(&1.status == :error))
+    end
+
+    for {label, invalid_count} <- [
+          {"offset-zero-divisor", ~s|(ev-div (ev-add #{delta} #{s}) (ev-int "0"))|},
+          {"offset-reversed-divisor", ~s|(ev-div #{s} (ev-add #{delta} #{s}))|},
+          {"offset-noninteger-divisor", ~s|(ev-div (ev-add #{delta} #{s}) (ev-atom "bad"))|}
+        ] do
+      candidate = %{law | proof: String.replace(proof, count, invalid_count)}
+      invalid_reports = Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+      assert Enum.any?(invalid_reports, &(&1.status == :error))
+    end
+  end
+
+  @tag :tmp_dir
   test "unbounded nonunit sequence length through the OTP worker", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     n = ~s|(ev-var "n")|
@@ -739,7 +802,18 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                sequence_integer_requires/1, sequence_two_steps/1, sequence_two_steps_wrong/1,
                sequence_nonunit_length_requires/2, sequence_negative_length_requires/2,
                sequence_nonunit_length/2, sequence_nonunit_wrong/2,
-               sequence_big_integer/0]).
+               sequence_big_integer/0, offset_requires/3, offset_negative_requires/3,
+               offset_length/3, offset_wrong/3]).
+      offset_requires(First, Delta, Step) ->
+        is_integer(First) andalso is_integer(Delta) andalso Delta >= 0 andalso
+          is_integer(Step) andalso Step > 0.
+      offset_length(First, Delta, Step) ->
+        length(lists:seq(First, First + Delta, Step)) =:= (Delta + Step) div Step.
+      offset_negative_requires(First, Delta, Step) ->
+        is_integer(First) andalso is_integer(Delta) andalso Delta =< 0 andalso
+          is_integer(Step) andalso Step < 0.
+      offset_wrong(First, Delta, Step) ->
+        length(lists:seq(First, First + Delta, Step)) =:= (Delta + Step) div Step + 1.
       sequence_nonunit_length_requires(N, Step) ->
         is_integer(N) andalso N >= 1 andalso is_integer(Step) andalso Step > 1.
       sequence_negative_length_requires(N, Step) ->

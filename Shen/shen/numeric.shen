@@ -92,6 +92,8 @@
   Value [ev-add Base [ev-var [integer-negation Value]]] -> Base
   [ev-add Base Value] [ev-var [integer-negation Value]] -> Base
   [ev-var [integer-negation Value]] [ev-add Base Value] -> Base
+  Value [ev-add Other [ev-add [ev-var [integer-negation Value]] Tail]] ->
+    (sn.add-normal Other Tail)
   [ev-add A B] Right -> (sn.add-normal A (sn.add-normal B Right))
   [ev-int A] [ev-add Value [ev-int B]] ->
     (sn.add-normal Value [ev-int (sn.add-signed A B)])
@@ -208,6 +210,13 @@
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
   [ev-add [ev-int Offset] Value] Cut Context ->
     (sn.integer-expression-cut Value (sn.add-signed Cut (sn.negate Offset)) Context)
+  [ev-add Left Right] "0" Context -> below
+    where (or (and (= (sn.integer-expression-cut Left "1" Context) below)
+                   (= (sn.integer-expression-cut Right "0" Context) below))
+              (and (= (sn.integer-expression-cut Left "0" Context) below)
+                   (= (sn.integer-expression-cut Right "1" Context) below)))
+  [ev-add Left Right] "1" Context -> below
+    where (= (sn.integer-expression-cut [ev-add Left Right] "0" Context) below)
   [ev-add Left Right] Cut Context ->
     (sn.lower-bound-cut (sn.integer-lower-bound [ev-add Left Right] Context) Cut)
   _ _ _ -> unknown)
@@ -415,6 +424,30 @@
   Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
+  Op [[ev-add Base Left] [ev-add Base Right]] Context ->
+    (sn.numeric-order-result Op [ev-add Base Left] [ev-add Base Right] lt)
+    where (and (element? Op ["<" "=<" ">" ">="])
+      (and (= (sr.integer-status Base Context) yes)
+        (and (= (sr.integer-status Left Context) yes)
+          (and (= (sr.integer-status Right Context) yes)
+            (and (= (sn.integer-expression-cut Left "0" Context) below)
+                 (= (sn.integer-expression-cut Right "0" Context) at-least))))))
+  Op [[ev-add Base Left] [ev-add Base Right]] Context ->
+    (sn.numeric-order-result Op [ev-add Base Left] [ev-add Base Right] gt)
+    where (and (element? Op ["<" "=<" ">" ">="])
+      (and (= (sr.integer-status Base Context) yes)
+        (and (= (sr.integer-status Left Context) yes)
+          (and (= (sr.integer-status Right Context) yes)
+            (and (= (sn.integer-expression-cut Left "0" Context) at-least)
+                 (= (sn.integer-expression-cut Right "0" Context) below))))))
+  Op [[ev-add Base Left] [ev-add Base Right]] Context ->
+    (sn.numeric-order-result Op [ev-add Base Left] [ev-add Base Right] gt)
+    where (and (element? Op ["<" "=<" ">" ">="])
+      (and (= (sr.integer-status Base Context) yes)
+        (and (= (sr.integer-status Left Context) yes)
+          (and (= (sr.integer-status Right Context) yes)
+            (and (= (sn.integer-expression-cut Left "1" Context) at-least)
+                 (= (sn.integer-expression-cut Right "1" Context) below))))))
   Op [Left Right] Context ->
     (sn.numeric-order-result Op Left Right (st.order-in-context Left Right false Context))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])

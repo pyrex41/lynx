@@ -58,6 +58,25 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.assertEqual(self.expr(f'(sn.builtin "{op}" [{variable} {zero}] [])').strip(),
                              "[error error [ev-atom badarith]]")
 
+    def test_common_integer_prefix_and_nested_cancellation(self):
+        base, delta, step = '[ev-var "a"]', '[ev-var "d"]', '[ev-var "s"]'
+        minus_base = f'[ev-var [integer-negation {base}]]'
+        minus_step = f'[ev-var [integer-negation {step}]]'
+        left, right = f'[ev-add {base} {minus_step}]', f'[ev-add {base} {delta}]'
+        pos = '[["a" integer] ["d" integer] ["s" integer] [integer-bound "d" "0" at-least] [integer-bound "s" "1" at-least]]'
+        neg = '[["a" integer] ["d" integer] ["s" integer] [integer-bound "d" "1" below] [integer-bound "s" "0" below]]'
+        for op, context in (("=<", pos), (">=", neg)):
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{left} {right}] {context})').strip(),
+                             "[ok [ev-atom true]]")
+        for op, context in ((">", pos), ("<", neg)):
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{left} {right}] {context})').strip(),
+                             "[ok [ev-atom false]]")
+        untyped = '[["d" integer] ["s" integer] [integer-bound "d" "0" at-least] [integer-bound "s" "1" at-least]]'
+        self.assertNotIn("[ok [ev-atom true]]", self.expr(f'(sn.builtin "=<" [{left} {right}] {untyped})'))
+        expression = f'[ev-add {delta} [ev-add {minus_base} {step}]]'
+        self.assertEqual(self.expr(f'(sn.add-normal {base} {expression})').strip(),
+                         "[ev-add [ev-var d] [ev-var s]]")
+
     def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
         positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'

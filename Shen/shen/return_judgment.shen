@@ -341,8 +341,10 @@
         (and (sj.valid-value-in-scope? Size Refinements)
           (and (sj.derive-scoped Files Allowed Refinements Context Facts
                  [returns "Erlang.erlang" "length" [[ev-var Name]] Size] Proof)
-               (sj.derive-scoped Files Allowed [[list-length Name Size] | Refinements]
-                 Context Facts Goal Next)))))
+               (let Length (sj.normalize-value Size Refinements)
+                 (and (not (sj.occurs? invalid-integer-expression Length))
+                   (sj.derive-scoped Files Allowed [[list-length Name Length] | Refinements]
+                     Context Facts Goal Next)))))))
   \\ A successful Erlang length of a cons proves its tail is proper and has
   \\ exactly one fewer element. The premise is itself checked, not supplied by
   \\ the certificate as an unchecked runtime assumption.
@@ -572,6 +574,14 @@
   _ _ _ -> false)
 
 (define sj.valid-value-in-scope?
+  [ev-div Dividend Divisor] Refinements ->
+    (and (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
+      (and (sj.valid-value-in-scope? Dividend Refinements)
+           (sj.valid-value-in-scope? Divisor Refinements)))
+  [ev-var [integer-tdiv Dividend Divisor]] Refinements ->
+    (and (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
+      (and (sj.valid-value-in-scope? Dividend Refinements)
+           (sj.valid-value-in-scope? Divisor Refinements)))
   [ev-var [integer-negation Value]] Refinements ->
     (and (sj.integer-witness? Value Refinements) (sj.valid-value-in-scope? Value Refinements))
   [ev-var [integer-product Left Right]] Refinements ->
@@ -592,6 +602,10 @@
 
 \\ Arithmetic normalization applies only to established integer expressions.
 (define sj.normalize-value
+  [ev-div Dividend Divisor] Refinements ->
+    (sj.normalized-numeric
+      (sn.numeric "div" [(sj.normalize-value Dividend Refinements)
+                          (sj.normalize-value Divisor Refinements)] Refinements))
   \\ These are certificate expressions, not new Erlang values.  Use exactly the
   \\ runtime numeric semantics (including arbitrary-precision integers and
   \\ conservative, order-sensitive symbolic products); no algebraic equality
@@ -751,6 +765,13 @@
   _ -> false)
 
 (define sj.integer-witness?
+  [ev-var [integer-tdiv Dividend Divisor]] Refinements ->
+    (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
+  [ev-div Dividend Divisor] Refinements ->
+    (and (sj.integer-witness? Dividend Refinements)
+      (and (sj.integer-witness? Divisor Refinements)
+        (or (= (sn.integer-expression-cut (sj.normalize-value Divisor Refinements) "1" Refinements) at-least)
+            (= (sn.integer-expression-cut (sj.normalize-value Divisor Refinements) "0" Refinements) below))))
   [ev-int Digits] _ ->
     (and (string? Digits)
       (and (sr.decimal? Digits) (= Digits (sr.canonical-int Digits))))
@@ -766,6 +787,10 @@
   _ _ -> false)
 
 (define sj.nonnegative-integer-witness?
+  [ev-div Dividend Divisor] Refinements ->
+    (and (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
+         (= (sn.integer-expression-cut
+              (sj.normalize-value [ev-div Dividend Divisor] Refinements) "0" Refinements) at-least))
   [ev-int Digits] _ ->
     (and (string? Digits)
       (and (sr.decimal? Digits)

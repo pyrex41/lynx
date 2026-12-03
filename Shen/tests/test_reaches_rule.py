@@ -84,6 +84,27 @@ class ReachesRuleTests(unittest.TestCase):
         clause["body"]["values"][0]["value"] = "false"
         self.assertFalse(self.check(p, t, proof="(single-root-all-runs)"))
 
+    def test_literal_premise_and_vacuity_are_distinct(self):
+        p, t = request(), trace()
+        law = p["files"][1]["contents"][0]
+        guard = {
+            "kind": "def", "span": [], "name": "premise", "params": [], "purity": "pure",
+            "body": {"kind": "return", "span": [], "values": [
+                {"kind": "atom", "span": [], "value": "true"},
+            ]},
+        }
+        p["files"][0]["contents"].append(guard)
+        law["requires"] = {"name": "premise", "purity": "pure"}
+        self.assertTrue(self.check(p, t))
+        self.assertFalse(self.check(p, t, proof="(closed-root-vacuous)"))
+
+        guard["body"]["values"][0]["value"] = "false"
+        self.assertFalse(self.check(p, t))
+        self.assertTrue(self.check(p, t, proof="(closed-root-vacuous)"))
+
+        guard["body"]["values"][0] = {"kind": "var", "span": [], "name": 9}
+        self.assertFalse(self.check(p, t, proof="(closed-root-vacuous)"))
+
     def test_valid_and_rejects_trace_mutations(self):
         p, t = request(), trace()
         self.assertTrue(self.check(p, t))

@@ -30,6 +30,34 @@
     (sk.require (sk.root-all-runs? Code) "the closed root does not return true in every run")
   _ _ _ -> (simple-error "invalid closed single-root certificate"))
 
+(define sk.root-law-guard
+  missing _ [_] -> unguarded
+  Helper Definition [Definition Guard] -> (sk.root-guard-value Helper Definition Guard)
+  Helper Definition [Guard Definition] -> (sk.root-guard-value Helper Definition Guard)
+  _ _ _ -> unsupported)
+
+(define sk.root-guard-value
+  Helper Root Definition ->
+    (let Fields (sk.fields! Helper ["name" "purity"])
+         Name (sr.get Helper "name")
+         HelperOK (sk.require (and (sk.name? Name)
+                                   (and (not (= Name (sd.get Root "name")))
+                                        (= (sr.get Helper "purity") "pure")))
+                              "closed root requires a pure premise")
+      (if (and (sd.tag? Definition "def" ["name" "params" "purity" "body"])
+               (and (= (sd.get Definition "name") Name)
+                    (and (= (sd.get Definition "purity") "pure")
+                         (sd.empty? (sd.get Definition "params")))))
+        (sd.ret-atom (sd.get Definition "body"))
+        unsupported)))
+
+(define sk.root-guarded-proof
+  _ [closed-root-vacuous] _ [found Atom] ->
+    (sk.require (not (= Atom "true")) "closed root premise is true")
+  Field Proof Code [found "true"] -> (sk.root-law-proof Field Proof Code)
+  Field Proof Code unguarded -> (sk.root-law-proof Field Proof Code)
+  _ _ _ _ -> (simple-error "closed root premise is false or unsupported"))
+
 (define sk.reaches-namespace?
   ["E" "r" "l" "a" "n" "g" "." _ | _] -> true
   ["E" "l" "i" "x" "i" "r" "." _ | _] -> true
@@ -76,11 +104,9 @@
                            "invalid reachability law metadata")
          Definitions (sr.array (sr.get Source "contents"))
          Laws (sr.array (sr.get LawFile "contents"))
-         Counts (sk.require (and (= (length Definitions) 1) (= (length Laws) 1))
-                            "reachability requires one definition and one theorem")
-         Definition (hd Definitions)
+         Counts (sk.require (= (length Laws) 1) "closed root requires one theorem")
          Law (hd Laws)
-         Fields (sk.fields! Law ["kind" "name" "params" Field "proof" "span"])
+         Fields (sk.fields! Law ["kind" "name" "params" "requires" Field "proof" "span"])
          Kind (sk.require (= (sr.get Law "kind") "theorem") "expected reachability theorem")
          Name (sr.get Law "name")
          NameOK (sk.require (sk.name? Name) "invalid theorem name")
@@ -93,14 +119,21 @@
          HelperOK (sk.require (and (sk.name? HelperName)
                                    (= (sr.get Helper "purity") "concurrent"))
                               "invalid reachability helper")
+         Definition (sk.root-definition Definitions HelperName)
          Decoded (sd.definition Definition HelperName)
-      (sk.root-law-result Field Certificates [LawModule Name 0] Decoded))
+         Guard (sk.root-law-guard (sr.get-or Law "requires" missing) Definition Definitions)
+      (sk.root-law-result Field Certificates [LawModule Name 0] Decoded Guard))
    _ _ _ -> (simple-error "reachability requires exactly two files"))
 
+(define sk.root-definition
+  [] _ -> missing
+  [Definition | More] Name ->
+    (if (= (sd.get Definition "name") Name) Definition (sk.root-definition More Name)))
+
 (define sk.root-law-result
-  Field [[Module Name 0 Proof]] [Module Name 0] [ok Code] ->
-    (let Checked (sk.root-law-proof Field Proof Code) [verified [[Module Name 0]]])
-  _ _ _ _ -> (simple-error "invalid reachability certificate key or source"))
+  Field [[Module Name 0 Proof]] [Module Name 0] [ok Code] Guard ->
+    (let Checked (sk.root-guarded-proof Field Proof Code Guard) [verified [[Module Name 0]]])
+  _ _ _ _ _ -> (simple-error "invalid reachability certificate key or source"))
 
 (define sk.closed-root-law
   Field Request Certificates ->

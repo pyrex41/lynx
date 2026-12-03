@@ -258,6 +258,11 @@ shape supports `(single-root-all-runs)` for `expects:` when the sent atom
 matches the receive pattern and the result is atom `true`. Other concurrent
 programs remain outside these rules.
 
+A closed law may name a pure zero-argument `requires:` helper in the same
+module that returns a literal atom. The witness and all-runs certificates
+require that atom to be `true`. Use `(closed-root-vacuous)` when it is another
+atom.
+
 ## Validation
 
 The original milestone's reports remain under `Shen/evidence/`. The current

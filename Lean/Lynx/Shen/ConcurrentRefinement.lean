@@ -553,6 +553,41 @@ public theorem self_exit_queued (queue mailbox : List ConcurrentMachine.Value) (
   simp [State.send, State.enqueue, State.process, State.record, State.set,
     insertRecord, Kernel.insertSorted_eq, insertSorted, Kernel.append_eq, state, record]
 
+/-- While a synchronous self-exit waits, neither the continuation nor a choice
+can run. Once its signal reaches the head, a nontrapping process ends rather
+than resuming that continuation. Earlier queued signals may still be handled. -/
+public theorem self_exit_waiting_fatal (state : State) (id : Lynx.PID)
+    (reason : Lynx.Term) (rest : List Entry)
+    (computation : Lynx.Result Lynx.Term)
+    (finish : Except Lynx.Exception Lynx.Term → Option (Except Lynx.Exception Lynx.Term))
+    (next : Lynx.Term → Lynx.Result Lynx.Term)
+    (queued : (state.process id).queue = ⟨id, .exit reason false true⟩ :: rest)
+    (nontrapping : ((state.set id { state.process id with queue := rest }).process id).trapExit = false) :
+    let task : Lynx.Concurrent.Task Lynx.Term := ⟨computation, finish, some (.exit, next)⟩
+    let popped := state.set id { state.process id with queue := rest }
+    let exitReason := if isKill reason then .atom "killed" else reason
+    task.own state id = [] ∧ task.choices state id = [] ∧
+      task.handle state id =
+        [Task.ended finish (.handle id ⟨id, .exit reason false true⟩)
+          popped id exitReason (.error (.exit exitReason))] := by
+  simp [Task.own, Task.choices, Task.handle, queued, State.handle, State.exitSignal, nontrapping]
+
+/-- An older message can be handled while the exit is pending, but it does not
+resume the blocked continuation. This rules out skipping the signal queue when
+reasoning about synchronous self-exit. -/
+public theorem self_exit_waiting_older_message (state : State) (id source : Lynx.PID)
+    (message : Lynx.Term) (rest : List Entry)
+    (computation : Lynx.Result Lynx.Term)
+    (finish : Except Lynx.Exception Lynx.Term → Option (Except Lynx.Exception Lynx.Term))
+    (next : Lynx.Term → Lynx.Result Lynx.Term)
+    (queued : (state.process id).queue = ⟨source, .message message⟩ :: rest) :
+    let task : Lynx.Concurrent.Task Lynx.Term := ⟨computation, finish, some (.exit, next)⟩
+    task.handle state id =
+      [{ event := .handle id ⟨source, .message message⟩
+         state := (state.set id { state.process id with queue := rest }).append id message
+         tasks := [(id, task)] }] := by
+  simp [Task.handle, queued, State.handle]
+
 private theorem send_to_inactive_of_fallback (state : State) (source target : Lynx.PID)
     (signal : Signal) (unparked : (state.process source).parked = none)
     (inactive : state.alive target = false) (fallback : state.fallback source target signal = state) :

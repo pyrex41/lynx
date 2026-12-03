@@ -384,9 +384,10 @@ certificates cover specific closed programs. General process races, positive
 timer semantics, and an end-to-end proof linking the shipped checker to the
 runtime model remain open. The generated two-worker example has a Lean
 all-schedules proof and a separate Shen schedule audit; the Shen checker
-does not yet admit that law. The synchronous self-exit audits cover the
-captured request shape and individual scheduler obligations; they do not
-establish complete JSON-to-runtime correspondence or admit the original law.
+does not yet admit that law. The synchronous self-exit audits recognize a
+fresh translation of the original single law and prove the modeled all-runs
+result. The generated Shen probe selects a candidate; complete
+JSON-to-runtime correspondence and production admission remain open.
 On OTP 29, the original shuffle laws translate
 with their large literals intact; the parameterized shuffle laws still
 need certificates for their dispatcher-dependent return judgments.

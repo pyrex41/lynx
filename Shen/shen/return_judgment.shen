@@ -357,7 +357,7 @@
     (and (sj.return? Fact)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts Fact Proof)
            (sj.derive-scoped Files Allowed Refinements Context
-             [Fact (sj.normalize-fact Fact Refinements) | Facts] Goal Body)))
+             (sj.add-normalized-fact Fact Refinements Facts) Goal Body)))
   Files Allowed Refinements Context Facts Goal [member-cases Callback Proofs] ->
     (sj.member-cases Files Allowed Refinements Context Facts Goal Callback Proofs)
   Files _ _ Context Facts [returns Module Name [Tail] [ev-atom "true"]]
@@ -514,6 +514,13 @@
   \\ substitution; it does not introduce an unproved return fact.
   [returns Module Name Args Value] Refinements ->
     [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)])
+
+(define sj.add-normalized-fact
+  Fact Refinements Facts ->
+    (let Normalized (sj.normalize-fact Fact Refinements)
+      (if (or (= Fact Normalized) (sj.occurs? invalid-integer-expression Normalized))
+        [Fact | Facts]
+        [Fact Normalized | Facts])))
 
 (define sj.normalize-summand
   [ev-var Name] Refinements ->

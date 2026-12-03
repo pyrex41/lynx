@@ -42,7 +42,7 @@ files =
 reports = Lynx.Shen.verify!(Path.expand("Shen"), files,
   cache: false, debug_dir: "tmp/zip-unzip-explicit-dependency")
 
-if Enum.all?(reports, &(&1.status == :ok)) do
+if reports != [] and Enum.all?(reports, &(&1.status == :ok)) do
   IO.puts("Verified original zip_unzip/1 with explicit proof dependency proper_list/1")
 else
   IO.inspect(reports, label: "Verification failed")

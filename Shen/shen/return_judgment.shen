@@ -498,6 +498,17 @@
                      [(sj.substitute Name [ev-var Tail] Body) | Context] Facts
                      (sj.substitute Name [ev-cons [ev-var Head] [ev-var Tail]] Body) Cons)
                    (sj.derive-scoped Files Allowed [[Name nonlist] | Refinements] Context Facts Body Other))))))))
+  Files Allowed Refinements Context Facts [forall Name Body]
+    [induct-binary Tail Empty Step Other] ->
+    (and (sj.name? Tail)
+      (and (not (sj.occurs? Name [Allowed Refinements Context Facts]))
+        (and (not (sj.occurs? Tail [Allowed Refinements Context Facts [forall Name Body]]))
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 (sj.substitute Name [ev-bitstring [] "0"] Body) Empty)
+            (and (sj.induct-binary-byte Files Allowed [[Tail binary] | Refinements]
+                   [(sj.substitute Name [ev-var Tail] Body) | Context] Facts Name Body Tail Step 0)
+                 (sj.derive-scoped Files Allowed [[Name nonbinary] | Refinements]
+                   Context Facts Body Other))))))
   Files Allowed Refinements Context Facts Goal [with-integer Name Proof Next] ->
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed Refinements Context Facts
@@ -882,6 +893,18 @@
       (and (sj.derive-scoped Files [validated-calls] [] [] []
              (sj.substitute Variable [ev-int (sn.small-decimal N)] Goal) [evaluate-known])
            (sj.enumerate-byte Files Variable Goal (+ N 1)))))
+
+\\ Each step uses the same proof program on all 256 one-byte extensions.
+\\ Its only induction hypothesis is for the proper binary suffix.
+(define sj.induct-binary-byte
+  _ _ _ _ _ _ _ _ _ 256 -> true
+  Files Allowed Refinements Context Facts Name Body Tail Proof Byte ->
+    (let Input [ev-var [byte-prefix [(sn.small-decimal Byte)] [ev-var Tail]]]
+      (and (sj.capture-free? Name Input Body)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+               (sj.substitute Name Input Body) Proof)
+             (sj.induct-binary-byte Files Allowed Refinements Context Facts
+               Name Body Tail Proof (+ Byte 1))))))
 (define sj.pair-evaluate
   [ok Value] Files Module Call Args Expected Name EvalContext Facts ->
     (let NormalArgs (sj.normalize-values (sj.substitute Name Value Args) EvalContext)
@@ -1187,6 +1210,10 @@
   _ -> false)
 
 (define sj.valid-value-in-scope?
+  [ev-var [byte-prefix [Byte | Bytes] Tail]] Refinements ->
+    (and (sj.literal-bytes? [Byte | Bytes])
+      (and (sj.valid-value-in-scope? Tail Refinements)
+           (= (sr.bitstring-status Tail Refinements true) yes)))
   [ev-div Dividend Divisor] Refinements ->
     (and (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
       (and (sj.valid-value-in-scope? Dividend Refinements)

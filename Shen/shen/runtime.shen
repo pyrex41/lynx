@@ -769,6 +769,7 @@
     (if (= (sr.shape Value) unknown) unknown no))
 (define sr.refined-bitstring-status
   binary _ -> yes
+  nonbinary true -> no
   unaligned-bitstring true -> no
   unaligned-bitstring false -> yes
   nonbitstring _ -> no

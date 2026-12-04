@@ -78,6 +78,24 @@ class ReturnJudgmentTests(unittest.TestCase):
                 'true',
             )
 
+    def test_binary_induction_checks_empty_step_and_nonbinary_cases(self):
+        goal = ('[forall "input" [returns "Erlang.erlang" "is_boolean" '
+                '[[ev-var "input"]] [ev-atom "false"]]]')
+        # Restrict the conclusion to binary inputs; boolean atoms still
+        # inhabit the nonbinary case.
+        guard = '[returns "Erlang.erlang" "is_binary" [[ev-var "input"]] [ev-atom "true"]]'
+        result = ('[returns "Erlang.erlang" "is_bitstring" '
+                  '[[ev-var "input"]] [ev-atom "true"]]')
+        guarded = f'[forall "input" [implies {guard} {result}]]'
+        proof = '[induct-binary "tail" [intro [evaluate]] [intro [evaluate]] [vacuous]]'
+        for statement, certificate, expected in (
+            (guarded, proof, 'true'),
+            (goal, proof, 'false'),
+            (guarded, proof.replace('"tail"', '"input"'), 'false'),
+            (guarded, proof.replace('[vacuous]', '[intro [evaluate]]'), 'false'),
+        ):
+            self.check(f'(sj.check [] [validated-calls] {statement} {certificate})', expected)
+
     def test_exact_pair_replacement_is_structural(self):
         self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
                    ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'

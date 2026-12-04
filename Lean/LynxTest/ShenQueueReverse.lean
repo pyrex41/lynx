@@ -58,11 +58,59 @@ theorem reverseEmptyLength (xs reversed : Term)
   change Erlang.erlang.«length/1» (encode items.reverse) = _
   rw [lengthEncode, lengthEncode, List.length_reverse]
 
+private theorem appendEncode (xs ys : List Term) :
+    Erlang.erlang.«++/2» (encode xs) (encode ys) = .ok (encode (xs ++ ys)) := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    change Erlang.erlang.«++/2» (.cons x (encode xs)) (encode ys) = _
+    rw [Erlang.erlang.«++/2», ih]
+    rfl
+
+theorem reverseAppendOrder (left right whole revPrefix revSuffix revWhole : Term)
+    (pre : Erlang.lists.«reverse/2» left .nil = .ok revPrefix)
+    (suf : Erlang.lists.«reverse/2» right .nil = .ok revSuffix)
+    (all : Erlang.lists.«reverse/2» whole .nil = .ok revWhole)
+    (joined : Erlang.erlang.«++/2» left right = .ok whole) :
+    Erlang.erlang.«++/2» revSuffix revPrefix = .ok revWhole := by
+  obtain ⟨p, rfl⟩ := successfulList _ _ _ pre
+  obtain ⟨s, rfl⟩ := successfulList _ _ _ suf
+  rw [appendEncode] at joined
+  cases joined
+  rw [reverseEncode] at pre suf all
+  cases pre
+  cases suf
+  cases all
+  change Erlang.erlang.«++/2» (encode s.reverse) (encode p.reverse) =
+    .ok (encode (p ++ s).reverse)
+  rw [appendEncode, List.reverse_append]
+
+theorem reverseWithTail (xs reversed head result : Term)
+    (reversal : Erlang.lists.«reverse/2» xs .nil = .ok reversed)
+    (withTail : Erlang.lists.«reverse/2» xs (.cons head .nil) = .ok result) :
+    Erlang.erlang.«++/2» reversed (.cons head .nil) = .ok result := by
+  obtain ⟨items, rfl⟩ := successfulList _ _ _ reversal
+  rw [reverseEncode] at reversal withTail
+  cases reversal
+  cases withTail
+  change Erlang.erlang.«++/2» (encode items.reverse) (encode [head]) =
+    .ok (items.reverse.foldr Term.cons (.cons head .nil))
+  rw [appendEncode, encode, List.foldr_append]
+  rfl
+
 theorem frontInteriorIndices (index frontLength : Int)
     (positive : 1 ≤ index) (interior : index < frontLength) :
     let moved := index - 1
     let spare := frontLength - index
     0 ≤ moved ∧ 1 ≤ spare ∧ frontLength = moved + spare + 1 := by
+  omega
+
+theorem rearInteriorIndices (index frontLength rearLength : Int)
+    (afterFront : frontLength < index) (beforeEnd : index < frontLength + rearLength) :
+    let moved := rearLength - (index - frontLength) - 1
+    let remaining := index - frontLength
+    0 ≤ moved ∧ 1 ≤ remaining ∧ rearLength = moved + remaining + 1 ∧
+      remaining + frontLength = index := by
   omega
 
 run_cmd do

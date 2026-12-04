@@ -23,6 +23,21 @@ using reversal and append, verifies the actual `queue:split/2` return,
 and rejects an off-by-one index. A swapped append is not a false control
 for this branch because the right result is empty.
 
+For the rear-interior branch, the checked caller uses the exact
+`split_r1_to_f2/5` argument order: its fourth argument keeps the first
+rear cell as the new right rear. The certificate checks the public split
+and ordered claim from the worker and list witnesses, and rejects
+swapping the two results. Lean audits the reversal/append identities
+and the rear-interior index decomposition. The caller still assumes
+the append witnesses that connect the reversed segments to the original
+order.
+
+The front/rear boundary checks all inline partitions with a one- or
+two-cell front and a zero-, one-, or two-cell rear, using arbitrary
+symbolic elements. The swapped result is rejected for each nonempty
+rear. The branches that call `lists:split/2` on longer lists still need
+an unbounded partition proof.
+
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,
 the worker returns, with arbitrary rear and accumulators. Its induction

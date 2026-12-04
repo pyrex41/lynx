@@ -438,3 +438,85 @@ class QueueOrderedToList(unittest.TestCase):
         wrong_end = end_goal.replace(terminal_index, f'[ev-add {terminal_index} {one}]')
         wrong_ending = impl(end_requirement, impl(end_front_size, impl(len_rear, wrong_end)))
         self.check(f'(sj.check-context {fs} [validated-calls] {end_refs} [] {wrong_ending} {ending_proof})', 'false')
+
+        # After removing the first rear cell, the worker splits the tail as
+        # prefix ++ suffix. Its right queue keeps that cell in the rear.
+        before, after = v("before"), v("after")
+        rev_before, rev_after, rev_tail = map(v, ("rev_before", "rev_after", "rev_tail"))
+        full_rear = cons(head, source)
+        rear_queue = queue(full_rear, v("front"))
+        rear_index = f'[ev-add {v("ns")} {v("nf")}]'
+        rear_left = queue(after, v("front"))
+        rear_right = queue(cons(head, nil), v("right_front"))
+        rear_pair = queue(rear_left, rear_right)
+        rear_worker = (f'[returns "Erlang.queue" "split_r1_to_f2" '
+                       f'[{n} {source} {v("front")} {cons(head, nil)} {nil}] {rear_pair}]')
+        rear_split = f'[returns "Erlang.queue" "split" [{rear_index} {rear_queue}] {rear_pair}]'
+        rear_claim = goal.replace(index, rear_index).replace(original, rear_queue)
+        rear_total = length(full_rear, f'[ev-add [ev-add {n} {v("ns")}] {one}]')
+        after_length = length(after, v("ns"))
+        tail_append = append(rev_after, rev_before, rev_tail)
+        reverse_full = reverse(source, cons(head, nil), v("rear_reversed"))
+        right_items = v("right_items")
+        reverse_prefix = reverse(before, nil, v("right_front"))
+        reverse_onto_head = reverse(before, cons(head, nil), right_items)
+        right_append = append(v("right_front"), cons(head, nil), right_items)
+        rear_order = append(v("left_items"), right_items, v("all_items"))
+        front_length_fact = length(v("front"), v("nf"))
+        left_append = append(v("front"), rev_after, v("left_items"))
+        all_append = append(v("front"), v("rear_reversed"), v("all_items"))
+        segment = append(before, after, source)
+        pre, suf, whole_rev = reverse(before, nil, rev_before), reverse(after, nil, rev_after), reverse(source, nil, rev_tail)
+        # Start with the exact symbolic native calls and their decomposition
+        # witnesses. The induction discharging them is separate.
+        rr_body = (
+            f'[with-list-length "source" [ev-add {n} {v("ns")}] '
+            f'[length-cons-tail {head} [normalize-return [hypothesis]]] '
+            f'[with-list-length "front" {v("nf")} [hypothesis] '
+            f'[with-list-length "after" {v("ns")} [hypothesis] '
+            f'[with-list-length "right_front" {n} [hypothesis] '
+            f'[with-append-length {before} {after} "source" {n} {v("ns")} '
+            f'[hypothesis] [hypothesis] [hypothesis] '
+            f'[with-fact {rear_split} [with-fact {rear_worker} [hypothesis] [evaluate-known]] '
+            f'[with-fact {reverse_full} [hypothesis] '
+            f'[with-fact {tail_append} [reverse-append-order {before} {after} {source} '
+            '[hypothesis] [hypothesis] [hypothesis] [hypothesis]] '
+            f'[with-fact {suf} [hypothesis] '
+            f'[with-fact {left_append} [hypothesis] '
+            f'[with-fact {all_append} [hypothesis] '
+            f'[with-fact {right_append} [reverse-single-tail {before} [hypothesis] [hypothesis]] '
+            f'[with-fact {rear_order} [hypothesis] [evaluate-known]]]]]]]]]]]]]]'
+        )
+        rr_goal = rear_claim
+        for premise in reversed([front_length_fact, rear_total, after_length, length(v("right_front"), n),
+                                 length(before, n), segment, rear_worker, reverse_full, pre, suf, whole_rev,
+                                 left_append, all_append, reverse_prefix, reverse_onto_head, rear_order]):
+            rr_goal = impl(premise, rr_goal)
+            rr_body = f'[intro {rr_body}]'
+        rr_refs = ('[["front" bound] ["first" bound] ["source" bound] ["before" bound] ["after" bound]'
+                   ' ["rev_before" bound] ["rev_after" bound] ["rev_tail" bound] ["right_front" bound]'
+                   ' ["rear_reversed" bound] ["left_items" bound] ["all_items" bound] ["right_items" bound]'
+                   ' ["n" integer] ["ns" integer] ["nf" integer]'
+                   ' [integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]'
+                   ' [integer-bound "nf" "0" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {rr_refs} [] {rr_goal} {rr_body})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {rr_refs} [] {rr_goal} {rr_body})', 'false')
+
+        # The inline f2r/r2f clauses for up to two cells do not need the
+        # remaining unbounded lists:split/2 decomposition.
+        for front_count in (1, 2):
+            for rear_count in (0, 1, 2):
+                def cells(label, count):
+                    result = nil
+                    for cell in reversed(range(count)):
+                        result = cons(v(f"{label}{cell}"), result)
+                    return result
+
+                boundary = goal.replace(index, f'[ev-int "{front_count}"]').replace(
+                    original, queue(cells("r", rear_count), cells("f", front_count)))
+                refs = '[["r0" bound] ["r1" bound] ["f0" bound] ["f1" bound]]'
+                with self.subTest(front_count=front_count, rear_count=rear_count):
+                    self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {boundary} '
+                               '[evaluate-known])', 'true')
+                    self.check(f'(sj.check-context {mutated} [validated-calls] {refs} [] {boundary} '
+                               '[evaluate-known])', 'false' if rear_count else 'true')

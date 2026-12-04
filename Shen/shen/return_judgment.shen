@@ -559,6 +559,26 @@
                      Context Facts Goal Next)))))))
   \\ Reversal with an empty accumulator preserves length and is involutive.
   Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "++" [Reversed [ev-cons Head [ev-nil]]] Result]
+    [reverse-single-tail Original EmptyProof TailProof] ->
+    (and (sj.valid-values-in-scope? [Original Reversed Head Result] Refinements)
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.lists" "reverse" [Original [ev-nil]] Reversed] EmptyProof)
+           (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.lists" "reverse" [Original [ev-cons Head [ev-nil]]] Result] TailProof)))
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "++" [ReversedSuffix ReversedPrefix] ReversedWhole]
+    [reverse-append-order Prefix Suffix Whole Joined Pre Suf All] ->
+    (and (sj.valid-values-in-scope? [Prefix Suffix Whole ReversedSuffix ReversedPrefix ReversedWhole] Refinements)
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "++" [Prefix Suffix] Whole] Joined)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+               [returns "Erlang.lists" "reverse" [Prefix [ev-nil]] ReversedPrefix] Pre)
+          (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [returns "Erlang.lists" "reverse" [Suffix [ev-nil]] ReversedSuffix] Suf)
+               (sj.derive-scoped Files Allowed Refinements Context Facts
+                 [returns "Erlang.lists" "reverse" [Whole [ev-nil]] ReversedWhole] All)))))
+  Files Allowed Refinements Context Facts
     [returns "Erlang.lists" "reverse" [Reversed [ev-nil]] Original]
     [reverse-empty-involution Proof] ->
     (and (sj.valid-values-in-scope? [Original Reversed] Refinements)

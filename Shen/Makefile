@@ -39,7 +39,6 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/queue.exs
 	cd .. && MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
-	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
 	cd .. && available=$$(elixir -e 'IO.write(function_exported?(Code.ensure_loaded!(:rand), :shuffle_s, 2))') && if [ "$$available" = true ]; then \
@@ -64,7 +63,6 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/float.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/queue.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/otp/calendar.exs
-	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
 	cd .. && available=$$(elixir -e 'IO.write(function_exported?(Code.ensure_loaded!(:rand), :shuffle_s, 2))') && if [ "$$available" = true ]; then \

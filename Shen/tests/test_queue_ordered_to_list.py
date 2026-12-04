@@ -250,21 +250,34 @@ class QueueOrderedToList(unittest.TestCase):
                 projection = f'[and-left {rest_claim} {projection}]'
             projections[fact] = projection
             derived_caller = f'[apply {fact} [intro {derived_caller}] {projection}]'
-        app_total = all_("xs", all_("tail_arg", '[forall-integer "size" ' + impl(
-            length(v("xs"), v("size")), ex("out", append(v("xs"), v("tail_arg"), v("out")))) + ']'))
-        def app_intro(body):
-            return f'[forall-intro "acc" [forall-integer-intro "m" [intro {body}]]]'
-        tail_app = ex("out", append(t, v("acc"), v("out")))
-        tail_length = length(t, prev)
-        tail_app_proof = (f'[apply {tail_length} [forall-elim-many '
-                          f'{all_("tail_arg", f"[forall-integer \"size\" {impl(length(t, v('size')), ex('out', append(t, v('tail_arg'), v('out'))))}]")} '
-                          f'[{v("acc")} {prev}] [hypothesis]] '
+        def list_call_total(call, *, reverse_mode=False):
+            def quantified(xs):
+                result = ex("out", call(xs, v("tail_arg"), v("out")))
+                body = impl(length(xs, v("size")), result)
+                return all_("tail_arg", f'[forall-integer "size" {body}]')
+
+            def intro(body):
+                return f'[forall-intro "acc" [forall-integer-intro "m" [intro {body}]]]'
+
+            acc = v("acc")
+            tail_out = v("tail_out")
+            recursive_acc = cons(h, acc) if reverse_mode else acc
+            output = tail_out if reverse_mode else cons(h, tail_out)
+            recursive_goal = ex("out", call(t, recursive_acc, v("out")))
+            tail_length = length(t, prev)
+            specialize = (f'[forall-elim-many {quantified(t)} '
+                          f'[{recursive_acc} {prev}] [hypothesis]]')
+            tail_proof = (f'[apply {tail_length} {specialize} '
                           f'[length-cons-tail {h} [normalize-return [hypothesis]]]]')
-        app_step = (f'[exists-elim {tail_app} "tail_out" {tail_app_proof} '
-                    f'[exists-intro {cons(h, v("tail_out"))} '
-                    f'[with-fact {append(t, v("acc"), v("tail_out"))} [hypothesis] [evaluate-known]]]]')
-        app_proof = (f'[induct-list "h" "t" {app_intro(f"[exists-intro {v('acc')} [evaluate-known]]")} '
-                     f'{app_intro(app_step)} {app_intro(f"[length-nonlist-contradiction \"xs\" {size} [hypothesis]]")}]')
+            step = (f'[exists-elim {recursive_goal} "tail_out" {tail_proof} '
+                    f'[exists-intro {output} [with-fact {call(t, recursive_acc, tail_out)} '
+                    '[hypothesis] [evaluate-known]]]]')
+            base = intro(f'[exists-intro {acc} [evaluate-known]]')
+            other = intro(f'[length-nonlist-contradiction "xs" {size} [hypothesis]]')
+            return all_("xs", quantified(v("xs"))), f'[induct-list "h" "t" {base} {intro(step)} {other}]'
+
+        app_total, app_proof = list_call_total(append)
+        rev_total, rev_proof = list_call_total(reverse, reverse_mode=True)
         derived_caller = (f'[exists-elim {ex("out", append(suffix, back, v("out")))} "right_witness" '
                           f'[apply {len_suffix} [forall-elim-many {app_total} '
                           f'[{suffix} {back} {v("ns")}] [hypothesis]] {projections[len_suffix]}] '
@@ -288,10 +301,15 @@ class QueueOrderedToList(unittest.TestCase):
         caller_refs = (fixed_refs[:-1] + ' ["first" bound] ["moved_reverse" bound]'
                        ' [integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {caller_refs} [] {statement} {caller})', 'true')
-        composed = impl(worker_length, impl(len_rear, impl(rev_back, goal)))
+        composed = impl(worker_length, impl(len_rear, goal))
+        rear_reverse = ex("out", reverse(rear, nil, v("out")))
+        rear_specialize = f'[forall-elim-many {rev_total} [{rear} {nil} {v("nr")}] [hypothesis]]'
+        derived_caller = (f'[exists-elim {rear_reverse} "back" '
+                          f'[apply {len_rear} {rear_specialize} [hypothesis]] {derived_caller}]')
         composed_proof = (f'[with-aux {assoc} {assoc_proof} [with-aux {worker_theorem} {worker_proof} '
-                          f'[with-aux {app_total} {app_proof} [intro [intro [intro {derived_caller}]]]]]]')
-        composed_refs = ('[["source" bound] ["rear" bound] ["back" bound] ["first" bound] '
+                          f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+                          f'[intro [intro {derived_caller}]]]]]]')
+        composed_refs = ('[["source" bound] ["rear" bound] ["first" bound] '
                          '["n" integer] ["ns" integer] ["nr" integer] '
                          '[integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'true')

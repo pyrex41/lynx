@@ -5,9 +5,10 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
 
-  test "the live original sequence law and its index mutation retain the original guard" do
+  @tag :tmp_dir
+  test "the live original sequence law and its index mutation retain the original guard", context do
     {module, beam} = compile_original_sequence()
-    {mutated, _} = compile_original_sequence(mutate: true)
+    {mutated, mutated_beam} = compile_original_sequence(mutate: true)
     for args <- [[1, 3, 1, 1], [3, 1, -1, 1]] do
       assert apply(module, :sequence_formula_requires, args)
       assert apply(module, :sequence_formula_ensures, args)
@@ -85,9 +86,7 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     empty_bounds =
       ~s|(cases-integer-expression-relation #{count} (ev-int "1") (normalize) (normalize))|
 
-    empty_proof =
-      proof
-      |> String.replace(bounds, empty_bounds)
+    empty_proof = String.replace(proof, bounds, empty_bounds)
 
     empty = %{law | name: {:sequence_empty_count, elem(law.name, 1)},
                     ensures: :sequence_empty_count_ensures, proof: empty_proof}
@@ -124,6 +123,83 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                       proof: String.replace(proof, bounds, outside_bounds)}
     reports = Lynx.verify(beam, [outside], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    spare = ~s|(ev-add (ev-add #{count} (ev-neg #{index})) (ev-int "-1"))|
+    indexed_invariant = worker_content_invariant()
+    indexed_exists = worker_content_observation(spare, index, worker_last, step, tail)
+    indexed = ~s|(ev-var "indexed_sequence")|
+    indexed_count = ~s|(ev-add (ev-add #{index} #{spare}) (ev-int "1"))|
+    indexed_loop = generic_loop(indexed_count, worker_last, step, tail, indexed)
+    position = ~s|(ev-add #{index} (ev-int "1"))|
+    value = ~s|(ev-add #{worker_last} (ev-neg (ev-mul #{spare} #{step})))|
+    nth = ~s|(returns "Erlang.lists" "nth" (#{position} #{indexed}) #{value})|
+    nth_1 = ~s|(returns "Erlang.lists" "nth_1" (#{position} #{indexed}) #{value})|
+    indexed_facts = ~s|(and #{nth} #{nth_1})|
+    indexed_loop_at_count = generic_loop(count, worker_last, step, tail, indexed)
+
+    indexed_branch = """
+    (returns (intro
+      (with-aux #{invariant} #{generic_step_proof()}
+        (with-aux #{indexed_invariant} #{worker_content_induction()}
+          (exists-elim #{exists} "public_sequence"
+            (apply #{length_return(tail, zero_size)} #{initial} (evaluate-known))
+            (exists-elim #{indexed_exists} "indexed_sequence"
+              (forall-elim-many #{indexed_invariant} (#{spare} #{index} #{worker_last} #{step} #{tail}) (hypothesis))
+              (with-fact #{indexed_loop_at_count}
+                (apply #{indexed_loop} (intro (normalize-return (hypothesis)))
+                  (and-left #{indexed_facts} (hypothesis)))
+                (with-list-length "indexed_sequence" #{count}
+                  (deterministic-return "Erlang.lists" "seq_loop"
+                    (#{count} #{worker_last} #{step} #{tail})
+                    "public_sequence" #{indexed} #{length_return(result, count)}
+                    (and-left #{len} (hypothesis))
+                    (apply #{indexed_loop} (intro (normalize-return (hypothesis)))
+                      (and-left #{indexed_facts} (hypothesis)))
+                    (apply #{len} (intro (normalize-return (hypothesis)))
+                      (and-right #{loop} (hypothesis))))
+                  (with-fact #{nth}
+                    (and-left #{nth_1} (and-right #{indexed_loop} (hypothesis)))
+                    (with-fact #{nth_1}
+                      (and-right #{nth} (and-right #{indexed_loop} (hypothesis)))
+                      (evaluate)))))))))))
+    """
+
+    nonempty_bounds =
+      ~s|(cases-integer-expression-relation #{index} #{count} #{indexed_branch} #{length_branch})|
+
+    completed_bounds =
+      ~s|(cases-integer-expression-relation #{count} (ev-int "1") (normalize) #{nonempty_bounds})|
+
+    oriented = String.replace(proof, bounds, completed_bounds)
+    completed = String.replace(oriented, "(cases-integer-bound \"step\" \"1\" (normalize)",
+      "(cases-integer-bound \"step\" \"1\" #{zero_branch(first, last)}")
+
+    original = %{law | proof: completed}
+    opts = [backend: :shen, cache: false, debug_dir: Path.join(context.tmp_dir, "sequence-original")]
+    reports = Lynx.verify(beam, [original], opts)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    rejected = Lynx.verify(mutated_beam, [original],
+      Keyword.put(opts, :debug_dir, Path.join(context.tmp_dir, "sequence-wrong-index")))
+
+    assert Enum.any?(rejected, fn report ->
+             Enum.any?(report.diagnostics, &String.contains?(&1.message, "certificate does not prove"))
+           end), inspect(rejected, pretty: true)
+
+    if directory = System.get_env("LYNX_SEQUENCE_CERTIFICATE_DIR") do
+      File.mkdir_p!(directory)
+
+      File.write!(
+        Path.join(directory, "sequence.json"),
+        JSON.encode!(%{"Elixir.ListsProofsTest.laws.sequence_formula/4" => completed})
+      )
+    end
+  end
+
+  defp zero_branch(first, last) do
+    ~s|(cases-integer-expression-relation #{first} #{last} (vacuous)
+        (cases-integer-expression-relation #{last} #{first} (vacuous)
+          (cases-integer-bound "index" "1" (normalize) (normalize))))|
   end
 
   defp compile_original_sequence(opts \\ []) do

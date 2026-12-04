@@ -769,7 +769,7 @@
     (and (sj.name? Name)
       (and (element? [Name bound] Refinements)
         (and (sj.list? Args)
-          (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
+          (and (sj.valid-values-in-scope? Args Refinements)
             (and (sj.deterministic-worker? Files Module Call (length Args))
               (and (sj.valid-value-in-scope? Value Refinements)
                 (and (not (sj.occurs? Name [Args Value]))
@@ -1413,7 +1413,7 @@
     (let Normalized (sj.normalize-fact Fact Refinements)
       (if (or (= Fact Normalized) (sj.occurs? invalid-integer-expression Normalized))
         [Fact | Facts]
-        [Fact Normalized | Facts])))
+        [Normalized Fact | Facts])))
 
 (define sj.normalize-summand
   [ev-var Name] Refinements ->

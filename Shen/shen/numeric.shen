@@ -989,6 +989,9 @@
 \\ Compare A*Step + First - B*Step with First + C*Step.
 \\ The factors are runtime integer expressions, never certificate syntax.
 (define sn.same-stride-offset?
+  [ev-add Product [ev-add First [ev-var [integer-negation Removed]]]]
+  [ev-add First Target] ->
+    (sn.cancel-stride? Product Removed Target)
   [ev-add [ev-add Product First] [ev-var [integer-negation Removed]]]
   [ev-add First Target] ->
     (sn.cancel-stride? Product Removed Target)

@@ -944,10 +944,19 @@
       (length (sr.array (sr.get Node "args"))) Seen)
   "remote_call" Node _ _ ->
     (and (= (sr.get Node "module") "Erlang.erlang")
-         (element? (sr.get Node "name") ["+" "-" "*" "div" "rem" "=:=" ">=" "is_integer"]))
+      (and (= (sr.get Node "purity") "pure")
+        (and (= (sr.get-or Node "dispatches" jfalse) jfalse)
+          (let Arity (length (sr.array (sr.get Node "args")))
+            (sj.sequence-worker-bif? (sr.get Node "name") Arity)))))
   Kind _ _ _ ->
     (element? Kind [missing "atom" "bind" "cons" "integer" "match" "nil" "raise"
-                    "remote_call" "return" "var"]))
+                    "return" "var"]))
+
+(define sj.sequence-worker-bif?
+  "is_integer" 1 -> true
+  "-" 1 -> true
+  Name 2 -> (element? Name ["+" "-" "*" "div" "rem" "=:=" ">="])
+  _ _ -> false)
 
 (define sj.enumerate-byte
   _ _ _ 256 -> true

@@ -2345,6 +2345,8 @@
 (define st.list-append
   [ev-nil] Right _ -> [ok Right]
   [ev-cons H T] Right Context -> (st.list-append-step (st.list-append-tail T Right Context) H)
+  [ev-var Name] [ev-nil] Context -> [ok [ev-var Name]]
+    where (not (= (st.list-length-witness Name Context) missing))
   [ev-var Name] Right Context ->
     (st.append-symbolic-fact
       (sr.scoped-fact "Erlang.erlang" "++" [[ev-var Name] Right] Context) Name Context)

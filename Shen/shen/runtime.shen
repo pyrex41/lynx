@@ -618,7 +618,8 @@
   Left Right Context _ -> yes
     where (and (sn.exact-integer? Left Context)
       (and (sn.exact-integer? Right Context)
-        (or (sn.same-stride-offset? Left Right) (sn.same-stride-offset? Right Left))))
+        (or (sn.same-linear-value? Left Right)
+          (or (sn.same-stride-offset? Left Right) (sn.same-stride-offset? Right Left)))))
   Left Right Context _ -> yes
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)

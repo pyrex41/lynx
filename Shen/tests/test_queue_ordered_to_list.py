@@ -380,6 +380,38 @@ class QueueOrderedToList(unittest.TestCase):
         branch_refs = measured_refs.replace(' ["front_count" bound]', '')
         branch_goal = impl(requirement, branch)
         self.check(f'(sj.check-context {fs} [validated-calls] {branch_refs} [] {branch_goal} {branch_proof})', 'true')
+
+        # At the far boundary the actual public split returns the original
+        # queue on the left. Positive rear length selects the rear path.
+        terminal_index = f'[ev-add {v("nf")} {v("nr")}]'
+        front_q = queue(rear, v("front"))
+        end_goal = goal.replace(index, terminal_index).replace(original, front_q)
+        end_requirement = requirement.replace(index, terminal_index).replace(original, front_q)
+        end_front_size = length(v("front"), v("nf"))
+        end_reverse = ex("out", reverse(rear, nil, v("out")))
+        items = v("end_items")
+        end_append = ex("out", append(v("front"), back, v("out")))
+        end_append_specialize = (f'[forall-elim-many {app_total} '
+                                 f'[{v("front")} {back} {v("nf")}] [hypothesis]]')
+        end_to_list = to_list(front_q, items)
+        end_proof = (f'[with-list-length "front" {v("nf")} [hypothesis] '
+                     f'[with-list-length "rear" {v("nr")} [hypothesis] '
+                     f'[exists-elim {end_reverse} "back" '
+                     f'[apply {len_rear} {rear_specialize} [hypothesis]] '
+                     f'[exists-elim {end_append} "end_items" '
+                     f'[apply {end_front_size} {end_append_specialize} [hypothesis]] '
+                     f'[with-fact {end_to_list} '
+                     f'[with-fact {rev_back} [hypothesis] '
+                     f'[with-fact {append(v("front"), back, items)} [hypothesis] [evaluate-known]]] '
+                     f'[with-append-length {v("front")} {back} "end_items" {v("nf")} {v("nr")} '
+                     f'[hypothesis] [reverse-empty-length {rear} [hypothesis] [hypothesis]] [hypothesis] '
+                     '[evaluate-known]]]]]]]')
+        ending = impl(end_requirement, impl(end_front_size, impl(len_rear, end_goal)))
+        ending_proof = (f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+                        f'[intro [intro [intro {end_proof}]]]]]')
+        end_refs = ('[["rear" bound] ["front" bound] ["nf" integer] ["nr" integer]'
+                    ' [integer-bound "nf" "0" at-least] [integer-bound "nr" "1" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {end_refs} [] {ending} {ending_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")
@@ -401,3 +433,8 @@ class QueueOrderedToList(unittest.TestCase):
         self.check(f'(sj.check-context {mutated} [validated-calls] {guarded_refs} [] {guarded} {guarded_proof})', 'false')
         self.check(f'(sj.check-context {mutated} [validated-calls] {measured_refs} [] {measured_goal} {measured_proof})', 'false')
         self.check(f'(sj.check-context {mutated} [validated-calls] {branch_refs} [] {branch_goal} {branch_proof})', 'false')
+        # At the endpoint the right list is empty, so swapping it is not a
+        # false mutation. Change the index in the length observation instead.
+        wrong_end = end_goal.replace(terminal_index, f'[ev-add {terminal_index} {one}]')
+        wrong_ending = impl(end_requirement, impl(end_front_size, impl(len_rear, wrong_end)))
+        self.check(f'(sj.check-context {fs} [validated-calls] {end_refs} [] {wrong_ending} {ending_proof})', 'false')

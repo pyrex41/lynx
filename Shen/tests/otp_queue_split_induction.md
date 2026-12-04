@@ -17,6 +17,12 @@ expectation. The resulting judgment is conditional on the strict
 front-interior comparison; the other public branches still need
 composition. This does not close the ledger row.
 
+The end-index branch with a positive rear length now also checks for
+arbitrary front and rear lists. The checker derives the original list
+using reversal and append, verifies the actual `queue:split/2` return,
+and rejects an off-by-one index. A swapped append is not a false control
+for this branch because the right result is empty.
+
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,
 the worker returns, with arbitrary rear and accumulators. Its induction

@@ -503,8 +503,8 @@
     (and (sj.name? Tail)
       (and (not (sj.occurs? Name [Allowed Refinements Context Facts]))
         (and (not (sj.occurs? Tail [Allowed Refinements Context Facts [forall Name Body]]))
-          (and (sj.derive-scoped Files Allowed Refinements Context Facts
-                 (sj.substitute Name [ev-bitstring [] "0"] Body) Empty)
+          (and (sj.binary-branch Files Allowed Refinements Context Facts Name Body
+                 [ev-bitstring [] "0"] Empty)
             (and (sj.induct-binary-byte Files Allowed [[Tail binary] | Refinements]
                    [(sj.substitute Name [ev-var Tail] Body) | Context] Facts Name Body Tail Step 0)
                  (sj.derive-scoped Files Allowed [[Name nonbinary] | Refinements]
@@ -901,11 +901,23 @@
   _ _ _ _ _ _ _ _ _ 256 -> true
   Files Allowed Refinements Context Facts Name Body Tail Proof Byte ->
     (let Input [ev-var [byte-prefix [(sn.small-decimal Byte)] [ev-var Tail]]]
+      (and (sj.binary-branch Files Allowed Refinements Context Facts Name Body Input Proof)
+           (sj.induct-binary-byte Files Allowed Refinements Context Facts
+             Name Body Tail Proof (+ Byte 1)))))
+
+\\ Branch templates can name the exact input in an explicit fact. Expand
+\\ the marker before checking the proof; it never enters the judgment.
+(define sj.binary-branch
+  Files Allowed Refinements Context Facts Name Body Input [binary-branch Label Proof] ->
+    (and (sj.name? Label)
       (and (sj.capture-free? Name Input Body)
-        (and (sj.derive-scoped Files Allowed Refinements Context Facts
-               (sj.substitute Name Input Body) Proof)
-             (sj.induct-binary-byte Files Allowed Refinements Context Facts
-               Name Body Tail Proof (+ Byte 1))))))
+        (sj.derive-scoped Files Allowed Refinements Context Facts
+          (sj.substitute Name Input Body)
+          (sj.replace-exact [binary-input Label] Input Proof))))
+  Files Allowed Refinements Context Facts Name Body Input Proof ->
+    (and (sj.capture-free? Name Input Body)
+      (sj.derive-scoped Files Allowed Refinements Context Facts
+        (sj.substitute Name Input Body) Proof)))
 (define sj.pair-evaluate
   [ok Value] Files Module Call Args Expected Name EvalContext Facts ->
     (let NormalArgs (sj.normalize-values (sj.substitute Name Value Args) EvalContext)

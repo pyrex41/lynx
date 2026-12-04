@@ -137,6 +137,12 @@ theorem sequenceSpare (count index : Int) (inRange : index < count) :
     0 ≤ count - index - 1 ∧ index + (count - index - 1) + 1 = count := by
   omega
 
+theorem shiftedDifferenceCuts (value difference offset constant limit cut : Int)
+    (lower : limit ≤ difference) :
+    (value - offset = difference - constant → cut ≤ limit + offset - constant → cut ≤ value) ∧
+    (value - offset = -(difference - constant) → -limit + offset + constant < cut → value < cut) := by
+  omega
+
 theorem sequenceWorkerValue (first step count index : Int) :
     step * (count - 1) + first - (count - index - 1) * step =
       first + index * step := by
@@ -213,6 +219,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceCountPositiveStep
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceCountNegativeStep
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceSpare
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.shiftedDifferenceCuts
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceWorkerValue
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedTruncatingDivision
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedOffset

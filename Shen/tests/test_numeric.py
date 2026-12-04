@@ -126,6 +126,17 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.expr(f'(sn.integer-expression-cut {spare} "0" {context})').strip(), "below"
         )
 
+    def test_integer_equality_uses_checked_order_directions(self):
+        left, right = '[ev-var "first"]', '[ev-var "last"]'
+        types = '["first" integer] ["last" integer]'
+        lower = f'[integer-expression-relation {left} {right} at-least]'
+        upper = f'[integer-expression-relation {right} {left} at-least]'
+        strict = f'[integer-expression-relation {left} {right} below]'
+        for scope, expected in ((f'[{lower} {upper} {types}]', "yes"),
+                                (f'[{lower} {types}]', "unknown"),
+                                (f'[{strict} {types}]', "no")):
+            self.assertEqual(self.expr(f'(sr.equal {left} {right} {scope} true)').strip(), expected)
+
     def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
         positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'

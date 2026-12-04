@@ -61,6 +61,26 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                      ensures: :sequence_count_and_spare, proof: proof}
     reports = Lynx.verify(beam, [bridge], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    zero_proof =
+      ~s|(cases-integer-expression-relation #{first} #{last} (vacuous)
+          (cases-integer-expression-relation #{last} #{first} (vacuous)
+            (cases-integer-bound "index" "1" (normalize) (normalize))))|
+
+    zero_proof =
+      ~s|(cases-integer-bound "index" "0" (vacuous)
+          (cases-integer-bound "step" "0" (normalize)
+            (cases-integer-bound "step" "1" #{zero_proof} (normalize))))|
+
+    zero_proof =
+      Enum.reduce(~w(index step last first), zero_proof, fn variable, body ->
+        ~s|(cases-integer "#{variable}" #{body} (vacuous))|
+      end)
+
+    zero = %{law | name: {:sequence_zero_step, elem(law.name, 1)},
+                   ensures: :sequence_zero_step_ensures, proof: zero_proof}
+    reports = Lynx.verify(beam, [zero], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
   defp compile_original_sequence(opts \\ []) do
@@ -95,6 +115,10 @@ defmodule Lynx.ShenSequenceContractProbeTest do
         unquote(contract)
         unquote(requires_def)
         unquote(ensures_def)
+
+        def sequence_zero_step_ensures(first, last, step, index) do
+          step !== 0 or sequence_formula_ensures(first, last, step, index)
+        end
 
         def sequence_count_and_spare(first, last, step, index) do
           if step === 0 do

@@ -615,6 +615,16 @@
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)
            (= (sn.equality-view Left Context) (sn.equality-view Right Context))))
+  Left Right Context _ -> yes
+    where (and (= (sr.integer-status Left Context) yes)
+      (and (= (sr.integer-status Right Context) yes)
+        (and (= (sn.integer-expression-relation Left Right Context) at-least)
+             (= (sn.integer-expression-relation Right Left Context) at-least))))
+  Left Right Context _ -> no
+    where (and (= (sr.integer-status Left Context) yes)
+      (and (= (sr.integer-status Right Context) yes)
+        (or (= (sn.integer-expression-relation Left Right Context) below)
+            (= (sn.integer-expression-relation Right Left Context) below))))
   [ev-var Left] [ev-var Right] Context _ ->
     (if (= (sn.integer-relation Left Right Context) equal) yes no)
     where (and (= (sr.integer-status [ev-var Left] Context) yes)

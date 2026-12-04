@@ -703,6 +703,81 @@ class QueueOrderedToList(unittest.TestCase):
         self.check(f'(sj.check-context {mutated} [validated-calls] {public_rear_refs} [] '
                    f'{public_rear_claim} {public_rear_proof})', 'false')
 
+        # Use the same measured lengths for the two N > length(front)
+        # paths. At and beyond the total, the original guard forces N to
+        # equal the total; below it the strict rear worker theorem applies.
+        source_count = f'[ev-add {rear_count} [ev-int "-1"]]'
+        source_measure = length(source, source_count)
+        front_arg = v("front")
+        source_reverse = reverse(source, cons(head, nil), v("endpoint_back"))
+        end_append_fact = append(front_arg, v("endpoint_back"), v("endpoint_items"))
+        ending_body = (
+            f'[with-fact {source_reverse} [hypothesis] '
+            f'[with-fact {end_append_fact} [hypothesis] '
+            f'[with-fact {to_list(rear_queue, v("endpoint_items"))} [evaluate-known] '
+            f'[with-append-length {front_arg} {v("endpoint_back")} "endpoint_items" {front_count} {rear_count} '
+            f'[hypothesis] [reverse-empty-length {full_rear} [evaluate-known] [hypothesis]] '
+            '[hypothesis] [evaluate-known]]]]]')
+        endpoint_append = ex("out", append(front_arg, v("endpoint_back"), v("out")))
+        append_specialization = (
+            f'[forall-elim-many {app_total} [{front_arg} {v("endpoint_back")} {front_count}] [hypothesis]]')
+        ending_body = (f'[exists-elim {endpoint_append} "endpoint_items" '
+                       f'[apply {measured_front} {append_specialization} [hypothesis]] {ending_body}]')
+        endpoint_reverse = ex("out", reverse(source, cons(head, nil), v("out")))
+        reverse_specialization = f'[forall-elim-many {rev_total} [{source} {cons(head, nil)} {source_count}] [hypothesis]]'
+        ending_body = (f'[exists-elim {endpoint_reverse} "endpoint_back" '
+                       f'[apply {source_measure} {reverse_specialization} [hypothesis]] {ending_body}]')
+        ending_body = (f'[with-list-length "source" {source_count} [hypothesis] '
+                       f'[with-list-length "front" {front_count} [hypothesis] {ending_body}]]')
+        ending_body = (f'[apply {source_measure} [intro {ending_body}] '
+                       f'[length-cons-tail {head} [normalize-return [hypothesis]]]]')
+        ending_body = (f'[cases-integer-bound "measured_rear" "1" '
+                       f'[length-cons-below-one {head} {source} {rear_count} [hypothesis]] {ending_body}]')
+        upper = f'[returns "Erlang.erlang" "=<" [{public_index} {total_count}] [ev-atom "true"]]'
+        total_length = f'[returns "Erlang.queue" "len" [{rear_queue}] {total_count}]'
+        derive_upper = (f'[andalso-right-bind {public_requirement} [hypothesis] '
+                        f'{total_length} [with-list-length "front" {front_count} [hypothesis] '
+                        f'[with-list-length "source" {source_count} '
+                        f'[length-cons-tail {head} [normalize-return [hypothesis]]] '
+                        '[normalize-return [evaluate-known]]]]]')
+        ending_body = (f'[rewrite-integer "index_before" [ev-add {total_count} [ev-int "-1"]] '
+                       f'[evaluate-known] {ending_body}]')
+        ending_body = (f'[apply {upper} [cases-integer-expression-relation {total_count} {public_index} '
+                       f'[vacuous] [intro {ending_body}]] {derive_upper}]')
+        rear_interior = (f'[apply {before_end} [apply {after_front} [apply {measured_front} '
+                         f'[apply {measured_rear} [hypothesis] [hypothesis]] [hypothesis]] '
+                         '[evaluate-known]] [evaluate-known]]')
+        above_front = (f'[cases-integer-expression-relation {front_count} {public_index} '
+                       f'[intro [cases-integer-expression-relation {public_index} {total_count} '
+                       f'{rear_interior} {ending_body}]] [vacuous]]')
+        above_front_goal = impl(public_requirement, impl(measured_rear, impl(measured_front, impl(after_front, public_claim))))
+        above_front_proof = (f'[with-scoped-aux {measured_goal} {measured_proof} '
+                             f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+                             f'[intro [intro [intro {above_front}]]]]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {measured_refs} [] '
+                   f'{above_front_goal} {above_front_proof})', 'true')
+
+        above_front_witnesses = measure_branch.replace(
+            interval.replace(rear_count, v("rear_length")).replace(front_count, v("front_length")),
+            impl(after_front, public_claim).replace(front_count, v("front_length")))
+        above_front_witness_proof = branch_result.replace(
+            derived,
+            f'[apply {measured_front} [apply {measured_rear} [apply {public_requirement} '
+            f'{above_front_proof} [hypothesis]] [hypothesis]] [hypothesis]]')
+        above_front_witness_proof = f'[with-aux {length_total} {length_proof} [intro {above_front_witness_proof}]]'
+        above_front_guarded = impl(public_requirement, above_front_witnesses)
+        for translated, expected in ((fs, 'true'), (mutated, 'false')):
+            self.check(f'(sj.check-context {translated} [validated-calls] {public_rear_refs} [] '
+                       f'{above_front_guarded} {above_front_witness_proof})', expected)
+        # The endpoint uses the original upper bound. It must not become
+        # derivable from the lower comparison alone.
+        without_guard = impl(measured_rear, impl(measured_front, impl(after_front, public_claim)))
+        without_guard_proof = (f'[with-scoped-aux {measured_goal} {measured_proof} '
+                               f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+                               f'[intro [intro {above_front}]]]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {measured_refs} [] '
+                   f'{without_guard} {without_guard_proof})', 'false')
+
         # The inline f2r/r2f clauses for up to two cells do not need the
         # remaining unbounded lists:split/2 decomposition.
         for front_count in (1, 2):

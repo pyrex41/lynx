@@ -623,8 +623,12 @@
   Left Right Context _ -> yes
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)
-        (and (= (sn.integer-expression-relation Left Right Context) at-least)
-             (= (sn.integer-expression-relation Right Left Context) at-least))))
+        (or (and (= (sn.integer-expression-relation Left Right Context) at-least)
+                 (= (sn.integer-expression-relation Right Left Context) at-least))
+            (and (sn.exact-integer? Left Context)
+              (and (sn.exact-integer? Right Context)
+                (and (= (sn.linear-order Left Right Context) at-least)
+                     (= (sn.linear-order Right Left Context) at-least)))))))
   Left Right Context _ -> no
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)

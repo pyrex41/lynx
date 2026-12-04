@@ -42,6 +42,11 @@ reverse-with-accumulator composition, and append association. It derives
 both lengths from the original guard and computes the worker index from
 the unchanged public index under the strict rear-interior comparisons.
 The same certificate rejects the swapped append in that interval.
+The combined certificate for `index > length(front)` uses a single
+pair of measured lengths: it checks the rear-interior worker below
+the total, and derives equality with the total from the unchanged
+guard at the endpoint. Dropping the guard makes this combined proof
+fail, as does swapping the two result lists.
 
 The front/rear boundary checks all inline partitions with a one- or
 two-cell front and a zero-, one-, or two-cell rear, using arbitrary

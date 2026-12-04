@@ -1,5 +1,44 @@
 # OTP queue split worker induction
 
+## Original-law ledger result
+
+The complete certificate at `a4a4d070` proves
+`Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`
+with the original `requires:` and `expects:` from reference commit
+`c17d7f8dffcd1dba5baf62c1262352f0383d1796`. It composes the integer
+and queue shape cases, zero, both interiors, the front/rear boundary,
+and the endpoint. Fresh shared-frontend captures and the exact replay
+tool produced these results:
+
+| OTP / Elixir | Original host | Original native | Swapped append host | Swapped append native | Queue ledger row |
+| --- | --- | --- | --- | --- | --- |
+| 27.3.4.1 / 1.18.4 | verified | verified | rejected | rejected | verified |
+| 29.1.2 / 1.20.4 | verified | verified | rejected | rejected | verified |
+
+The rejection on all four runs was `certificate does not prove the
+original Lynx theorem: Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`.
+The control changed only the order of the two `++` operands in
+`split_contract`. Both OTP versions returned `[:a, :b, :c, :d, :e]`
+in the original order and `[:c, :d, :e, :a, :b]` in the swapped order
+at index `2` for `{[:e], [:a, :b, :c, :d]}`.
+
+Host and native agreed on the following transport SHA-256 hashes:
+
+| Input | OTP 27 | OTP 29 |
+| --- | --- | --- |
+| Original | `a3e1391445bd7d0554c1ab5b28582c980f48cdef384cbebbb2952efa7d598eec` | `7cdf80a2beb7e03bcda1eb2cb5c215c5b7516c2ca69ce95fdf373e4091108ea4` |
+| Swapped append | `1370866457be2942670b5a1c039b279b0dc6de476d40bfedab777d86d83d647e` | `d15df3fafd8aa94d1599b48871ad695b4fe70d0dda6075e5078e74adc0621739` |
+
+All runs used certificate-table SHA-256
+`8689aeb4b9db77be14fd813b48b8e834a96be711d74ce1a70d95336c09b15a10`.
+The native checker binary SHA-256 was
+`ec4835a97303506332d762b2b8219b9120976cb6186ae3fd95b5c7ac6d0eb09c`.
+The certificate can be exported for `replay_original_laws.py` by setting
+`LYNX_QUEUE_CERTIFICATE_PATH` to an output file when running
+`test_queue_ordered_to_list`.
+
+## Branch development
+
 The front-interior caller certificate now takes the worker's decomposition
 as its premise and checks the actual `queue:split/2` call and original
 `split_preserves_ordered_partition` expectation. It recovers the moved

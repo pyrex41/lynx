@@ -7,11 +7,14 @@ prefix from the left queue's reversed rear and associates the two appends
 used by `queue:to_list/1`. Reversing the two results in the original
 expectation is rejected. A second certificate discharges the worker result,
 prefix, suffix, and suffix append by composing the checked worker induction
-with append and reverse existence. It takes only the original front and
-rear lengths as premises, deriving the internal front-tail length.
-The unchanged guard projection and other
-public branches still need composition; this branch does not close the
-ledger row.
+with append and reverse existence. The front-interior certificate
+projects the exact public guard to obtain the rear length, and derives
+the front-tail length from the branch equation
+`length(front) = index + spare` with `spare ≥ 1`. It rejects swapping
+the two outputs in the original expectation. The branch equation still
+needs to be derived from the public index/length split, and the other
+public branches still need composition. This does not close the ledger
+row.
 
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,

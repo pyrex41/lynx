@@ -309,13 +309,44 @@ class QueueOrderedToList(unittest.TestCase):
                           f'[apply {len_rear} {rear_specialize} [hypothesis]] {derived_caller}]')
         derived_caller = (f'[apply {worker_length} [intro {derived_caller}] '
                           f'[length-cons-tail {head} [normalize-return [hypothesis]]]]')
-        composed_proof = (f'[with-aux {assoc} {assoc_proof} [with-aux {worker_theorem} {worker_proof} '
-                          f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
-                          f'[intro [intro {derived_caller}]]]]]]')
+        def with_worker_theorems(body):
+            return (f'[with-aux {assoc} {assoc_proof} [with-aux {worker_theorem} {worker_proof} '
+                    f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} {body}]]]]')
+
+        composed_proof = with_worker_theorems(f'[intro [intro {derived_caller}]]')
         composed_refs = ('[["source" bound] ["rear" bound] ["first" bound] '
                          '["n" integer] ["ns" integer] ["nr" integer] '
                          '[integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'true')
+        # Project the exact original guard before obtaining rear length.
+        # The remaining front length equation characterizes this branch.
+        proper = lambda xs: f'[returns "Elixir.QueueProofsTest" "proper_list" [{xs}] [ev-atom "true"]]'
+        requirement = (f'[returns "Elixir.QueueProofsTest" "split_preserves_ordered_partition:requires" '
+                       f'[{index} {original}] [ev-atom "true"]]')
+        valid = f'[returns "Elixir.QueueProofsTest" "valid_queue" [{original}] [ev-atom "true"]]'
+        valid_proof = f'[andalso-path ["left" "right"] {requirement} [hypothesis]]'
+        proper_rear = f'[andalso-part "left" {valid} {valid_proof}]'
+        length_result = lambda xs: '[exists "count" ' + length(xs, v("count")) + ']'
+        length_body = lambda xs: impl(proper(xs), length_result(xs))
+        length_total = all_("xs", length_body(v("xs")))
+        tail_length_proof = f'[apply {proper(t)} [hypothesis] [list-predicate-tail]]'
+        length_step = (f'[intro [exists-elim {length_result(t)} "tail_count" {tail_length_proof} '
+                       f'[with-length-result {t} "tail_count" [hypothesis] '
+                       '[with-list-length "t" [ev-var "tail_count"] [hypothesis] '
+                       '[exists-intro [ev-add [ev-var "tail_count"] [ev-int "1"]] '
+                       '[normalize-return [evaluate-known]]]]]]]')
+        length_proof = (f'[induct-list "h" "t" [intro [exists-intro [ev-int "0"] [evaluate-known]]] '
+                        f'{length_step} [vacuous]]')
+        rear_size_proof = (f'[apply {proper(rear)} [forall-elim {length_total} {rear} [hypothesis]] '
+                           f'{proper_rear}]')
+        guarded = impl(requirement, impl(front_length, goal))
+        guarded_proof = (f'[with-aux {length_total} {length_proof} '
+                         + with_worker_theorems(
+                             f'[intro [intro [exists-elim {length_result(rear)} "nr" {rear_size_proof} '
+                             f'[with-length-result {rear} "nr" [hypothesis] {derived_caller}]]]]')
+                         + ']')
+        guarded_refs = composed_refs.replace(' ["nr" integer]', '')
+        self.check(f'(sj.check-context {fs} [validated-calls] {guarded_refs} [] {guarded} {guarded_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")
@@ -334,3 +365,4 @@ class QueueOrderedToList(unittest.TestCase):
         mutated = '[' + ' '.join(map(fixture.data, files)) + ']'
         self.check(f'(sj.check-context {mutated} [validated-calls] {caller_refs} [] {statement} {caller})', 'false')
         self.check(f'(sj.check-context {mutated} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'false')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {guarded_refs} [] {guarded} {guarded_proof})', 'false')

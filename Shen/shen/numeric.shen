@@ -139,6 +139,12 @@
   _ _ [] -> unknown)
 
 (define sn.known-integer-cut
+  [bitstring-measure Name Var] Cut Context ->
+    (if (and (element? Name ["bit_size" "byte_size"])
+          (and (= (sr.bitstring-status [ev-var Var] Context false) yes)
+               (not (= (sn.compare-int Cut "0") gt))))
+      at-least
+      (sn.integer-cut [bitstring-measure Name Var] Cut Context))
   [integer-tdiv Dividend Divisor] Cut Context ->
     (if (sn.division-operands? Dividend Divisor Context)
       (let A0 (sn.integer-expression-cut Dividend "0" Context)

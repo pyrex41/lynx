@@ -712,6 +712,9 @@
     [ok [ev-int (st.bitstring-size Bytes LastBits)]]
   "byte_size" [[ev-bitstring Bytes _]] _ ->
     [ok [ev-int (sn.small-decimal (length Bytes))]]
+  Name [[ev-var [byte-prefix Bytes Tail]]] Context ->
+    (sr.prefixed-size Name Tail Context (length Bytes))
+    where (element? Name ["bit_size" "byte_size"])
   Name [[ev-var [utf8-prefix [ev-int Scalar] Tail]]] Context ->
     (sr.utf8-prefixed-size Name Tail Context (length (st.utf8-bytes (sn.small-from-mag Scalar))))
     where (element? Name ["bit_size" "byte_size"])
@@ -746,6 +749,9 @@
 
 (define sr.utf8-prefixed-size
   _ _ _ unknown -> [blocked "UTF-8 prefix width is undecided"]
+  Name Tail Context Bytes -> (sr.prefixed-size Name Tail Context Bytes))
+
+(define sr.prefixed-size
   Name Tail Context Bytes ->
     (let Scale (if (= Name "bit_size") 8 1)
       (sr.size-plus (sr.builtin Name [Tail] Context) (sn.small-decimal (* Bytes Scale)))))

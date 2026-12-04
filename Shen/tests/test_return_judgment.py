@@ -102,6 +102,18 @@ class ReturnJudgmentTests(unittest.TestCase):
         ):
             self.check(f'(sj.check [] [validated-calls] {statement} {certificate})', expected)
 
+    def test_aligned_prefix_size_keeps_the_suffix_measure(self):
+        binary = '[[ev-var [byte-prefix ["65" "1"] [ev-var "tail"]]]]'
+        self.check(
+            f'(let Scope [["tail" binary]] '
+            f'Bytes (sr.builtin "byte_size" {binary} Scope) '
+            f'Bits (sr.builtin "bit_size" {binary} Scope) '
+            '(and (= Bytes [ok [ev-add [ev-var [bitstring-measure "byte_size" "tail"]] [ev-int "2"]]]) '
+            '(and (= (sn.integer-expression-cut (hd (tl Bits)) "16" Scope) at-least) '
+            '(= (sn.integer-expression-cut (hd (tl Bits)) "17" Scope) unknown))))',
+            'true',
+        )
+
     def test_exact_pair_replacement_is_structural(self):
         self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
                    ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'

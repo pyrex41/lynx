@@ -30,6 +30,14 @@ class ReturnJudgmentTests(unittest.TestCase):
         self.check('(sj.valid-value? [ev-map [[[ev-var "x"] [ev-int "1"]]]] ["x"])', 'false')
         self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]]] [])', 'false')
 
+    def test_binary_literal_witnesses_require_canonical_aligned_bytes(self):
+        self.check('(sj.valid-value? [ev-bitstring ["0" "255"] "0"] [])', 'true')
+        self.check('(sj.valid-value? [ev-bitstring [] "0"] [])', 'true')
+        for invalid in ('["00"] "0"', '["-1"] "0"', '["256"] "0"',
+                        '[7] "0"', '["255"] "7"', 'not-a-list "0"'):
+            with self.subTest(invalid=invalid):
+                self.check(f'(sj.valid-value? [ev-bitstring {invalid}] [])', 'false')
+
     def test_exact_pair_replacement_is_structural(self):
         self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
                    ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'

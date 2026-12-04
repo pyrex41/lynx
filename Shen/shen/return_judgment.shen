@@ -1148,6 +1148,7 @@
   [ev-var Name] Scope -> (element? Name Scope)
   [ev-int Digits] _ -> (and (string? Digits) (and (sr.decimal? Digits) (= Digits (sr.canonical-int Digits))))
   [ev-atom Name] _ -> (string? Name)
+  [ev-bitstring Bytes "0"] _ -> (sj.literal-bytes? Bytes)
   [ev-nil] _ -> true
   [ev-cons Head Tail] Scope -> (and (sj.valid-value? Head Scope) (sj.valid-value? Tail Scope))
   [ev-tuple Values] Scope -> (sj.valid-values? Values Scope)
@@ -1169,6 +1170,15 @@
         (and (sj.valid-value? Value Scope)
              (sj.valid-atom-map? More Scope [Key | Seen]))))
   _ _ _ -> false)
+
+(define sj.literal-bytes?
+  [] -> true
+  [Byte | More] ->
+    (and (sj.valid-value? [ev-int Byte] [])
+      (and (not (= (sn.compare-int Byte "0") lt))
+        (and (= (sn.compare-int Byte "256") lt)
+             (sj.literal-bytes? More))))
+  _ -> false)
 
 (define sj.valid-value-in-scope?
   [ev-div Dividend Divisor] Refinements ->

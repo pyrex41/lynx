@@ -1082,7 +1082,19 @@ defmodule Lynx.Case do
       path = Path.join(group_path(directory, module, name)) <> ".json"
       File.mkdir_p!(Path.dirname(path))
 
-      File.write!(path, JSON.encode!(Map.put(Lynx.Shen.toolchain(), :files, files)))
+      source = module.module_info(:compile) |> Keyword.fetch!(:source) |> File.read!()
+
+      File.write!(
+        path,
+        JSON.encode!(
+          Map.merge(Lynx.Shen.toolchain(), %{
+            files: files,
+            module: Atom.to_string(module),
+            group: String.replace_prefix(Atom.to_string(name), "laws ", ""),
+            source_sha256: Base.encode16(:crypto.hash(:sha256, source), case: :lower)
+          })
+        )
+      )
     end
 
     signatures =

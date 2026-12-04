@@ -73,8 +73,8 @@ finite checks do not prove equivalence for all Erlang programs or inputs.
 
 Run `elixir Shen/evaluation/original_laws.exs > inventory.json` from the
 repository root. This reads the fixed Lean reference commit from Git without
-running its examples. It inventories 112 positive law declarations and the
-intentional `load_nif` translation failure separately.
+running its examples. It inventories 109 positive law declarations and
+four intentional error examples.
 
 On each pinned OTP/Elixir toolchain, run the unmodified reference examples
 through the shared frontend with `LYNX_CAPTURE_TRANSLATED_LAWS` set to an

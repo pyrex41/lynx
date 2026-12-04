@@ -84,24 +84,39 @@ def evidence(root, pin, native):
         ]
         if report.get("verdict") != {"status": "verified", "laws": expected}:
             raise ValueError(f"{path}: verdict does not cover the exact request")
-        yield from laws
+        receipt = tuple(report[key] for key in
+                        ("request_sha256", "transport_sha256", "certificates_sha256"))
+        for key, header, definitions in laws:
+            yield key, header, definitions, receipt
 
 
 def index(rows):
     result = {}
-    for key, header, definitions in rows:
-        result.setdefault(key, []).append((header, definitions))
+    for key, *value in rows:
+        result.setdefault(key, []).append(tuple(value))
     return result
 
 
 def same_translation(reference, candidate):
     expected_header, expected_defs = reference
-    header, definitions = candidate
-    # Compare the whole checked reference definition set. Additional
-    # definitions may be needed solely to replay a Shen certificate.
-    return header == expected_header and all(
-        definitions.get(key) == value for key, value in expected_defs.items()
-    )
+    header, definitions, *_ = candidate
+    # Additional definitions can change call resolution. Keep rows with
+    # extra proof dependencies open until their preservation is checked.
+    return header == expected_header and definitions == expected_defs
+
+
+def verdict_status(original, candidates, mode):
+    if not candidates:
+        return f"{mode}_original_verdict_missing"
+    if not any(same_translation(original, candidate) for candidate in candidates):
+        return f"{mode}_translation_differs"
+    return None
+
+
+def matched_pair(original, host, native):
+    host_receipts = {row[2][1:] for row in host if same_translation(original, row)}
+    return any(row[2][1:] in host_receipts and same_translation(original, row)
+               for row in native)
 
 
 def main():
@@ -112,13 +127,22 @@ def main():
     args = parser.parse_args()
     inventory = load(args.inventory)
     pin = next(x for x in inventory["pins"] if x["otp"].split(".")[0] == args.otp)
+    original_ids = {
+        (law["module"] + ".laws", law["name"], law["arity"]): law
+        for law in inventory["laws"]
+    }
 
     def reference_rows():
         for path in sorted(args.reference.rglob("*.json")):
             capture = load(path)
             if capture["otp"] != pin["otp"] or capture["elixir"] != pin["elixir"]:
                 raise ValueError(f"{path}: reference capture is from the wrong pin")
-            yield from translated_laws(capture["files"])
+            for key, header, definitions in translated_laws(capture["files"]):
+                law = original_ids.get(key)
+                if law is None or any(capture[field] != law[field]
+                                      for field in ("module", "group", "source_sha256")):
+                    raise ValueError(f"{path}: capture does not bind to the reference source for {key}")
+                yield key, header, definitions
 
     reference = index(reference_rows())
     host = index(evidence(args.host, pin, native=False))
@@ -129,16 +153,24 @@ def main():
         originals = reference.get(key, [])
         if len(originals) > 1:
             raise ValueError(f"multiple reference captures for {key}")
-        if law["expected"] == "translation_rejected":
-            status = "negative_control_accepted" if host.get(key) or native.get(key) else "negative_control_pending"
+        if law["expected"] != "verified":
+            status = (
+                "negative_control_accepted"
+                if law["expected"] != "invalid_certificate_rejected" and (host.get(key) or native.get(key))
+                else "negative_control_pending"
+            )
         elif not originals:
             status = "reference_translation_missing"
-        elif not any(same_translation(originals[0], h) for h in host.get(key, [])):
-            status = "host_original_verdict_missing"
-        elif not any(same_translation(originals[0], n) for n in native.get(key, [])):
-            status = "native_original_verdict_missing"
         else:
-            status = "verified"
+            original = originals[0]
+            host_rows = host.get(key, [])
+            native_rows = native.get(key, [])
+            status = verdict_status(original, host_rows, "host") or verdict_status(
+                original, native_rows, "native"
+            )
+            if status is None:
+                status = ("verified" if matched_pair(original, host_rows, native_rows)
+                          else "host_native_inputs_differ")
         rows.append(dict(law, status=status))
     counts = {status: sum(row["status"] == status for row in rows)
               for status in sorted({row["status"] for row in rows})}

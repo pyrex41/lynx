@@ -4,7 +4,10 @@ defmodule OriginalLaws do
   @pins [%{otp: "27.3.4.1", elixir: "1.18.4"}, %{otp: "29.1.2", elixir: "1.20.4"}]
   @dependencies [:cutoff, :dynamic, :termination_suffix, :prelude, :postlude]
   @negative_examples %{
-    {"examples/errors/failed_translation.exs", :load_nif_succeeds} => "translation_rejected"
+    {"examples/errors/deadlock.exs", :receives_reply} => "deadlock_rejected",
+    {"examples/errors/failed_proof.exs", :false_is_true} => "false_law_rejected",
+    {"examples/errors/failed_translation.exs", :load_nif_succeeds} => "translation_rejected",
+    {"examples/errors/invalid_proof.exs", :true_is_true} => "invalid_certificate_rejected"
   }
 
   def run do
@@ -13,9 +16,13 @@ defmodule OriginalLaws do
       |> String.split(<<0>>, trim: true)
       |> Enum.filter(&String.ends_with?(&1, ".exs"))
       |> Enum.flat_map(fn path ->
-        git(["show", "#{@reference}:#{path}"])
+        source = git(["show", "#{@reference}:#{path}"])
+        digest = Base.encode16(:crypto.hash(:sha256, source), case: :lower)
+
+        source
         |> Code.string_to_quoted!(file: path)
         |> scan(path, nil, nil, [])
+        |> Enum.map(&Map.put(&1, :source_sha256, digest))
       end)
 
     ids = Enum.map(laws, &{&1.module, &1.group, &1.name, &1.arity})

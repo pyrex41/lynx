@@ -827,6 +827,20 @@
                             (sj.derive-scoped Files Allowed Refinements Context Facts
                               Proposition BodyProof)))))))))))))
   _ _ _ Context _ Goal [hypothesis] -> (element? Goal Context)
+  \\ A true conjunction forces its right operand to return true. A strict
+  \\ bind there can be specialized at an independently checked result.
+  Files Allowed Refinements Context Facts [returns TargetModule TargetName TargetArgs [ev-atom "true"]]
+    [andalso-right-bind [returns Module Name Args [ev-atom "true"]] GuardProof
+                        [returns BindModule BindName BindArgs Value] BindProof] ->
+    (let Goal [returns TargetModule TargetName TargetArgs [ev-atom "true"]]
+      (and (sj.allowed-return? Files TargetModule TargetName TargetArgs [ev-atom "true"] Allowed Refinements)
+        (and (sj.allowed-return? Files Module Name Args [ev-atom "true"] Allowed Refinements)
+          (and (sj.allowed-return? Files BindModule BindName BindArgs Value Allowed Refinements)
+            (and (= Goal (sj.right-bind-claim Files Module Name Args BindModule BindName BindArgs Value))
+              (and (sj.derive-scoped Files Allowed Refinements Context Facts
+                     [returns Module Name Args [ev-atom "true"]] GuardProof)
+                   (sj.derive-scoped Files Allowed Refinements Context Facts
+                     [returns BindModule BindName BindArgs Value] BindProof)))))))
   Files Allowed Refinements Context Facts Goal [apply Antecedent Function Argument] ->
     (and (sj.proposition? Antecedent)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts [implies Antecedent Goal] Function)
@@ -1161,6 +1175,33 @@
   no Files Module _ More Values Env TM TN TA Fuel ->
     (sj.required-matched-cases? Files Module More Values Env TM TN TA Fuel)
   _ _ _ _ _ _ _ _ _ _ _ -> false)
+
+(define sj.right-bind-claim
+  Files Module Name Args BindModule BindName BindArgs Value ->
+    (if (or (sr.runtime-builtin? Module Name (length Args))
+            (not (sr.has-def? Files Module Name (length Args))))
+      missing
+      (let Definition (sr.lookup-def Files Module Name (length Args))
+           Body (sr.get Definition "body")
+        (if (= (sr.get Body "kind") "andalso")
+          (sj.right-bind-node (sr.get Body "right") Module
+            (sr.environment (sr.array (sr.get Definition "params")) Args)
+            BindModule BindName BindArgs Value)
+          missing))))
+
+(define sj.right-bind-node
+  Node Module Env BindModule BindName BindArgs Value ->
+    (if (and (= (sr.get Node "kind") "bind")
+             (sj.exact-call-node? Module (sr.get Node "computation") Env BindModule BindName BindArgs))
+      (sj.right-bind-body (sr.array (sr.get Node "vars")) (sr.get Node "body") Module Env Value)
+      missing))
+
+(define sj.right-bind-body
+  [Var] Body Module Env Value ->
+    (if (= (sr.get Var "kind") "var")
+      (sr.direct-return-claim (sr.get Body "kind") Body Module (sr.bind-value Var Value Env))
+      missing)
+  _ _ _ _ _ -> missing)
 
 (define sj.required-bind-call?
   Files Module Name Args M1 N1 A1 M2 N2 A2 State Fuel ->

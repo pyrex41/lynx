@@ -384,7 +384,7 @@ class QueueOrderedToList(unittest.TestCase):
 
         # At the far boundary the actual public split returns the original
         # queue on the left. Positive rear length selects the rear path.
-        terminal_index = f'[ev-add {v("nf")} {v("nr")}]'
+        terminal_index = f'[ev-add {v("nr")} {v("nf")}]'
         front_q = queue(rear, v("front"))
         end_goal = goal.replace(index, terminal_index).replace(original, front_q)
         end_requirement = requirement.replace(index, terminal_index).replace(original, front_q)
@@ -414,20 +414,43 @@ class QueueOrderedToList(unittest.TestCase):
                     ' [integer-bound "nf" "0" at-least] [integer-bound "nr" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {end_refs} [] {ending} {ending_proof})', 'true')
 
-        # At equal measured lengths, substitute the actual public index in
-        # the endpoint proof using the checked equality.
+        # The two length bounds imply equality at the endpoint. Substitute
+        # the resulting index in the actual translated expectation.
         endpoint_index = v("endpoint_index")
         endpoint_claim = end_goal.replace(terminal_index, endpoint_index)
-        endpoint_equal = (f'[returns "Erlang.erlang" "=:=" '
-                          f'[{endpoint_index} {terminal_index}] [ev-atom "true"]]')
         endpoint_refs = end_refs[:-1] + ' ["endpoint_index" integer]]'
-        at_endpoint = impl(end_front_size, impl(len_rear, impl(endpoint_equal, endpoint_claim)))
-        endpoint_proof = (
-            f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
-            f'[intro [intro [intro [rewrite-integer "endpoint_index" {terminal_index} '
-            f'[hypothesis] {end_proof}]]]]]]')
+        endpoint_lower = f'[returns "Erlang.erlang" ">=" [{endpoint_index} {terminal_index}] [ev-atom "true"]]'
+        endpoint_upper = f'[returns "Erlang.erlang" "=<" [{endpoint_index} {terminal_index}] [ev-atom "true"]]'
+        endpoint_finish = f'[rewrite-integer "endpoint_index" {terminal_index} [evaluate-known] {end_proof}]'
+        endpoint_finish = (f'[cases-integer-expression-relation {terminal_index} {endpoint_index} '
+                           f'[vacuous] [intro [cases-integer-expression-relation {endpoint_index} {terminal_index} '
+                           f'[vacuous] [intro {endpoint_finish}]]]]')
+        endpoint_comparison = impl(end_front_size, impl(len_rear, impl(endpoint_upper, impl(endpoint_lower, endpoint_claim))))
+        endpoint_comparison_proof = (f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+                                     f'[intro [intro {endpoint_finish}]]]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
-                   f'{at_endpoint} {endpoint_proof})', 'true')
+                   f'{endpoint_comparison} {endpoint_comparison_proof})', 'true')
+        endpoint_req = end_requirement.replace(terminal_index, endpoint_index)
+        total_length = f'[returns "Erlang.queue" "len" [{front_q}] {terminal_index}]'
+        guard_upper = (f'[returns "Erlang.erlang" "=<" [{endpoint_index} {terminal_index}] [ev-atom "true"]]')
+        upper_proof = (f'[andalso-right-bind {endpoint_req} [hypothesis] '
+                       f'{total_length} [with-list-length "front" {v("nf")} [hypothesis] '
+                       f'[with-list-length "rear" {v("nr")} [hypothesis] [evaluate-known]]]]')
+        guard_claim = impl(endpoint_req, impl(end_front_size, impl(len_rear, guard_upper)))
+        guard_proof = f'[intro [intro [intro {upper_proof}]]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
+                   f'{guard_claim} {guard_proof})', 'true')
+        self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
+                   f'{guard_claim.replace(guard_upper, endpoint_lower)} {guard_proof})', 'false')
+        guarded_endpoint = impl(endpoint_req, impl(end_front_size, impl(len_rear, impl(endpoint_lower, endpoint_claim))))
+        endpoint_body = (f'[apply {endpoint_lower} '
+                         f'[apply {guard_upper} [apply {len_rear} '
+                         f'[apply {end_front_size} [hypothesis] [hypothesis]] [hypothesis]] '
+                         f'{upper_proof}] [hypothesis]]')
+        guarded_endpoint_proof = (f'[with-scoped-aux {endpoint_comparison} {endpoint_comparison_proof} '
+                                  f'[intro [intro [intro [intro {endpoint_body}]]]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
+                   f'{guarded_endpoint} {guarded_endpoint_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")

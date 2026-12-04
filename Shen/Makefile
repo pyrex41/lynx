@@ -42,7 +42,7 @@ test: check-tools compile
 	cd .. && MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
-	cd .. && release=$$(elixir -e 'IO.write(System.otp_release())') && if [ "$$release" = 29 ]; then \
+	cd .. && available=$$(elixir -e 'IO.write(function_exported?(Code.ensure_loaded!(:rand), :shuffle_s, 2))') && if [ "$$available" = true ]; then \
 		MIX_ENV=test mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle && \
 		MIX_ENV=test mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle-mutated --mutate-expectation; fi
 	cd .. && MIX_ENV=test mix run --no-compile examples/svbench/recursive/ackermann.exs
@@ -67,7 +67,7 @@ test-native: check-tools compile native
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile examples/elixir/integer.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_zip_unzip.exs
 	cd .. && LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test mix run --no-compile Shen/scripts/verify_original_unzip_zip.exs
-	cd .. && release=$$(elixir -e 'IO.write(System.otp_release())') && if [ "$$release" = 29 ]; then \
+	cd .. && available=$$(elixir -e 'IO.write(function_exported?(Code.ensure_loaded!(:rand), :shuffle_s, 2))') && if [ "$$available" = true ]; then \
 		export LYNX_SHEN_CHECKER="$(CURDIR)/build/checker/lynx-shen-checker" MIX_ENV=test; \
 		mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle-native && \
 		mix run --no-compile Shen/scripts/verify_shuffle_probe.exs Shen/proofs/shuffle_short_probe.shen tmp/shen-short-shuffle-native-mutated --mutate-expectation; fi

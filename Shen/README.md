@@ -388,8 +388,9 @@ does not yet admit that law. The synchronous self-exit audits recognize a
 fresh translation of the original single law and prove the modeled all-runs
 result. The generated Shen probe selects a candidate; complete
 JSON-to-runtime correspondence and production admission remain open.
-On OTP 29, the original `shuffle_short_consumes_nothing/3` law verifies
-with its original successful-return requirement and the validated dispatcher.
+The pinned OTP 27 release does not export `rand:shuffle_s/2`. On OTP 29,
+the original `shuffle_short_consumes_nothing/3` law verifies with its
+original successful-return requirement and the validated dispatcher.
 The general `shuffle_permutes` law still needs a certificate.
 
 ## Trust boundary

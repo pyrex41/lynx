@@ -502,8 +502,14 @@
     (and (element? (sr.refinement Name Refinements) [bound nonlist])
       (and (sj.derive-scoped Files Allowed Refinements Context Facts
              [returns "Erlang.erlang" "is_integer" [[ev-var Name]] [ev-atom "true"]] Proof)
-           (sj.derive-scoped Files Allowed [[Name integer] | Refinements]
-              Context Facts Goal Next)))
+            (sj.derive-scoped Files Allowed [[Name integer] | Refinements]
+               Context Facts Goal Next)))
+  Files Allowed Refinements Context Facts Goal [with-binary Name Proof Next] ->
+    (and (element? (sr.refinement Name Refinements) [bound nonlist])
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "is_binary" [[ev-var Name]] [ev-atom "true"]] Proof)
+           (sj.derive-scoped Files Allowed [[Name binary] | Refinements]
+             Context Facts Goal Next)))
   \\ A successful Erlang length is always a nonnegative integer. The checked
   \\ return fact, not the certificate, supplies the refinement.
   Files Allowed Refinements Context Facts Goal [with-length-result List Name Proof Next] ->

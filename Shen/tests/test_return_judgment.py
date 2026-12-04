@@ -38,6 +38,16 @@ class ReturnJudgmentTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 self.check(f'(sj.valid-value? [ev-bitstring {invalid}] [])', 'false')
 
+    def test_binary_refinement_requires_a_checked_guard(self):
+        binary = '[returns "Erlang.erlang" "is_binary" [[ev-var "input"]] [ev-atom "true"]]'
+        bitstring = '[returns "Erlang.erlang" "is_bitstring" [[ev-var "input"]] [ev-atom "true"]]'
+        proof = '[forall-intro "x" [intro [with-binary "x" [hypothesis] [evaluate]]]]'
+        for guard, expected in ((binary, 'true'), (bitstring, 'false')):
+            self.check(
+                f'(sj.check [] [validated-calls] [forall "input" [implies {guard} {bitstring}]] {proof})',
+                expected,
+            )
+
     def test_exact_pair_replacement_is_structural(self):
         self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
                    ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'

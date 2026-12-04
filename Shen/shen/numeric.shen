@@ -706,6 +706,12 @@
     [ok (sn.negated-integer [ev-var [integer-trem Dividend Divisor]])]
     where (sn.division-operands? Dividend Divisor Context)
   "div" [Dividend Divisor] Context ->
+    [ok [ev-int "0"]]
+    where (and (sn.division-operands? Dividend Divisor Context)
+      (let Quotient [ev-var [integer-tdiv Dividend Divisor]]
+        (and (= (sn.integer-expression-cut Quotient "0" Context) at-least)
+             (= (sn.integer-expression-cut Quotient "1" Context) below))))
+  "div" [Dividend Divisor] Context ->
     [ok [ev-var [integer-tdiv Dividend Divisor]]]
     where (sn.division-operands? Dividend Divisor Context)
   "rem" [Dividend Divisor] Context ->

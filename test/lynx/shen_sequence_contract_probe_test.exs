@@ -81,6 +81,18 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                    ensures: :sequence_zero_step_ensures, proof: zero_proof}
     reports = Lynx.verify(beam, [zero], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    empty_bounds =
+      ~s|(cases-integer-expression-relation #{count} (ev-int "1") (normalize) (normalize))|
+
+    empty_proof =
+      proof
+      |> String.replace(bounds, empty_bounds)
+
+    empty = %{law | name: {:sequence_empty_count, elem(law.name, 1)},
+                    ensures: :sequence_empty_count_ensures, proof: empty_proof}
+    reports = Lynx.verify(beam, [empty], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
   defp compile_original_sequence(opts \\ []) do
@@ -127,6 +139,11 @@ defmodule Lynx.ShenSequenceContractProbeTest do
             count = div(last - first + step, step)
             count >= 0 and (index >= count or count - index - 1 >= 0)
           end
+        end
+
+        def sequence_empty_count_ensures(first, last, step, index) do
+          step === 0 or div(last - first + step, step) >= 1 or
+            sequence_formula_ensures(first, last, step, index)
         end
       end
     end

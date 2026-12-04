@@ -126,6 +126,20 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.expr(f'(sn.integer-expression-cut {spare} "0" {context})').strip(), "below"
         )
 
+    def test_sequence_count_folds_to_zero_only_between_adjacent_cuts(self):
+        dividend, divisor = '[ev-var "delta"]', '[ev-var "step"]'
+        count = f'[ev-var [integer-tdiv {dividend} {divisor}]]'
+        cut = f'[integer-expression-relation {count} [ev-int "1"] below]'
+        scope = ('["delta" integer] ["step" integer] '
+                 '[integer-bound "step" "1" at-least]')
+        lower = '[integer-bound "delta" "0" at-least]'
+        for refinements, expected in (
+            (f'[{cut} {lower} {scope}]', '[ok [ev-int 0]]'),
+            (f'[{cut} {scope}]', '[ok [ev-var [integer-tdiv [ev-var delta] [ev-var step]]]]'),
+        ):
+            actual = self.expr(f'(sn.builtin "div" [{dividend} {divisor}] {refinements})')
+            self.assertEqual(actual.strip(), expected)
+
     def test_integer_equality_uses_checked_order_directions(self):
         left, right = '[ev-var "first"]', '[ev-var "last"]'
         types = '["first" integer] ["last" integer]'

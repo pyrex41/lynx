@@ -13,6 +13,22 @@ ROOT = Path(__file__).resolve().parents[2]
 class QueueOrderedToList(unittest.TestCase):
     check = judgment.ReturnJudgmentTests.check
 
+    def test_reverse_prefix_witness_recovers_order_and_length(self):
+        prefix, reversed_ = '[ev-var "prefix"]', '[ev-var "reversed"]'
+        nil, size = '[ev-nil]', '[ev-int "3"]'
+        forward = f'[returns "Erlang.lists" "reverse" [{prefix} {nil}] {reversed_}]'
+        inverse = f'[returns "Erlang.lists" "reverse" [{reversed_} {nil}] {prefix}]'
+        length = f'[returns "Erlang.erlang" "length" [{prefix}] {size}]'
+        reversed_length = f'[returns "Erlang.erlang" "length" [{reversed_}] {size}]'
+        refs = '[["prefix" bound] ["reversed" bound]]'
+        for goal, proof in (
+            (inverse, '[reverse-empty-involution [hypothesis]]'),
+            (reversed_length, f'[reverse-empty-length {prefix} [hypothesis] [hypothesis]]'),
+        ):
+            context = f'[{forward} {length}]'
+            self.check(f'(sj.check-context [] [validated-calls] {refs} {context} {goal} {proof})', 'true')
+            self.check(f'(sj.check-context [] [validated-calls] {refs} [{length}] {goal} {proof})', 'false')
+
     def test_append_length_requires_all_three_matching_facts(self):
         p, s, out, n, m = [f'[ev-var "{x}"]' for x in ("p", "s", "out", "n", "m")]
         lp = f'[returns "Erlang.erlang" "length" [{p}] {n}]'

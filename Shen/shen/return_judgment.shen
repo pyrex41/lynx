@@ -557,6 +557,23 @@
                  (and (not (sj.occurs? invalid-integer-expression Length))
                    (sj.derive-scoped Files Allowed [[list-length Name Length] | Refinements]
                      Context Facts Goal Next)))))))
+  \\ Reversal with an empty accumulator preserves length and is involutive.
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.lists" "reverse" [Reversed [ev-nil]] Original]
+    [reverse-empty-involution Proof] ->
+    (and (sj.valid-values-in-scope? [Original Reversed] Refinements)
+      (sj.derive-scoped Files Allowed Refinements Context Facts
+        [returns "Erlang.lists" "reverse" [Original [ev-nil]] Reversed] Proof))
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "length" [Reversed] Size]
+    [reverse-empty-length Original ReverseProof LengthProof] ->
+    (and (sj.valid-values-in-scope? [Original Reversed Size] Refinements)
+      (and (sj.integer-witness? Size Refinements)
+        (and (sj.derive-scoped Files Allowed Refinements Context Facts
+               [returns "Erlang.lists" "reverse" [Original [ev-nil]] Reversed] ReverseProof)
+             (sj.derive-scoped Files Allowed Refinements Context Facts
+               [returns "Erlang.erlang" "length" [Original] Size] LengthProof))))
+
   \\ The checked append of two proper lists has their summed length.
   Files Allowed Refinements Context Facts Goal
     [with-append-length Left Right Name LeftSize RightSize LeftProof RightProof AppendProof Next] ->

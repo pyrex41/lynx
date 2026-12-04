@@ -13,35 +13,62 @@ sys.path.insert(0, str(ROOT / "Shen/scripts"))
 from runner import json_data
 
 
-def check_opaque_suffix(request, expected):
-    """Check the translated block step with the same unknown suffix and return."""
+def check_opaque_suffix(request, expected, varying_field=None):
+    """Check the translated block step with the same unknown suffix and return.
+
+    When varying_field is set, exhaust that one byte position over the full
+    byte range while keeping the other seven block bytes fixed. This is
+    deliberately a one-field-at-a-time check, not a symbolic-byte rule.
+    """
     host = os.environ.get("LYNX_SHEN_HOST", str(ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
-    prefix = "123456789ABCDEF0"
-    octets = " ".join(f'"{byte}"' for byte in bytes.fromhex(prefix))
-    encoded = " ".join(f'"{byte}"' for byte in prefix.encode("ascii"))
     worker = '"Erlang.binary" "-encode_hex1/2-lbc$^0/2-"'
     suffix = '[ev-var "suffix"]'
     result = '[ev-var "result"]'
     mode = '[ev-int "1"]'
-    prior = f'[returns {worker} [{suffix} [ev-bitstring [{encoded}] "0"] {mode}] {result}]'
-    actual = (
-        f'[returns {worker} [[ev-var [byte-prefix [{octets}] {suffix}]] '
-        f'[ev-bitstring [] "0"] {mode}] {result}]'
-    )
+    fixed = list(bytes.fromhex("123456789ABCDEF0"))
+    values = range(256) if varying_field is not None else [None]
+    if varying_field is not None and not 0 <= varying_field < len(fixed):
+        raise ValueError("varying hex block field must be in [0, 8)")
+    checks = []
+    for value in values:
+        block = fixed.copy()
+        if value is not None:
+            block[varying_field] = value
+        encoded = " ".join(f'"{byte}"' for byte in bytes(block).hex().upper().encode("ascii"))
+        octets = " ".join(f'"{byte}"' for byte in block)
+        prior = f'[returns {worker} [{suffix} [ev-bitstring [{encoded}] "0"] {mode}] {result}]'
+        actual = (
+            f'[returns {worker} [[ev-var [byte-prefix [{octets}] {suffix}]] '
+            f'[ev-bitstring [] "0"] {mode}] {result}]'
+        )
+        checks.append(
+            f'(sj.check-context Files [validated-calls] '
+            f'[["suffix" binary] ["result" bound]] [] [implies {prior} {actual}] '
+            f'[intro [with-fact {prior} [hypothesis] [evaluate]]])'
+        )
+    combined = checks[0]
+    for check in checks[1:]:
+        combined = f'(and {combined} {check})'
     with tempfile.TemporaryDirectory() as directory:
         data = Path(directory) / "request.sexp"
         data.write_text(json_data(request), encoding="utf-8")
+        expression_file = Path(directory) / "check.shen"
         expression = (
             f'(let Request (lj.decode-json (hd (read-from-string-unprocessed '
             f'(read-file-as-string "{data}")))) Files (sr.array (sr.get Request "files")) '
-            f'(do (set *hush* false) (pr (sj.check-context Files [validated-calls] '
-            f'[["suffix" binary] ["result" bound]] [] [implies {prior} {actual}] '
-            f'[intro [with-fact {prior} [hypothesis] [evaluate]]]))))'
+            f'(do (set *hush* false) (pr {combined})))'
         )
+        eval_source = expression
+        if len(expression) > 10000:
+            expression_file.write_text(expression, encoding="utf-8")
+            eval_source = (
+                f'(do (set *hush* false) (eval (hd (read-from-string-unprocessed '
+                f'(read-file-as-string "{expression_file}")))))'
+            )
         command = [host, "eval", "-q"]
         for source in ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment"):
             command.extend(["-l", str(ROOT / "Shen/shen" / f"{source}.shen")])
-        completed = subprocess.run(command + ["-e", expression], text=True, capture_output=True, timeout=60)
+        completed = subprocess.run(command + ["-e", eval_source], text=True, capture_output=True, timeout=60)
         if completed.returncode or completed.stdout.strip() != expected:
             raise AssertionError(
                 f"opaque hex suffix expected {expected}: {completed.stdout} {completed.stderr}"
@@ -87,6 +114,10 @@ def check(request, expected, scope="encode_hex2", step="induction-hypothesis", r
 
 def main(request):
     check_opaque_suffix(request, "true")
+    # Generalize exactly one real byte field in the fixed 8-byte OTP block;
+    # retain the other seven fields and the suffix/result as in the opaque-tail
+    # recurrence check.
+    check_opaque_suffix(request, "true", varying_field=0)
     check(request, "true")
     check(request, "false", scope="other")
     check(request, "false", step="false-hypothesis")
@@ -111,7 +142,8 @@ def main(request):
     segments[1], segments[2] = segments[2], segments[1]
     check(mutated, "false")
     check_opaque_suffix(mutated, "false")
-    print("unbounded tail-result recurrence and ordered OTP block step checked; mutations rejected")
+    check_opaque_suffix(mutated, "false", varying_field=0)
+    print("unbounded tail-result recurrence and one-field OTP block check passed; mutations rejected")
 
 
 if __name__ == "__main__":

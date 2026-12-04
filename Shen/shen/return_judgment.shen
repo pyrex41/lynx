@@ -1246,10 +1246,8 @@
     (sj.normalized-numeric
       (sn.numeric "div" [(sj.normalize-value Dividend Refinements)
                           (sj.normalize-value Divisor Refinements)] Refinements))
-  \\ These are certificate expressions, not new Erlang values.  Use exactly the
-  \\ runtime numeric semantics (including arbitrary-precision integers and
-  \\ conservative, order-sensitive symbolic products); no algebraic equality
-  \\ beyond that evaluator is assumed.
+  \\ These certificate expressions denote Erlang integers. Normalize only
+  \\ after checking the operand types; retain the runtime's exact arithmetic.
   [ev-neg Value] Refinements ->
     (if (sj.integer-witness? Value Refinements)
       (sj.normalize-integer-negation (sj.normalize-value Value Refinements) Refinements)
@@ -1260,15 +1258,17 @@
                                     (sj.normalize-summand Right Refinements) Refinements)
       invalid-integer-expression)
   [ev-add Left Right] Refinements ->
-    (let Normal (sn.add-normal (sj.normalize-summand Left Refinements)
-                               (sj.normalize-summand Right Refinements))
-      (sj.collect-offsets Normal))
+    (if (sj.integer-witness? [ev-add Left Right] Refinements)
+      (let Normal (sn.add-normal (sj.normalize-summand Left Refinements)
+                                 (sj.normalize-summand Right Refinements))
+        (sj.collect-offsets Normal))
+      invalid-integer-expression)
   [ev-cons Head Tail] Refinements ->
     [ev-cons (sj.normalize-value Head Refinements) (sj.normalize-value Tail Refinements)]
   Value _ -> Value)
 
-\\ Move exact integer literals to the end of a sum without reordering
-\\ its unknown summands. The input contains only resolved integer additions.
+\\ Collect literals and cancel opposite terms without reordering the
+\\ remaining integer summands.
 (define sj.collect-offsets
   Expression ->
     (sj.collect-offsets-loop [Expression] [] "0"))

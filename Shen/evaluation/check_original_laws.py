@@ -1,4 +1,4 @@
-"""Compare translated original laws with fresh host and native verdict evidence."""
+"""Compare original source translations with saved host and native verdict evidence."""
 
 import argparse
 import hashlib
@@ -7,11 +7,26 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from runner import FRONTEND, REPO, checker_hashes, law_entries, read_json, sha
+from runner import FRONTEND, REPO, checker_hashes, json_data, law_entries, read_json, sha
 
 
 def load(path):
     return read_json(path.read_text())
+
+
+def reference_laws(root, pin, originals):
+    for path in sorted(root.rglob("*.json")):
+        capture = load(path)
+        if any(capture[key] != value for key, value in pin.items()):
+            raise ValueError(f"{path}: reference capture is from the wrong pin")
+        for key, header, definitions in translated_laws(capture["files"]):
+            law = originals.get(key)
+            if law is None or any(capture[field] != law[field]
+                                  for field in ("module", "group", "source_sha256")):
+                raise ValueError(f"{path}: capture does not bind to the reference source for {key}")
+            if ("reaches" in header) != (law["mode"] == "reaches"):
+                raise ValueError(f"{path}: reference capture has the wrong law mode for {key}")
+            yield key, header, definitions
 
 
 def semantic(value):
@@ -33,6 +48,8 @@ def translated_laws(files):
     request = {"version": "1.0", "files": files}
     definitions = {}
     for file in files:
+        if (file["module"],) in definitions:
+            raise ValueError(f"duplicate translated module: {file['module']}")
         definitions[(file["module"],)] = semantic({
             key: value for key, value in file.items()
             if key not in {"file", "contents"}
@@ -77,15 +94,17 @@ def evidence(root, pin, native):
                              ("certificates.sexp", "certificates_sha256")):
             if sha(path.with_name(name)) != report[digest]:
                 raise ValueError(f"{path}: {name} hash mismatch")
-        laws = list(translated_laws(load(request)["files"]))
+        program = load(request)
+        if path.with_name("request.sexp").read_text() != json_data(program) + "\n":
+            raise ValueError(f"{path}: transport does not encode the compared JSON request")
+        laws = list(translated_laws(program["files"]))
         expected = [
             {"module": module, "name": name, "arity": arity}
             for (module, name, arity), _, _ in laws
         ]
         if report.get("verdict") != {"status": "verified", "laws": expected}:
             raise ValueError(f"{path}: verdict does not cover the exact request")
-        receipt = tuple(report[key] for key in
-                        ("request_sha256", "transport_sha256", "certificates_sha256"))
+        receipt = (report["transport_sha256"], report["certificates_sha256"])
         for key, header, definitions in laws:
             yield key, header, definitions, receipt
 
@@ -114,8 +133,8 @@ def verdict_status(original, candidates, mode):
 
 
 def matched_pair(original, host, native):
-    host_receipts = {row[2][1:] for row in host if same_translation(original, row)}
-    return any(row[2][1:] in host_receipts and same_translation(original, row)
+    host_receipts = {row[2] for row in host if same_translation(original, row)}
+    return any(row[2] in host_receipts and same_translation(original, row)
                for row in native)
 
 
@@ -132,19 +151,7 @@ def main():
         for law in inventory["laws"]
     }
 
-    def reference_rows():
-        for path in sorted(args.reference.rglob("*.json")):
-            capture = load(path)
-            if capture["otp"] != pin["otp"] or capture["elixir"] != pin["elixir"]:
-                raise ValueError(f"{path}: reference capture is from the wrong pin")
-            for key, header, definitions in translated_laws(capture["files"]):
-                law = original_ids.get(key)
-                if law is None or any(capture[field] != law[field]
-                                      for field in ("module", "group", "source_sha256")):
-                    raise ValueError(f"{path}: capture does not bind to the reference source for {key}")
-                yield key, header, definitions
-
-    reference = index(reference_rows())
+    reference = index(reference_laws(args.reference, pin, original_ids))
     host = index(evidence(args.host, pin, native=False))
     native = index(evidence(args.native, pin, native=True))
     rows = []

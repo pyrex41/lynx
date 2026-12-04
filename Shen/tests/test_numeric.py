@@ -140,6 +140,17 @@ class NumericPrimitiveTests(unittest.TestCase):
             actual = self.expr(f'(sn.builtin "div" [{dividend} {divisor}] {refinements})')
             self.assertEqual(actual.strip(), expected)
 
+    def test_sequence_stride_cancellation_preserves_the_exact_index(self):
+        first, step, count, index = [f'[ev-var "{x}"]' for x in ("first", "step", "count", "index")]
+        prior = f'[ev-add {count} [ev-int "-1"]]'
+        spare = f'[ev-add [ev-add {count} [ev-var [integer-negation {index}]]] [ev-int "-1"]]'
+        last = f'[ev-add [ev-var [integer-product {step} {prior}]] {first}]'
+        value = f'[ev-add {last} [ev-var [integer-negation [ev-var [integer-product {spare} {step}]]]]]'
+        scope = '[["first" integer] ["step" integer] ["count" integer] ["index" integer]]'
+        for position, expected in ((index, "yes"), (f'[ev-add {index} [ev-int "1"]]', "unknown")):
+            target = f'[ev-add {first} [ev-var [integer-product {position} {step}]]]'
+            self.assertEqual(self.expr(f'(sr.equal {value} {target} {scope} true)').strip(), expected)
+
     def test_integer_equality_uses_checked_order_directions(self):
         left, right = '[ev-var "first"]', '[ev-var "last"]'
         types = '["first" integer] ["last" integer]'

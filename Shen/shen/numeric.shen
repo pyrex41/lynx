@@ -986,6 +986,20 @@
   [terms [] "0"] -> true
   _ -> false)
 
+\\ Compare A*Step + First - B*Step with First + C*Step.
+\\ The factors are runtime integer expressions, never certificate syntax.
+(define sn.same-stride-offset?
+  [ev-add [ev-add Product First] [ev-var [integer-negation Removed]]]
+  [ev-add First Target] ->
+    (sn.cancel-stride? Product Removed Target)
+  _ _ -> false)
+
+(define sn.cancel-stride?
+  [ev-var [integer-product Step A]] [ev-var [integer-product B Step]]
+  [ev-var [integer-product C Step]] ->
+    (sn.same-linear-value? A [ev-add B C])
+  _ _ _ -> false)
+
 (define sn.reverse-relation-comparison
   ">" below -> [ok [ev-atom "true"]]
   "=<" below -> [ok [ev-atom "false"]]

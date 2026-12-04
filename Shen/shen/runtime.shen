@@ -616,6 +616,10 @@
       (and (= (sr.integer-status Right Context) yes)
            (= (sn.equality-view Left Context) (sn.equality-view Right Context))))
   Left Right Context _ -> yes
+    where (and (sn.exact-integer? Left Context)
+      (and (sn.exact-integer? Right Context)
+        (or (sn.same-stride-offset? Left Right) (sn.same-stride-offset? Right Left))))
+  Left Right Context _ -> yes
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)
         (and (= (sn.integer-expression-relation Left Right Context) at-least)

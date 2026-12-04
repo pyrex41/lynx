@@ -28,7 +28,8 @@ from the original guard by checking the strict bind that computes the
 length. Given measured front and rear lengths and the endpoint's lower
 bound, the two comparisons force equality with the total. The proof
 then uses this equality to check the original expectation at the public
-index.
+index. The endpoint certificate obtains both measured lengths from the
+original guard and branches on whether the rear length is positive.
 
 For the rear-interior branch, the checked caller uses the exact
 `split_r1_to_f2/5` argument order: its fourth argument keeps the first

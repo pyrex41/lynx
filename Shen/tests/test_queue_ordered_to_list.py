@@ -451,6 +451,31 @@ class QueueOrderedToList(unittest.TestCase):
                                   f'[intro [intro [intro [intro {endpoint_body}]]]]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
                    f'{guarded_endpoint} {guarded_endpoint_proof})', 'true')
+
+        positive_rear = f'[returns "Erlang.erlang" ">=" [{v("nr")} {one}] [ev-atom "true"]]'
+        endpoint_interval = impl(positive_rear, impl(endpoint_lower, endpoint_claim))
+        endpoint_witnesses = ex("front_count", ex("rear_count", and_(
+            end_front_size, and_(len_rear, endpoint_interval))))
+        endpoint_witnesses = endpoint_witnesses.replace(v("nf"), v("front_count")).replace(v("nr"), v("rear_count"))
+        endpoint_witness_proof = (
+            f'[exists-intro {v("nf")} [exists-intro {v("nr")} '
+            f'[and-intro [hypothesis] [and-intro [hypothesis] '
+            '[cases-integer-bound "nr" "1" [vacuous] '
+            f'[intro [apply {len_rear} [apply {end_front_size} [apply {endpoint_req} '
+            f'{guarded_endpoint_proof} [hypothesis]] [hypothesis]] [hypothesis]]]]]]]]')
+        for items, side, name in ((rear, "left", "nr"), (v("front"), "right", "nf")):
+            valid_queue = valid.replace(original, front_q)
+            proper_items = (f'[andalso-part "{side}" {valid_queue} '
+                            f'[andalso-path ["left" "right"] {endpoint_req} [hypothesis]]]')
+            obtain_length = (f'[apply {proper(items)} '
+                             f'[forall-elim {length_total} {items} [hypothesis]] {proper_items}]')
+            endpoint_witness_proof = (
+                f'[exists-elim {length_result(items)} "{name}" {obtain_length} '
+                f'[with-length-result {items} "{name}" [hypothesis] {endpoint_witness_proof}]]')
+        endpoint_witness_proof = f'[with-aux {length_total} {length_proof} [intro {endpoint_witness_proof}]]'
+        endpoint_input_refs = '[["rear" bound] ["front" bound] ["endpoint_index" integer]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_input_refs} [] '
+                   f'{impl(endpoint_req, endpoint_witnesses)} {endpoint_witness_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")

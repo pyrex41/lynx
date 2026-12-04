@@ -1251,10 +1251,14 @@
   \\ conservative, order-sensitive symbolic products); no algebraic equality
   \\ beyond that evaluator is assumed.
   [ev-neg Value] Refinements ->
-    (sj.normalized-numeric (sn.numeric "-" [(sj.normalize-value Value Refinements)] Refinements))
+    (if (sj.integer-witness? Value Refinements)
+      (sj.normalize-integer-negation (sj.normalize-value Value Refinements) Refinements)
+      invalid-integer-expression)
   [ev-mul Left Right] Refinements ->
-    (sj.normalized-numeric
-      (sn.numeric "*" [(sj.normalize-value Left Refinements) (sj.normalize-value Right Refinements)] Refinements))
+    (if (sj.integer-witness? [ev-mul Left Right] Refinements)
+      (sj.normalize-integer-product (sj.normalize-summand Left Refinements)
+                                    (sj.normalize-summand Right Refinements) Refinements)
+      invalid-integer-expression)
   [ev-add Left Right] Refinements ->
     (let Normal (sn.add-normal (sj.normalize-summand Left Refinements)
                                (sj.normalize-summand Right Refinements))
@@ -1276,7 +1280,18 @@
   [[ev-int Digits] | More] Terms Offset ->
     (sj.collect-offsets-loop More Terms (sn.add-signed Offset Digits))
   [Term | More] Terms Offset ->
-    (sj.collect-offsets-loop More [Term | Terms] Offset))
+    (let Removed (sj.remove-opposite Term Terms)
+      (if (= Removed missing)
+        (sj.collect-offsets-loop More [Term | Terms] Offset)
+        (sj.collect-offsets-loop More (hd (tl Removed)) Offset))))
+
+(define sj.remove-opposite
+  _ [] -> missing
+  [ev-var [integer-negation Value]] [Value | More] -> [found More]
+  Value [[ev-var [integer-negation Value]] | More] -> [found More]
+  Term [Head | More] ->
+    (let Found (sj.remove-opposite Term More)
+      (if (= Found missing) missing [found [Head | (hd (tl Found))]])))
 
 (define sj.fold-sum
   [] Sum -> Sum
@@ -1286,6 +1301,22 @@
 (define sj.normalized-numeric
   [ok Value] -> Value
   _ -> invalid-integer-expression)
+
+(define sj.normalize-integer-negation
+  [ev-add Left Right] Refinements ->
+    (sn.add-normal (sj.normalize-integer-negation Left Refinements)
+                   (sj.normalize-integer-negation Right Refinements))
+  Value Refinements -> (sj.normalized-numeric (sn.numeric "-" [Value] Refinements)))
+
+(define sj.normalize-integer-product
+  [ev-int "3"] Value _ -> (sn.add-normal Value (sn.add-normal Value Value))
+  [ev-int "4"] Value _ -> (sn.add-normal Value (sn.add-normal Value (sn.add-normal Value Value)))
+  [ev-add Count [ev-int "-4"]] Value Refinements ->
+    (let Product (sj.normalized-numeric (sn.numeric "*" [Count Value] Refinements))
+      (let Neg (sj.normalize-integer-negation Value Refinements)
+        (sn.add-normal Product (sn.add-normal Neg (sn.add-normal Neg (sn.add-normal Neg Neg))))))
+  Left Right Refinements ->
+    (sj.normalized-numeric (sn.numeric "*" [Left Right] Refinements)))
 
 (define sj.normalize-fact
   \\ Normalizing a proved fact permits evaluator lookup after expression

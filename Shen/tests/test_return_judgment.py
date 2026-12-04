@@ -523,6 +523,24 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[and-left {prop} [hypothesis]] [and-right {witness_return} [hypothesis]]]')
         self.check(f'(sj.check-context [] [validated-calls] [["x" bound]] [{known}] '
                    f'{capture_goal} {capture})', 'false')
+    def test_typed_stride_normalization_preserves_exact_integer_content(self):
+        context = '[["k" integer] ["step" integer] ["x" integer]]'
+        x, k, step = '[ev-var "x"]', '[ev-var "k"]', '[ev-var "step"]'
+        neg = f'[ev-neg {step}]'
+        x4 = x
+        for _ in range(4):
+            x4 = f'[ev-add {x4} {neg}]'
+        expected = f'[ev-add {x} [ev-neg [ev-mul {k} {step}]]]'
+        previous = f'[ev-add {x4} [ev-neg [ev-mul [ev-add {k} [ev-int "-4"]] {step}]]]'
+        expr = lambda value: f'(sj.normalize-value {value} {context})'
+        self.check(f'(= {expr(expected)} {expr(previous)})', 'true')
+        wrong = previous.replace('[ev-int "-4"]', '[ev-int "-3"]')
+        self.check(f'(= {expr(expected)} {expr(wrong)})', 'false')
+        self.check(f'(sj.normalize-value [ev-mul [ev-int "3"] {step}] [["step" bound]])',
+                   'invalid-integer-expression')
+        self.check('(sj.normalize-value [ev-neg [ev-add [ev-int "1"] [ev-atom "bad"]]] [])',
+                   'invalid-integer-expression')
+
     def test_scoped_intrinsic_witness_equality(self):
         var = lambda name: f'[ev-var "{name}"]'
         nil = '[ev-nil]'

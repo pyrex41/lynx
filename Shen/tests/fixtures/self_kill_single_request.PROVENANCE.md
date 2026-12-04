@@ -11,7 +11,8 @@ shipped checker rejects this experiment as `unsupported spawn/send program`.
 The captured request has one law, three source definitions and one closure.
 `generate_self_kill_single.py` verifies the source Core definitions and closure
 against the prior original capture and generates the fixture and the isolated
-`self_kill_single_generated.shen` probe. The Lean single-law audit also
+`self_kill_single_generated.shen` snapshot and
+`self_kill_single_wrapper.shen` probe. Load both, snapshot first. The Lean single-law audit also
 kernel-checks equality of the modeled source definitions against that capture,
 checks the payload and one-entry table, and directly proves the all-runs
 property with depth 2 and fuel 64.
@@ -32,8 +33,8 @@ implies equality of every deterministic projection and, under explicit
 transport-decoding hypotheses, equality of the two modeled decoded values.
 It also pairs that result with the independent all-runs theorem.
 
-This does not yet prove the whole native selector: the generated wrapper's
-certificate patterns and embedded snapshot are not source-audited, and the
+This does not yet prove the whole native selector: the embedded snapshot has
+not been linked to its Lean model by a kernel-checked source decoder, and the
 native byte decoder and equality primitive have not been proved to implement
 their modeled counterparts. Equality of the `toSValue` projections is not yet
 proved injective back to the incoming wire or JSON bytes. The source model is
@@ -72,3 +73,15 @@ mechanically checked parser and selector, linkage of the actual embedded
 snapshot to the reconstructed Core program and its all-runs theorem, and
 soundness of the native decoding and equality implementations. No production
 admission follows from this audit.
+
+`LynxTest.ShenSelfKillWrapper` additionally checks the complete generated
+candidate-wrapper file's token stream directly against a syntax model and
+interprets its ordered clauses. The generator emits the wrapper separately from
+the large snapshot so this check need not normalize the entire snapshot.
+Its selected-branch theorem composes with the comparator theorem and the
+independently reconstructed all-runs result. Run
+`lake build LynxTest.ShenSelfKillWrapper` in `Lean/`; the module audits its
+transitive axioms. This link still assumes callbacks for snapshot retrieval,
+JSON decoding and equality/comparator execution. It does not prove that the
+native Shen reader or runtime implements the syntax model, nor that the decoded
+native snapshot is the reconstructed one.

@@ -22,6 +22,24 @@ class QueueSplitDecomposition(unittest.TestCase):
     def prove_decomposition(self, side):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_split_workers.json").read_text())
         fs = '[' + ' '.join(map(fixture.data, files)) + ']'
+        theorem, proof, wrong_order, _ = self.decomposition(side)
+        self.check(f'(sj.check {fs} [validated-calls] {theorem} {proof})', 'true')
+        self.assertNotEqual(wrong_order, theorem)
+        self.check(f'(sj.check {fs} [validated-calls] {wrong_order} {proof})', 'false')
+        for swap in (False, True):
+            mutated = copy.deepcopy(files)
+            worker_index, acc_index = (2, 3) if side == "front" else (3, 4)
+            args = mutated[1]["contents"][worker_index]["body"]["cases"][1]["body"]["body"]["args"]
+            cell = args[acc_index]
+            if swap:
+                cell["head"], cell["tail"] = cell["tail"], cell["head"]
+            else:
+                args[acc_index] = cell["tail"]
+            bad = '[' + ' '.join(map(fixture.data, mutated)) + ']'
+            self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')
+
+    @staticmethod
+    def decomposition(side):
         var = lambda s: f'[ev-var "{s}"]'
         integer = lambda s: f'[ev-int "{s}"]'
         add = lambda x, y: f'[ev-add {x} {y}]'
@@ -144,20 +162,7 @@ class QueueSplitDecomposition(unittest.TestCase):
                     f'[exists-elim {exists_r} "reversed" [hypothesis] {inner}]]]')
         cons_proof = intros(f'[cases-integer-bound "index" "1" {zero_case(source)} {positive}]')
         proof = f'[induct-list "head" "tail" {nil_proof} {cons_proof} {other}]'
-        self.check(f'(sj.check {fs} [validated-calls] {theorem} {proof})', 'true')
         wrong_order = theorem.replace(
             append(var("prefix"), var("suffix"), var("front")),
             append(var("suffix"), var("prefix"), var("front")))
-        self.assertNotEqual(wrong_order, theorem)
-        self.check(f'(sj.check {fs} [validated-calls] {wrong_order} {proof})', 'false')
-        mutated = copy.deepcopy(files)
-        worker_index, acc_index = (2, 3) if side == "front" else (3, 4)
-        args = mutated[1]["contents"][worker_index]["body"]["cases"][1]["body"]["body"]["args"]
-        args[acc_index] = args[acc_index]["tail"]
-        bad = '[' + ' '.join(map(fixture.data, mutated)) + ']'
-        self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')
-        swapped = copy.deepcopy(files)
-        cell = swapped[1]["contents"][worker_index]["body"]["cases"][1]["body"]["body"]["args"][acc_index]
-        cell["head"], cell["tail"] = cell["tail"], cell["head"]
-        bad = '[' + ' '.join(map(fixture.data, swapped)) + ']'
-        self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')
+        return theorem, proof, wrong_order, proposition

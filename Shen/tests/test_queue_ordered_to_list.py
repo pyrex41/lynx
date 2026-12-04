@@ -5,6 +5,7 @@ import unittest
 
 import test_otp_unzip_worker as fixture
 import test_return_judgment as judgment
+from test_queue_split_decomposition import QueueSplitDecomposition
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -101,7 +102,7 @@ class QueueOrderedToList(unittest.TestCase):
 
         # Given checked lengths and reverse/append facts, construct the front
         # and prove both actual queue:to_list calls and their ordered append.
-        p, suffix, back, right, rear, n = map(v, ("p", "suffix", "back", "right", "rear", "n"))
+        p, suffix, back, right, rear, n = map(v, ("p", "rest_witness", "back", "right_witness", "rear", "n"))
         len_p = length(p, n)
         len_rear = length(rear, v("nr"))
         len_suffix = length(suffix, v("ns"))
@@ -133,7 +134,7 @@ class QueueOrderedToList(unittest.TestCase):
         body = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
                 f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {body}]]]')
         body = (f'[with-list-length "rear" {v("nr")} [hypothesis] '
-                f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+                f'[with-list-length "rest_witness" {v("ns")} [hypothesis] '
                 f'[with-append-length {p} {suffix} "full" {n} {v("ns")} '
                 f'[hypothesis] [hypothesis] [and-left {rest} [hypothesis]] {body}]]]')
         before_elim = body
@@ -141,17 +142,17 @@ class QueueOrderedToList(unittest.TestCase):
                 f'[exists-elim {rest} "whole" [and-right {first_append} [hypothesis]] {body}]]')
         proof = f'[with-aux {assoc} {assoc_proof} [intro [intro [intro [intro [intro {body}]]]]]]'
         theorem = impl(len_p, impl(len_rear, impl(len_suffix, impl(rev_back, impl(right_append, target)))))
-        refs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer]]'
+        refs = '[["p" bound] ["rest_witness" bound] ["back" bound] ["right_witness" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer]]'
         ctx = f'[{assoc} {len_p} {rev_back} {right_append}]'
         self.check(f'(sj.check-context {fs} [validated-calls] {refs} {ctx} {inner_integer} {assoc_at_p})', 'true')
         self.check(f'(sj.check-context {fs} [validated-calls] {refs} {ctx} {obs} {obtain})', 'true')
-        deeprefs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound] [list-length "rear" [ev-var "nr"]] [list-length "suffix" [ev-var "ns"]] [list-length "full" [ev-add [ev-var "n"] [ev-var "ns"]]]]'
+        deeprefs = '[["p" bound] ["rest_witness" bound] ["back" bound] ["right_witness" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound] [list-length "rear" [ev-var "nr"]] [list-length "rest_witness" [ev-var "ns"]] [list-length "full" [ev-add [ev-var "n"] [ev-var "ns"]]]]'
         deepctx = f'[{assoc} {len_p} {len_rear} {len_suffix} {rev_back} {right_append} [and {first_append} {rest}] [and {full_append} {ordered}]]'
         deep_proof = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
                       f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {deepest}]]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {deeprefs} {deepctx} {target} {deep_proof})', 'true')
         before_ctx = f'[{assoc} {len_p} {len_rear} {len_suffix} {rev_back} {right_append} [and {first_append} {rest}] [and {full_append} {ordered}]]'
-        before_refs = '[["p" bound] ["suffix" bound] ["back" bound] ["right" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound]]'
+        before_refs = '[["p" bound] ["rest_witness" bound] ["back" bound] ["right_witness" bound] ["rear" bound] ["n" integer] ["nr" integer] ["ns" integer] ["full" bound] ["whole" bound]]'
         self.check(f'(sj.check-context {fs} [validated-calls] {before_refs} {before_ctx} {target} {before_elim})', 'true')
         self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] {theorem} {proof})', 'true')
         wrong = theorem.replace(target_ordered, append(right, p, v("output_whole")))
@@ -171,7 +172,7 @@ class QueueOrderedToList(unittest.TestCase):
         fixed_inner = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
                        f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {fixed_inner}]]]')
         fixed_inner = (f'[with-list-length "rear" {v("nr")} [hypothesis] '
-                       f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+                       f'[with-list-length "rest_witness" {v("ns")} [hypothesis] '
                        f'[with-append-length {p} {suffix} "full" {n} {v("ns")} '
                        f'[hypothesis] [hypothesis] [and-left {rest} [hypothesis]] {fixed_inner}]]]')
         fixed_next = f'[exists-elim {rest} "whole" [and-right {first_append} [hypothesis]] {fixed_inner}]'
@@ -217,7 +218,7 @@ class QueueOrderedToList(unittest.TestCase):
             f'[with-append-length {p} {suffix} "source" {n} {v("ns")} '
             f'[hypothesis] [hypothesis] [hypothesis] '
             f'[with-list-length "rear" {v("nr")} [hypothesis] '
-            f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+            f'[with-list-length "rest_witness" {v("ns")} [hypothesis] '
             f'[with-fact {split} [with-fact {worker} [hypothesis] [evaluate-known]] '
             f'[with-fact {recovered} [reverse-empty-involution [hypothesis]] '
             f'[with-fact {left_list} [evaluate-known] '
@@ -228,6 +229,56 @@ class QueueOrderedToList(unittest.TestCase):
             '[evaluate-known]]]]]]]]]]]]'
         )
         caller = f'[exists-elim {fixed_goal} "whole" {fixed_elim} {caller}]'
+        # Eliminate the actual front worker's three witnesses rather than
+        # postulating its decomposition at the caller.
+        worker_theorem, worker_proof, _, decomposition = QueueSplitDecomposition.decomposition("front")
+        decomposition_result = decomposition(source, n, v("ns"), rear, nil, cons(head, nil))
+        suffix_goal = decomposition_result.removeprefix('[exists "prefix" ')[:-1]
+        suffix_goal = suffix_goal.replace(v("prefix"), p)
+        reverse_goal = suffix_goal.removeprefix('[exists "suffix" ')[:-1]
+        worker_facts = [len_p, len_suffix, known_front, moved, worker]
+        derived_caller = caller
+        projections = {}
+        for i, fact in reversed(list(enumerate(worker_facts))):
+            projection = '[hypothesis]'
+            for earlier in worker_facts[:i]:
+                projection = f'[and-right {earlier} {projection}]'
+            if i < len(worker_facts) - 1:
+                rest_claim = worker_facts[-1]
+                for later in reversed(worker_facts[i + 1:-1]):
+                    rest_claim = and_(later, rest_claim)
+                projection = f'[and-left {rest_claim} {projection}]'
+            projections[fact] = projection
+            derived_caller = f'[apply {fact} [intro {derived_caller}] {projection}]'
+        app_total = all_("xs", all_("tail_arg", '[forall-integer "size" ' + impl(
+            length(v("xs"), v("size")), ex("out", append(v("xs"), v("tail_arg"), v("out")))) + ']'))
+        def app_intro(body):
+            return f'[forall-intro "acc" [forall-integer-intro "m" [intro {body}]]]'
+        tail_app = ex("out", append(t, v("acc"), v("out")))
+        tail_length = length(t, prev)
+        tail_app_proof = (f'[apply {tail_length} [forall-elim-many '
+                          f'{all_("tail_arg", f"[forall-integer \"size\" {impl(length(t, v('size')), ex('out', append(t, v('tail_arg'), v('out'))))}]")} '
+                          f'[{v("acc")} {prev}] [hypothesis]] '
+                          f'[length-cons-tail {h} [normalize-return [hypothesis]]]]')
+        app_step = (f'[exists-elim {tail_app} "tail_out" {tail_app_proof} '
+                    f'[exists-intro {cons(h, v("tail_out"))} '
+                    f'[with-fact {append(t, v("acc"), v("tail_out"))} [hypothesis] [evaluate-known]]]]')
+        app_proof = (f'[induct-list "h" "t" {app_intro(f"[exists-intro {v('acc')} [evaluate-known]]")} '
+                     f'{app_intro(app_step)} {app_intro(f"[length-nonlist-contradiction \"xs\" {size} [hypothesis]]")}]')
+        derived_caller = (f'[exists-elim {ex("out", append(suffix, back, v("out")))} "right_witness" '
+                          f'[apply {len_suffix} [forall-elim-many {app_total} '
+                          f'[{suffix} {back} {v("ns")}] [hypothesis]] {projections[len_suffix]}] '
+                          f'{derived_caller}]')
+        worker_length = length(source, f'[ev-add {n} {v("ns")}]')
+        instantiate = (f'[forall-elim-many {worker_theorem} '
+                       f'[{source} {n} {v("ns")} {rear} {nil} {cons(head, nil)}] [hypothesis]]')
+        derived_caller = (
+            f'[exists-elim {decomposition_result} "p" '
+            f'[apply {worker_length} {instantiate} [hypothesis]] '
+            f'[exists-elim {suffix_goal} "rest_witness" [hypothesis] '
+            f'[exists-elim {reverse_goal.replace(v("suffix"), suffix)} '
+            f'"moved_reverse" [hypothesis] {derived_caller}]]]'
+        )
         premises = [len_p, len_rear, len_suffix, rev_back, right_append, known_front, moved, worker]
         statement = goal
         for premise in reversed(premises):
@@ -237,6 +288,13 @@ class QueueOrderedToList(unittest.TestCase):
         caller_refs = (fixed_refs[:-1] + ' ["first" bound] ["moved_reverse" bound]'
                        ' [integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {caller_refs} [] {statement} {caller})', 'true')
+        composed = impl(worker_length, impl(len_rear, impl(rev_back, goal)))
+        composed_proof = (f'[with-aux {assoc} {assoc_proof} [with-aux {worker_theorem} {worker_proof} '
+                          f'[with-aux {app_total} {app_proof} [intro [intro [intro {derived_caller}]]]]]]')
+        composed_refs = ('[["source" bound] ["rear" bound] ["back" bound] ["first" bound] '
+                         '["n" integer] ["ns" integer] ["nr" integer] '
+                         '[integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")
@@ -254,3 +312,4 @@ class QueueOrderedToList(unittest.TestCase):
             self.fail("original split contract no longer appends its two results")
         mutated = '[' + ' '.join(map(fixture.data, files)) + ']'
         self.check(f'(sj.check-context {mutated} [validated-calls] {caller_refs} [] {statement} {caller})', 'false')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'false')

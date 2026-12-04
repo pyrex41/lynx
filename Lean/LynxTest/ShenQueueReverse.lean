@@ -85,6 +85,30 @@ theorem reverseAppendOrder (left right whole revPrefix revSuffix revWhole : Term
     .ok (encode (p ++ s).reverse)
   rw [appendEncode, List.reverse_append]
 
+theorem reverseAppendWithTail (left right whole tail moved revRight revWhole : Term)
+    (pre : Erlang.lists.«reverse/2» left tail = .ok moved)
+    (suf : Erlang.lists.«reverse/2» right .nil = .ok revRight)
+    (all : Erlang.lists.«reverse/2» whole tail = .ok revWhole)
+    (joined : Erlang.erlang.«++/2» left right = .ok whole) :
+    Erlang.erlang.«++/2» revRight moved = .ok revWhole := by
+  obtain ⟨p, rfl⟩ := successfulList _ _ _ pre
+  obtain ⟨s, rfl⟩ := successfulList _ _ _ suf
+  rw [appendEncode] at joined
+  cases joined
+  rw [reverseEncode] at pre suf all
+  cases pre
+  cases suf
+  cases all
+  rw [List.reverse_append, List.foldr_append]
+  generalize p.reverse.foldr Term.cons tail = rest
+  induction s.reverse with
+  | nil => rfl
+  | cons x xs ih =>
+    change Erlang.erlang.«++/2» (encode xs) rest = _ at ih
+    change Erlang.erlang.«++/2» (.cons x (encode xs)) rest = _
+    rw [Erlang.erlang.«++/2», ih]
+    rfl
+
 theorem reverseWithTail (xs reversed head result : Term)
     (reversal : Erlang.lists.«reverse/2» xs .nil = .ok reversed)
     (withTail : Erlang.lists.«reverse/2» xs (.cons head .nil) = .ok result) :

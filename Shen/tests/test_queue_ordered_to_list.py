@@ -503,6 +503,118 @@ class QueueOrderedToList(unittest.TestCase):
         self.check(f'(sj.check-context {fs} [validated-calls] {rr_refs} [] {rr_goal} {rr_body})', 'true')
         self.check(f'(sj.check-context {mutated} [validated-calls] {rr_refs} [] {rr_goal} {rr_body})', 'false')
 
+        # The rear worker supplies the cut. Reversing the cut in append
+        # order and associating with the front constructs all three list
+        # observations used by the public expectation.
+        rear_thm, rear_proof, _, rear_decomposition = (
+            split_decomposition.QueueSplitDecomposition.decomposition("rear"))
+        rear_source_size = length(source, f'[ev-add {n} {v("ns")}]')
+        rear_args = (source, n, v("ns"), v("front"), nil, cons(head, nil))
+        cut = rear_decomposition(*rear_args)
+        cut_suffix = cut.removeprefix('[exists "prefix" ')[:-1].replace(v("prefix"), before)
+        cut_rev = cut_suffix.removeprefix('[exists "suffix" ')[:-1].replace(v("suffix"), after)
+        rear_cut_facts = [length(before, n), after_length, segment, reverse_prefix, rear_worker]
+        joined_rear = append(rev_after, right_items, v("rear_reversed"))
+        rear_observation = observation(v("front"), rev_after, right_items, v("rear_reversed"))
+        # The association theorem supplies the actual append results.
+        intermediate = ex("result", and_(rear_order.replace(v("all_items"), v("result")),
+                                        all_append.replace(v("all_items"), v("result"))))
+        finish = '[evaluate-known]'
+        for fact, fact_proof in reversed((
+            (rear_split, f'[with-fact {rear_worker} [hypothesis] [evaluate-known]]'),
+            (reverse_full, '[hypothesis]'),
+            (suf, '[hypothesis]'),
+            (right_append, f'[reverse-single-tail {before} [hypothesis] [hypothesis]]'),
+            (left_append, '[and-left ' + intermediate + ' [hypothesis]]'),
+            (all_append, f'[and-right {rear_order} [hypothesis]]'),
+            (rear_order, f'[and-left {all_append} [hypothesis]]'),
+        )):
+            finish = f'[with-fact {fact} {fact_proof} {finish}]'
+        finish = (f'[with-list-length "after" {v("ns")} [hypothesis] '
+                  f'[with-list-length "right_front" {n} '
+                  f'[reverse-empty-length {before} [hypothesis] [hypothesis]] {finish}]]')
+        finish = (f'[exists-elim {intermediate} "all_items" '
+                  f'[and-right {left_append} [hypothesis]] {finish}]')
+        rear_assoc = (f'[forall-elim-many {assoc} '
+                      f'[{v("front")} {rev_after} {right_items} {v("rear_reversed")} {v("nf")}] [hypothesis]]')
+        joined_proof = (f'[reverse-append-tail {before} {after} {source} {cons(head, nil)} '
+                        '[hypothesis] [hypothesis] [hypothesis] [hypothesis]]')
+        finish = (f'[exists-elim {rear_observation} "left_items" '
+                  f'[apply {joined_rear} [apply {front_length_fact} {rear_assoc} [hypothesis]] '
+                  f'{joined_proof}] {finish}]')
+        for items, count, name, accumulator in reversed((
+            (source, f'[ev-add {n} {v("ns")}]', "rear_reversed", cons(head, nil)),
+            (after, v("ns"), "rev_after", nil),
+            (before, n, "right_items", cons(head, nil)),
+        )):
+            result = ex("out", reverse(items, accumulator, v("out")))
+            measure = length(items, count)
+            instance = f'[forall-elim-many {rev_total} [{items} {accumulator} {count}] [hypothesis]]'
+            finish = f'[exists-elim {result} "{name}" [apply {measure} {instance} [hypothesis]] {finish}]'
+        rest = rear_worker
+        for i in reversed(range(len(rear_cut_facts))):
+            fact = rear_cut_facts[i]
+            projection = '[hypothesis]'
+            for earlier in rear_cut_facts[:i]:
+                projection = f'[and-right {earlier} {projection}]'
+            if i < len(rear_cut_facts) - 1:
+                projection = f'[and-left {rest} {projection}]'
+                rest = and_(fact, rest)
+            finish = f'[apply {fact} [intro {finish}] {projection}]'
+        specialize_cut = f'[forall-elim-many {rear_thm} [{" ".join(rear_args)}] [hypothesis]]'
+        finish = (f'[exists-elim {cut} "before" [apply {rear_source_size} {specialize_cut} [hypothesis]] '
+                  f'[exists-elim {cut_suffix} "after" [hypothesis] '
+                  f'[exists-elim {cut_rev} "right_front" [hypothesis] {finish}]]]')
+        finish = (f'[with-list-length "source" [ev-add {n} {v("ns")}] [hypothesis] '
+                  f'[with-list-length "front" {v("nf")} [hypothesis] {finish}]]')
+        finish = (f'[apply {rear_source_size} [intro {finish}] '
+                  f'[length-cons-tail {head} [normalize-return [hypothesis]]]]')
+        rear_composed = impl(rear_total, impl(front_length_fact, rear_claim))
+        rear_composed_proof = (f'[with-aux {rear_thm} {rear_proof} [with-aux {rev_total} {rev_proof} '
+                               f'[with-aux {assoc} {assoc_proof} [intro [intro {finish}]]]]]')
+        rear_composed_refs = ('[["front" bound] ["first" bound] ["source" bound] '
+                              '["n" integer] ["ns" integer] ["nf" integer] '
+                              '[integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least] '
+                              '[integer-bound "nf" "0" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {rear_composed_refs} [] '
+                   f'{rear_composed} {rear_composed_proof})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {rear_composed_refs} [] '
+                   f'{rear_composed} {rear_composed_proof})', 'false')
+
+        # The original guard also gives a measured front for the rear
+        # branch. The strict rear interval is represented by positive
+        # `ns` and a measured rear of length `n + ns + 1`.
+        rear_requirement = requirement.replace(index, rear_index).replace(original, rear_queue)
+        rear_valid = valid.replace(original, rear_queue)
+        rear_valid_proof = f'[andalso-path ["left" "right"] {rear_requirement} [hypothesis]]'
+        front_proper = f'[andalso-part "right" {rear_valid} {rear_valid_proof}]'
+        measure_front = (f'[apply {proper(v("front"))} '
+                         f'[forall-elim {length_total} {v("front")} [hypothesis]] {front_proper}]')
+        # Here nf is already in scope as a coordinate of the branch, so
+        # use a fresh witness then reconcile it with the public length
+        # separately when composing the cases.
+        rear_measured = v("rear_front_count")
+        rear_measured_index = rear_index.replace(v("nf"), rear_measured)
+        rear_guard_index = v("rear_guard_index")
+        guard_at_input = rear_requirement.replace(rear_index, rear_guard_index)
+        measure_front = measure_front.replace(rear_index, rear_guard_index)
+        measured_body = (f'[apply {front_length_fact.replace(v("nf"), rear_measured)} '
+                         f'[apply {rear_total} {rear_composed_proof.replace(v("nf"), rear_measured)} '
+                         '[hypothesis]] [hypothesis]]')
+        rear_guarded_proof = (f'[with-aux {length_total} {length_proof} [intro [intro '
+                              f'[exists-elim {length_result(v("front"))} "rear_front_count" {measure_front} '
+                              f'[with-length-result {v("front")} "rear_front_count" [hypothesis] '
+                              f'[exists-intro {rear_measured} [and-intro [hypothesis] {measured_body}]]]]]]]')
+        rear_guarded_goal = impl(guard_at_input, impl(rear_total, ex("measured_front", and_(
+            length(v("front"), v("measured_front")),
+            rear_claim.replace(rear_index, rear_measured_index).replace(rear_measured, v("measured_front"))))))
+        rear_guarded_refs = rear_composed_refs.replace('["nf" integer]', '["rear_guard_index" integer]').replace(
+            ' [integer-bound "nf" "0" at-least]', '')
+        self.check(f'(sj.check-context {fs} [validated-calls] {rear_guarded_refs} [] '
+                   f'{rear_guarded_goal} {rear_guarded_proof})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {rear_guarded_refs} [] '
+                   f'{rear_guarded_goal} {rear_guarded_proof})', 'false')
+
         # The inline f2r/r2f clauses for up to two cells do not need the
         # remaining unbounded lists:split/2 decomposition.
         for front_count in (1, 2):
@@ -659,12 +771,12 @@ class QueueOrderedToList(unittest.TestCase):
         size_scope += ' '.join(f'["{side}{cell}" bound]' for side in ("front", "rear") for cell in range(3))
         size_scope += ' ["front_tail" bound] ["rear_tail" bound]]'
         measure = length(long_front, v("front_measure"))
-        guarded_boundary = f'[exists-intro {front_size} [and-intro [evaluate-known] {boundary_proof}]]'
-        for side, part in reversed((("front", "right"), ("rear", "left"))):
+        def with_guarded_tail(side, requirement, valid, body):
+            part = "right" if side == "front" else "left"
             tail = v(f"{side}_tail")
             size_name = f"{side}_tail_size"
-            tail_proper = f'[andalso-part "{part}" {boundary_valid} ' \
-                          f'[andalso-path ["left" "right"] {boundary_requirement} [hypothesis]]]'
+            tail_proper = (f'[andalso-part "{part}" {valid} '
+                           f'[andalso-path ["left" "right"] {requirement} [hypothesis]]]')
             for count in range(3):
                 current = tail
                 for cell in reversed(range(count, 3)):
@@ -672,11 +784,91 @@ class QueueOrderedToList(unittest.TestCase):
                 tail_proper = f'[apply {proper(current)} [intro [list-predicate-tail]] {tail_proper}]'
             measure_tail = (f'[apply {proper(tail)} [forall-elim {length_total} {tail} [hypothesis]] '
                             f'{tail_proper}]')
-            guarded_boundary = (f'[exists-elim {length_result(tail)} "{size_name}" {measure_tail} '
-                                f'[with-length-result {tail} "{size_name}" [hypothesis] '
-                                f'[with-list-length "{side}_tail" {v(size_name)} [hypothesis] {guarded_boundary}]]]')
+            return (f'[exists-elim {length_result(tail)} "{size_name}" {measure_tail} '
+                    f'[with-length-result {tail} "{size_name}" [hypothesis] '
+                    f'[with-list-length "{side}_tail" {v(size_name)} [hypothesis] {body}]]]')
+
+        guarded_boundary = f'[exists-intro {front_size} [and-intro [evaluate-known] {boundary_proof}]]'
+        for side in ("rear", "front"):
+            guarded_boundary = with_guarded_tail(side, boundary_requirement, boundary_valid, guarded_boundary)
         guarded_boundary = f'[with-aux {length_total} {length_proof} [intro {guarded_boundary}]]'
         guarded_claim = impl(boundary_requirement, ex("front_measure", and_(
             measure, boundary_goal.replace(boundary_index, v("front_measure")))))
         self.check(f'(sj.check-context {fs} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'true')
         self.check(f'(sj.check-context {mutated} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'false')
+
+        # Mixed boundaries have just one opaque tail. The short half
+        # rebalances entirely by evaluation of the inline OTP clauses.
+        for front_count, rear_count in ((1, 3), (2, 3), (3, 0), (3, 1), (3, 2)):
+            front_is_long = front_count == 3
+            front = long_front if front_is_long else cells("front", front_count)
+            rear = cells("rear", rear_count) if front_is_long else long_rear
+            count = front_size if front_is_long else f'[ev-int "{front_count}"]'
+            mixed_queue = queue(rear, front)
+            mixed_goal = goal.replace(index, count).replace(original, mixed_queue)
+            tail_side = "front" if front_is_long else "rear"
+            tail = v(f"{tail_side}_tail")
+            tail_count = v(f"{tail_side}_tail_size")
+            finish = '[evaluate-known]'
+            if front_is_long:
+                # The left queue's list is the original front after reversing
+                # the moved suffix back. Its length is the sum of the halves.
+                finish = (f'[with-list-length "front_left" {front_middle} [hypothesis] '
+                          f'[with-list-length "front_reverse" {front_remaining} '
+                          f'[reverse-empty-length {front_right} [hypothesis] [hypothesis]] '
+                          f'[with-fact {reverse_front_right} [hypothesis] '
+                          f'[with-fact {front_inverse} [reverse-empty-involution [hypothesis]] '
+                          f'[with-fact {front_join} [hypothesis] {finish}]]]]]')
+                reversed_short_rear = nil
+                for cell in range(rear_count):
+                    reversed_short_rear = cons(v(f"rear{cell}"), reversed_short_rear)
+                # For an empty rear a symbolic front still needs an exact
+                # append through its opaque tail, just as for a nonempty rear.
+                tail_append = append(tail, reversed_short_rear, v("mixed_items"))
+                append_exists = ex("out", append(tail, reversed_short_rear, v("out")))
+                tail_measure = length(tail, tail_count)
+                instance = (f'[forall-elim-many {app_total} '
+                            f'[{tail} {reversed_short_rear} {tail_count}] [hypothesis]]')
+                finish = (f'[exists-elim {append_exists} "mixed_items" '
+                          f'[apply {tail_measure} {instance} [evaluate-known]] '
+                          f'[with-fact {tail_append} [hypothesis] {finish}]]')
+                finish = with_reversal(front_right, front_remaining, "front_reverse", finish)
+                finish = with_partition(front, front_size, "front_left", "front_right", finish)
+            else:
+                finish = (f'[with-list-length "rear_left" {rear_middle} [hypothesis] '
+                          f'[with-list-length "rear_reverse" {rear_remaining} '
+                          f'[reverse-empty-length {rear_right} [hypothesis] [hypothesis]] '
+                          f'[with-fact {reverse_rear_right} [hypothesis] '
+                          f'[with-fact {reverse_rear_left} [hypothesis] '
+                          f'[with-fact {ordered_rear} '
+                          f'[reverse-append-order {rear_left} {rear_right} {rear} '
+                          f'[hypothesis] [hypothesis] [hypothesis] [evaluate-known]] {finish}]]]]]')
+                finish = f'[with-fact {tail_reverse} [hypothesis] {finish}]'
+                finish = with_reversal(tail, tail_count, "reversed_rear", finish, rear_acc)
+                finish = f'[apply {length(tail, tail_count)} [intro {finish}] [evaluate-known]]'
+                finish = with_reversal(rear_left, rear_middle, "reversed_rear_left", finish)
+                finish = with_reversal(rear_right, rear_remaining, "rear_reverse", finish)
+                finish = with_partition(rear, rear_size, "rear_left", "rear_right", finish)
+            mixed_proof = (f'[with-aux {partition_theorem} {partition_proof} '
+                           f'[with-aux {rev_total} {rev_proof} '
+                           f'[with-aux {app_total} {app_proof} {finish}]]]')
+            refs = [f'["{side}{cell}" bound]' for side, size in (
+                ("front", front_count), ("rear", rear_count)) for cell in range(size)]
+            refs.append(f'["{tail_side}_tail" bound]')
+            guard_index = boundary_index if front_is_long else count
+            mixed_requirement = requirement.replace(index, guard_index).replace(original, mixed_queue)
+            mixed_valid = valid.replace(original, mixed_queue)
+            if front_is_long:
+                refs.append('["boundary_index" integer]')
+                mixed_goal = ex("front_measure", and_(
+                    length(front, v("front_measure")), mixed_goal.replace(count, v("front_measure"))))
+                mixed_proof = f'[exists-intro {count} [and-intro [evaluate-known] {mixed_proof}]]'
+            mixed_proof = with_guarded_tail(tail_side, mixed_requirement, mixed_valid, mixed_proof)
+            mixed_proof = f'[with-aux {length_total} {length_proof} [intro {mixed_proof}]]'
+            mixed_goal = impl(mixed_requirement, mixed_goal)
+            with self.subTest(front_count=front_count, rear_count=rear_count):
+                self.check(f'(sj.check-context {fs} [validated-calls] [{" ".join(refs)}] [] '
+                           f'{mixed_goal} {mixed_proof})', 'true')
+                if rear_count:
+                    self.check(f'(sj.check-context {mutated} [validated-calls] [{" ".join(refs)}] [] '
+                               f'{mixed_goal} {mixed_proof})', 'false')

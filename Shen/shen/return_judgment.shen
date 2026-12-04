@@ -569,15 +569,21 @@
   Files Allowed Refinements Context Facts
     [returns "Erlang.erlang" "++" [ReversedSuffix ReversedPrefix] ReversedWhole]
     [reverse-append-order Prefix Suffix Whole Joined Pre Suf All] ->
-    (and (sj.valid-values-in-scope? [Prefix Suffix Whole ReversedSuffix ReversedPrefix ReversedWhole] Refinements)
+    (sj.derive-scoped Files Allowed Refinements Context Facts
+      [returns "Erlang.erlang" "++" [ReversedSuffix ReversedPrefix] ReversedWhole]
+      [reverse-append-tail Prefix Suffix Whole [ev-nil] Joined Pre Suf All])
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "++" [ReversedSuffix ReversedPrefix] ReversedWhole]
+    [reverse-append-tail Prefix Suffix Whole Tail Joined Pre Suf All] ->
+    (and (sj.valid-values-in-scope? [Prefix Suffix Whole Tail ReversedSuffix ReversedPrefix ReversedWhole] Refinements)
       (and (sj.derive-scoped Files Allowed Refinements Context Facts
              [returns "Erlang.erlang" "++" [Prefix Suffix] Whole] Joined)
         (and (sj.derive-scoped Files Allowed Refinements Context Facts
-               [returns "Erlang.lists" "reverse" [Prefix [ev-nil]] ReversedPrefix] Pre)
+               [returns "Erlang.lists" "reverse" [Prefix Tail] ReversedPrefix] Pre)
           (and (sj.derive-scoped Files Allowed Refinements Context Facts
                  [returns "Erlang.lists" "reverse" [Suffix [ev-nil]] ReversedSuffix] Suf)
                (sj.derive-scoped Files Allowed Refinements Context Facts
-                 [returns "Erlang.lists" "reverse" [Whole [ev-nil]] ReversedWhole] All)))))
+                 [returns "Erlang.lists" "reverse" [Whole Tail] ReversedWhole] All)))))
   Files Allowed Refinements Context Facts
     [returns "Erlang.lists" "reverse" [Reversed [ev-nil]] Original]
     [reverse-empty-involution Proof] ->

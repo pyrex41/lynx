@@ -28,9 +28,12 @@ For the rear-interior branch, the checked caller uses the exact
 rear cell as the new right rear. The certificate checks the public split
 and ordered claim from the worker and list witnesses, and rejects
 swapping the two results. Lean audits the reversal/append identities
-and the rear-interior index decomposition. The caller still assumes
-the append witnesses that connect the reversed segments to the original
-order.
+and the rear-interior index decomposition. The composed caller derives
+the worker and every reversal and append witness by induction,
+reverse-with-accumulator composition, and append association. It also
+derives the front length from the original guard. The rear length equation
+and identification of the public index with the measured branch index
+remain to be discharged when composing the cases.
 
 The front/rear boundary checks all inline partitions with a one- or
 two-cell front and a zero-, one-, or two-cell rear, using arbitrary
@@ -45,8 +48,12 @@ partition and a dropped accumulator element are rejected. When both
 queue halves have at least three cells, the boundary certificate derives
 their lengths from the original guard, instantiates the public partition
 at each half-size, and checks the original expectation at the measured
-front length. It rejects the swapped append. Mixed short/long halves and
-composition with the other public branches are still open.
+front length. The five mixed short/long shapes also check from the
+original guard, deriving the opaque tail length and evaluating the
+short inline partition. The swapped append is rejected when the rear
+is nonempty. The empty rear is a positive case because swapping an
+empty result does not change the list. Composition with the other
+public branches is still open.
 
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,

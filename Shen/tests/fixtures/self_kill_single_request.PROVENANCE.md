@@ -98,3 +98,15 @@ axioms. Its concrete Lean UTF-8 corollary discharges the byte round-trip using
 `utf8_roundtrip`, but does not equate Lean's conversion with the native one.
 This does not establish native JSON reading, normalization, wire
 argument construction, native UTF-8/scalar decoding, or native equality.
+
+`LynxTest.ShenCodecDecoder` checks the complete final `lj.decode-json`
+procedure's token stream against `Shen/shen/codec.shen`, and proves that its
+ordered selector chooses the `[jb Bytes]` branch. Under explicit callbacks
+for successful UTF-8 validation and byte-to-string conversion, that branch
+agrees with a modeled `ReplayTransport` byte leaf. A `ja`-headed list also
+selects the recursive clause and constructs its result, assuming the two
+recursive calls return the supplied head and proper-list tail. Run
+`lake build LynxTest.ShenCodecDecoder` in `Lean/` for the kernel check and
+axiom audit. The source lexer is restricted, not a general Shen reader; native
+execution, the callbacks, invalid UTF-8 and general recursive list decoding
+remain unproved.

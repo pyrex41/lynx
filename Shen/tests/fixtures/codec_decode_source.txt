@@ -1,0 +1,7 @@
+(define lj.decode-json
+  [jb Bytes] ->
+    (if (lj.utf8? Bytes) (lj.bytes-string Bytes)
+        (simple-error "invalid UTF-8 byte string in JSON transport"))
+  [Head | Tail] -> [(lj.decode-json Head) | (lj.decode-json Tail)]
+  [] -> []
+  Other -> Other)

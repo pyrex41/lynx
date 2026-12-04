@@ -369,7 +369,7 @@ Shen can check the supported fragments without Lean, but does not yet cover
 all original Lynx laws. Open milestones include the general OTP sequence,
 queue split, sort, array update, symbolic codecs,
 Gregorian and ISO conversion, and additional quantified SVBench laws.
-The original Gregorian leap-year cycle, multiplication commutativity,
+The original Gregorian leap-year and day cycles, multiplication commutativity,
 all three Ackermann, Fibonacci, and Hanoi laws, and both GCD and
 McCarthy 91 laws verify on both Shen checkers. Both original zip/unzip
 roundtrips verify from fresh translations; the

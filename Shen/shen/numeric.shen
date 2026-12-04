@@ -210,6 +210,9 @@
 \\ A literal offset shifts the comparison cut without relying on a
 \\ numerical approximation or assuming an unknown operand is an integer.
 (define sn.integer-expression-cut
+  Value Cut Context ->
+    (sn.scoped-difference-cut Value Cut Context)
+    where (not (= (sn.scoped-difference-cut Value Cut Context) unknown))
   [ev-int Text] Cut _ -> (if (= (sn.compare-int Text Cut) lt) below at-least)
   [ev-var Name] Cut Context -> (sn.known-integer-cut Name Cut Context)
   [ev-add Value [ev-int Offset]] Cut Context ->
@@ -228,6 +231,72 @@
   [ev-add Left Right] Cut Context ->
     (sn.lower-bound-cut (sn.integer-lower-bound [ev-add Left Right] Context) Cut)
   _ _ _ -> unknown)
+
+\\ A checked L < R branch gives R - L >= 1. The complementary
+\\ branch gives L - R >= 0. Match the exact integer difference only.
+(define sn.scoped-difference-cut
+  Value Cut [[integer-expression-relation L R Sign] | More] ->
+    (sn.difference-bound Value Cut L R Sign More)
+  Value Cut [_ | More] -> (sn.scoped-difference-cut Value Cut More)
+  _ _ [] -> unknown)
+
+(define sn.difference-bound
+  Value Cut L R Sign More ->
+    (let Limit (if (= Sign below) "1" "0")
+         Difference (if (= Sign below) (sn.linear-difference R L) (sn.linear-difference L R))
+      (sn.match-difference-cut (sn.linear-difference Value [ev-int "0"])
+        Difference Limit Value Cut More)))
+
+(define sn.match-difference-cut
+  [terms A Offset] [terms B Constant] Limit Value Cut More ->
+    (let Bound (sn.add-signed Limit (sn.add-signed Offset (sn.negate Constant)))
+         Upper (sn.add-signed (sn.negate Limit) (sn.add-signed Offset Constant))
+      (cond
+        ((and (not (= (sn.compare-int Cut Bound) gt))
+              (sn.same-summands? A B)) at-least)
+        ((and (= (sn.compare-int Cut Upper) gt)
+              (sn.same-summands? A (map (/. Term (sn.negated-integer Term)) B))) below)
+        (true (sn.scoped-difference-cut Value Cut More)))))
+
+(define sn.linear-difference
+  L R -> (sn.linear-terms [[positive L] [negative R]] [] "0"))
+
+(define sn.linear-terms
+  [] Terms Constant -> [terms Terms Constant]
+  [[Sign [ev-add L R]] | More] Terms Constant ->
+    (sn.linear-terms [[Sign L] [Sign R] | More] Terms Constant)
+  [[positive [ev-var [integer-negation Value]]] | More] Terms Constant ->
+    (sn.linear-terms [[negative Value] | More] Terms Constant)
+  [[negative [ev-var [integer-negation Value]]] | More] Terms Constant ->
+    (sn.linear-terms [[positive Value] | More] Terms Constant)
+  [[Sign [ev-int N]] | More] Terms Constant ->
+    (sn.linear-terms More Terms
+      (sn.add-signed Constant (if (= Sign positive) N (sn.negate N))))
+  [[Sign Value] | More] Terms Constant ->
+    (let Term (if (= Sign positive) Value (sn.negated-integer Value))
+         Rest (sn.remove-summand (sn.negated-integer Term) Terms)
+      (sn.linear-terms More (if (= Rest missing) [Term | Terms] Rest) Constant)))
+
+(define sn.remove-summand
+  _ [] -> missing
+  Value [Other | More] ->
+    (if (sn.same-summand? Value Other)
+      More
+      (let Rest (sn.remove-summand Value More)
+        (if (= Rest missing) missing [Other | Rest]))))
+
+(define sn.same-summand?
+  Value Value -> true
+  [ev-var [integer-tdiv A Divisor]] [ev-var [integer-tdiv B Divisor]] ->
+    (sn.same-linear-value? A B)
+  [ev-var [integer-negation A]] [ev-var [integer-negation B]] -> (sn.same-summand? A B)
+  _ _ -> false)
+
+(define sn.same-summands?
+  [] Other -> (= Other [])
+  [Term | More] Other ->
+    (let Rest (sn.remove-summand Term Other)
+      (and (not (= Rest missing)) (sn.same-summands? More Rest))))
 
 \\ Compute each summand's lower bound once. An unknown term does not
 \\ contribute a bound, even when its sibling's bound is known.
@@ -896,9 +965,20 @@
   _ _ [] -> unknown)
 
 (define sn.integer-expression-relation
-  Left Right [[integer-expression-relation Left Right Sign] | _] -> Sign
+  Left Right [[integer-expression-relation L R Sign] | More] ->
+    (if (and (sn.same-linear-value? Left L) (sn.same-linear-value? Right R))
+        Sign
+        (sn.integer-expression-relation Left Right More))
   Left Right [_ | More] -> (sn.integer-expression-relation Left Right More)
   _ _ [] -> unknown)
+
+(define sn.same-linear-value?
+  Left Right ->
+    (sn.same-linear-terms? (sn.linear-difference Left Right)))
+
+(define sn.same-linear-terms?
+  [terms [] "0"] -> true
+  _ -> false)
 
 (define sn.reverse-relation-comparison
   ">" below -> [ok [ev-atom "true"]]

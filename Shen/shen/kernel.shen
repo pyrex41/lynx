@@ -692,11 +692,12 @@
           (and (sj.integer-witness? Right Refinements)
             (let L (sj.normalize-value Left Refinements)
               (let R (sj.normalize-value Right Refinements)
-                (and (not (= L R))
-                  (and (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[integer-expression-relation L R below] | Refinements] Context BelowProof)
-                       (sk.rule Files [law Key Params Requirement Expectation] Checked
-                         [[integer-expression-relation L R at-least] | Refinements] Context AtLeastProof)))))))))
+                (and (not (sj.occurs? invalid-integer-expression [L R]))
+                  (and (not (= L R))
+                    (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                           [[integer-expression-relation L R below] | Refinements] Context BelowProof)
+                         (sk.rule Files [law Key Params Requirement Expectation] Checked
+                           [[integer-expression-relation L R at-least] | Refinements] Context AtLeastProof))))))))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer-parity Variable EvenProof OddProof] ->
     (and (element? Variable Params)

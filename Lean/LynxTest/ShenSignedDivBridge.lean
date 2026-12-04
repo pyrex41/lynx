@@ -123,6 +123,27 @@ theorem exactReconstruction (a b : Int) (h : a.tmod b = 0) :
 theorem remainderCutExhaustive (a b cut : Int) :
     a.tmod b < cut ∨ cut ≤ a.tmod b := by omega
 
+theorem sequenceCountPositiveStep (first last step : Int)
+    (direction : 0 < step) (guard : first - step ≤ last) :
+    0 ≤ (last - first + step).tdiv step :=
+  Int.tdiv_nonneg (by omega) (by omega)
+
+theorem sequenceCountNegativeStep (first last step : Int)
+    (direction : step < 0) (guard : last ≤ first - step) :
+    0 ≤ (last - first + step).tdiv step :=
+  Int.tdiv_nonneg_of_nonpos_of_nonpos (by omega) (by omega)
+
+theorem sequenceSpare (count index : Int) (inRange : index < count) :
+    0 ≤ count - index - 1 ∧ index + (count - index - 1) + 1 = count := by
+  omega
+
+theorem sequenceWorkerValue (first step count index : Int) :
+    step * (count - 1) + first - (count - index - 1) * step =
+      first + index * step := by
+  simp only [Int.mul_sub, Int.sub_mul, Int.mul_one, Int.one_mul,
+    Int.mul_comm step count]
+  omega
+
 /-- A multiple of the divisor preserves signed remainder if the two
 dividends are on the same side of zero. -/
 theorem tmodShift (value multiple divisor : Int)
@@ -189,6 +210,10 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.remainderCutExhaustive
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceCountPositiveStep
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceCountNegativeStep
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceSpare
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.sequenceWorkerValue
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedTruncatingDivision
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.negatedOffset
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedRemainderBounds

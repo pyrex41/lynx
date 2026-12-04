@@ -38,6 +38,29 @@ defmodule Lynx.ShenSequenceContractProbeTest do
       "requires" => %{"name" => "sequence_formula_requires"},
       "ensures" => %{"name" => "sequence_formula_ensures"}} =
       Enum.find(theorem_file["contents"], &(&1["kind"] == "theorem"))
+
+    first = ~s|(ev-var "first")|
+    last = ~s|(ev-var "last")|
+    step = ~s|(ev-var "step")|
+    index = ~s|(ev-var "index")|
+    boundary = ~s|(ev-add #{first} (ev-neg #{step}))|
+    count = ~s|(ev-div (ev-add (ev-add #{last} (ev-neg #{first})) #{step}) #{step})|
+    bounds = ~s|(cases-integer-expression-relation #{index} #{count} (normalize) (normalize))|
+    positive = ~s|(cases-integer-expression-relation #{last} #{boundary} (vacuous) #{bounds})|
+    negative = ~s|(cases-integer-expression-relation #{boundary} #{last} (vacuous) #{bounds})|
+    signs = ~s|(cases-integer-bound "index" "0" (vacuous)
+      (cases-integer-bound "step" "0" #{negative}
+        (cases-integer-bound "step" "1" (normalize) #{positive})))|
+
+    proof =
+      Enum.reduce(~w(index step last first), signs, fn variable, body ->
+        ~s|(cases-integer "#{variable}" #{body} (vacuous))|
+      end)
+
+    bridge = %{law | name: {:sequence_count_and_spare, elem(law.name, 1)},
+                     ensures: :sequence_count_and_spare, proof: proof}
+    reports = Lynx.verify(beam, [bridge], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
   defp compile_original_sequence(opts \\ []) do
@@ -72,6 +95,15 @@ defmodule Lynx.ShenSequenceContractProbeTest do
         unquote(contract)
         unquote(requires_def)
         unquote(ensures_def)
+
+        def sequence_count_and_spare(first, last, step, index) do
+          if step === 0 do
+            true
+          else
+            count = div(last - first + step, step)
+            count >= 0 and (index >= count or count - index - 1 >= 0)
+          end
+        end
       end
     end
     [{^name, beam}] = Code.compile_quoted(ast, path)

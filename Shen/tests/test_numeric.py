@@ -98,6 +98,25 @@ class NumericPrimitiveTests(unittest.TestCase):
         self.assertNotIn("[ok [ev-atom true]]",
                          self.expr(f'(sn.builtin "=<" [{boundary} {last}] {untyped})'))
 
+    def test_scoped_differences_bound_exact_sequence_count_and_spare(self):
+        first, last, step, index = [f'[ev-var "{x}"]' for x in ("first", "last", "step", "index")]
+        boundary = f'[ev-add {first} [ev-var [integer-negation {step}]]]'
+        dividend = f'[ev-add [ev-add {last} [ev-var [integer-negation {first}]]] {step}]'
+        count = f'[ev-var [integer-tdiv {dividend} {step}]]'
+        spare = f'[ev-add [ev-add {count} [ev-var [integer-negation {index}]]] [ev-int "-1"]]'
+        for left, right, sign, cut, expected in (
+            (last, boundary, '[integer-bound "step" "1" at-least]', "0", "at-least"),
+            (boundary, last, '[integer-bound "step" "0" below]', "1", "below"),
+        ):
+            context = (f'[[integer-expression-relation {index} {count} below] '
+                       f'[integer-expression-relation {left} {right} at-least] {sign} '
+                       '[ "first" integer] ["last" integer] ["step" integer] ["index" integer]]')
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {dividend} "{cut}" {context})').strip(), expected)
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {count} "0" {context})').strip(), "at-least")
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {spare} "0" {context})').strip(), "at-least")
+            wrong = f'[ev-add {spare} [ev-int "-1"]]'
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {wrong} "0" {context})').strip(), "unknown")
+
     def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
         positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'

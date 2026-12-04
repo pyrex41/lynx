@@ -2478,6 +2478,9 @@
   Kind _ [visible [Only]] _ -> (st.map-enumerate-visible Kind [visible [Only]])
   _ _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
   Kind Pairs [visible Visible] Context ->
+    \\ OTP 27 and 29 project keys and values in the same order: both
+    \\ traverse flatmap slots or the same HAMT iterator direction. to_list
+    \\ uses maps:iterator/1 instead.
     (let Key [map-enumeration-order (if (= Kind pairs) pairs keys-and-values) Pairs]
          Selection (st.map-order-assignment Key Context)
       (if (= Selection missing)

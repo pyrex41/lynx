@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
 import unittest
 
 import test_self_kill_exact_transport as transport
@@ -50,6 +51,29 @@ class SingleLawCandidateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.request = transport.runner.read_json(FIXTURE.read_text())
+
+    def test_inert_reader_matches_raw_embedded_snapshot(self):
+        normalized = transport.normalize(self.request)
+        control = {**normalized, "version": "1.1"}
+        with tempfile.TemporaryDirectory() as directory:
+            request = Path(directory) / "request.sexp"
+            changed = Path(directory) / "changed.sexp"
+            request.write_text(transport.runner.json_data(normalized))
+            changed.write_text(transport.runner.json_data(control))
+            expression = (
+                "(do (set *hush* false) "
+                "(pr (let Snapshot (scx.single-snapshot 0) "
+                f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
+                f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))"
+            )
+            result = subprocess.run(
+                [str(HOST), "eval", "-q",
+                 "-l", str(ROOT / "Shen/shen/driver.shen"),
+                 "-l", str(ROOT / "Shen/shen/self_kill_single_generated.shen"),
+                 "-e", expression],
+                cwd=ROOT, text=True, capture_output=True, check=True, timeout=60,
+            )
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "true")
 
     def run_candidate(self, value, field='"ensures"', cert=CERT):
         expression = (

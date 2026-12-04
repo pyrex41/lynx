@@ -107,6 +107,16 @@ agrees with a modeled `ReplayTransport` byte leaf. A `ja`-headed list also
 selects the recursive clause and constructs its result, assuming the two
 recursive calls return the supplied head and proper-list tail. Run
 `lake build LynxTest.ShenCodecDecoder` in `Lean/` for the kernel check and
-axiom audit. The source lexer is restricted, not a general Shen reader; native
-execution, the callbacks, invalid UTF-8 and general recursive list decoding
-remain unproved.
+axiom audit. The recursive correspondence theorem composes those clauses
+for structural wires under the reader, clause-execution, and UTF-8 contracts.
+
+`LynxTest.ShenSelfKillReader` constructs the exact modeled reader value
+for the normalized single-law snapshot and proves that it satisfies
+`ReadsWire`. Its decoder corollary requires agreement with that concrete
+value rather than an independent structural reader hypothesis. The
+`test_inert_reader_matches_raw_embedded_snapshot` probe runs `sd.read` on
+the runner's parenthesized transport and compares the raw result with the
+embedded snapshot before decoding; a changed version field must differ.
+It passed on both pinned Shen/JIT hosts and in an isolated Yggdrasil slice
+with `needs-eval=false`. These are executable checks of reader agreement;
+the native reader's execution is still an assumption of the Lean corollary.

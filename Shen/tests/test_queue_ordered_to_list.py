@@ -347,6 +347,39 @@ class QueueOrderedToList(unittest.TestCase):
                          + ']')
         guarded_refs = composed_refs.replace(' ["nr" integer]', '')
         self.check(f'(sj.check-context {fs} [validated-calls] {guarded_refs} [] {guarded} {guarded_proof})', 'true')
+
+        front = cons(head, source)
+        measured = length(front, v("front_count"))
+        interior = f'[returns "Erlang.erlang" "<" [{index} {v("front_count")}] [ev-atom "true"]]'
+        spare = f'[ev-add {v("front_count")} [ev-neg {index}]]'
+        # Instantiate the remaining branch equation at the actual difference
+        # between the measured front length and the public index.
+        interior_proof = (f'[apply {front_length} [intro {derived_caller}] '
+                          '[normalize-return [hypothesis]]]')
+        interior_proof = interior_proof.replace(v("ns"), spare)
+        split_proof = (f'[cases-integer-expression-relation {index} {v("front_count")} '
+                       f'[intro {interior_proof}] [vacuous]]')
+        measured_body = (f'[with-length-result {front} "front_count" [hypothesis] '
+                         f'[exists-elim {length_result(rear)} "nr" {rear_size_proof} '
+                         f'[with-length-result {rear} "nr" [hypothesis] {split_proof}]]]')
+        measured_proof = (f'[with-aux {length_total} {length_proof} '
+                          + with_worker_theorems(f'[intro [intro {measured_body}]]') + ']')
+        measured_goal = impl(requirement, impl(measured, impl(interior, goal)))
+        measured_refs = ('[["source" bound] ["rear" bound] ["first" bound] '
+                         '["n" integer] ["front_count" bound] [integer-bound "n" "0" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {measured_refs} [] {measured_goal} {measured_proof})', 'true')
+        proper_front = f'[andalso-part "right" {valid} {valid_proof}]'
+        front_size_proof = (f'[apply {proper(front)} [forall-elim {length_total} {front} [hypothesis]] '
+                            f'{proper_front}]')
+        branch = ex("measured_size", and_(
+            length(front, v("measured_size")),
+            impl(interior.replace(v("front_count"), v("measured_size")), goal)))
+        branch_proof = (f'[with-aux {length_total} {length_proof} ' + with_worker_theorems(
+            f'[intro [exists-elim {length_result(front)} "front_count" {front_size_proof} '
+            f'[exists-intro {v("front_count")} [and-intro [hypothesis] {measured_body}]]]]') + ']')
+        branch_refs = measured_refs.replace(' ["front_count" bound]', '')
+        branch_goal = impl(requirement, branch)
+        self.check(f'(sj.check-context {fs} [validated-calls] {branch_refs} [] {branch_goal} {branch_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")
@@ -366,3 +399,5 @@ class QueueOrderedToList(unittest.TestCase):
         self.check(f'(sj.check-context {mutated} [validated-calls] {caller_refs} [] {statement} {caller})', 'false')
         self.check(f'(sj.check-context {mutated} [validated-calls] {composed_refs} [] {composed} {composed_proof})', 'false')
         self.check(f'(sj.check-context {mutated} [validated-calls] {guarded_refs} [] {guarded} {guarded_proof})', 'false')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {measured_refs} [] {measured_goal} {measured_proof})', 'false')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {branch_refs} [] {branch_goal} {branch_proof})', 'false')

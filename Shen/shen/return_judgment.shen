@@ -588,9 +588,10 @@
                        [returns "Erlang.erlang" "length" [Right] RightSize] RightProof)
                   (and (sj.derive-scoped Files Allowed Refinements Context Facts
                          [returns "Erlang.erlang" "++" [Left Right] [ev-var Name]] AppendProof)
-                    (sj.derive-scoped Files Allowed
-                      [[list-length Name [ev-add LeftSize RightSize]] | Refinements]
-                      Context Facts Goal Next)))))))))
+                     (let Length (sj.normalize-value [ev-add LeftSize RightSize] Refinements)
+                       (and (not (sj.occurs? invalid-integer-expression Length))
+                         (sj.derive-scoped Files Allowed [[list-length Name Length] | Refinements]
+                           Context Facts Goal Next)))))))))))
   \\ A successful Erlang length of a cons proves its tail is proper and has
   \\ exactly one fewer element. The premise is itself checked, not supplied by
   \\ the certificate as an unchecked runtime assumption.

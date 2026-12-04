@@ -1,4 +1,4 @@
-"""Check a conditional OTP Base64 decoder block equation.
+"""Check conditional OTP Base64 encoder and decoder block equations.
 
 Usage: python3 Shen/evaluation/check_base64_worker.py PATH/TO/request.json
 
@@ -85,13 +85,20 @@ def main():
         assert run(path, conditional(wrong_acc, goal)) == "false"
         assert run(path, conditional(wrong_tail, goal)) == "false"
 
-        # Diagnostic only: the encoder first matches eight six-bit fields.
-        # This is not yet supported on an opaque suffix.
+        # The actual encoder consumes eight six-bit fields and keeps exactly
+        # the same arbitrary suffix and accumulator order.
         encoded_acc = literal(b"AAAAAAAA")
         enc_hypothesis = call("encode_binary", tail, encoded_acc)
         enc_goal = call("encode_binary", binary_prefix([0] * 6), empty)
-        print("decoder recurrence: checked; altered accumulator and suffix: rejected")
-        print("encoder recurrence:", run(path, conditional(enc_hypothesis, enc_goal)))
+        assert run(path, conditional(enc_hypothesis, enc_goal)) == "true"
+        wrong_encoded = call("encode_binary", tail, literal(b"AAAAAAAB"))
+        assert run(path, conditional(wrong_encoded, enc_goal)) == "false"
+
+        man_enc_hypothesis = call("encode_binary", tail, literal(b"TWFuTWFu"))
+        man_enc_goal = call("encode_binary", binary_prefix(b"ManMan"), empty)
+        assert run(path, conditional(man_enc_hypothesis, man_enc_goal)) == "true"
+        print("encoder and decoder recurrences: checked for two fixed blocks")
+        print("altered accumulator, suffix, and encoded output: rejected")
 
 
 if __name__ == "__main__":

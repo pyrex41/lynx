@@ -224,6 +224,231 @@ theorem pinned_snapshot_reads :
   · rw [← request_form_reads]
     exact snapshot_form_evaluates
 
+/-- Tokens in the recognized transport fragment. Atom recognition is kept
+separate from delimiter recognition and the ordered list actions. -/
+inductive ReaderToken where
+  | symbol (name : String)
+  | quoted (text : String)
+  | decimal (number : Int)
+  | openParen | closeParen | openBracket | closeBracket
+
+mutual
+  def emitReaderTokens : ReaderForm → List ReaderToken → List ReaderToken
+    | .symbol name, rest => .symbol name :: rest
+    | .quoted text, rest => .quoted text :: rest
+    | .decimal number, rest => .decimal number :: rest
+    | .parens children, rest => .openParen :: emitReaderChildren children (.closeParen :: rest)
+    | .brackets children, rest => .openBracket :: emitReaderChildren children (.closeBracket :: rest)
+
+  def emitReaderChildren : List ReaderForm → List ReaderToken → List ReaderToken
+    | [], rest => rest
+    | child :: children, rest => emitReaderTokens child (emitReaderChildren children rest)
+end
+
+/-- A frame keeps completed children in reverse order until its matching
+delimiter closes it. The empty stack accepts exactly one complete form. -/
+inductive ReaderFrame where
+  | parens (children : List ReaderForm)
+  | brackets (children : List ReaderForm)
+
+def finishReaderForm (form : ReaderForm) :
+    List ReaderFrame → List ReaderForm → List ReaderFrame × List ReaderForm
+  | [], root => ([], form :: root)
+  | .parens children :: parents, root => (.parens (form :: children) :: parents, root)
+  | .brackets children :: parents, root => (.brackets (form :: children) :: parents, root)
+
+def recognizeReaderTokens :
+    List ReaderToken → List ReaderFrame → List ReaderForm → Option ReaderForm
+  | [], [], [root] => some root
+  | [], _, _ => none
+  | token :: rest, frames, root =>
+    match token, frames with
+    | .openParen, _ => recognizeReaderTokens rest (.parens [] :: frames) root
+    | .openBracket, _ => recognizeReaderTokens rest (.brackets [] :: frames) root
+    | .closeParen, .parens children :: parents =>
+      let (frames, root) := finishReaderForm (.parens children.reverse) parents root
+      recognizeReaderTokens rest frames root
+    | .closeBracket, .brackets children :: parents =>
+      let (frames, root) := finishReaderForm (.brackets children.reverse) parents root
+      recognizeReaderTokens rest frames root
+    | .closeParen, _ | .closeBracket, _ => none
+    | .symbol name, _ =>
+      let (frames, root) := finishReaderForm (.symbol name) frames root
+      recognizeReaderTokens rest frames root
+    | .quoted text, _ =>
+      let (frames, root) := finishReaderForm (.quoted text) frames root
+      recognizeReaderTokens rest frames root
+    | .decimal number, _ =>
+      let (frames, root) := finishReaderForm (.decimal number) frames root
+      recognizeReaderTokens rest frames root
+
+mutual
+  private theorem recognizeEmitted (form : ReaderForm) (rest : List ReaderToken)
+      (frames : List ReaderFrame) (root : List ReaderForm) :
+      recognizeReaderTokens (emitReaderTokens form rest) frames root =
+        recognizeReaderTokens rest (finishReaderForm form frames root).1
+          (finishReaderForm form frames root).2 := by
+    cases form with
+    | symbol | quoted | decimal =>
+      cases frames with
+      | nil => rfl
+      | cons frame _ => cases frame <;> rfl
+    | parens items =>
+      change recognizeReaderTokens (emitReaderChildren items (.closeParen :: rest))
+        (.parens [] :: frames) root = _
+      have step := recognizeChildren items (.closeParen :: rest) false [] frames root
+      simp only [Bool.false_eq_true, ↓reduceIte] at step
+      rw [step]
+      simp only [List.reverse_reverse, List.append_nil, recognizeReaderTokens]
+    | brackets items =>
+      change recognizeReaderTokens (emitReaderChildren items (.closeBracket :: rest))
+        (.brackets [] :: frames) root = _
+      have step := recognizeChildren items (.closeBracket :: rest) true [] frames root
+      simp only [↓reduceIte] at step
+      rw [step]
+      simp only [List.reverse_reverse, List.append_nil, recognizeReaderTokens]
+
+  private theorem recognizeChildren (items : List ReaderForm) (rest : List ReaderToken)
+      (brackets : Bool) (seen : List ReaderForm) (frames : List ReaderFrame) (root : List ReaderForm) :
+      let frame := if brackets then ReaderFrame.brackets else ReaderFrame.parens
+      recognizeReaderTokens (emitReaderChildren items rest) (frame seen :: frames) root =
+        recognizeReaderTokens rest (frame (items.reverse ++ seen) :: frames) root := by
+    cases items with
+    | nil => rfl
+    | cons child children =>
+      cases brackets
+      · simpa only [Bool.false_eq_true, ↓reduceIte, emitReaderChildren, recognizeEmitted child,
+          finishReaderForm, List.reverse_cons, List.append_assoc, List.singleton_append] using
+          recognizeChildren children rest false (child :: seen) frames root
+      · simpa only [↓reduceIte, emitReaderChildren, recognizeEmitted child,
+          finishReaderForm, List.reverse_cons, List.append_assoc, List.singleton_append] using
+          recognizeChildren children rest true (child :: seen) frames root
+end
+
+def readPinnedTokens (tokens : List ReaderToken) : Option SValue :=
+  (recognizeReaderTokens tokens [] []).bind readPinnedForm
+
+private theorem readEmitted (form : ReaderForm) :
+    readPinnedTokens (emitReaderTokens form []) = readPinnedForm form := by
+  unfold readPinnedTokens
+  have parsed : recognizeReaderTokens (emitReaderTokens form []) [] [] = some form :=
+    recognizeEmitted form [] [] []
+  rw [parsed]
+  exact Option.bind_some form readPinnedForm
+
+theorem pinned_request_tokens_read :
+    readPinnedTokens (emitReaderTokens requestForm []) = some (wireValue snapshotWire) :=
+  (readEmitted requestForm).trans pinned_request_reads
+
+theorem pinned_snapshot_tokens_evaluate :
+    ∃ raw, readPinnedTokens (emitReaderTokens snapshotForm []) = some raw ∧
+      EvaluatesSnapshot raw (wireValue snapshotWire) := by
+  rw [readEmitted]
+  exact pinned_snapshot_reads
+
+/-- Evaluate the inert constructor tree produced by the bracket action.
+Lists other than `[]` and exact `cons` calls are rejected. -/
+def evalSnapshotForm : SValue → Option SValue
+  | .symbol name => some (.symbol name)
+  | .integer number => some (.integer number)
+  | .string text => some (.string text)
+  | .list [] => some (.list [])
+  | .list [.symbol "cons", head, tail] => do
+      let value ← evalSnapshotForm head
+      match ← evalSnapshotForm tail with
+      | .list rest => some (.list (value :: rest))
+      | _ => none
+  | .list _ => none
+termination_by form => sizeOf form
+
+private theorem evalSnapshotForm_complete {form value : SValue}
+    (evaluation : EvaluatesSnapshot form value) : evalSnapshotForm form = some value := by
+  induction evaluation with
+  | symbol | integer | string | nil => rw [evalSnapshotForm]
+  | cons _ _ headIH tailIH =>
+    rw [evalSnapshotForm, headIH, tailIH]
+    rfl
+
+theorem pinned_snapshot_tokens_read :
+    (readPinnedTokens (emitReaderTokens snapshotForm [])).bind evalSnapshotForm =
+      some (wireValue snapshotWire) := by
+  obtain ⟨raw, read, evaluation⟩ := pinned_snapshot_tokens_evaluate
+  rw [read, Option.bind_some]
+  exact evalSnapshotForm_complete evaluation
+
+def transportAtom (reversed : List UInt8) : Option ReaderToken :=
+  let bytes := reversed.reverse
+  match (["jb", "ja", "jo", "ji", "jnull", "jtrue", "jfalse"] : List String).find?
+      (fun name => name.toUTF8.data.toList == bytes) with
+  | some name => some (.symbol name)
+  | none => do
+    let digits := bytes.map UInt8.toNat
+    if digits.isEmpty || (digits.length > 1 && digits.head? == some 48) then none
+    else
+      let n ← digits.foldlM (fun (n : Nat) digit =>
+        if 48 ≤ digit ∧ digit ≤ 57 then some (10 * n + (digit - 48)) else none) 0
+      if n < 256 then some (.decimal n) else none
+
+def finishAtom (atom : List UInt8) (tokens : List ReaderToken) :
+    Option (List ReaderToken) :=
+  if atom.isEmpty then some tokens
+  else (transportAtom atom).map (· :: tokens)
+
+def delimiter : UInt8 → Option ReaderToken
+  | 40 => some .openParen
+  | 41 => some .closeParen
+  | 91 => some .openBracket
+  | 93 => some .closeBracket
+  | _ => none
+
+def lexTransport (bytes : List UInt8) (atom : List UInt8)
+    (tokens : List ReaderToken) : Option (List ReaderToken) :=
+  match bytes with
+  | [] => (finishAtom atom tokens).map List.reverse
+  | byte :: rest =>
+    match delimiter byte with
+    | some token => do
+      let tokens ← finishAtom atom tokens
+      lexTransport rest [] (token :: tokens)
+    | none =>
+      if byte == 32 || byte == 9 || byte == 10 || byte == 13 then do
+        let tokens ← finishAtom atom tokens
+        lexTransport rest [] tokens
+      else lexTransport rest (byte :: atom) tokens
+
+/-- Recognize ASCII transport tags and canonical byte numerals. This is
+the restricted lexer, not a model of Shen's general atom reader. -/
+def transportTokens (bytes : ByteArray) : Option (List ReaderToken) :=
+  lexTransport bytes.data.toList [] []
+
+def readRequestBytes (bytes : ByteArray) : Option SValue :=
+  (transportTokens bytes).bind readPinnedTokens
+
+def readSnapshotBytes (bytes : ByteArray) : Option SValue :=
+  (readRequestBytes bytes).bind evalSnapshotForm
+
+theorem request_bytes_read {bytes : ByteArray}
+    (lexed : transportTokens bytes = some (emitReaderTokens requestForm [])) :
+    readRequestBytes bytes = some (wireValue snapshotWire) := by
+  unfold readRequestBytes
+  rw [lexed, Option.bind_some]
+  exact pinned_request_tokens_read
+
+theorem snapshot_bytes_read {bytes : ByteArray}
+    (lexed : transportTokens bytes = some (emitReaderTokens snapshotForm [])) :
+    readSnapshotBytes bytes = some (wireValue snapshotWire) := by
+  unfold readSnapshotBytes readRequestBytes
+  rw [lexed, Option.bind_some]
+  exact pinned_snapshot_tokens_read
+
+example : readPinnedTokens [.openParen, .closeBracket] = none := rfl
+example : readPinnedTokens [.openParen, .closeParen, .symbol "jnull"] = none := rfl
+example : readRequestBytes "(jb (65))".toUTF8 =
+    some (.list [.symbol "jb", .list [.integer 65]]) := by cbv
+example : readSnapshotBytes "[jb [65]]".toUTF8 =
+    some (.list [.symbol "jb", .list [.integer 65]]) := by cbv
+example : readRequestBytes "(jb (256))".toUTF8 = none := by cbv
+
 /-- Checking the reader result against the concrete modeled value is
 sufficient to discharge the structural reader premise of the codec. -/
 theorem snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValue)
@@ -299,6 +524,28 @@ theorem pinned_snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValue
   subst raw
   exact snapshot_decoder_agrees _ external (snapshot_evaluation_unique evaluate evaluation)
     clause valid convert
+
+/-- Once the exact byte input is linked to the emitted tokens and the
+native result to execution of this fragment, no structural reader premise
+is needed by the decoder. -/
+theorem byte_reader_decoder_agrees (wireArgument : Wire ByteArray → SValue)
+    (external : String → List SValue → Option SValue)
+    {bytes : ByteArray}
+    (read :
+      (transportTokens bytes = some (emitReaderTokens requestForm []) ∧
+        readRequestBytes bytes = some (wireArgument snapshotWire)) ∨
+      (transportTokens bytes = some (emitReaderTokens snapshotForm []) ∧
+        readSnapshotBytes bytes = some (wireArgument snapshotWire)))
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+      wireArgument external LynxTest.ShenSelfKillSingle.snapshot := by
+  apply snapshot_decoder_agrees _ external _ clause valid convert
+  rcases read with ⟨lexed, result⟩ | ⟨lexed, result⟩
+  · exact Option.some.inj (result.symm.trans (request_bytes_read lexed))
+  · exact Option.some.inj (result.symm.trans (snapshot_bytes_read lexed))
 
 end LynxTest.ShenSelfKillReader
 

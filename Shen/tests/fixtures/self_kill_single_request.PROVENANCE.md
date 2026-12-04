@@ -131,3 +131,13 @@ corollaries derive `ReadsWire` from those results. This covers the actions
 after lexical recognition; the connection from native parser execution to
 those actions, and from native constructor evaluation to the Lean judgment,
 remains an assumption.
+
+The audit now also checks the generated reader's delimiter byte tests
+(`40`, `41`, `91`, `93`). Lean checks delimiter recognition over the
+modeled token stream, the pinned list actions, and execution of the
+resulting `cons` tree. Both modeled inputs yield the same wire; malformed
+delimiters and multiple top-level forms are rejected by the model.
+`byte_reader_decoder_agrees` composes those results from a successful
+lexing equation and a reader-result equation. The lexer has kernel-checked
+byte-level examples; the lexing equation for the full request and native
+execution correspondence are still separate obligations.

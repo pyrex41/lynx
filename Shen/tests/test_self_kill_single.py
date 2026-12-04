@@ -38,6 +38,12 @@ class SingleLawSourceAudit(unittest.TestCase):
             for action in selected:
                 self.assertEqual(definition.count(action), 1)
 
+        for name, byte in ((b"shen.<lrb>", 40), (b"shen.<rrb>", 41),
+                           (b"shen.<lsb>", 91), (b"shen.<rsb>", 93)):
+            definition, = (line for line in source.splitlines()
+                           if line.startswith(b"(defun " + name + b" "))
+            self.assertRegex(definition, rb"\(shen\.hds=\? V\d+ " + str(byte).encode("ascii") + rb"\)")
+
     def test_exact_generated_wrapper_and_fixture_snapshot(self):
         request = transport.runner.read_json(FIXTURE.read_text())
         source = (ROOT / "Shen/shen/self_kill_single_generated.shen").read_text()

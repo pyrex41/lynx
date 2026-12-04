@@ -1,4 +1,5 @@
 import LynxTest.ShenSelfKillComplete
+import LynxTest.ShenSelfKillSingle
 
 /-! Emit the exact Lean-modeled snapshot as inert Shen transport data.
 The emitted text is an audit artifact, not a certificate or admission rule.
@@ -29,4 +30,8 @@ mutual
         ("[" ++ byteData key ++ " " ++ render value ++ "]") :: renderEntries rest
 end
 
-def main : IO Unit := IO.println (render snapshot)
+def main (args : List String) : IO Unit :=
+  match args with
+  | [] => IO.println (render snapshot)
+  | ["--single"] => IO.println (render LynxTest.ShenSelfKillSingle.snapshot)
+  | _ => throw <| IO.userError "usage: emit_self_kill_transport.lean [--single]"

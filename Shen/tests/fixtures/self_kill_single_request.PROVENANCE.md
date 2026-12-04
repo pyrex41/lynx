@@ -40,3 +40,35 @@ proved injective back to the incoming wire or JSON bytes. The source model is
 parameterized by a Boolean equality callback; the implication from acceptance
 to identical values assumes that callback is sound. It is not itself an
 executable native checker.
+
+## Runnable source-text audit
+
+From the repository root, run:
+
+```sh
+python3 -m unittest discover -s Shen/tests -p test_self_kill_single.py -v
+```
+
+This checks the entire generated wrapper text (including its exact selector and
+fallback) and the embedded snapshot against the normalized fixture transport.
+It also checks rejection of duplicate object keys and trailing JSON data by the
+Python reader. Without `LYNX_SHEN_HOST`, the native selector tests are skipped.
+With Lean installed, the additional cross-check against the reconstructed Lean
+snapshot can be run from the repository root as follows:
+
+```sh
+cd Lean
+lake build LynxTest.ShenSelfKillSourceCompare
+lake env lean --run ../Shen/scripts/emit_self_kill_transport.lean --single > /tmp/lynx-self-kill-single.transport
+cd ..
+LYNX_SELF_KILL_MODELED_TRANSPORT=/tmp/lynx-self-kill-single.transport python3 -m unittest discover -s Shen/tests -p test_self_kill_single.py -v
+```
+
+The emitter and byte comparison are executable cross-checks, not a kernel
+proof of the emitter, parser, selector or source-to-model correspondence.
+Supplying `LYNX_SHEN_HOST` additionally exercises the selector on the pinned
+Shen/JIT and its mutations. A complete admission argument still needs a
+mechanically checked parser and selector, linkage of the actual embedded
+snapshot to the reconstructed Core program and its all-runs theorem, and
+soundness of the native decoding and equality implementations. No production
+admission follows from this audit.

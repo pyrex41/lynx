@@ -863,8 +863,9 @@
   Files Allowed Refinements Context Facts [returns Module Name Args Value] [normalize-return Proof] ->
     (and (sj.valid-values-in-scope? Args Refinements)
       (and (sj.valid-value-in-scope? Value Refinements)
-        (sj.derive-scoped Files Allowed Refinements Context Facts
-          [returns Module Name (sj.normalize-values Args Refinements) (sj.normalize-value Value Refinements)] Proof)))
+        (let Normalized (sj.normalize-fact [returns Module Name Args Value] Refinements)
+          (and (not (sj.occurs? invalid-integer-expression Normalized))
+            (sj.derive-scoped Files Allowed Refinements Context Facts Normalized Proof)))))
   Files Allowed Refinements Context Facts [returns Module Name Args Value] [evaluate-known] ->
     (and (sj.known-call? Files Module Name Args)
       (and (if (sr.apply-dispatch? Context)

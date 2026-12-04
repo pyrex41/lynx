@@ -32,11 +32,9 @@ class QueueSplitDecomposition(unittest.TestCase):
         bad = '[' + ' '.join(map(fixture.data, mutated)) + ']'
         self.check(f'(sj.check {bad} [validated-calls] {theorem} {proof})', 'false')
 
-        scope, proposition, public_proof = self.public_lists_partition(theorem, proof, partition)
-        self.check(f'(sj.check-context {fs} [validated-calls] {scope} [] '
-                   f'{proposition} {public_proof})', 'true')
-        self.check(f'(sj.check-context {bad} [validated-calls] {scope} [] '
-                   f'{proposition} {public_proof})', 'false')
+        proposition, public_proof, _ = self.public_lists_partition(theorem, proof, partition)
+        self.check(f'(sj.check {fs} [validated-calls] {proposition} {public_proof})', 'true')
+        self.check(f'(sj.check {bad} [validated-calls] {proposition} {public_proof})', 'false')
 
     @staticmethod
     def public_lists_partition(theorem, proof, partition):
@@ -89,9 +87,20 @@ class QueueSplitDecomposition(unittest.TestCase):
                       f'[and {left_len} [and {right_len} [and {joined} {public}]]]]]')
         conclusion = conclusion.replace(left, '[ev-var "prefix_result"]').replace(
             right, '[ev-var "suffix_result"]')
-        scope = ('[["xs" bound] ["n" integer] ["spare_count" integer] '
-                 '[integer-bound "n" "0" at-least] [integer-bound "spare_count" "0" at-least]]')
-        return scope, f'[implies {measure} {conclusion}]', public_proof
+        def specialize(items, index, remaining):
+            body = f'[implies {measure} {conclusion}]'
+            return body.replace(xs, items).replace(n, index).replace(spare, remaining)
+
+        public_theorem = specialize('[ev-var "items_arg"]', '[ev-var "index_arg"]', '[ev-var "remaining_arg"]')
+        for kind, name in reversed((
+            ("forall", "items_arg"),
+            ("forall-nonnegative-integer", "index_arg"),
+            ("forall-nonnegative-integer", "remaining_arg"),
+        )):
+            public_theorem = f'[{kind} "{name}" {public_theorem}]'
+        public_proof = (f'[forall-intro "xs" [forall-nonnegative-integer-intro "n" '
+                        f'[forall-nonnegative-integer-intro "spare_count" {public_proof}]]]')
+        return public_theorem, public_proof, specialize
 
     def prove_decomposition(self, side):
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_split_workers.json").read_text())

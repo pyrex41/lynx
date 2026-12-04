@@ -213,11 +213,13 @@
 \\ A literal offset shifts the comparison cut without relying on a
 \\ numerical approximation or assuming an unknown operand is an integer.
 (define sn.integer-expression-cut
+  [ev-add Base [ev-add [ev-var [integer-negation [ev-var [integer-tdiv [ev-add Base [ev-int Offset]]
+                                                        [ev-int "2"]]]]] [ev-int Offset]]] Cut Context ->
+    (sn.half-remainder-cut [ev-add Base [ev-int Offset]] Cut Context)
+    where (= (sn.half-remainder-cut [ev-add Base [ev-int Offset]] Cut Context) at-least)
   [ev-add A [ev-var [integer-negation [ev-var [integer-tdiv A [ev-int "2"]]]]]] Cut Context ->
-    at-least
-    where (and (not (= (sn.compare-int Cut "1") gt))
-      (and (= (sr.integer-status A Context) yes)
-           (= (sn.integer-expression-cut A "2" Context) at-least)))
+    (sn.half-remainder-cut A Cut Context)
+    where (= (sn.half-remainder-cut A Cut Context) at-least)
   Value Cut Context ->
     (sn.scoped-difference-cut Value Cut Context)
     where (not (= (sn.scoped-difference-cut Value Cut Context) unknown))
@@ -239,6 +241,13 @@
   [ev-add Left Right] Cut Context ->
     (sn.lower-bound-cut (sn.integer-lower-bound [ev-add Left Right] Context) Cut)
   _ _ _ -> unknown)
+
+(define sn.half-remainder-cut
+  Dividend Cut Context ->
+    (if (and (not (= (sn.compare-int Cut "1") gt))
+          (and (= (sr.integer-status Dividend Context) yes)
+               (= (sn.integer-expression-cut Dividend "2" Context) at-least)))
+      at-least unknown))
 
 \\ A checked L < R branch gives R - L >= 1. The complementary
 \\ branch gives L - R >= 0. Match the exact integer difference only.

@@ -130,9 +130,13 @@ class NumericPrimitiveTests(unittest.TestCase):
         size, two = '[ev-var "size"]', '[ev-int "2"]'
         half = f'[ev-var [integer-tdiv {size} {two}]]'
         remaining = f'[ev-add {size} [ev-var [integer-negation {half}]]]'
-        for value in (half, remaining):
+        shifted = f'[ev-add {size} [ev-int "3"]]'
+        shifted_half = f'[ev-var [integer-tdiv {shifted} {two}]]'
+        shifted_remaining = f'[ev-add {size} [ev-add [ev-var [integer-negation {shifted_half}]] [ev-int "3"]]]'
+        for value, lower in ((half, "2"), (remaining, "2"),
+                             (shifted_half, "0"), (shifted_remaining, "0")):
             for context, expected in (
-                ('[["size" integer] [integer-bound "size" "3" at-least]]', 'at-least'),
+                (f'[["size" integer] [integer-bound "size" "{lower}" at-least]]', 'at-least'),
                 ('[["size" integer]]', 'unknown'),
             ):
                 self.assertEqual(

@@ -5,7 +5,7 @@ import unittest
 
 import test_otp_unzip_worker as fixture
 import test_return_judgment as judgment
-from test_queue_split_decomposition import QueueSplitDecomposition
+import test_queue_split_decomposition as split_decomposition
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -231,7 +231,8 @@ class QueueOrderedToList(unittest.TestCase):
         caller = f'[exists-elim {fixed_goal} "whole" {fixed_elim} {caller}]'
         # Eliminate the actual front worker's three witnesses rather than
         # postulating its decomposition at the caller.
-        worker_theorem, worker_proof, _, decomposition = QueueSplitDecomposition.decomposition("front")
+        worker_theorem, worker_proof, _, decomposition = (
+            split_decomposition.QueueSplitDecomposition.decomposition("front"))
         decomposition_result = decomposition(source, n, v("ns"), rear, nil, cons(head, nil))
         suffix_goal = decomposition_result.removeprefix('[exists "prefix" ')[:-1]
         suffix_goal = suffix_goal.replace(v("prefix"), p)
@@ -520,3 +521,162 @@ class QueueOrderedToList(unittest.TestCase):
                                '[evaluate-known])', 'true')
                     self.check(f'(sj.check-context {mutated} [validated-calls] {refs} [] {boundary} '
                                '[evaluate-known])', 'false' if rear_count else 'true')
+
+        # The long boundary takes both actual lists:split/2 calls. Keep the
+        # first three cells visible so the translated inline short clauses
+        # are ruled out even when each remaining tail is opaque.
+        def long_list(label):
+            tail = v(f"{label}_tail")
+            return cons(v(f"{label}0"), cons(v(f"{label}1"), cons(v(f"{label}2"), tail)))
+
+        long_front, long_rear = long_list("front"), long_list("rear")
+        front_size = f'[ev-add {v("front_tail_size")} [ev-int "3"]]'
+        rear_size = f'[ev-add {v("rear_tail_size")} [ev-int "3"]]'
+        half = lambda size: f'[ev-div {size} [ev-int "2"]]'
+        front_left, front_right, rear_left, rear_right = map(
+            v, ("front_left", "front_right", "rear_left", "rear_right"))
+        front_reverse, rear_reverse = v("front_reverse"), v("rear_reverse")
+        long_queue = queue(long_rear, long_front)
+        long_result = queue(queue(front_reverse, front_left), queue(rear_left, rear_reverse))
+        boundary_call = f'[returns "Erlang.queue" "split" [{front_size} {long_queue}] {long_result}]'
+        reverse_front_right = reverse(front_right, nil, front_reverse)
+        reverse_rear_right = reverse(rear_right, nil, rear_reverse)
+        lists_theorem, lists_proof, _, partition = (
+            split_decomposition.QueueSplitDecomposition.decomposition("lists"))
+        partition_theorem, partition_proof, specialize_partition = (
+            split_decomposition.QueueSplitDecomposition.public_lists_partition(lists_theorem, lists_proof, partition))
+
+        def with_partition(items, count, prefix_name, suffix_name, body):
+            middle = half(count)
+            remaining = f'[ev-add {count} [ev-neg {middle}]]'
+            measure = length(items, f'[ev-add {middle} {remaining}]')
+            instance = specialize_partition(items, middle, remaining)
+            result = instance.removeprefix(f'[implies {measure} ')[:-1]
+            suffix_result = result.removeprefix('[exists "prefix_result" ')[:-1]
+            suffix_result = suffix_result.replace(v("prefix_result"), v(prefix_name))
+            prefix_size = length(v(prefix_name), middle)
+            suffix_size = length(v(suffix_name), remaining)
+            rejoined = append(v(prefix_name), v(suffix_name), items)
+            call = (f'[returns "Erlang.lists" "split" [{middle} {items}] '
+                    f'{queue(v(prefix_name), v(suffix_name))}]')
+            facts = [prefix_size, suffix_size, rejoined]
+            rest = call
+            for index in reversed(range(len(facts))):
+                fact = facts[index]
+                projection = '[hypothesis]'
+                for earlier in facts[:index]:
+                    projection = f'[and-right {earlier} {projection}]'
+                projection = f'[and-left {rest} {projection}]'
+                body = f'[apply {fact} [intro {body}] {projection}]'
+                rest = and_(fact, rest)
+            split_fact = '[hypothesis]'
+            for fact in facts:
+                split_fact = f'[and-right {fact} {split_fact}]'
+            body = f'[with-fact {call} {split_fact} {body}]'
+            obtain = (f'[apply {measure} [forall-elim-many {partition_theorem} '
+                      f'[{items} {middle} {remaining}] [hypothesis]] '
+                      '[normalize-return [evaluate-known]]]')
+            return (f'[exists-elim {result} "{prefix_name}" {obtain} '
+                    f'[exists-elim {suffix_result} "{suffix_name}" [hypothesis] {body}]]')
+
+        def with_reversal(items, count, name, body, accumulator=nil):
+            result = ex("out", reverse(items, accumulator, v("out")))
+            measure = length(items, count)
+            specialize = f'[forall-elim-many {rev_total} [{items} {accumulator} {count}] [hypothesis]]'
+            return f'[exists-elim {result} "{name}" [apply {measure} {specialize} [hypothesis]] {body}]'
+
+        conclusion = goal.replace(index, front_size).replace(original, long_queue)
+        front_middle = half(front_size)
+        front_remaining = f'[ev-add {front_size} [ev-neg {front_middle}]]'
+        rear_middle = half(rear_size)
+        rear_remaining = f'[ev-add {rear_size} [ev-neg {rear_middle}]]'
+        front_join = append(front_left, front_right, long_front)
+        reversed_rear_left, reversed_rear = map(v, ("reversed_rear_left", "reversed_rear"))
+        front_inverse = reverse(front_reverse, nil, front_right)
+        reverse_rear_left = reverse(rear_left, nil, reversed_rear_left)
+        rear_acc = cons(v("rear2"), cons(v("rear1"), cons(v("rear0"), nil)))
+        tail_reverse = reverse(v("rear_tail"), rear_acc, reversed_rear)
+        ordered_rear = append(rear_reverse, reversed_rear_left, reversed_rear)
+        finish = '[evaluate-known]'
+        for fact, proof in reversed((
+            (boundary_call, '[evaluate-known]'),
+            (front_inverse, '[reverse-empty-involution [hypothesis]]'),
+            (front_join, '[hypothesis]'),
+            (reverse_rear_left, '[hypothesis]'),
+            (ordered_rear, f'[reverse-append-order {rear_left} {rear_right} {long_rear} '
+                           '[hypothesis] [hypothesis] [hypothesis] [evaluate-known]]'),
+        )):
+            finish = f'[with-fact {fact} {proof} {finish}]'
+        finish = (f'[with-list-length "front_left" {front_middle} [hypothesis] '
+                  f'[with-list-length "front_reverse" {front_remaining} '
+                  f'[reverse-empty-length {front_right} [hypothesis] [hypothesis]] '
+                  f'[with-list-length "rear_left" {rear_middle} [hypothesis] '
+                  f'[with-list-length "rear_reverse" {rear_remaining} '
+                  f'[reverse-empty-length {rear_right} [hypothesis] [hypothesis]] {finish}]]]]')
+        front_tail, front_tail_size = v("front_tail"), v("front_tail_size")
+        full_size = length(front_tail, front_tail_size)
+        append_result = ex("out", append(front_tail, reversed_rear, v("out")))
+        append_instance = f'[forall-elim-many {app_total} [{front_tail} {reversed_rear} {front_tail_size}] [hypothesis]]'
+        append_tail = append(front_tail, reversed_rear, v("boundary_items"))
+        finish = f'[with-fact {append_tail} [hypothesis] {finish}]'
+        finish = (f'[exists-elim {append_result} "boundary_items" '
+                  f'[apply {full_size} {append_instance} [evaluate-known]] {finish}]')
+        tail_size = v("rear_tail_size")
+        tail_measure = length(v("rear_tail"), tail_size)
+        finish = f'[with-fact {tail_reverse} [hypothesis] {finish}]'
+        finish = with_reversal(v("rear_tail"), tail_size, "reversed_rear", finish, rear_acc)
+        finish = f'[apply {tail_measure} [intro {finish}] [evaluate-known]]'
+        finish = with_reversal(rear_left, rear_middle, "reversed_rear_left", finish)
+        boundary_proof = (f'[with-fact {reverse_front_right} [hypothesis] '
+                          f'[with-fact {reverse_rear_right} [hypothesis] {finish}]]')
+        for items, count, prefix_name, suffix_name, reversal_name in reversed((
+            (long_front, front_size, "front_left", "front_right", "front_reverse"),
+            (long_rear, rear_size, "rear_left", "rear_right", "rear_reverse"),
+        )):
+            remaining = f'[ev-add {count} [ev-neg {half(count)}]]'
+            boundary_proof = with_reversal(v(suffix_name), remaining, reversal_name, boundary_proof)
+            boundary_proof = with_partition(items, count, prefix_name, suffix_name, boundary_proof)
+        boundary_proof = (f'[with-aux {partition_theorem} {partition_proof} '
+                          f'[with-aux {rev_total} {rev_proof} '
+                          f'[with-aux {app_total} {app_proof} {boundary_proof}]]]')
+        input_refs = ('[["front0" bound] ["front1" bound] ["front2" bound] ["front_tail" bound] '
+                      '["rear0" bound] ["rear1" bound] ["rear2" bound] ["rear_tail" bound] '
+                      '["front_tail_size" integer] ["rear_tail_size" integer] '
+                      '[integer-bound "front_tail_size" "0" at-least] '
+                      '[integer-bound "rear_tail_size" "0" at-least] '
+                      f'[list-length "front_tail" {v("front_tail_size")}] '
+                      f'[list-length "rear_tail" {v("rear_tail_size")}]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {input_refs} [] {conclusion} {boundary_proof})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {input_refs} [] {conclusion} {boundary_proof})', 'false')
+
+        # The exact guard supplies proper-list witnesses. Measure each opaque
+        # tail and recover the boundary index from the measured front.
+        boundary_index = v("boundary_index")
+        boundary_requirement = requirement.replace(index, boundary_index).replace(original, long_queue)
+        boundary_valid = valid.replace(original, long_queue)
+        boundary_goal = conclusion.replace(front_size, boundary_index)
+        size_scope = '[["boundary_index" integer] '
+        size_scope += ' '.join(f'["{side}{cell}" bound]' for side in ("front", "rear") for cell in range(3))
+        size_scope += ' ["front_tail" bound] ["rear_tail" bound]]'
+        measure = length(long_front, v("front_measure"))
+        guarded_boundary = f'[exists-intro {front_size} [and-intro [evaluate-known] {boundary_proof}]]'
+        for side, part in reversed((("front", "right"), ("rear", "left"))):
+            tail = v(f"{side}_tail")
+            size_name = f"{side}_tail_size"
+            tail_proper = f'[andalso-part "{part}" {boundary_valid} ' \
+                          f'[andalso-path ["left" "right"] {boundary_requirement} [hypothesis]]]'
+            for count in range(3):
+                current = tail
+                for cell in reversed(range(count, 3)):
+                    current = cons(v(f"{side}{cell}"), current)
+                tail_proper = f'[apply {proper(current)} [intro [list-predicate-tail]] {tail_proper}]'
+            measure_tail = (f'[apply {proper(tail)} [forall-elim {length_total} {tail} [hypothesis]] '
+                            f'{tail_proper}]')
+            guarded_boundary = (f'[exists-elim {length_result(tail)} "{size_name}" {measure_tail} '
+                                f'[with-length-result {tail} "{size_name}" [hypothesis] '
+                                f'[with-list-length "{side}_tail" {v(size_name)} [hypothesis] {guarded_boundary}]]]')
+        guarded_boundary = f'[with-aux {length_total} {length_proof} [intro {guarded_boundary}]]'
+        guarded_claim = impl(boundary_requirement, ex("front_measure", and_(
+            measure, boundary_goal.replace(boundary_index, v("front_measure")))))
+        self.check(f'(sj.check-context {fs} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'false')

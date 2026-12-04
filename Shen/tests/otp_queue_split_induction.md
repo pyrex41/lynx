@@ -41,9 +41,12 @@ That certificate checks the translated `lists:split/3` recursion with a
 proper accumulator, then specializes to the empty accumulator and checks
 the public `lists:split/2` wrapper. Its two results have the requested
 lengths and append in order to the original input. Both a reordered
-partition and a dropped accumulator element are rejected. The queue
-boundary certificate still needs to instantiate this result for each
-half-size call and compose the two reversals.
+partition and a dropped accumulator element are rejected. When both
+queue halves have at least three cells, the boundary certificate derives
+their lengths from the original guard, instantiates the public partition
+at each half-size, and checks the original expectation at the measured
+front length. It rejects the swapped append. Mixed short/long halves and
+composition with the other public branches are still open.
 
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,

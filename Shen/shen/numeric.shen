@@ -151,7 +151,10 @@
            A1 (sn.integer-expression-cut Dividend "1" Context)
            B0 (sn.integer-expression-cut Divisor "0" Context)
            B1 (sn.integer-expression-cut Divisor "1" Context)
-        (cond
+         (cond
+           ((and (= Divisor [ev-int "2"])
+              (and (= Cut "1") (= (sn.integer-expression-cut Dividend "2" Context) at-least)))
+            at-least)
           ((and (not (= (sn.compare-int Cut "0") gt))
                 (or (and (= A0 at-least) (= B1 at-least))
                     (and (= A1 below) (= B0 below)))) at-least)
@@ -210,6 +213,11 @@
 \\ A literal offset shifts the comparison cut without relying on a
 \\ numerical approximation or assuming an unknown operand is an integer.
 (define sn.integer-expression-cut
+  [ev-add A [ev-var [integer-negation [ev-var [integer-tdiv A [ev-int "2"]]]]]] Cut Context ->
+    at-least
+    where (and (not (= (sn.compare-int Cut "1") gt))
+      (and (= (sr.integer-status A Context) yes)
+           (= (sn.integer-expression-cut A "2" Context) at-least)))
   Value Cut Context ->
     (sn.scoped-difference-cut Value Cut Context)
     where (not (= (sn.scoped-difference-cut Value Cut Context) unknown))

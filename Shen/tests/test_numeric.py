@@ -126,6 +126,20 @@ class NumericPrimitiveTests(unittest.TestCase):
             self.expr(f'(sn.integer-expression-cut {spare} "0" {context})').strip(), "below"
         )
 
+    def test_queue_half_and_remainder_count_bounds(self):
+        size, two = '[ev-var "size"]', '[ev-int "2"]'
+        half = f'[ev-var [integer-tdiv {size} {two}]]'
+        remaining = f'[ev-add {size} [ev-var [integer-negation {half}]]]'
+        for value in (half, remaining):
+            for context, expected in (
+                ('[["size" integer] [integer-bound "size" "3" at-least]]', 'at-least'),
+                ('[["size" integer]]', 'unknown'),
+            ):
+                self.assertEqual(
+                    self.expr(f'(sn.integer-expression-cut {value} "1" {context})').strip(),
+                    expected,
+                )
+
     def test_sequence_count_folds_to_zero_only_between_adjacent_cuts(self):
         dividend, divisor = '[ev-var "delta"]', '[ev-var "step"]'
         count = f'[ev-var [integer-tdiv {dividend} {divisor}]]'

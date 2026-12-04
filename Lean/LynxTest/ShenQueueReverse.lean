@@ -113,6 +113,13 @@ theorem rearInteriorIndices (index frontLength rearLength : Int)
       remaining + frontLength = index := by
   omega
 
+theorem boundaryHalfIndices (length : Int) (nonempty : 3 ≤ length) :
+    let middle := length.tdiv 2
+    let remaining := length - middle
+    1 ≤ middle ∧ 1 ≤ remaining ∧ length = middle + remaining := by
+  rw [Int.tdiv_eq_ediv_of_nonneg (by omega : 0 ≤ length)]
+  omega
+
 run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ShenQueueReverse
 

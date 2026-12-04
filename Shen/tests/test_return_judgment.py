@@ -5,10 +5,10 @@ import subprocess
 import tempfile
 import unittest
 
-from Shen.tests.test_kernel import definition, fixture, integer, json_data, remote, returned, atom, sexp, var
+from Shen.tests.test_kernel import MODULES, definition, fixture, integer, json_data, remote, returned, atom, sexp, var
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
-SOURCES = ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment", "driver")
+SOURCES = tuple(Path(module).stem for module in MODULES)
 
 
 @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to the Shen/JIT executable")

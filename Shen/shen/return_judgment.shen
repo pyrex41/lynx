@@ -644,6 +644,16 @@
         (and (= (sr.bounded-integer-equality Size "0" Refinements) no)
           (sj.derive-scoped Files Allowed Refinements Context Facts
             [returns "Erlang.erlang" "length" [[ev-nil]] Size] Proof))))
+  Files Allowed Refinements Context Facts _
+    [contradict-boolean Module Call Args TrueProof FalseProof] ->
+    (and (if (sr.apply-dispatch? Context)
+           (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
+           (and (sj.known-call? Files Module Call Args)
+                (sj.valid-values-in-scope? Args Refinements)))
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns Module Call Args [ev-atom "true"]] TrueProof)
+           (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns Module Call Args [ev-atom "false"]] FalseProof)))
   Files Allowed Refinements Context Facts _ [length-nonlist-contradiction Name Size Proof] ->
     (and (= (sr.refinement Name Refinements) nonlist)
       (and (sj.valid-value-in-scope? Size Refinements)
@@ -847,6 +857,22 @@
            (sj.derive-scoped Files Allowed Refinements Context Facts Antecedent Argument)))
   \\ Integer equality is substitutive; the equality and rewritten goal are
   \\ checked, and the replacement must be scoped and capture-free.
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "=:=" [Left Right] [ev-atom "true"]]
+    [length-results-equal List LeftProof RightProof] ->
+    (and (sj.valid-values-in-scope? [List Left Right] Refinements)
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "length" [List] Left] LeftProof)
+           (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "length" [List] Right] RightProof)))
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "length" [List] Index]
+    [length-at-equal-index Size LengthProof EqualProof] ->
+    (and (sj.valid-values-in-scope? [List Index Size] Refinements)
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "length" [List] Size] LengthProof)
+           (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "=:=" [Size Index] [ev-atom "true"]] EqualProof)))
   Files Allowed Refinements Context Facts Goal [rewrite-integer Name Value Equality Proof] ->
     (and (sj.name? Name)
       (and (sj.integer-witness? [ev-var Name] Refinements)

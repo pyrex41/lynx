@@ -1,6 +1,8 @@
 """Checked ordered queue-to-list decomposition using append association."""
 import json
+import os
 from pathlib import Path
+import tempfile
 import unittest
 
 import test_otp_unzip_worker as fixture
@@ -360,11 +362,12 @@ class QueueOrderedToList(unittest.TestCase):
         interior_proof = interior_proof.replace(v("ns"), spare)
         split_proof = (f'[cases-integer-expression-relation {index} {v("front_count")} '
                        f'[intro {interior_proof}] [vacuous]]')
-        measured_body = (f'[with-length-result {front} "front_count" [hypothesis] '
-                         f'[exists-elim {length_result(rear)} "nr" {rear_size_proof} '
-                         f'[with-length-result {rear} "nr" [hypothesis] {split_proof}]]]')
+        measured_rear_body = (f'[exists-elim {length_result(rear)} "nr" {rear_size_proof} '
+                              f'[with-length-result {rear} "nr" [hypothesis] {split_proof}]]')
+        measured_body = f'[with-length-result {front} "front_count" [hypothesis] {measured_rear_body}]'
         measured_proof = (f'[with-aux {length_total} {length_proof} '
                           + with_worker_theorems(f'[intro [intro {measured_body}]]') + ']')
+        measured_proof_at_front = measured_proof.replace(measured_body, measured_rear_body)
         measured_goal = impl(requirement, impl(measured, impl(interior, goal)))
         measured_refs = ('[["source" bound] ["rear" bound] ["first" bound] '
                          '["n" integer] ["front_count" bound] [integer-bound "n" "0" at-least]]')
@@ -911,9 +914,14 @@ class QueueOrderedToList(unittest.TestCase):
             remaining = f'[ev-add {count} [ev-neg {half(count)}]]'
             boundary_proof = with_reversal(v(suffix_name), remaining, reversal_name, boundary_proof)
             boundary_proof = with_partition(items, count, prefix_name, suffix_name, boundary_proof)
-        boundary_proof = (f'[with-aux {partition_theorem} {partition_proof} '
-                          f'[with-aux {rev_total} {rev_proof} '
-                          f'[with-aux {app_total} {app_proof} {boundary_proof}]]]')
+        long_boundary_body = boundary_proof
+
+        def boundary_aux(body):
+            return (f'[with-aux {partition_theorem} {partition_proof} '
+                    f'[with-aux {rev_total} {rev_proof} '
+                    f'[with-aux {app_total} {app_proof} {body}]]]')
+
+        boundary_proof = boundary_aux(long_boundary_body)
         input_refs = ('[["front0" bound] ["front1" bound] ["front2" bound] ["front_tail" bound] '
                       '["rear0" bound] ["rear1" bound] ["rear2" bound] ["rear_tail" bound] '
                       '["front_tail_size" integer] ["rear_tail_size" integer] '
@@ -959,6 +967,16 @@ class QueueOrderedToList(unittest.TestCase):
             measure, boundary_goal.replace(boundary_index, v("front_measure")))))
         self.check(f'(sj.check-context {fs} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'true')
         self.check(f'(sj.check-context {mutated} [validated-calls] {size_scope} [] {guarded_claim} {guarded_boundary})', 'false')
+
+        def at_front_length(items, count, requirement, valid, long_sides, known_proof):
+            body = (f'[rewrite-integer "boundary_index" {count} '
+                    f'[length-results-equal {items} [hypothesis] [evaluate-known]] {known_proof}]')
+            for side in reversed(long_sides):
+                body = with_guarded_tail(side, requirement, valid, body)
+            return f'[intro [intro {body}]]'
+
+        boundary_cases = {(3, 3): at_front_length(
+            long_front, front_size, boundary_requirement, boundary_valid, ("front", "rear"), long_boundary_body)}
 
         # Mixed boundaries have just one opaque tail. The short half
         # rebalances entirely by evaluation of the inline OTP clauses.
@@ -1021,6 +1039,9 @@ class QueueOrderedToList(unittest.TestCase):
             guard_index = boundary_index if front_is_long else count
             mixed_requirement = requirement.replace(index, guard_index).replace(original, mixed_queue)
             mixed_valid = valid.replace(original, mixed_queue)
+            anchored_requirement = requirement.replace(index, boundary_index).replace(original, mixed_queue)
+            boundary_cases[front_count, rear_count] = at_front_length(
+                front, count, anchored_requirement, mixed_valid, (tail_side,), finish)
             if front_is_long:
                 refs.append('["boundary_index" integer]')
                 mixed_goal = ex("front_measure", and_(
@@ -1035,3 +1056,218 @@ class QueueOrderedToList(unittest.TestCase):
                 if rear_count:
                     self.check(f'(sj.check-context {mutated} [validated-calls] [{" ".join(refs)}] [] '
                                f'{mixed_goal} {mixed_proof})', 'false')
+
+        for front_count in (1, 2):
+            for rear_count in (0, 1, 2):
+                front = cells("front", front_count)
+                short_queue = queue(cells("rear", rear_count), front)
+                short_guard = requirement.replace(index, boundary_index).replace(original, short_queue)
+                boundary_cases[front_count, rear_count] = at_front_length(
+                    front, f'[ev-int "{front_count}"]', short_guard, "", (), '[evaluate-known]')
+
+        def list_shapes(side, other_items, finish):
+            def split(depth, name):
+                if depth == 3:
+                    return finish(3)
+                head_name = f"{side}{depth}"
+                tail_name = f"{side}_rest{depth}" if depth < 2 else f"{side}_tail"
+                items = v(name)
+                for cell in reversed(range(depth)):
+                    items = cons(v(f"{side}{cell}"), items)
+                pair = queue(other_items, items) if side == "front" else queue(items, other_items)
+                req = requirement.replace(index, boundary_index).replace(original, pair)
+                valid_call = valid.replace(original, pair)
+                part = "right" if side == "front" else "left"
+                projection = (f'[andalso-part "{part}" {valid_call} '
+                              f'[andalso-path ["left" "right"] {req} [hypothesis]]]')
+                for start in range(depth):
+                    current = v(name)
+                    for cell in reversed(range(start, depth)):
+                        current = cons(v(f"{side}{cell}"), current)
+                    projection = f'[apply {proper(current)} [intro [list-predicate-tail]] {projection}]'
+                other = f'[intro [apply {proper(v(name))} [vacuous] {projection}]]'
+                return (f'[cases-list "{name}" "{head_name}" "{tail_name}" '
+                        f'{finish(depth)} {split(depth + 1, tail_name)} {other}]')
+
+            return split(0, side)
+
+        boundary_queue = queue(v("rear"), v("front"))
+        boundary_req = requirement.replace(index, boundary_index).replace(original, boundary_queue)
+        boundary_ensure = goal.replace(index, boundary_index).replace(original, boundary_queue)
+        boundary_measure = length(v("front"), boundary_index)
+        composed_boundary = impl(boundary_req, impl(boundary_measure, boundary_ensure))
+        # The front-empty case needs only the already checked zero-index
+        # branch; at this point the measured length must be zero.
+        rear = v("rear")
+        zero_finish = (f'[with-fact {reverse(rear, nil, back)} [hypothesis] '
+                       f'[with-fact {to_list(queue(rear, nil), back)} [evaluate-known] [evaluate-known]]]')
+        zero_reverse = ex("out", reverse(rear, nil, v("out")))
+        zero_finish = (f'[exists-elim {zero_reverse} "back" '
+                       f'[apply {len_rear} {rear_specialize} [hypothesis]] '
+                       f'[with-list-length "rear" {v("nr")} [hypothesis] {zero_finish}]]')
+        zero_queue = queue(rear, nil)
+        zero_requirement = requirement.replace(index, boundary_index).replace(original, zero_queue)
+        zero_rear_proper = (f'[andalso-part "left" {valid.replace(original, zero_queue)} '
+                            f'[andalso-path ["left" "right"] {zero_requirement} [hypothesis]]]')
+        zero_measure_rear = (f'[apply {proper(rear)} '
+                             f'[forall-elim {length_total} {rear} [hypothesis]] {zero_rear_proper}]')
+        zero_finish = (f'[exists-elim {length_result(rear)} "nr" {zero_measure_rear} '
+                       f'[with-length-result {rear} "nr" [hypothesis] {zero_finish}]]')
+        zero = '[ev-int "0"]'
+        zero_method = (f'[intro [intro [rewrite-integer "boundary_index" {zero} '
+                       f'[length-results-equal {nil} [hypothesis] [evaluate-known]] {zero_finish}]]]')
+        boundary_tree = list_shapes("front", rear, lambda nf: (
+            list_shapes("rear", long_front if nf == 3 else cells("front", nf),
+                        lambda nr: boundary_cases[nf, nr]) if nf else zero_method))
+        boundary_tree = boundary_aux(f'[with-aux {length_total} {length_proof} {boundary_tree}]')
+        boundary_refs = '[["front" bound] ["rear" bound] ["boundary_index" integer]]'
+        self.check(f'(sj.check-context {fs} [validated-calls] {boundary_refs} [] '
+                   f'{composed_boundary} {boundary_tree})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {boundary_refs} [] '
+                   f'{composed_boundary} {boundary_tree})', 'false')
+
+        # Quantify the boundary's index so the positive-index proof can
+        # specialize it at n + 1 without changing the translated guard.
+        args = (v("rear"), v("front"), index)
+        boundary_theorem = composed_boundary
+        boundary_intro = boundary_tree
+        for name, quantifier in (("boundary_index", "forall-integer"), ("front", "forall"), ("rear", "forall")):
+            binder = name + "_arg"
+            boundary_theorem = f'[{quantifier} "{binder}" {boundary_theorem.replace(v(name), v(binder))}]'
+            boundary_intro = f'[{quantifier}-intro "{name}" {boundary_intro}]'
+        positive_req = boundary_req.replace(boundary_index, index)
+        positive_ensure = boundary_ensure.replace(boundary_index, index)
+        measure_front = length(v("front"), v("front_count"))
+        at_boundary = (f'[apply {length(v("front"), index)} '
+                       f'[apply {positive_req} [forall-elim-many {boundary_theorem} '
+                       f'[{" ".join(args)}] [hypothesis]] [hypothesis]] '
+                       f'[length-at-equal-index {v("front_count")} [hypothesis] [evaluate-known]]]')
+
+        front_lt = f'[returns "Erlang.erlang" "<" [{index} {v("front_count")}] [ev-atom "true"]]'
+        below = (f'[apply {front_lt} [apply {length(cons(head, source), v("front_count"))} '
+                 f'[apply {requirement} {measured_proof_at_front} [hypothesis]] [hypothesis]] [evaluate-known]]')
+        below = (f'[cases-list "front" "first" "source" '
+                 f'[contradict-boolean "Erlang.erlang" "<" [{index} {v("front_count")}] '
+                 f'[evaluate-known] [rewrite-integer "front_count" {zero} '
+                 f'[length-results-equal {nil} [hypothesis] [evaluate-known]] [evaluate-known]]] '
+                 f'{below} [length-nonlist-contradiction "front" {v("front_count")} [hypothesis]]]')
+
+        # Above the front, an empty rear is impossible by the original
+        # upper guard. A cons rear uses the checked combined right path.
+        empty_queue = queue(nil, v("front"))
+        empty_req = positive_req.replace(boundary_queue, empty_queue)
+        empty_upper = f'[returns "Erlang.erlang" "=<" [{index} {v("front_count")}] [ev-atom "true"]]'
+        empty_length = f'[returns "Erlang.queue" "len" [{empty_queue}] {v("front_count")}]'
+        empty_rear = (f'[apply {empty_upper} [vacuous] [andalso-right-bind {empty_req} [hypothesis] '
+                      f'{empty_length} [with-list-length "front" {v("front_count")} [hypothesis] [evaluate-known]]]]')
+        above_body = (above_front_proof.replace(v("index_before"), n)
+                      .replace('[rewrite-integer "index_before"', '[rewrite-integer "n"')
+                      .replace(v("measured_front"), v("front_count")))
+        above_req = public_requirement.replace(v("index_before"), n)
+        above_compare = after_front.replace(v("index_before"), n).replace(v("measured_front"), v("front_count"))
+        above_rear_measure = length(full_rear, v("measured_rear"))
+        above = (f'[apply {above_compare} [apply {measure_front} [apply {above_rear_measure} '
+                 f'[apply {above_req} {above_body} [hypothesis]] [hypothesis]] [hypothesis]] [evaluate-known]]')
+        above_valid = valid.replace(original, rear_queue)
+        above_proper = (f'[andalso-part "left" {above_valid} '
+                        f'[andalso-path ["left" "right"] {above_req} [hypothesis]]]')
+        above_measure = (f'[apply {proper(full_rear)} [forall-elim {length_total} {full_rear} [hypothesis]] '
+                         f'{above_proper}]')
+        above = (f'[exists-elim {length_result(full_rear)} "measured_rear" {above_measure} '
+                 f'[with-length-result {full_rear} "measured_rear" [hypothesis] {above}]]')
+        invalid_rear = (f'[apply {proper(rear)} [vacuous] '
+                        f'[andalso-part "left" {valid.replace(original, boundary_queue)} '
+                        f'[andalso-path ["left" "right"] {positive_req} [hypothesis]]]]')
+        above = f'[cases-list "rear" "first" "source" {empty_rear} {above} {invalid_rear}]'
+        positive_body = (f'[cases-integer-expression-relation {index} {v("front_count")} {below} '
+                         f'[cases-integer-expression-relation {v("front_count")} {index} {above} {at_boundary}]]')
+        positive_measure = (f'[apply {proper(v("front"))} [forall-elim {length_total} {v("front")} [hypothesis]] '
+                            f'[andalso-part "right" {valid.replace(original, boundary_queue)} '
+                            f'[andalso-path ["left" "right"] {positive_req} [hypothesis]]]]')
+        positive = (f'[with-aux {length_total} {length_proof} '
+                    f'[with-aux {boundary_theorem} {boundary_intro} [intro '
+                    f'[exists-elim {length_result(v("front"))} "front_count" {positive_measure} '
+                    f'[with-length-result {v("front")} "front_count" [hypothesis] {positive_body}]]]]]')
+        zero_req = positive_req.replace(index, zero)
+        zero_claim = positive_ensure.replace(index, zero)
+        zero_items = v("zero_items")
+        zero_append = append(v("front"), back, zero_items)
+        zero_finish = (f'[with-fact {rev_back} [hypothesis] '
+                       f'[with-fact {zero_append} [hypothesis] '
+                       f'[with-fact {to_list(boundary_queue, zero_items)} [evaluate-known] [evaluate-known]]]]')
+        zero_finish = (f'[exists-elim {ex("out", append(v("front"), back, v("out")))} "zero_items" '
+                       f'[apply {length(v("front"), v("nf"))} '
+                       f'[forall-elim-many {app_total} [{v("front")} {back} {v("nf")}] [hypothesis]] [hypothesis]] '
+                       f'{zero_finish}]')
+        zero_finish = (f'[exists-elim {zero_reverse} "back" '
+                       f'[apply {len_rear} {rear_specialize} [hypothesis]] {zero_finish}]')
+        for items, size_name, side in ((v("front"), "nf", "right"), (rear, "nr", "left")):
+            proper_items = (f'[andalso-part "{side}" {valid.replace(original, boundary_queue)} '
+                            f'[andalso-path ["left" "right"] {zero_req} [hypothesis]]]')
+            obtain = (f'[apply {proper(items)} [forall-elim {length_total} {items} [hypothesis]] '
+                      f'{proper_items}]')
+            list_name = "front" if side == "right" else "rear"
+            zero_finish = (f'[exists-elim {length_result(items)} "{size_name}" {obtain} '
+                           f'[with-length-result {items} "{size_name}" [hypothesis] '
+                           f'[with-list-length "{list_name}" {v(size_name)} [hypothesis] {zero_finish}]]]')
+        zero_proof = (f'[with-aux {length_total} {length_proof} [with-aux {rev_total} {rev_proof} '
+                      f'[with-aux {app_total} {app_proof} [intro {zero_finish}]]]]')
+
+        actual_index = v("index")
+        actual_req = positive_req.replace(index, actual_index)
+        actual_claim = positive_ensure.replace(index, actual_index)
+        predecessor = f'[ev-add {actual_index} [ev-int "-1"]]'
+        successor = (f'[exists-nonnegative-integer "pred" '
+                     f'[returns "Erlang.erlang" "=:=" [{actual_index} [ev-add {v("pred")} {one}]] '
+                     '[ev-atom "true"]]]')
+        all_indices = (f'[cases-integer-bound "index" "0" [vacuous] '
+                       f'[cases-integer-bound "index" "1" '
+                       f'[rewrite-integer "index" {zero} [evaluate-known] {zero_proof}] '
+                       f'[exists-nonnegative-integer-elim {successor} "n" '
+                       f'[exists-nonnegative-integer-intro {predecessor} [evaluate-known]] '
+                       f'[rewrite-integer "index" {index} [hypothesis] positive-proof]]]]')
+        tuple_theorem = impl(actual_req, actual_claim)
+        tuple_proof = 'indices-proof'
+        for name, quantifier in (("index", "forall-integer"), ("front", "forall"), ("rear", "forall")):
+            binder = name + "_arg"
+            tuple_theorem = f'[{quantifier} "{binder}" {tuple_theorem.replace(v(name), v(binder))}]'
+            tuple_proof = f'[{quantifier}-intro "{name}" {tuple_proof}]'
+        certificate = (
+            '[cases-integer "index" [cases-tuple "queue" ["input_rear" "input_front"] '
+            f'[returns [with-aux {tuple_theorem} {tuple_proof} '
+            f'[forall-elim-many {tuple_theorem} [{v("input_rear")} {v("input_front")} {actual_index}] '
+            '[hypothesis]]]] '
+            f'[returns [intro [apply {valid.replace(original, v("queue"))} '
+            '[intro [contradict-boolean "Elixir.QueueProofsTest" "valid_queue" [[ev-var "queue"]] '
+            '[hypothesis] [evaluate-known]]] '
+            f'[andalso-path ["left" "right"] {actual_req.replace(boundary_queue, v("queue"))} '
+            '[hypothesis]]]]]] '
+            f'[returns [intro [apply [returns "Erlang.erlang" "is_integer" [{actual_index}] [ev-atom "true"]] '
+            f'[intro [contradict-boolean "Erlang.erlang" "is_integer" [{actual_index}] [hypothesis] [evaluate-known]]] '
+            f'[andalso-path ["left" "left" "left"] {actual_req.replace(boundary_queue, v("queue"))} '
+            '[hypothesis]]]]]]')
+        with tempfile.TemporaryDirectory() as directory:
+            parts = [boundary_intro, positive.replace(boundary_intro, 'boundary-proof'), all_indices, certificate]
+            paths = [Path(directory) / f"positive-{i}.shen" for i in range(len(parts))]
+            for path, part in zip(paths, parts):
+                path.write_text(part.replace("[", "(").replace("]", ")"))
+            boundary_data, main_data, indices_data, certificate_data = (
+                f'(sd.read {json.dumps(str(path))})' for path in paths)
+            positive_data = f'(subst {boundary_data} boundary-proof {main_data})'
+            proof_data = f'(subst {positive_data} positive-proof {indices_data})'
+            refs = '[["rear" bound] ["front" bound] ["index" integer]]'
+            self.check(f'(sj.check-context {fs} [validated-calls] {refs} [] '
+                       f'{impl(actual_req, actual_claim)} {proof_data})', 'true')
+            full_certificate = f'(subst {proof_data} indices-proof {certificate_data})'
+            source = (certificate.replace('indices-proof', all_indices).replace('positive-proof', positive)
+                      .replace("[", "(").replace("]", ")"))
+            if export := os.environ.get("LYNX_QUEUE_CERTIFICATE_PATH"):
+                Path(export).write_text(json.dumps({
+                    "Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2": source,
+                }) + "\n")
+            files_path = Path(directory) / "files.sexp"
+            for translated, expected in ((fs, 'true'), (mutated, 'false')):
+                files_path.write_text(translated.replace("[", "(").replace("]", ")"))
+                harness = (f'(let Files (sd.read {json.dumps(str(files_path))}) '
+                           f'(sk.rule Files (hd (sk.laws Files Files)) [] [] [] {full_certificate}))')
+                self.check(harness, expected)

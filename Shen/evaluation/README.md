@@ -95,6 +95,13 @@ evidence and the expected translation failure are not yet automatically
 classified as closed. A worker test or a law with the same name and a
 different translated body does not close the corresponding row.
 
+When a Shen port lives in a split example module, replay its certificate on
+the original capture with `replay_original_laws.py`. Pass `--certificates`
+a JSON object keyed by the original `Elixir.Module.laws.name/arity`, with
+certificate source strings as values. The script changes only the theorem
+selection and proof payload, runs both checkers into a new `--out` directory,
+and produces evidence the ledger can consume.
+
 ## Component corpus generators
 
 The generators require an explicit repository path because they import the

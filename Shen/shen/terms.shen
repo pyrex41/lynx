@@ -2478,7 +2478,7 @@
   Kind _ [visible [Only]] _ -> (st.map-enumerate-visible Kind [visible [Only]])
   _ _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
   Kind Pairs [visible Visible] Context ->
-    (let Key [map-enumeration-order Kind Pairs]
+    (let Key [map-enumeration-order (if (= Kind pairs) pairs keys-and-values) Pairs]
          Selection (st.map-order-assignment Key Context)
       (if (= Selection missing)
         (if (st.map-order-search? Context) [need-map-order Key Visible]

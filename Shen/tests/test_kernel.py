@@ -502,13 +502,14 @@ class KernelBoundaryTests(unittest.TestCase):
         # reverse order violates the conclusion while the premise is true.
         self.rejected(separate_maps, node("all-map-orders"))
 
-        values = remote("values", map_literal(first), module="Erlang.maps")
-        expected_values = {"kind": "cons", "head": integer(1),
-                           "tail": {"kind": "cons", "head": integer(2),
-                                    "tail": {"kind": "nil", "span": []}, "span": []},
-                           "span": []}
+        pairs = remote("to_list", map_literal(first), module="Erlang.maps")
+        expected_pairs = {"kind": "nil", "span": []}
+        for key, value in reversed(first):
+            expected_pairs = {"kind": "cons",
+                              "head": {"kind": "tuple", "elements": [key, value], "span": []},
+                              "tail": expected_pairs, "span": []}
         separate_observations = fixture(
-            body=bind(values, "order", remote("==", var("order"), expected_values)),
+            body=bind(pairs, "order", remote("==", var("order"), expected_pairs)),
             requires=same_map_requirement)
         separate_observations["files"][0]["imports"].append("Erlang.maps")
         self.rejected(separate_observations, node("all-map-orders"))

@@ -85,3 +85,16 @@ transitive axioms. This link still assumes callbacks for snapshot retrieval,
 JSON decoding and equality/comparator execution. It does not prove that the
 native Shen reader or runtime implements the syntax model, nor that the decoded
 native snapshot is the reconstructed one.
+
+`LynxTest.ShenSelfKillDecoder` isolates the remaining decoder boundary in
+`NativeDecoderAgrees`. It proves that successful translation from modeled
+decoded values to proper-list `SValue`s is injective. Under this per-input and
+per-snapshot decoder relation, the byte round trip, exact snapshot argument,
+and the existing comparator soundness assumptions, wrapper acceptance implies
+both equality of the full modeled normalized request with the captured
+snapshot and equality of their encoded wires. Run
+`lake build LynxTest.ShenSelfKillDecoder` in `Lean/`; its module audits the
+axioms. Its concrete Lean UTF-8 corollary discharges the byte round-trip using
+`utf8_roundtrip`, but does not equate Lean's conversion with the native one.
+This does not establish native JSON reading, normalization, wire
+argument construction, native UTF-8/scalar decoding, or native equality.

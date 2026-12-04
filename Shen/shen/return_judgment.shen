@@ -646,16 +646,16 @@
     [exists-pair-evaluate] ->
     (and (sj.name? Name)
       (and (not (sj.occurs? Name [Args1 Refinements]))
-      (and (sj.allowed-call-checked? Files M1 F1 Args1 Allowed Refinements)
-        (and (st.pure-call! Files M1 F1 (length Args1) [] false)
-          (and (sj.allowed-return? Files M2 F2 Args2 Expected Allowed [[Name bound] | Refinements])
-            (and (st.pure-call! Files M2 F2 (length Args2) [] false)
-              (let NormalArgs (sj.normalize-values Args1 Refinements)
-                   EvalContext (sj.eval-context Refinements Context)
-                (and (not (sj.occurs? invalid-integer-expression NormalArgs))
-                  (sj.pair-evaluate
-                    (sr.eval-call-with-facts Files M1 F1 NormalArgs EvalContext 1000 Facts)
-                    Files M2 F2 Args2 Expected Name EvalContext Facts)))))))))
+        (and (sj.allowed-call-checked? Files M1 F1 Args1 Allowed Refinements)
+          (and (st.pure-call! Files M1 F1 (length Args1) [] false)
+            (and (sj.allowed-return? Files M2 F2 Args2 Expected Allowed [[Name bound] | Refinements])
+              (and (st.pure-call! Files M2 F2 (length Args2) [] false)
+                (let NormalArgs (sj.normalize-values Args1 Refinements)
+                     EvalContext (sj.eval-context Refinements Context)
+                  (and (not (sj.occurs? invalid-integer-expression NormalArgs))
+                    (sj.pair-evaluate
+                      (sr.eval-call-with-facts Files M1 F1 NormalArgs EvalContext 1000 Facts)
+                      Files M2 F2 Args2 Expected Name EvalContext Facts)))))))))
   Files Allowed Refinements Context Facts [exists-integer Name Body] [exists-integer-intro Value Proof] ->
     (and (sj.integer-witness? Value Refinements)
       (and (sj.capture-free? Name Value Body)

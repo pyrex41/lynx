@@ -301,11 +301,14 @@ class QueueOrderedToList(unittest.TestCase):
         caller_refs = (fixed_refs[:-1] + ' ["first" bound] ["moved_reverse" bound]'
                        ' [integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {caller_refs} [] {statement} {caller})', 'true')
-        composed = impl(worker_length, impl(len_rear, goal))
+        front_length = length(cons(head, source), f'[ev-add [ev-add {n} {v("ns")}] {one}]')
+        composed = impl(front_length, impl(len_rear, goal))
         rear_reverse = ex("out", reverse(rear, nil, v("out")))
         rear_specialize = f'[forall-elim-many {rev_total} [{rear} {nil} {v("nr")}] [hypothesis]]'
         derived_caller = (f'[exists-elim {rear_reverse} "back" '
                           f'[apply {len_rear} {rear_specialize} [hypothesis]] {derived_caller}]')
+        derived_caller = (f'[apply {worker_length} [intro {derived_caller}] '
+                          f'[length-cons-tail {head} [normalize-return [hypothesis]]]]')
         composed_proof = (f'[with-aux {assoc} {assoc_proof} [with-aux {worker_theorem} {worker_proof} '
                           f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
                           f'[intro [intro {derived_caller}]]]]]]')

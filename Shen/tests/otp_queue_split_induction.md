@@ -7,8 +7,9 @@ prefix from the left queue's reversed rear and associates the two appends
 used by `queue:to_list/1`. Reversing the two results in the original
 expectation is rejected. A second certificate discharges the worker result,
 prefix, suffix, and suffix append by composing the checked worker induction
-with append and reverse existence. It still takes the two list lengths
-as premises. The unchanged guard projection and other
+with append and reverse existence. It takes only the original front and
+rear lengths as premises, deriving the internal front-tail length.
+The unchanged guard projection and other
 public branches still need composition; this branch does not close the
 ledger row.
 

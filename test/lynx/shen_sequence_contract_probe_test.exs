@@ -6,6 +6,35 @@ defmodule Lynx.ShenSequenceContractProbeTest do
   end
 
   @tag :tmp_dir
+  test "closed worker element formula for arbitrary index and spare", context do
+    {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
+    invariant = worker_content_invariant()
+    proof = ~s|(returns (with-aux #{invariant} #{worker_content_induction()} (evaluate)))|
+    law = %{name: {:nth_shift_closed, []}, ensures: :nth_shift_closed, proof: proof}
+    check = fn candidate, label ->
+      Lynx.verify(beam, [candidate], backend: :shen, cache: false,
+        debug_dir: Path.join(context.tmp_dir, label))
+    end
+    reports = check.(law, "worker-content")
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+    wrong = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "content_last") (ev-neg (ev-mul (ev-var "content_spare") (ev-var "content_step"))))|,
+      ~s|(ev-add (ev-add (ev-var "content_last") (ev-neg (ev-mul (ev-var "content_spare") (ev-var "content_step")))) (ev-int "1"))|)}
+    assert Enum.any?(check.(wrong, "worker-content-wrong-value"), &(&1.status == :error))
+    wrong_index = %{law | proof: String.replace(proof,
+      ~s|(ev-add (ev-var "content_index") (ev-int "1"))|,
+      ~s|(ev-add (ev-var "content_index") (ev-int "2"))|)}
+    assert Enum.any?(check.(wrong_index, "worker-content-wrong-index"), &(&1.status == :error))
+    wrong_sign = %{law | proof: String.replace(proof,
+      ~s|(ev-neg (ev-mul (ev-var "content_spare") (ev-var "content_step")))|,
+      ~s|(ev-mul (ev-var "content_spare") (ev-var "content_step"))|)}
+    assert Enum.any?(check.(wrong_sign, "worker-content-wrong-sign"), &(&1.status == :error))
+    captured = %{law | proof: String.replace(proof,
+      ~s|"content_rec_result"|, ~s|"content_x"|)}
+    assert Enum.any?(check.(captured, "worker-content-captured"), &(&1.status == :error))
+  end
+
+  @tag :tmp_dir
   test "closed worker decomposition peels its exact last element for every count", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)
     invariant = worker_peel_invariant()
@@ -877,6 +906,151 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     step = ~s|(cases-integer-bound "peel_k" "4" #{lower} #{upper})|
     ~s|(induct-nonnegative-integer-from-two "peel_k" #{intro.(worker_peel_base(0))}
       #{intro.(worker_peel_base(1))} #{intro.(step)})|
+  end
+
+  defp worker_content_observation(spare, index, last, step, tail) do
+    result = ~s|(ev-var "content_result")|
+    count = ~s|(ev-add (ev-add #{index} #{spare}) (ev-int "1"))|
+    position = ~s|(ev-add #{index} (ev-int "1"))|
+    value = ~s|(ev-add #{last} (ev-neg (ev-mul #{spare} #{step})))|
+    nth = ~s|(returns "Erlang.lists" "nth" (#{position} #{result}) #{value})|
+    nth1 = ~s|(returns "Erlang.lists" "nth_1" (#{position} #{result}) #{value})|
+    ~s|(exists "content_result" (and #{generic_loop(count, last, step, tail, result)}
+      (and #{nth} #{nth1})))|
+  end
+
+  defp worker_content_invariant do
+    ~s|(forall-nonnegative-integer "content_spare"
+      (forall-nonnegative-integer "content_index"
+        (forall-integer "content_last" (forall-integer "content_step" (forall "content_tail"
+          #{worker_content_observation(~s|(ev-var "content_spare")|, ~s|(ev-var "content_index")|, ~s|(ev-var "content_last")|, ~s|(ev-var "content_step")|, ~s|(ev-var "content_tail")|)})))))|
+  end
+
+  defp worker_content_small(spare, index) do
+    x = ~s|(ev-var "content_x")|
+    step = ~s|(ev-var "content_stride")|
+    tail = ~s|(ev-var "content_acc")|
+    {list, _} =
+      Enum.reduce(1..(spare + index + 1)//1, {tail, x}, fn _, {acc, current} ->
+        {~s|(ev-cons #{current} #{acc})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    ~s|(exists-intro #{list} (and-intro (normalize-return (evaluate-known))
+      (and-intro (normalize-return (evaluate-known)) (normalize-return (evaluate-known)))))|
+  end
+
+  defp worker_content_suffix(spare) do
+    index = ~s|(ev-var "content_i")|
+    x = ~s|(ev-var "content_x")|
+    step = ~s|(ev-var "content_stride")|
+    tail = ~s|(ev-var "content_acc")|
+    prev = if spare == 3, do: index, else: ~s|(ev-add #{index} (ev-int "#{spare - 3}"))|
+    {heads, x4} =
+      Enum.reduce(1..4, {[], x}, fn _, {items, current} ->
+        {[current | items], ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    tail4 = Enum.reduce(Enum.reverse(heads), tail, fn head, rest -> ~s|(ev-cons #{head} #{rest})| end)
+    prefix = ~s|(ev-var "content_prefix")|
+    result = ~s|(ev-var "content_full")|
+    seg_obs = segment_observation(prev, x4, step)
+    seg_body = ~s|(forall-integer "segment_x" (forall-integer "segment_step"
+      #{segment_observation(prev, ~s|(ev-var "segment_x")|, ~s|(ev-var "segment_step")|)}))|
+    seg_ih = ~s|(forall-elim-many #{seg_body} (#{x4} #{step})
+      (forall-nonnegative-integer-elim #{segment_invariant()} #{prev} (hypothesis)))|
+    seg_base = generic_loop(prev, x4, step, "(ev-nil)", prefix)
+    seg_len = length_return(prefix, prev)
+    seg_tails = ~s|(forall "segment_tail" #{segment_tail(prev, x4, step, prefix, ~s|(ev-var "segment_tail")|)})|
+    seg_result = segment_tail(prev, x4, step, prefix, tail4)
+    rec_worker = generic_loop(prev, x4, step, tail4, result)
+    rec_append = append_return(prefix, tail4, result)
+    seg_tail_proof = ~s|(forall-elim #{seg_tails} #{tail4}
+      (and-right #{seg_len} (and-right #{seg_base} (hypothesis))))|
+    offset = ~s|(ev-int "#{3 - spare}")|
+    value = ~s|(ev-add #{x} (ev-neg (ev-mul (ev-int "#{spare}") #{step})))|
+    suffix_nth = ~s|(returns "Erlang.lists" "nth" ((ev-add #{offset} (ev-int "1")) #{tail4}) #{value})|
+    suffix_nth1 = ~s|(returns "Erlang.lists" "nth_1" ((ev-add #{offset} (ev-int "1")) #{tail4}) #{value})|
+    shift_obs = shifted_nth_result(prefix, tail4, offset, value, prev)
+    shift_ih = ~s|(forall-elim-many #{shifted_nth_invariant()}
+      (#{prefix} #{tail4} #{value} #{offset} #{prev}) (hypothesis))|
+    shift_proof = ~s|(apply #{suffix_nth1} (apply #{suffix_nth}
+      (apply #{seg_len} #{shift_ih} (and-left #{seg_tails} (and-right #{seg_base} (hypothesis))))
+      (normalize-return (evaluate-known))) (normalize-return (evaluate-known)))|
+    fresh = ~s|(ev-var "content_shifted")|
+    fresh_append = append_return(prefix, tail4, fresh)
+    shifted_pos = ~s|(ev-add (ev-add #{prev} #{offset}) (ev-int "1"))|
+    fresh_nth = ~s|(returns "Erlang.lists" "nth" (#{shifted_pos} #{fresh}) #{value})|
+    fresh_nth1 = ~s|(returns "Erlang.lists" "nth_1" (#{shifted_pos} #{fresh}) #{value})|
+    fresh_pair = ~s|(and #{fresh_nth} #{fresh_nth1})|
+    nth_result = ~s|(returns "Erlang.lists" "nth" (#{shifted_pos} #{result}) #{value})|
+    nth1_result = ~s|(returns "Erlang.lists" "nth_1" (#{shifted_pos} #{result}) #{value})|
+    pair = ~s|(and #{nth_result} #{nth1_result})|
+    aligned = ~s|(exists-intrinsic-equal "Erlang.erlang" "++" #{shift_obs}
+      "content_shifted" #{result} (#{prefix} #{tail4}) #{fresh_pair}
+      #{shift_proof} (and-right #{rec_worker} (hypothesis))
+      (and-left #{fresh_pair} (hypothesis)) (and-right #{fresh_append} (hypothesis)))|
+    ~s|(exists-elim #{seg_obs} "content_prefix" #{seg_ih}
+      (exists-elim #{seg_result} "content_full" #{seg_tail_proof}
+        (with-fact #{rec_worker} (and-left #{rec_append} (hypothesis))
+          (apply #{pair}
+            (intro (exists-intro #{result} (and-intro (normalize-return (evaluate-known))
+              (and-intro
+                (apply #{nth_result} (intro (normalize-return (hypothesis))) (and-left #{nth1_result} (hypothesis)))
+                (apply #{nth1_result} (intro (normalize-return (hypothesis))) (and-right #{nth_result} (hypothesis)))))))
+            #{aligned}))))|
+  end
+
+  defp worker_content_case(spare) do
+    tail = worker_content_suffix(spare)
+    Enum.reduce(3..0//-1, tail, fn index, above ->
+      ~s|(cases-integer-bound "content_i" "#{index + 1}" #{worker_content_small(spare, index)} #{above})|
+    end)
+  end
+
+  defp worker_content_step do
+    spare = ~s|(ev-var "content_k")|
+    index = ~s|(ev-var "content_i")|
+    x = ~s|(ev-var "content_x")|
+    step = ~s|(ev-var "content_stride")|
+    tail = ~s|(ev-var "content_acc")|
+    prev = ~s|(ev-add #{spare} (ev-int "-4"))|
+    {tail4, x4} =
+      Enum.reduce(1..4, {tail, x}, fn _, {list, current} ->
+        {~s|(ev-cons #{current} #{list})|, ~s|(ev-add #{current} (ev-neg #{step}))|}
+      end)
+    result = ~s|(ev-var "content_rec_result")|
+    rec = worker_content_observation(prev, index, x4, step, tail4)
+    rec_count = ~s|(ev-add (ev-add #{index} #{prev}) (ev-int "1"))|
+    rec_worker = generic_loop(rec_count, x4, step, tail4, result)
+    position = ~s|(ev-add #{index} (ev-int "1"))|
+    value = ~s|(ev-add #{x4} (ev-neg (ev-mul #{prev} #{step})))|
+    rec_nth = ~s|(returns "Erlang.lists" "nth" (#{position} #{result}) #{value})|
+    rec_nth1 = ~s|(returns "Erlang.lists" "nth_1" (#{position} #{result}) #{value})|
+    rec_pair = ~s|(and #{rec_nth} #{rec_nth1})|
+    ih_body = ~s|(forall-nonnegative-integer "content_index"
+      (forall-integer "content_last" (forall-integer "content_step" (forall "content_tail"
+        #{worker_content_observation(prev, ~s|(ev-var "content_index")|, ~s|(ev-var "content_last")|, ~s|(ev-var "content_step")|, ~s|(ev-var "content_tail")|)}))))|
+    ih = ~s|(forall-elim-many #{ih_body} (#{index} #{x4} #{step} #{tail4})
+      (forall-nonnegative-integer-elim #{worker_content_invariant()} #{prev} (hypothesis)))|
+    ~s|(exists-elim #{rec} "content_rec_result" #{ih}
+      (with-fact #{rec_worker} (and-left #{rec_pair} (hypothesis))
+        (exists-intro #{result} (and-intro (normalize-return (evaluate-known))
+          (and-intro
+            (apply #{rec_nth} (intro (normalize-return (hypothesis)))
+              (and-left #{rec_nth1} (and-right #{rec_worker} (hypothesis))))
+            (apply #{rec_nth1} (intro (normalize-return (hypothesis)))
+              (and-right #{rec_nth} (and-right #{rec_worker} (hypothesis)))))))))|
+  end
+
+  defp worker_content_induction do
+    intro = fn body ->
+      ~s|(forall-nonnegative-integer-intro "content_i" (forall-integer-intro "content_x"
+        (forall-integer-intro "content_stride" (forall-intro "content_acc" #{body}))))|
+    end
+    upper = ~s|(cases-integer-bound "content_k" "4" #{worker_content_case(3)} #{worker_content_step()})|
+    step = ~s|(cases-integer-bound "content_k" "3" #{worker_content_case(2)} #{upper})|
+    induction = ~s|(induct-nonnegative-integer-from-two "content_k" #{intro.(worker_content_case(0))}
+      #{intro.(worker_content_case(1))} #{intro.(step)})|
+    ~s|(with-aux #{segment_invariant()} #{segment_induction()}
+      (with-aux #{shifted_nth_invariant()} #{shifted_nth_induction()} #{induction}))|
   end
 
   defp append_four(p, a, b, c, d, n) do

@@ -1,5 +1,6 @@
 """Fresh single-law candidate probe, separate from production verification."""
 import copy
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,25 @@ CERT = '[["Elixir.SelfKillProofsTest.laws" "self_kill_is_final" 0 [self-kill-all
 
 class SingleLawSourceAudit(unittest.TestCase):
     """Executable linkage checks; these are not a proof about the Shen reader."""
+
+    @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to pinned Shen/JIT")
+    def test_pinned_generated_reader_list_actions(self):
+        generated = HOST.resolve().parent.parent / "generated/stage0/reader.forms"
+        if not generated.is_file():
+            self.skipTest("pinned Shen/JIT source tree is needed for the generated reader audit")
+        source = generated.read_bytes()
+        self.assertEqual(hashlib.sha256(source).hexdigest(),
+                         "97cbf96272418d67f998b7115950ba876597d6827d644cf09b26c30e6c67a47d")
+        actions = (FIXTURE.parent / "pinned_reader_list_actions.txt").read_bytes().splitlines()
+        for name, selected in ((b"shen.<s-exprs>", actions[:2]),
+                               (b"shen.cons-form", actions[2:4]),
+                               (b"shen.add-sexpr", actions[4:])):
+            definition, = (line for line in source.splitlines()
+                           if line.startswith(b"(defun " + name + b" "))
+            offsets = [definition.index(action) for action in selected]
+            self.assertEqual(offsets, sorted(offsets))
+            for action in selected:
+                self.assertEqual(definition.count(action), 1)
 
     def test_exact_generated_wrapper_and_fixture_snapshot(self):
         request = transport.runner.read_json(FIXTURE.read_text())

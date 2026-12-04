@@ -1,0 +1,5 @@
+(shen.comb W2691 (cons (shen.cons-form W2685) W2690))
+(shen.comb W2702 (shen.add-sexpr W2696 W2701))
+((= () V2788) ())
+((cons? V2788) (cons cons (cons (hd V2788) (cons (shen.cons-form (tl V2788)) ()))))
+(true (cons V2769 V2770))

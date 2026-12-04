@@ -120,3 +120,14 @@ embedded snapshot before decoding; a changed version field must differ.
 It passed on both pinned Shen/JIT hosts and in an isolated Yggdrasil slice
 with `needs-eval=false`. These are executable checks of reader agreement;
 the native reader's execution is still an assumption of the Lean corollary.
+
+The pinned-reader source audit checks the SHA-256 of Shen/JIT's generated
+`stage0/reader.forms` and locates the selected list actions in
+`shen.<s-exprs>`, `shen.cons-form`, and `shen.add-sexpr`. Both pinned
+toolchains contain the same generated file. Lean checks the captured action
+text and proves that its modeled list actions produce the exact request
+value and the constructor tree for the embedded snapshot. The decoder
+corollaries derive `ReadsWire` from those results. This covers the actions
+after lexical recognition; the connection from native parser execution to
+those actions, and from native constructor evaluation to the Lean judgment,
+remains an assumption.

@@ -153,6 +153,77 @@ theorem snapshot_evaluation_unique {form left right : SValue}
       cases tailIH tailEval
       rfl
 
+def pinnedActions : String := include_str "../../Shen/tests/fixtures/pinned_reader_list_actions.txt"
+
+def expectedActions : String :=
+  "(shen.comb W2691 (cons (shen.cons-form W2685) W2690))\n" ++
+  "(shen.comb W2702 (shen.add-sexpr W2696 W2701))\n" ++
+  "((= () V2788) ())\n" ++
+  "((cons? V2788) (cons cons (cons (hd V2788) (cons (shen.cons-form (tl V2788)) ()))))\n" ++
+  "(true (cons V2769 V2770))\n"
+
+set_option maxRecDepth 4096 in
+/-- The captured semantic actions from the pinned generated reader. The
+executable source audit checks their locations in the full generated file. -/
+theorem pinned_actions_match : pinnedActions = expectedActions := by decide +kernel
+
+/-- The empty and ordinary cons clauses of `shen.cons-form`. The `bar!`
+branches cannot be used for a proper transport list. -/
+def pinnedConsForm : List SValue → SValue
+  | [] => .list []
+  | head :: tail => .list [.symbol "cons", head, pinnedConsForm tail]
+
+private theorem pinnedConsForm_eq (items : List SValue) :
+    pinnedConsForm items =
+      items.foldr (fun head tail => .list [.symbol "cons", head, tail]) (.list []) := by
+  induction items with
+  | nil => rfl
+  | cons head tail ih => simp only [pinnedConsForm, List.foldr_cons, ih]
+
+mutual
+  /-- Execute the captured list actions after lexical recognition. For
+  parentheses the ordinary `add-sexpr` branch emits the list unchanged;
+  for brackets the reader applies `cons-form` before emitting it. -/
+  def runPinnedActions : ReaderForm → SValue
+    | .symbol name => .symbol name
+    | .quoted text => .string text
+    | .decimal number => .integer number
+    | .parens children => .list (runPinnedChildren children)
+    | .brackets children => pinnedConsForm (runPinnedChildren children)
+
+  def runPinnedChildren : List ReaderForm → List SValue
+    | [] => []
+    | head :: tail => runPinnedActions head :: runPinnedChildren tail
+end
+
+mutual
+  private theorem pinnedAction_agrees (form : ReaderForm) : runPinnedActions form = readForm form := by
+    cases form with
+    | symbol | quoted | decimal => rfl
+    | parens items => exact congrArg SValue.list (pinnedChildren_agree items)
+    | brackets items => simp only [runPinnedActions, readForm, pinnedChildren_agree items, pinnedConsForm_eq]
+
+  private theorem pinnedChildren_agree (items : List ReaderForm) :
+      runPinnedChildren items = readForms items := by
+    cases items with
+    | nil => rfl
+    | cons head tail =>
+      simp only [runPinnedChildren, readForms, pinnedAction_agrees head, pinnedChildren_agree tail]
+end
+
+def readPinnedForm (form : ReaderForm) : Option SValue :=
+  if pinnedActions = expectedActions then some (runPinnedActions form) else none
+
+theorem pinned_request_reads : readPinnedForm requestForm = some (wireValue snapshotWire) := by
+  simp only [readPinnedForm, pinned_actions_match, ↓reduceIte, pinnedAction_agrees, request_form_reads]
+
+theorem pinned_snapshot_reads :
+    ∃ raw, readPinnedForm snapshotForm = some raw ∧ EvaluatesSnapshot raw (wireValue snapshotWire) := by
+  refine ⟨readForm snapshotForm, ?_, ?_⟩
+  · simp only [readPinnedForm, pinned_actions_match, ↓reduceIte, pinnedAction_agrees]
+  · rw [← request_form_reads]
+    exact snapshot_form_evaluates
+
 /-- Checking the reader result against the concrete modeled value is
 sufficient to discharge the structural reader premise of the codec. -/
 theorem snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValue)
@@ -198,6 +269,36 @@ theorem bracket_snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValu
   subst raw
   apply snapshot_decoder_agrees _ external _ clause valid convert
   exact (snapshot_evaluation_unique evalSnapshot snapshot_form_evaluates).trans request_form_reads
+
+/-- Once the pinned clause execution is related to `readPinnedForm` on the
+recognized request, no independent structural wire hypothesis is needed. -/
+theorem pinned_request_decoder_agrees (wireArgument : Wire ByteArray → SValue)
+    (external : String → List SValue → Option SValue)
+    (read : readPinnedForm requestForm = some (wireArgument snapshotWire))
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+      wireArgument external LynxTest.ShenSelfKillSingle.snapshot :=
+  snapshot_decoder_agrees _ external (Option.some.inj (read.symm.trans pinned_request_reads))
+    clause valid convert
+
+theorem pinned_snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValue)
+    (external : String → List SValue → Option SValue) (raw : SValue)
+    (read : readPinnedForm snapshotForm = some raw)
+    (evaluate : EvaluatesSnapshot raw (wireArgument snapshotWire))
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+      wireArgument external LynxTest.ShenSelfKillSingle.snapshot := by
+  obtain ⟨expected, parsed, evaluation⟩ := pinned_snapshot_reads
+  have same := Option.some.inj (read.symm.trans parsed)
+  subst raw
+  exact snapshot_decoder_agrees _ external (snapshot_evaluation_unique evaluate evaluation)
+    clause valid convert
 
 end LynxTest.ShenSelfKillReader
 

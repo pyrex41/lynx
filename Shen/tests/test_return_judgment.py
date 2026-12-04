@@ -17,10 +17,15 @@ class ReturnJudgmentTests(unittest.TestCase):
         command = [str(HOST), "eval", "-q"]
         for name in SOURCES:
             command += ["-l", str(ROOT / "Shen/shen" / (name + ".shen"))]
-        command += ["-e", "(do (set *hush* false) (pr " + expression + "))"]
-        result = subprocess.run(command, text=True, capture_output=True, timeout=20)
+        with tempfile.TemporaryDirectory() as directory:
+            script = Path(directory) / "check.shen"
+            script.write_text("(do (set *hush* false) (pr " + expression + "))")
+            # A composed certificate can exceed Linux's per-argument limit.
+            command += ["-l", str(script)]
+            result = subprocess.run(command, text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual(result.stdout.strip().splitlines()[-1], expected)
+        output = result.stdout.strip().splitlines()
+        self.assertEqual(output[0], expected)
 
     def test_map_witnesses_have_distinct_literal_keys_and_scoped_values(self):
         self.check('(sj.valid-value? [ev-map [[[ev-atom "a"] [ev-var "x"]]'

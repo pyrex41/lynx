@@ -52,19 +52,56 @@ class SingleLawCandidateTests(unittest.TestCase):
     def setUpClass(cls):
         cls.request = transport.runner.read_json(FIXTURE.read_text())
 
+    def test_unprocessed_reader_lowers_brackets_without_evaluating(self):
+        expression = (
+            '(do (set *hush* false) '
+            '(pr (and (= (sd.certificate "(jb (65))") [jb [65]]) '
+            '(= (sd.certificate "[jb [65]]") [cons jb [cons [cons 65 []] []]]))))'
+        )
+        result = subprocess.run(
+            [str(HOST), "eval", "-q", "-l", str(ROOT / "Shen/shen/driver.shen"), "-e", expression],
+            cwd=ROOT, text=True, capture_output=True, check=True, timeout=60,
+        )
+        self.assertEqual(result.stdout.strip().splitlines()[-1], "true")
+
     def test_inert_reader_matches_raw_embedded_snapshot(self):
         normalized = transport.normalize(self.request)
         control = {**normalized, "version": "1.1"}
+
+        def lower_lists(text):
+            # Encode the expected unevaluated cons tree as parentheses,
+            # so sd.read does not itself lower the expected side.
+            stack = [[]]
+            for token in text.replace("[", " [ ").replace("]", " ] ").split():
+                if token == "[":
+                    stack.append([])
+                elif token == "]":
+                    items = stack.pop()
+                    stack[-1].append("".join(f"(cons {item} " for item in items)
+                                     + "()" + ")" * len(items))
+                else:
+                    stack[-1].append(token)
+            ((form,),) = stack
+            return form
+
+        source = (ROOT / "Shen/shen/self_kill_single_generated.shen").read_text()
+        brackets = source.split("  _ -> ", 1)[1].removesuffix(")\n")
         with tempfile.TemporaryDirectory() as directory:
             request = Path(directory) / "request.sexp"
             changed = Path(directory) / "changed.sexp"
+            literal = Path(directory) / "snapshot.sexp"
+            lowered = Path(directory) / "cons-tree.sexp"
             request.write_text(transport.runner.json_data(normalized))
             changed.write_text(transport.runner.json_data(control))
+            literal.write_text(brackets)
+            lowered.write_text(lower_lists(transport.wire(self.request)))
             expression = (
                 "(do (set *hush* false) "
                 "(pr (let Snapshot (scx.single-snapshot 0) "
+                f"(and (= (sd.read {json.dumps(str(literal))}) "
+                f"(sd.read {json.dumps(str(lowered))})) "
                 f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-                f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))"
+                f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))"
             )
             result = subprocess.run(
                 [str(HOST), "eval", "-q",

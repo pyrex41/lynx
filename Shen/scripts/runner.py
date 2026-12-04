@@ -245,6 +245,13 @@ def law_semantics(laws):
 
 
 def verify(request, *, proofs=None, checker=None, out=None, timeout=120):
+    toolchain = None
+    if isinstance(request, dict) and "toolchain" in request:
+        request = dict(request)
+        toolchain = request.pop("toolchain")
+        if (not isinstance(toolchain, dict) or set(toolchain) != {"otp", "elixir"}
+                or not all(isinstance(value, str) for value in toolchain.values())):
+            raise BackendError("Malformed frontend toolchain metadata")
     laws = law_entries(request)
     checker = checker or os.environ.get("LYNX_SHEN_CHECKER")
     if out is None and request.get("debug_dir"):
@@ -259,6 +266,9 @@ def verify(request, *, proofs=None, checker=None, out=None, timeout=120):
                   "trusted": ["upstream Lynx translator", "JSON transport", "ported Shen runtime",
                               "Shen certificate checker", "Shen runtime and native build toolchain"],
                   "soundness_metatheorem": "not mechanically proved"}
+        if toolchain is not None:
+            record["toolchain"] = toolchain
+
         def save():
             (directory / "report.json").write_text(json.dumps(record, indent=2, ensure_ascii=True) + "\n")
         save()

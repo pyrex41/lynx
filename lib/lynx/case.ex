@@ -1078,6 +1078,13 @@ defmodule Lynx.Case do
       |> Lynx.Translation.verify(module, Enum.map(laws, &server_config(module, &1)))
       |> Lynx.Translation.assemble()
 
+    if directory = System.get_env("LYNX_CAPTURE_TRANSLATED_LAWS") do
+      path = Path.join(group_path(directory, module, name)) <> ".json"
+      File.mkdir_p!(Path.dirname(path))
+
+      File.write!(path, JSON.encode!(Map.put(Lynx.Shen.toolchain(), :files, files)))
+    end
+
     signatures =
       for file <- files,
           %{"kind" => "theorem", "name" => name, "params" => params} <- file["contents"],

@@ -61,8 +61,13 @@ defmodule Lynx.Shen do
 
     request =
       case Keyword.fetch(opts, :debug_dir) do
-        {:ok, directory} -> Map.put(request, "debug_dir", Path.expand(directory))
-        :error -> request
+        {:ok, directory} ->
+          request
+          |> Map.put("debug_dir", Path.expand(directory))
+          |> Map.put("toolchain", toolchain())
+
+        :error ->
+          request
       end
 
     reports =
@@ -82,6 +87,20 @@ defmodule Lynx.Shen do
     end
 
     reports
+  end
+
+  @doc false
+  def toolchain do
+    release = System.otp_release()
+    path = Path.join([to_string(:code.root_dir()), "releases", release, "OTP_VERSION"])
+
+    otp =
+      case File.read(path) do
+        {:ok, version} -> String.trim(version)
+        {:error, _} -> release
+      end
+
+    %{otp: otp, elixir: System.version()}
   end
 
   # The translator keeps the complete literal inline. Pool names are for the

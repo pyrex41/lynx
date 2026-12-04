@@ -19,6 +19,10 @@ def semantic(value):
         omitted = {"span"}
         if value.get("kind") in {"cons", "tuple", "map", "bitstring"}:
             omitted.add("pooled")
+        if value.get("kind") == "def":
+            # The Lean renderer uses this annotation to elaborate recursion;
+            # it does not change the translated computation.
+            omitted.add("termination_suffix")
         return {key: semantic(item) for key, item in value.items() if key not in omitted}
     if isinstance(value, list):
         return [semantic(item) for item in value]

@@ -36,7 +36,14 @@ The front/rear boundary checks all inline partitions with a one- or
 two-cell front and a zero-, one-, or two-cell rear, using arbitrary
 symbolic elements. The swapped result is rejected for each nonempty
 rear. The branches that call `lists:split/2` on longer lists still need
-an unbounded partition proof.
+the unbounded partition proof in `test_queue_split_decomposition.py`.
+That certificate checks the translated `lists:split/3` recursion with a
+proper accumulator, then specializes to the empty accumulator and checks
+the public `lists:split/2` wrapper. Its two results have the requested
+lengths and append in order to the original input. Both a reordered
+partition and a dropped accumulator element are rejected. The queue
+boundary certificate still needs to instantiate this result for each
+half-size call and compose the two reversals.
 
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,

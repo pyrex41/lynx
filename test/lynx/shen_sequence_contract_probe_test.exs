@@ -93,6 +93,37 @@ defmodule Lynx.ShenSequenceContractProbeTest do
                     ensures: :sequence_empty_count_ensures, proof: empty_proof}
     reports = Lynx.verify(beam, [empty], backend: :shen, cache: false)
     assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
+
+    worker_last = ~s|(ev-add (ev-mul #{step} (ev-add #{count} (ev-int "-1"))) #{first})|
+    tail = "(ev-nil)"
+    zero_size = ~s|(ev-int "0")|
+    result = ~s|(ev-var "public_sequence")|
+    invariant = generic_invariant()
+    exists = generic_exists(count, worker_last, step, tail, zero_size)
+    initial =
+      ~s|(forall-elim-many #{invariant} (#{count} #{worker_last} #{step} #{tail} #{zero_size}) (hypothesis))|
+    loop = generic_loop(count, worker_last, step, tail, result)
+    len = length_return(result, ~s|(ev-add #{count} #{zero_size})|)
+    length_branch = """
+    (returns (intro
+      (with-aux #{invariant} #{generic_step_proof()}
+        (exists-elim #{exists} "public_sequence"
+          (apply #{length_return(tail, zero_size)} #{initial} (evaluate-known))
+          (with-fact #{loop} (and-left #{len} (hypothesis))
+            (with-list-length "public_sequence" #{count}
+              (apply #{len} (intro (normalize-return (hypothesis)))
+                (and-right #{loop} (hypothesis)))
+              (evaluate)))))))
+    """
+
+    outside_bounds =
+      ~s|(cases-integer-expression-relation #{index} #{count} (normalize) #{length_branch})|
+
+    outside = %{law | name: {:sequence_index_outside, elem(law.name, 1)},
+                      ensures: :sequence_index_outside_ensures,
+                      proof: String.replace(proof, bounds, outside_bounds)}
+    reports = Lynx.verify(beam, [outside], backend: :shen, cache: false)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
   end
 
   defp compile_original_sequence(opts \\ []) do
@@ -143,6 +174,11 @@ defmodule Lynx.ShenSequenceContractProbeTest do
 
         def sequence_empty_count_ensures(first, last, step, index) do
           step === 0 or div(last - first + step, step) >= 1 or
+            sequence_formula_ensures(first, last, step, index)
+        end
+
+        def sequence_index_outside_ensures(first, last, step, index) do
+          step === 0 or index < div(last - first + step, step) or
             sequence_formula_ensures(first, last, step, index)
         end
       end

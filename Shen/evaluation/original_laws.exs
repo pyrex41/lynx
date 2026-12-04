@@ -3,6 +3,9 @@ defmodule OriginalLaws do
   @reference "c17d7f8dffcd1dba5baf62c1262352f0383d1796"
   @pins [%{otp: "27.3.4.1", elixir: "1.18.4"}, %{otp: "29.1.2", elixir: "1.20.4"}]
   @dependencies [:cutoff, :dynamic, :termination_suffix, :prelude, :postlude]
+  @negative_examples %{
+    {"examples/errors/failed_translation.exs", :load_nif_succeeds} => "translation_rejected"
+  }
 
   def run do
     laws =
@@ -61,6 +64,7 @@ defmodule OriginalLaws do
         name: name,
         arity: length(params || []),
         mode: mode,
+        expected: Map.get(@negative_examples, {path, name}, "verified"),
         parameters: Enum.map(params || [], &Macro.to_string/1),
         requires: source(options, :requires),
         claim: Macro.to_string(claim),

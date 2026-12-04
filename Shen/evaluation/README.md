@@ -69,6 +69,32 @@ sources, verdicts, and whether negative cases fail at the theorem rather than
 at program setup. All three backends agree in the delivered records. These
 finite checks do not prove equivalence for all Erlang programs or inputs.
 
+## Original-law release ledger
+
+Run `elixir Shen/evaluation/original_laws.exs > inventory.json` from the
+repository root. This reads the fixed Lean reference commit from Git without
+running its examples. It inventories 112 positive law declarations and the
+intentional `load_nif` translation failure separately.
+
+On each pinned OTP/Elixir toolchain, run the unmodified reference examples
+through the shared frontend with `LYNX_CAPTURE_TRANSLATED_LAWS` set to an
+empty evidence directory. The export happens before proof checking; a capture
+is not a successful Lean or Shen verdict. Run the ported examples with
+`LYNX_BACKEND=shen LYNX_DEBUG=shen LYNX_CACHE=0` in separate fresh host and
+native checkouts and retain each run's evidence directories as written.
+For native runs set `LYNX_SHEN_CHECKER` to the rebuilt executable.
+
+```sh
+python3 Shen/evaluation/check_original_laws.py --otp 29 \
+  --inventory inventory.json --reference reference-29 \
+  --host host-29 --native native-29 > ledger-29.json
+```
+
+The command exits nonzero while any ledger row is unresolved. Missing API
+evidence and the expected translation failure are not yet automatically
+classified as closed. A worker test or a law with the same name and a
+different translated body does not close the corresponding row.
+
 ## Component corpus generators
 
 The generators require an explicit repository path because they import the

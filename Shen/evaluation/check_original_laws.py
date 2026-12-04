@@ -69,6 +69,10 @@ def evidence(root, pin, native):
         request = path.with_name("request.json")
         if hashlib.sha256(request.read_bytes()).hexdigest() != report["request_sha256"]:
             raise ValueError(f"{path}: request hash mismatch")
+        for name, digest in (("request.sexp", "transport_sha256"),
+                             ("certificates.sexp", "certificates_sha256")):
+            if sha(path.with_name(name)) != report[digest]:
+                raise ValueError(f"{path}: {name} hash mismatch")
         laws = list(translated_laws(load(request)["files"]))
         expected = [
             {"module": module, "name": name, "arity": arity}
@@ -121,7 +125,9 @@ def main():
         originals = reference.get(key, [])
         if len(originals) > 1:
             raise ValueError(f"multiple reference captures for {key}")
-        if not originals:
+        if law["expected"] == "translation_rejected":
+            status = "negative_control_accepted" if host.get(key) or native.get(key) else "negative_control_pending"
+        elif not originals:
             status = "reference_translation_missing"
         elif not any(same_translation(originals[0], h) for h in host.get(key, [])):
             status = "host_original_verdict_missing"

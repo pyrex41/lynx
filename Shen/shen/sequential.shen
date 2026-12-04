@@ -140,13 +140,13 @@
         (ss.result (sr.builtin Name Args Context) State)))
   Files "Erlang.maps" "fold" [Function Init [ev-map Pairs]] State Fuel ->
     (if (= (sr.function-arity Function) "3")
-      (ss.map-fold Files Function Init (st.ordered-map-callbacks Pairs (st.visible Pairs) (ss.context State)) State Fuel)
+      (ss.map-fold Files Function Init (st.ordered-map-callbacks [map-fold-order Pairs] (st.visible Pairs) (ss.context State)) State Fuel)
       (ss.result (sr.map-fold Files Function Init [ev-map Pairs] (ss.context State) Fuel) State))
   Files "Erlang.maps" "fold" [Function Init Input] State Fuel ->
     (ss.result (sr.map-fold Files Function Init Input (ss.context State) Fuel) State)
   Files "Erlang.maps" "filter" [Predicate [ev-map Pairs]] State Fuel ->
     (if (= (sr.function-arity Predicate) "2")
-      (ss.map-filter Files Predicate (st.ordered-map-callbacks Pairs (st.visible Pairs) (ss.context State)) [] State Fuel)
+      (ss.map-filter Files Predicate (st.ordered-map-callbacks [map-filter-order Pairs] (st.visible Pairs) (ss.context State)) [] State Fuel)
       (ss.result (sr.map-filter Files Predicate [ev-map Pairs] (ss.context State) Fuel) State))
   Files "Erlang.maps" "filter" [Predicate Input] State Fuel ->
     (ss.result (sr.map-filter Files Predicate Input (ss.context State) Fuel) State)

@@ -1070,9 +1070,10 @@
     (sr.map-fold-pairs Files Function [[Key Value]] Init Context Fuel)
   _ _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
   Files Function Init Pairs [visible Visible] Context Fuel ->
-    (let Selection (st.map-order-assignment Pairs Context)
+    (let Key [map-fold-order Pairs]
+         Selection (st.map-order-assignment Key Context)
       (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+        (if (st.map-order-search? Context) [need-map-order Key Visible]
           [blocked "map fold order is unspecified"])
         (sr.map-fold-pairs Files Function Selection Init Context Fuel))))
 (define sr.map-fold-pairs
@@ -1122,9 +1123,10 @@
     (sr.map-filter-pairs Files Predicate [[Key Value]] [] Context Fuel)
   _ _ _ unknown _ _ -> [blocked "symbolic map key comparison is undecided"]
   Files Predicate Pairs [visible Visible] Context Fuel ->
-    (let Selection (st.map-order-assignment Pairs Context)
+    (let Key [map-filter-order Pairs]
+         Selection (st.map-order-assignment Key Context)
       (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+        (if (st.map-order-search? Context) [need-map-order Key Visible]
           [blocked "map filter order is unspecified"])
         (sr.map-filter-pairs Files Predicate Selection [] Context Fuel))))
 (define sr.map-filter-pairs

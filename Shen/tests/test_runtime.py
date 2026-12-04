@@ -1378,6 +1378,18 @@ class RuntimeBoundaryTests(unittest.TestCase):
         self.probe(program, [value("var", "input")],
                    expected=node("blocked", "symbolic map input is undecided"))
 
+    def test_maps_to_list_blocks_iterator_inputs_outside_the_shared_model(self):
+        program = fixture(1, remote("to_list", var(), module="Erlang.maps"))
+        key, item = value("atom", "key"), value("int", "42")
+        contents = value("map", [[key, item]])
+        self.probe(program, [contents],
+                   expected=ok(value("cons", value("tuple", [key, item]), value("nil"))))
+        for iterator in (value("atom", "none"), value("cons", value("int", "0"), contents)):
+            self.probe(program, [iterator],
+                       expected=node("blocked", "maps:to_list iterator representation is unsupported"))
+        self.probe(program, [item],
+                   expected=node("error", "error", value("tuple", [value("atom", "badmap"), item])))
+
     def test_maps_next_preserves_shared_iterator_cases(self):
         program = fixture(1, remote("next", var(0), module="Erlang.maps"))
         none = value("atom", "none")
@@ -1436,10 +1448,11 @@ class RuntimeBoundaryTests(unittest.TestCase):
         # The leanJ map decoder stores source entries in reverse order.
         pairs = [[value("atom", "b"), value("int", "4")],
                  [value("atom", "a"), value("int", "7")]]
-        assignment = node("map-order-assignment", pairs, pairs)
+        order_key = node("map-fold-order", pairs)
+        assignment = node("map-order-assignment", order_key, pairs)
         self.probe(program, refinements=[assignment], expected=ok(value("int", "21")))
         self.probe(program, refinements=[node("map-order-search")],
-                   expected=node("need-map-order", pairs, pairs))
+                   expected=node("need-map-order", order_key, pairs))
         self.probe(program, expected=node("blocked", "map fold order is unspecified"))
 
         pair_list = cons({"kind": "tuple", "elements": [atom("a"), integer(7)], "span": []}, nil())
@@ -1537,10 +1550,11 @@ class RuntimeBoundaryTests(unittest.TestCase):
         call["args"][1] = map_input
         pairs = [[value("atom", "b"), value("int", "3")],
                  [value("atom", "a"), value("int", "2")]]
-        assignment = node("map-order-assignment", pairs, pairs)
+        order_key = node("map-filter-order", pairs)
+        assignment = node("map-order-assignment", order_key, pairs)
         self.probe(program, refinements=[assignment], expected=ok(expected_map))
         self.probe(program, refinements=[node("map-order-search")],
-                   expected=node("need-map-order", pairs, pairs))
+                   expected=node("need-map-order", order_key, pairs))
         self.probe(program, expected=node("blocked", "map filter order is unspecified"))
 
         pair_list = cons({"kind": "tuple", "elements": [atom("a"), integer(2)], "span": []}, nil())

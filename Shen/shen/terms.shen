@@ -2468,15 +2468,20 @@
 (define st.map-enumerate
   Kind [ev-map Pairs] Context ->
     (st.map-enumerate-select Kind Pairs (st.visible Pairs) Context)
+  pairs [ev-atom "none"] _ -> [blocked "maps:to_list iterator representation is unsupported"]
+  pairs [ev-tuple [_ _ _]] _ -> [blocked "maps:to_list iterator representation is unsupported"]
+  pairs [ev-cons _ _] _ -> [blocked "maps:to_list iterator representation is unsupported"]
+  pairs [ev-var _] _ -> [blocked "symbolic maps:to_list input may be an iterator"]
   _ Input Context -> (st.map-input-error Input Context))
 (define st.map-enumerate-select
   _ _ [visible []] _ -> [ok [ev-nil]]
   Kind _ [visible [Only]] _ -> (st.map-enumerate-visible Kind [visible [Only]])
   _ _ unknown _ -> [blocked "symbolic map key comparison is undecided"]
   Kind Pairs [visible Visible] Context ->
-    (let Selection (st.map-order-assignment Pairs Context)
+    (let Key [map-enumeration-order Kind Pairs]
+         Selection (st.map-order-assignment Key Context)
       (if (= Selection missing)
-        (if (st.map-order-search? Context) [need-map-order Pairs Visible]
+        (if (st.map-order-search? Context) [need-map-order Key Visible]
           (st.map-enumerate-visible Kind [visible Visible]))
         (st.map-project-selected Kind Selection))))
 (define st.map-order-search?

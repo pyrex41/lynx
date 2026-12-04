@@ -13,6 +13,41 @@ sys.path.insert(0, str(ROOT / "Shen/scripts"))
 from runner import json_data
 
 
+def check_opaque_suffix(request, expected):
+    """Check the translated block step with the same unknown suffix and return."""
+    host = os.environ.get("LYNX_SHEN_HOST", str(ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
+    prefix = "123456789ABCDEF0"
+    octets = " ".join(f'"{byte}"' for byte in bytes.fromhex(prefix))
+    encoded = " ".join(f'"{byte}"' for byte in prefix.encode("ascii"))
+    worker = '"Erlang.binary" "-encode_hex1/2-lbc$^0/2-"'
+    suffix = '[ev-var "suffix"]'
+    result = '[ev-var "result"]'
+    mode = '[ev-int "1"]'
+    prior = f'[returns {worker} [{suffix} [ev-bitstring [{encoded}] "0"] {mode}] {result}]'
+    actual = (
+        f'[returns {worker} [[ev-var [byte-prefix [{octets}] {suffix}]] '
+        f'[ev-bitstring [] "0"] {mode}] {result}]'
+    )
+    with tempfile.TemporaryDirectory() as directory:
+        data = Path(directory) / "request.sexp"
+        data.write_text(json_data(request), encoding="utf-8")
+        expression = (
+            f'(let Request (lj.decode-json (hd (read-from-string-unprocessed '
+            f'(read-file-as-string "{data}")))) Files (sr.array (sr.get Request "files")) '
+            f'(do (set *hush* false) (pr (sj.check-context Files [validated-calls] '
+            f'[["suffix" binary] ["result" bound]] [] [implies {prior} {actual}] '
+            f'[intro [with-fact {prior} [hypothesis] [evaluate]]]))))'
+        )
+        command = [host, "eval", "-q"]
+        for source in ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment"):
+            command.extend(["-l", str(ROOT / "Shen/shen" / f"{source}.shen")])
+        completed = subprocess.run(command + ["-e", expression], text=True, capture_output=True, timeout=60)
+        if completed.returncode or completed.stdout.strip() != expected:
+            raise AssertionError(
+                f"opaque hex suffix expected {expected}: {completed.stdout} {completed.stderr}"
+            )
+
+
 def check(request, expected, scope="encode_hex2", step="induction-hypothesis", restrict_ih=False,
           block_step=False):
     host = os.environ.get("LYNX_SHEN_HOST", str(ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
@@ -51,6 +86,7 @@ def check(request, expected, scope="encode_hex2", step="induction-hypothesis", r
 
 
 def main(request):
+    check_opaque_suffix(request, "true")
     check(request, "true")
     check(request, "false", scope="other")
     check(request, "false", step="false-hypothesis")
@@ -74,6 +110,7 @@ def main(request):
     segments = body["computation"]["segments"]
     segments[1], segments[2] = segments[2], segments[1]
     check(mutated, "false")
+    check_opaque_suffix(mutated, "false")
     print("unbounded tail-result recurrence and ordered OTP block step checked; mutations rejected")
 
 

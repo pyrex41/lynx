@@ -5,7 +5,7 @@ import subprocess
 import tempfile
 import unittest
 
-from Shen.tests.test_kernel import definition, fixture, json_data, remote, returned, atom, sexp, var
+from Shen.tests.test_kernel import definition, fixture, integer, json_data, remote, returned, atom, sexp, var
 ROOT = Path(__file__).resolve().parents[2]
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
 SOURCES = ("codec", "runtime", "numeric", "terms", "logic", "control", "return_judgment", "driver")
@@ -46,6 +46,36 @@ class ReturnJudgmentTests(unittest.TestCase):
             self.check(
                 f'(sj.check [] [validated-calls] [forall "input" [implies {guard} {bitstring}]] {proof})',
                 expected,
+            )
+
+    def test_symbolic_byte_prefix_preserves_the_aligned_tail(self):
+        integer_segment = {
+            "type": "integer", "size": integer(8), "unit": 1,
+            "signed": False, "endian": "big", "value": integer(65), "span": [],
+        }
+        tail_segment = {
+            "type": "binary", "size": atom("all"), "unit": 8,
+            "signed": False, "endian": "big", "value": var(0), "span": [],
+        }
+        expected = '[ev-var [byte-prefix ["65"] [ev-var "tail"]]]'
+        first = {**integer_segment, "value": var(1)}
+        final = {**tail_segment, "value": var(2)}
+        with tempfile.NamedTemporaryFile(mode="w") as data:
+            mismatched = {**integer_segment, "value": integer(66)}
+            cases = [[integer_segment, tail_segment], [first, final], [mismatched, final]]
+            data.write(sexp(json_data(cases)))
+            data.flush()
+            elements = f'(sr.array (lj.decode-json (sd.read "{data.name}")))'
+            self.check(
+                f'(let Cases {elements} Prefix (sr.array (hd Cases)) '
+                'Pattern (sr.array (hd (tl Cases))) Mismatch (sr.array (hd (tl (tl Cases)))) '
+                f'(and (= (sc.eval-bitstring-constructor Prefix [[[num "0"] [ev-var "tail"]]] [["tail" binary]]) '
+                f'[ok {expected}]) '
+                '(and (= (st.match-byte-prefix Pattern ["65"] [ev-var "tail"]) '
+                '[matched [[[num "1"] [ev-int "65"]] [[num "2"] [ev-var "tail"]]]]) '
+                '(and (= (st.match-byte-prefix Mismatch ["65"] [ev-var "tail"]) no) '
+                '(= (st.match-byte-prefix [(hd Pattern)] ["65"] [ev-var "tail"]) unknown)))))',
+                'true',
             )
 
     def test_exact_pair_replacement_is_structural(self):

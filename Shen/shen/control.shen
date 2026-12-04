@@ -211,7 +211,8 @@
 (define sc.constructor-utf8-result
   missing [Segment] Env Context ->
     (sc.constructor-segment-result (sc.symbolic-whole-segment Segment Env Context) [Segment] Env)
-  missing Segments Env _ -> (sc.eval-bitstring-segments Segments Env [])
+   missing Segments Env Context ->
+     (sc.constructor-segment-result (sc.symbolic-byte-prefix Segments Env Context) Segments Env)
   Result _ _ _ -> Result)
 
 \\ Keep unknown bytes symbolic. The prefix identifies the scalar and
@@ -262,6 +263,26 @@
 (define sc.constructor-segment-result
   missing Segments Env -> (sc.eval-bitstring-segments Segments Env [])
   Result _ _ -> Result)
+
+\\ Evaluate the fixed prefix with the ordinary constructor. An opaque aligned
+\\ suffix can then be kept without committing to its length or contents.
+(define sc.symbolic-byte-prefix
+  Segments Env Context -> (sc.symbolic-byte-prefix-tail (reverse Segments) Env Context))
+(define sc.symbolic-byte-prefix-tail
+  [Tail | Prefix] Env Context ->
+    (sc.join-symbolic-byte-prefix (sc.symbolic-aligned-tail Tail Env Context)
+      Prefix Env)
+  _ _ _ -> missing)
+(define sc.join-symbolic-byte-prefix
+  [ok [ev-var Tail]] Prefix Env ->
+    (sc.pack-symbolic-byte-prefix (sc.eval-bitstring-segments (reverse Prefix) Env []) Tail)
+  _ _ _ -> missing)
+(define sc.pack-symbolic-byte-prefix
+  [ok [ev-bitstring [] "0"]] Tail -> [ok [ev-var Tail]]
+  [ok [ev-bitstring Bytes "0"]] [byte-prefix More Tail] ->
+    [ok [ev-var [byte-prefix (append Bytes More) Tail]]]
+  [ok [ev-bitstring Bytes "0"]] Tail -> [ok [ev-var [byte-prefix Bytes [ev-var Tail]]]]
+  _ _ -> missing)
 
 \\ For a whole segment, validated alignment can determine that the
 \\ original value is returned without enumerating its bytes.

@@ -646,6 +646,7 @@
         (if (and (= Lower at-least) (= Upper below)) yes unknown))))
 
 (define sr.shape
+  [ev-var [byte-prefix _ _]] -> bitstring
   [ev-var [radix-tuple-update _ _ _]] -> tuple
   [ev-float _ _ _] -> float
   [ev-float-neg _] -> float
@@ -754,6 +755,7 @@
   Result _ -> Result)
 
 (define sr.bitstring-status
+  [ev-var [byte-prefix _ _]] _ _ -> yes
   [ev-var [utf8-prefix _ _]] _ _ -> yes
   [ev-var [bitstring-measure _ _]] _ _ -> no
   [ev-var [integer-negation _]] _ _ -> no

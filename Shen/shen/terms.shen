@@ -777,17 +777,22 @@
 (define st.match-byte-prefix-step
   Segment More Bytes Tail ->
     (if (and (= (sr.get Segment "type") "integer")
-          (and (= (sr.get (sr.get Segment "size") "kind") "integer")
-            (= (st.integer-pattern-width! Segment) 8)))
-      (st.match-byte-prefix-integer Segment More Bytes Tail)
+             (= (sr.get (sr.get Segment "size") "kind") "integer"))
+      (st.match-byte-prefix-integer Segment More Bytes Tail
+        (st.integer-pattern-width! Segment))
       unknown))
 (define st.match-byte-prefix-integer
-  Segment More [Byte | Bytes] Tail ->
-    (let Decoded (st.decode-segment (st.byte-to-bits Byte)
-                    (sr.get Segment "signed") (= (sr.get Segment "endian") "little"))
-      (st.match-byte-prefix-continue
-        (st.match-bitstring-value (sr.get Segment "value") Decoded) More Bytes Tail))
-  _ _ [] _ -> unknown)
+  Segment More Bytes Tail Width ->
+    (let DivMod (sn.div-mag (sn.small-decimal Width) "8")
+      (if (and (= (hd (tl DivMod)) "0") (<= Width (* 8 (length Bytes))))
+        (let Count (sn.small-from-mag (hd DivMod))
+             Bits (st.bytes-to-bits (st.take-count Count Bytes))
+             Decoded (st.decode-segment Bits
+                       (sr.get Segment "signed") (= (sr.get Segment "endian") "little"))
+          (st.match-byte-prefix-continue
+            (st.match-bitstring-value (sr.get Segment "value") Decoded)
+            More (st.drop-count Count Bytes) Tail))
+        unknown)))
 (define st.match-byte-prefix-continue
   [matched Bindings] More Bytes Tail ->
     (sr.combine-match [matched Bindings] (st.match-byte-prefix More Bytes Tail))

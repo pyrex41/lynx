@@ -62,19 +62,25 @@ class ReturnJudgmentTests(unittest.TestCase):
         final = {**tail_segment, "value": var(2)}
         with tempfile.NamedTemporaryFile(mode="w") as data:
             mismatched = {**integer_segment, "value": integer(66)}
-            cases = [[integer_segment, tail_segment], [first, final], [mismatched, final]]
+            word = {**first, "size": integer(16), "endian": "little"}
+            cases = [[integer_segment, tail_segment], [first, final], [mismatched, final],
+                     [word, final]]
             data.write(sexp(json_data(cases)))
             data.flush()
             elements = f'(sr.array (lj.decode-json (sd.read "{data.name}")))'
             self.check(
                 f'(let Cases {elements} Prefix (sr.array (hd Cases)) '
                 'Pattern (sr.array (hd (tl Cases))) Mismatch (sr.array (hd (tl (tl Cases)))) '
+                'Word (sr.array (hd (tl (tl (tl Cases))))) '
                 f'(and (= (sc.eval-bitstring-constructor Prefix [[[num "0"] [ev-var "tail"]]] [["tail" binary]]) '
                 f'[ok {expected}]) '
                 '(and (= (st.match-byte-prefix Pattern ["65"] [ev-var "tail"]) '
                 '[matched [[[num "1"] [ev-int "65"]] [[num "2"] [ev-var "tail"]]]]) '
                 '(and (= (st.match-byte-prefix Mismatch ["65"] [ev-var "tail"]) no) '
-                '(= (st.match-byte-prefix [(hd Pattern)] ["65"] [ev-var "tail"]) unknown)))))',
+                '(and (= (st.match-byte-prefix [(hd Pattern)] ["65"] [ev-var "tail"]) unknown) '
+                '(and (= (st.match-byte-prefix Word ["65" "1"] [ev-var "tail"]) '
+                '[matched [[[num "1"] [ev-int "321"]] [[num "2"] [ev-var "tail"]]]]) '
+                '(= (st.match-byte-prefix Word ["65"] [ev-var "tail"]) unknown)))))))',
                 'true',
             )
 

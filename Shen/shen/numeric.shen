@@ -575,6 +575,12 @@
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
   Op [Left Right] Context ->
+    (sn.relation-comparison Op (sn.linear-order Left Right Context))
+    where (and (element? Op ["<" ">="])
+      (and (sn.exact-integer? Left Context)
+        (and (sn.exact-integer? Right Context)
+          (not (= (sn.linear-order Left Right Context) unknown)))))
+  Op [Left Right] Context ->
     (sn.relation-comparison Op (sn.integer-expression-relation Left Right Context))
     where (and (= (sr.integer-status Left Context) yes)
       (and (= (sr.integer-status Right Context) yes)
@@ -985,6 +991,16 @@
 (define sn.same-linear-terms?
   [terms [] "0"] -> true
   _ -> false)
+
+(define sn.linear-order
+  Left Right Context ->
+    (sn.linear-order-cut (sn.linear-difference Left Right) Context))
+
+(define sn.linear-order-cut
+  [terms [] Offset] _ -> (if (= (sn.compare-int Offset "0") lt) below at-least)
+  [terms [Value] Offset] Context ->
+    (sn.integer-expression-cut Value (sn.negate Offset) Context)
+  _ _ -> unknown)
 
 \\ Compare A*Step + First - B*Step with First + C*Step.
 \\ The factors are runtime integer expressions, never certificate syntax.

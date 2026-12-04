@@ -1,5 +1,14 @@
 # OTP queue split worker induction
 
+The front-interior caller certificate now takes the worker's decomposition
+as its premise and checks the actual `queue:split/2` call and original
+`split_preserves_ordered_partition` expectation. It recovers the moved
+prefix from the left queue's reversed rear and associates the two appends
+used by `queue:to_list/1`. Reversing the two results in the original
+expectation is rejected. The premise still needs to be discharged from the
+unchanged public guard in a full original-law certificate; this branch
+does not close the ledger row.
+
 `test_otp_queue_split_worker.py` checks the translated OTP front worker for
 all nonnegative `index` and `spare`: whenever `length(front) = index + spare`,
 the worker returns, with arbitrary rear and accumulators. Its induction

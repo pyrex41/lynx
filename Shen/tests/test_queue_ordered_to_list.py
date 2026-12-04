@@ -163,10 +163,11 @@ class QueueOrderedToList(unittest.TestCase):
         known_front = append(p, suffix, source)
         fixed_result = ex("output_whole", and_(
             to_list(queue(rear, full), v("output_whole")),
-            and_(to_list(queue(rear, suffix), right), target_ordered)))
+            and_(to_list(queue(rear, suffix), right),
+                 and_(append(full, back, v("output_whole")), target_ordered))))
         fixed_goal = fixed_result.replace(full, source)
         fixed_inner = (f'[exists-intro {whole} [and-intro [evaluate-known] '
-                       f'[and-intro [evaluate-known] [and-right {full_append} [hypothesis]]]]]')
+                       '[and-intro [evaluate-known] [hypothesis]]]]')
         fixed_inner = (f'[with-fact {rev_back} [hypothesis] [with-fact {right_append} [hypothesis] '
                        f'[with-fact {full_append} [and-left {ordered} [hypothesis]] {fixed_inner}]]]')
         fixed_inner = (f'[with-list-length "rear" {v("nr")} [hypothesis] '
@@ -186,3 +187,70 @@ class QueueOrderedToList(unittest.TestCase):
                                             append(right, p, v("output_whole")))
         self.assertNotEqual(wrong_fixed, fixed_theorem)
         self.check(f'(sj.check-context {fs} [validated-calls] {fixed_refs} [] {wrong_fixed} {fixed_proof})', 'false')
+
+        # In the front-interior clause OTP keeps the first item in the left
+        # front and puts the remaining moved prefix in its reversed rear.
+        # Connect that actual split result to the public claim.
+        head, reversed_prefix = v("first"), v("moved_reverse")
+        nil, one = '[ev-nil]', '[ev-int "1"]'
+        index = f'[ev-add {n} {one}]'
+        original = queue(rear, cons(head, source))
+        left, right_queue = queue(reversed_prefix, cons(head, nil)), queue(rear, suffix)
+        split_result = f'[ev-tuple [{left} {right_queue}]]'
+        split = f'[returns "Erlang.queue" "split" [{index} {original}] {split_result}]'
+        worker = (f'[returns "Erlang.queue" "split_f1_to_r2" '
+                  f'[{n} {rear} {source} {nil} {cons(head, nil)}] {split_result}]')
+        moved = reverse(p, nil, reversed_prefix)
+        recovered = reverse(reversed_prefix, nil, p)
+        left_list = to_list(left, cons(head, p))
+        source_result = to_list(queue(rear, source), whole)
+        source_append = append(source, back, whole)
+        right_result = to_list(right_queue, right)
+        old_order = append(p, right, whole)
+        goal = (f'[returns "Elixir.QueueProofsTest" "split_preserves_ordered_partition:ensures" '
+                f'[{index} {original}] [ev-atom "true"]]')
+        append_facts = and_(source_append, old_order)
+        append_proof = f'[and-right {right_result} [and-right {source_result} [hypothesis]]]'
+        reverse_length = '[reverse-empty-length ' + p + ' [hypothesis] [hypothesis]]'
+        caller = (
+            f'[with-list-length "moved_reverse" {n} {reverse_length} '
+            f'[with-append-length {p} {suffix} "source" {n} {v("ns")} '
+            f'[hypothesis] [hypothesis] [hypothesis] '
+            f'[with-list-length "rear" {v("nr")} [hypothesis] '
+            f'[with-list-length "suffix" {v("ns")} [hypothesis] '
+            f'[with-fact {split} [with-fact {worker} [hypothesis] [evaluate-known]] '
+            f'[with-fact {recovered} [reverse-empty-involution [hypothesis]] '
+            f'[with-fact {left_list} [evaluate-known] '
+            f'[with-fact {right_result} [and-left {append_facts} [and-right {source_result} [hypothesis]]] '
+            f'[with-fact {old_order} [and-right {source_append} {append_proof}] '
+            f'[with-fact {source_append} [and-left {old_order} {append_proof}] '
+            f'[with-fact {rev_back} [hypothesis] '
+            '[evaluate-known]]]]]]]]]]]]'
+        )
+        caller = f'[exists-elim {fixed_goal} "whole" {fixed_elim} {caller}]'
+        premises = [len_p, len_rear, len_suffix, rev_back, right_append, known_front, moved, worker]
+        statement = goal
+        for premise in reversed(premises):
+            statement = impl(premise, statement)
+            caller = f'[intro {caller}]'
+        caller = f'[with-aux {assoc} {assoc_proof} {caller}]'
+        caller_refs = (fixed_refs[:-1] + ' ["first" bound] ["moved_reverse" bound]'
+                       ' [integer-bound "n" "0" at-least] [integer-bound "ns" "1" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {caller_refs} [] {statement} {caller})', 'true')
+        files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
+        contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
+                        for node in file["contents"] if node["name"] == "split_contract")
+        pending = [contract["body"]]
+        while pending:
+            node = pending.pop()
+            if isinstance(node, dict):
+                if (node.get("kind"), node.get("name")) == ("remote_call", "++"):
+                    node["args"].reverse()
+                    break
+                pending.extend(node.values())
+            elif isinstance(node, list):
+                pending.extend(node)
+        else:
+            self.fail("original split contract no longer appends its two results")
+        mutated = '[' + ' '.join(map(fixture.data, files)) + ']'
+        self.check(f'(sj.check-context {mutated} [validated-calls] {caller_refs} [] {statement} {caller})', 'false')

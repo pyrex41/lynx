@@ -117,6 +117,15 @@ class NumericPrimitiveTests(unittest.TestCase):
             wrong = f'[ev-add {spare} [ev-int "-1"]]'
             self.assertEqual(self.expr(f'(sn.integer-expression-cut {wrong} "0" {context})').strip(), "unknown")
 
+    def test_sequence_spare_is_not_inferred_at_or_beyond_count(self):
+        count, index = '[ev-var "count"]', '[ev-var "index"]'
+        spare = f'[ev-add [ev-add {count} [ev-var [integer-negation {index}]]] [ev-int "-1"]]'
+        context = (f'[[integer-expression-relation {index} {count} at-least] '
+                   '["index" integer] ["count" integer]]')
+        self.assertEqual(
+            self.expr(f'(sn.integer-expression-cut {spare} "0" {context})').strip(), "below"
+        )
+
     def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
         positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'

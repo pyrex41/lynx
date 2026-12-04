@@ -70,6 +70,15 @@ defmodule Lynx.ShenBase64BlockProbeTest do
     refute Enum.empty?(reports)
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
+    [request] = Path.wildcard(Path.join(opts[:debug_dir], "**/request.json"))
+
+    {output, status} =
+      System.cmd("python3", ["Shen/evaluation/check_base64_worker.py", request],
+        stderr_to_stdout: true
+      )
+
+    assert status == 0, output
+
     wrong = %{
       law
       | name: {:wrong_padding, [Lynx.var(:n)]},

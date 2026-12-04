@@ -5,6 +5,79 @@ defmodule Lynx.ShenSequenceContractProbeTest do
     @moduletag skip: "set LYNX_BACKEND=shen to run the optional Shen backend tests"
   end
 
+  test "the live original sequence law and its index mutation retain the original guard" do
+    {module, beam} = compile_original_sequence()
+    {mutated, _} = compile_original_sequence(mutate: true)
+    for args <- [[1, 3, 1, 1], [3, 1, -1, 1]] do
+      assert apply(module, :sequence_formula_requires, args)
+      assert apply(module, :sequence_formula_ensures, args)
+      assert apply(mutated, :sequence_formula_requires, args)
+      refute apply(mutated, :sequence_formula_ensures, args)
+    end
+    for args <- [[5, 4, 1, 0], [4, 5, -1, 0], [7, 7, 0, 0], [7, 7, 0, 1]] do
+      assert apply(module, :sequence_formula_requires, args)
+      assert apply(module, :sequence_formula_ensures, args)
+    end
+    for args <- [[5, 3, 1, 0], [4, 6, -1, 0], [1, 2, 0, 0], [1, 3, 1, -1]] do
+      refute apply(module, :sequence_formula_requires, args)
+    end
+
+    law = %{
+      name: {:sequence_formula, Enum.map([:first, :last, :step, :index], &Lynx.var/1)},
+      requires: :sequence_formula_requires,
+      ensures: :sequence_formula_ensures,
+      proof: "(normalize)"
+    }
+    files =
+      Lynx.Translation.new()
+      |> Lynx.Translation.add(beam)
+      |> Lynx.Translation.verify(module, [law])
+      |> Lynx.Translation.assemble()
+    theorem_file = Enum.find(files, &(&1["module"] == "Elixir.#{inspect(module)}.laws"))
+    assert %{"name" => "sequence_formula", "params" => ["first", "last", "step", "index"],
+      "requires" => %{"name" => "sequence_formula_requires"},
+      "ensures" => %{"name" => "sequence_formula_ensures"}} =
+      Enum.find(theorem_file["contents"], &(&1["kind"] == "theorem"))
+  end
+
+  defp compile_original_sequence(opts \\ []) do
+    path = Path.expand("../../examples/otp/lists.exs", __DIR__)
+    {:ok, quoted} = Code.string_to_quoted(File.read!(path), file: path)
+    {_, found} =
+      Macro.prewalk(quoted, [], fn
+        {:def, _, [{:sequence_contract, _, _}, _]} = node, acc -> {node, [{:contract, node} | acc]}
+        {:law, _, [{:sequence_formula, _, args}, options]} = node, acc ->
+          {node, [{:law, args, Keyword.fetch!(options, :requires), Keyword.fetch!(options, :expects)} | acc]}
+        node, acc -> {node, acc}
+      end)
+    {:contract, contract} = Enum.find(found, &match?({:contract, _}, &1))
+    {:law, args, requires, expects} = Enum.find(found, &match?({:law, _, _, _}, &1))
+    contract =
+      if Keyword.get(opts, :mutate, false) do
+        Macro.postwalk(contract, fn
+          {:+, meta, [{:first, _, nil} = first,
+                       {:*, mult_meta, [{:index, _, nil} = index, {:step, _, nil} = step]}]} ->
+            {:+, meta, [first, {:*, mult_meta, [{:+, meta, [index, 1]}, step]}]}
+          node -> node
+        end)
+      else
+        contract
+      end
+    requires_def = {:def, [], [{:sequence_formula_requires, [], args}, [do: requires]]}
+    ensures_def = {:def, [], [{:sequence_formula_ensures, [], args}, [do: expects]]}
+    name = String.to_atom("Elixir.LynxOriginalSequence#{System.unique_integer([:positive, :monotonic])}")
+    ast = quote do
+      defmodule unquote(name) do
+        @compile :debug_info
+        unquote(contract)
+        unquote(requires_def)
+        unquote(ensures_def)
+      end
+    end
+    [{^name, beam}] = Code.compile_quoted(ast, path)
+    {name, beam}
+  end
+
   @tag :tmp_dir
   test "closed worker element formula for arbitrary index and spare", context do
     {_module, beam} = compile_otp_sequence_content_probe(context.tmp_dir)

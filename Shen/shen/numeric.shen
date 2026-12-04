@@ -505,6 +505,16 @@
   Op [Left [ev-float jtrue "2046" "4503599627370495"]] Context ->
     (sn.finite-float-endpoint Op gt)
     where (and (= (sr.float-status Left Context) yes) (element? Op [">=" "<"]))
+  Op [Left Right] Context ->
+    (sn.relation-comparison Op (sn.integer-expression-relation Left Right Context))
+    where (and (= (sr.integer-status Left Context) yes)
+      (and (= (sr.integer-status Right Context) yes)
+        (not (= (sn.relation-comparison Op (sn.integer-expression-relation Left Right Context)) unknown))))
+  Op [Left Right] Context ->
+    (sn.reverse-relation-comparison Op (sn.integer-expression-relation Right Left Context))
+    where (and (= (sr.integer-status Left Context) yes)
+      (and (= (sr.integer-status Right Context) yes)
+        (not (= (sn.reverse-relation-comparison Op (sn.integer-expression-relation Right Left Context)) unknown))))
   Op [[ev-var Left] [ev-var Right]] Context ->
     (sn.relation-comparison Op (sn.integer-relation Left Right Context))
     where (and (= (sr.integer-status [ev-var Left] Context) yes)
@@ -884,6 +894,20 @@
   Left Right [[integer-relation Right Left equal] | _] -> equal
   Left Right [_ | More] -> (sn.integer-relation Left Right More)
   _ _ [] -> unknown)
+
+(define sn.integer-expression-relation
+  Left Right [[integer-expression-relation Left Right Sign] | _] -> Sign
+  Left Right [_ | More] -> (sn.integer-expression-relation Left Right More)
+  _ _ [] -> unknown)
+
+(define sn.reverse-relation-comparison
+  ">" below -> [ok [ev-atom "true"]]
+  "=<" below -> [ok [ev-atom "false"]]
+  ">=" below -> [ok [ev-atom "true"]]
+  "<" below -> [ok [ev-atom "false"]]
+  ">" at-least -> [ok [ev-atom "false"]]
+  "=<" at-least -> [ok [ev-atom "true"]]
+  _ _ -> unknown)
 
 (define sn.relation-comparison
   "<" equal -> [ok [ev-atom "false"]]

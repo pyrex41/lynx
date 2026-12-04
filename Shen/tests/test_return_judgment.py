@@ -529,6 +529,24 @@ class ReturnJudgmentTests(unittest.TestCase):
                    f'[and-left {prop} [hypothesis]] [and-right {witness_return} [hypothesis]]]')
         self.check(f'(sj.check-context [] [validated-calls] [["x" bound]] [{known}] '
                    f'{capture_goal} {capture})', 'false')
+    def test_scoped_integer_expression_relation_checks_both_branches(self):
+        first, step, last = '[ev-var "first"]', '[ev-var "step"]', '[ev-var "last"]'
+        boundary = f'[ev-add {first} [ev-neg {step}]]'
+        truth = '[ev-var "truth"]'
+        less = f'[returns "Erlang.erlang" "<" [{boundary} {last}] {truth}]'
+        greater = f'[returns "Erlang.erlang" ">" [{last} {boundary}] {truth}]'
+        goal = f'[exists "truth" [and {less} {greater}]]'
+        proof = (f'[cases-integer-expression-relation {boundary} {last} '
+                 '[exists-intro [ev-atom "true"] [and-intro [normalize-return [evaluate-known]] [normalize-return [evaluate-known]]]] '
+                 '[exists-intro [ev-atom "false"] [and-intro [normalize-return [evaluate-known]] [normalize-return [evaluate-known]]]]]')
+        refs = '[["first" integer] ["step" integer] ["last" integer]]'
+        self.check(f'(sj.check-context [] [validated-calls] {refs} [] {goal} {proof})', 'true')
+        self.check(f'(sj.check-context [] [validated-calls] [["first" integer] ["last" integer]] [] {goal} {proof})', 'false')
+        wrong = proof.replace(f'{boundary} {last}', f'[ev-add {first} {step}] {last}', 1)
+        self.check(f'(sj.check-context [] [validated-calls] {refs} [] {goal} {wrong})', 'false')
+        self.check(f'(sj.check-context [] [validated-calls] {refs} [] {goal} '
+                   f'[cases-integer-expression-relation {first} {first} [hypothesis] [hypothesis]])', 'false')
+
     def test_typed_stride_normalization_preserves_exact_integer_content(self):
         context = '[["k" integer] ["step" integer] ["x" integer]]'
         x, k, step = '[ev-var "x"]', '[ev-var "k"]', '[ev-var "step"]'

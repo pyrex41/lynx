@@ -274,6 +274,31 @@ class KernelBoundaryTests(unittest.TestCase):
         self.assertEqual(result["status"], "rejected", result)
         return result
 
+    def test_integer_expression_relation_is_typed_scoped_and_exhaustive(self):
+        program = fixture(arity=3)
+        first, step, last = (node("ev-var", name) for name in ("x0", "x1", "x2"))
+        boundary = node("ev-add", first, node("ev-neg", step))
+        split = node("cases-integer-expression-relation", boundary, last,
+                     node("normalize"), node("normalize"))
+        certificate = node("cases-integer", "x0",
+            node("cases-integer", "x1",
+                node("cases-integer", "x2", split, node("normalize")), node("normalize")),
+            node("normalize"))
+        self.verified(program, certificate)
+        untyped = node("cases-integer", "x0",
+            node("cases-integer", "x2", split, node("normalize")), node("normalize"))
+        self.rejected(program, untyped)
+        same = node("cases-integer-expression-relation", first, first,
+                    node("normalize"), node("normalize"))
+        self.rejected(program, node("cases-integer", "x0", same, node("normalize")))
+        incomplete = node("cases-integer-expression-relation", boundary, last,
+                          node("normalize"), node("vacuous"))
+        bad = node("cases-integer", "x0",
+            node("cases-integer", "x1",
+                node("cases-integer", "x2", incomplete, node("normalize")), node("normalize")),
+            node("normalize"))
+        self.rejected(program, bad)
+
     def test_dispatching_mutual_closed_nested_apply(self):
         program = apply_fixture()
         source, laws, table = program["files"]

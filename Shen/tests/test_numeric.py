@@ -77,6 +77,27 @@ class NumericPrimitiveTests(unittest.TestCase):
         self.assertEqual(self.expr(f'(sn.add-normal {base} {expression})').strip(),
                          "[ev-add [ev-var d] [ev-var s]]")
 
+    def test_exact_scoped_expression_relation_projects_sequence_guard(self):
+        first, step, last = '[ev-var "first"]', '[ev-var "step"]', '[ev-var "last"]'
+        boundary = f'[ev-add {first} [ev-var [integer-negation {step}]]]'
+        typed = '[["first" integer] ["step" integer] ["last" integer]]'
+        for relation, op, expected in (
+            ("below", "=<", "true"), ("below", ">=", "false"),
+            ("at-least", ">=", "true"), ("at-least", "<", "false"),
+        ):
+            context = f'[[integer-expression-relation {boundary} {last} {relation}] | {typed}]'
+            self.assertEqual(self.expr(f'(sn.builtin "{op}" [{boundary} {last}] {context})').strip(),
+                             f"[ok [ev-atom {expected}]]")
+        forward = f'[[integer-expression-relation {boundary} {last} below] | {typed}]'
+        self.assertEqual(self.expr(f'(sn.builtin ">" [{last} {boundary}] {forward})').strip(),
+                         "[ok [ev-atom true]]")
+        different = f'[ev-add {first} {step}]'
+        self.assertNotIn("[ok [ev-atom true]]",
+                         self.expr(f'(sn.builtin "=<" [{different} {last}] {forward})'))
+        untyped = f'[[integer-expression-relation {boundary} {last} below]]'
+        self.assertNotIn("[ok [ev-atom true]]",
+                         self.expr(f'(sn.builtin "=<" [{boundary} {last}] {untyped})'))
+
     def test_symbolic_truncating_division_reconstructs_only_matching_operands(self):
         a, b, c = '[ev-var "a"]', '[ev-var "b"]', '[ev-var "c"]'
         positive = '[["a" integer] ["b" integer] ["c" integer] [integer-bound "b" "1" at-least]]'

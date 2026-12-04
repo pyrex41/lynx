@@ -392,6 +392,19 @@
                  (sj.derive-scoped Files Allowed [[integer-relation Right Left below] | Refinements]
                    Context Facts Goal Above))))))))
   Files Allowed Refinements Context Facts Goal
+    [cases-integer-expression-relation Left Right Below AtLeast] ->
+    (and (sj.valid-value-in-scope? Left Refinements)
+      (and (sj.valid-value-in-scope? Right Refinements)
+        (and (sj.integer-witness? Left Refinements)
+          (and (sj.integer-witness? Right Refinements)
+            (let L (sj.normalize-value Left Refinements)
+              (let R (sj.normalize-value Right Refinements)
+                (and (not (= L R))
+                  (and (sj.derive-scoped Files Allowed
+                         [[integer-expression-relation L R below] | Refinements] Context Facts Goal Below)
+                       (sj.derive-scoped Files Allowed
+                         [[integer-expression-relation L R at-least] | Refinements] Context Facts Goal AtLeast)))))))))
+  Files Allowed Refinements Context Facts Goal
     [cases-integer-relation Left Right Below AtLeast] ->
     (and (sj.name? Left)
       (and (sj.name? Right)

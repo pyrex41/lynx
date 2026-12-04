@@ -685,6 +685,19 @@
                    (sk.rule Files [law Key Params Requirement Expectation] Checked
                       [[integer-bound R Cut at-least] | Refinements] Context AtLeastProof)))))))
   Files [law Key Params Requirement Expectation] Checked Refinements Context
+    [cases-integer-expression-relation Left Right BelowProof AtLeastProof] ->
+    (and (sj.valid-value-in-scope? Left Refinements)
+      (and (sj.valid-value-in-scope? Right Refinements)
+        (and (sj.integer-witness? Left Refinements)
+          (and (sj.integer-witness? Right Refinements)
+            (let L (sj.normalize-value Left Refinements)
+              (let R (sj.normalize-value Right Refinements)
+                (and (not (= L R))
+                  (and (sk.rule Files [law Key Params Requirement Expectation] Checked
+                         [[integer-expression-relation L R below] | Refinements] Context BelowProof)
+                       (sk.rule Files [law Key Params Requirement Expectation] Checked
+                         [[integer-expression-relation L R at-least] | Refinements] Context AtLeastProof)))))))))
+  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-integer-parity Variable EvenProof OddProof] ->
     (and (element? Variable Params)
       (and (= (sr.integer-status [ev-var Variable] Refinements) yes)

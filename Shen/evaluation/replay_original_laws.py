@@ -9,6 +9,22 @@ from check_original_laws import load, reference_laws
 from runner import BackendError, verify
 
 
+def checker_input(value):
+    """Remove annotations used exclusively by the Lean renderer."""
+    if isinstance(value, dict):
+        drop = {
+            "def": "termination_suffix",
+            "cons": "pooled",
+            "tuple": "pooled",
+            "map": "pooled",
+            "bitstring": "pooled",
+        }.get(value.get("kind"))
+        return {key: checker_input(item) for key, item in value.items() if key != drop}
+    if isinstance(value, list):
+        return [checker_input(item) for item in value]
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("inventory", "reference", "certificates", "out", "checker"):
@@ -46,7 +62,7 @@ def main():
                     nodes = [node for node in item["contents"] if node["kind"] != "theorem"]
                     if item is file:
                         nodes.append(dict(law, proof={"source": source, "indentation": 0}))
-                    selected["files"].append(dict(item, contents=nodes))
+                    selected["files"].append(checker_input(dict(item, contents=nodes)))
                 results[name] = {}
                 for mode, checker in (("host", None), ("native", args.checker)):
                     directory = args.out / mode / name.replace("/", "-")

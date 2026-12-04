@@ -413,6 +413,21 @@ class QueueOrderedToList(unittest.TestCase):
         end_refs = ('[["rear" bound] ["front" bound] ["nf" integer] ["nr" integer]'
                     ' [integer-bound "nf" "0" at-least] [integer-bound "nr" "1" at-least]]')
         self.check(f'(sj.check-context {fs} [validated-calls] {end_refs} [] {ending} {ending_proof})', 'true')
+
+        # At equal measured lengths, substitute the actual public index in
+        # the endpoint proof using the checked equality.
+        endpoint_index = v("endpoint_index")
+        endpoint_claim = end_goal.replace(terminal_index, endpoint_index)
+        endpoint_equal = (f'[returns "Erlang.erlang" "=:=" '
+                          f'[{endpoint_index} {terminal_index}] [ev-atom "true"]]')
+        endpoint_refs = end_refs[:-1] + ' ["endpoint_index" integer]]'
+        at_endpoint = impl(end_front_size, impl(len_rear, impl(endpoint_equal, endpoint_claim)))
+        endpoint_proof = (
+            f'[with-aux {app_total} {app_proof} [with-aux {rev_total} {rev_proof} '
+            f'[intro [intro [intro [rewrite-integer "endpoint_index" {terminal_index} '
+            f'[hypothesis] {end_proof}]]]]]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {endpoint_refs} [] '
+                   f'{at_endpoint} {endpoint_proof})', 'true')
         files = json.loads((ROOT / "Shen/tests/fixtures/otp_queue_original_law.json").read_text())
         contract = next(node for file in files if file["module"] == "Elixir.QueueProofsTest"
                         for node in file["contents"] if node["name"] == "split_contract")
@@ -581,39 +596,64 @@ class QueueOrderedToList(unittest.TestCase):
         self.check(f'(sj.check-context {mutated} [validated-calls] {rear_composed_refs} [] '
                    f'{rear_composed} {rear_composed_proof})', 'false')
 
-        # The original guard also gives a measured front for the rear
-        # branch. The strict rear interval is represented by positive
-        # `ns` and a measured rear of length `n + ns + 1`.
-        rear_requirement = requirement.replace(index, rear_index).replace(original, rear_queue)
-        rear_valid = valid.replace(original, rear_queue)
-        rear_valid_proof = f'[andalso-path ["left" "right"] {rear_requirement} [hypothesis]]'
-        front_proper = f'[andalso-part "right" {rear_valid} {rear_valid_proof}]'
-        measure_front = (f'[apply {proper(v("front"))} '
-                         f'[forall-elim {length_total} {v("front")} [hypothesis]] {front_proper}]')
-        # Here nf is already in scope as a coordinate of the branch, so
-        # use a fresh witness then reconcile it with the public length
-        # separately when composing the cases.
-        rear_measured = v("rear_front_count")
-        rear_measured_index = rear_index.replace(v("nf"), rear_measured)
-        rear_guard_index = v("rear_guard_index")
-        guard_at_input = rear_requirement.replace(rear_index, rear_guard_index)
-        measure_front = measure_front.replace(rear_index, rear_guard_index)
-        measured_body = (f'[apply {front_length_fact.replace(v("nf"), rear_measured)} '
-                         f'[apply {rear_total} {rear_composed_proof.replace(v("nf"), rear_measured)} '
-                         '[hypothesis]] [hypothesis]]')
-        rear_guarded_proof = (f'[with-aux {length_total} {length_proof} [intro [intro '
-                              f'[exists-elim {length_result(v("front"))} "rear_front_count" {measure_front} '
-                              f'[with-length-result {v("front")} "rear_front_count" [hypothesis] '
-                              f'[exists-intro {rear_measured} [and-intro [hypothesis] {measured_body}]]]]]]]')
-        rear_guarded_goal = impl(guard_at_input, impl(rear_total, ex("measured_front", and_(
-            length(v("front"), v("measured_front")),
-            rear_claim.replace(rear_index, rear_measured_index).replace(rear_measured, v("measured_front"))))))
-        rear_guarded_refs = rear_composed_refs.replace('["nf" integer]', '["rear_guard_index" integer]').replace(
-            ' [integer-bound "nf" "0" at-least]', '')
-        self.check(f'(sj.check-context {fs} [validated-calls] {rear_guarded_refs} [] '
-                   f'{rear_guarded_goal} {rear_guarded_proof})', 'true')
-        self.check(f'(sj.check-context {mutated} [validated-calls] {rear_guarded_refs} [] '
-                   f'{rear_guarded_goal} {rear_guarded_proof})', 'false')
+        # Express the cut using the original index and the two public
+        # lengths, rather than assuming a decomposed rear length.
+        public_index = f'[ev-add {v("index_before")} {one}]'
+        rear_count, front_count = map(v, ("measured_rear", "measured_front"))
+        remaining = f'[ev-add {public_index} [ev-neg {front_count}]]'
+        moved = f'[ev-add [ev-add {rear_count} [ev-neg {remaining}]] [ev-int "-1"]]'
+        total_count = f'[ev-add {rear_count} {front_count}]'
+        after_front = f'[returns "Erlang.erlang" "<" [{front_count} {public_index}] [ev-atom "true"]]'
+        before_end = f'[returns "Erlang.erlang" "<" [{public_index} {total_count}] [ev-atom "true"]]'
+        public_claim = rear_claim.replace(rear_index, public_index)
+        def measured_values(value):
+            return value.replace(v("ns"), remaining).replace(n, moved).replace(v("nf"), front_count)
+
+        derived = measured_values(finish).replace(measured_values(rear_thm), rear_thm)
+        derived = derived.replace(measured_values(rear_split), rear_split.replace(rear_index, public_index))
+        derived = (f'[cases-integer-expression-relation {front_count} {public_index} '
+                   f'[intro [cases-integer-expression-relation {public_index} {total_count} '
+                   f'[intro {derived}] [vacuous]]] [vacuous]]')
+        measured_rear = length(full_rear, rear_count)
+        measured_front = length(v("front"), front_count)
+        measured_goal = impl(measured_rear, impl(measured_front, impl(after_front, impl(before_end, public_claim))))
+        measured_proof = (f'[with-aux {rear_thm} {rear_proof} [with-aux {rev_total} {rev_proof} '
+                          f'[with-aux {assoc} {assoc_proof} [intro [intro {derived}]]]]]')
+        measured_refs = ('[["front" bound] ["first" bound] ["source" bound] '
+                         '["index_before" integer] ["measured_rear" integer] ["measured_front" integer] '
+                         '[integer-bound "index_before" "0" at-least] '
+                         '[integer-bound "measured_rear" "0" at-least] '
+                         '[integer-bound "measured_front" "0" at-least]]')
+        self.check(f'(sj.check-context {fs} [validated-calls] {measured_refs} [] {measured_goal} {measured_proof})', 'true')
+
+        public_requirement = requirement.replace(index, public_index).replace(original, rear_queue)
+        public_valid = valid.replace(original, rear_queue)
+        interval = impl(after_front, impl(before_end, public_claim))
+        measure_branch = ex("rear_length", ex("front_length", and_(
+            length(full_rear, v("rear_length")),
+            and_(length(v("front"), v("front_length")),
+                 interval.replace(rear_count, v("rear_length")).replace(front_count, v("front_length"))))))
+        branch_result = (f'[exists-intro {rear_count} [exists-intro {front_count} '
+                         f'[and-intro [hypothesis] [and-intro [hypothesis] {derived}]]]]')
+        for items, name, side in reversed((
+            (full_rear, "measured_rear", "left"), (v("front"), "measured_front", "right"),
+        )):
+            valid_part = (f'[andalso-part "{side}" {public_valid} '
+                          f'[andalso-path ["left" "right"] {public_requirement} [hypothesis]]]')
+            measure_items = (f'[apply {proper(items)} '
+                             f'[forall-elim {length_total} {items} [hypothesis]] {valid_part}]')
+            branch_result = (f'[exists-elim {length_result(items)} "{name}" {measure_items} '
+                             f'[with-length-result {items} "{name}" [hypothesis] {branch_result}]]')
+        public_rear_proof = (f'[with-aux {length_total} {length_proof} '
+                             f'[with-aux {rear_thm} {rear_proof} [with-aux {rev_total} {rev_proof} '
+                             f'[with-aux {assoc} {assoc_proof} [intro {branch_result}]]]]]')
+        public_rear_refs = ('[["front" bound] ["first" bound] ["source" bound] '
+                            '["index_before" integer] [integer-bound "index_before" "0" at-least]]')
+        public_rear_claim = impl(public_requirement, measure_branch)
+        self.check(f'(sj.check-context {fs} [validated-calls] {public_rear_refs} [] '
+                   f'{public_rear_claim} {public_rear_proof})', 'true')
+        self.check(f'(sj.check-context {mutated} [validated-calls] {public_rear_refs} [] '
+                   f'{public_rear_claim} {public_rear_proof})', 'false')
 
         # The inline f2r/r2f clauses for up to two cells do not need the
         # remaining unbounded lists:split/2 decomposition.

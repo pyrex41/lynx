@@ -30,10 +30,10 @@ and ordered claim from the worker and list witnesses, and rejects
 swapping the two results. Lean audits the reversal/append identities
 and the rear-interior index decomposition. The composed caller derives
 the worker and every reversal and append witness by induction,
-reverse-with-accumulator composition, and append association. It also
-derives the front length from the original guard. The rear length equation
-and identification of the public index with the measured branch index
-remain to be discharged when composing the cases.
+reverse-with-accumulator composition, and append association. It derives
+both lengths from the original guard and computes the worker index from
+the unchanged public index under the strict rear-interior comparisons.
+The same certificate rejects the swapped append in that interval.
 
 The front/rear boundary checks all inline partitions with a one- or
 two-cell front and a zero-, one-, or two-cell rear, using arbitrary

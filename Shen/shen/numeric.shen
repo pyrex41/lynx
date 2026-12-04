@@ -98,6 +98,8 @@
   [ev-int A] [ev-add Value [ev-int B]] ->
     (sn.add-normal Value [ev-int (sn.add-signed A B)])
   [ev-int A] [ev-int B] -> [ev-int (sn.add-signed A B)]
+  [ev-add Value [ev-int A]] [ev-int B] ->
+    (sn.add-normal Value [ev-int (sn.add-signed A B)])
   [ev-int Offset] Value -> [ev-add Value [ev-int Offset]]
   Left Right -> [ev-add Left Right])
 (define sn.builtin?
@@ -939,6 +941,8 @@
   [ev-var [integer-negation Value]] -> Value
   [ev-add Value [ev-int Offset]] ->
     (sn.add-normal (sn.negated-integer Value) [ev-int (sn.negate Offset)])
+  [ev-add Left Right] ->
+    (sn.add-normal (sn.negated-integer Left) (sn.negated-integer Right))
   Value -> [ev-var [integer-negation Value]])
 
 (define sn.multiply-unit
@@ -1014,7 +1018,10 @@
 
 (define sn.linear-order
   Left Right Context ->
-    (sn.linear-order-cut (sn.linear-difference Left Right) Context))
+    (let Cut (sn.linear-order-cut (sn.linear-difference Left Right) Context)
+      (if (= Cut unknown)
+        (sn.scoped-difference-cut [ev-add Left (sn.negated-integer Right)] "0" Context)
+        Cut)))
 
 (define sn.linear-comparison
   Op Left Right Context ->

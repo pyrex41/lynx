@@ -1,4 +1,4 @@
-"""Run the isolated scalar encoder induction against the actual OTP AST."""
+"""Check the hex accumulator recurrence and its actual OTP block worker."""
 
 import copy
 import json
@@ -55,6 +55,8 @@ def main(request):
     check(request, "false", scope="other")
     check(request, "false", step="false-hypothesis")
     check(request, "false", restrict_ih=True)
+    # The primary check composes the explicit tail-result induction premise
+    # with the real block worker. Keep the isolated shape check as a control.
     check(request, "true", block_step=True)
     mutated = copy.deepcopy(request)
     module = next(f for f in mutated["files"] if f["module"] == "Erlang.binary")
@@ -71,8 +73,8 @@ def main(request):
         body = body["body"]
     segments = body["computation"]["segments"]
     segments[1], segments[2] = segments[2], segments[1]
-    check(mutated, "false", block_step=True)
-    print("unbounded scalar induction and ordered block step checked; mutations rejected")
+    check(mutated, "false")
+    print("unbounded tail-result recurrence and ordered OTP block step checked; mutations rejected")
 
 
 if __name__ == "__main__":

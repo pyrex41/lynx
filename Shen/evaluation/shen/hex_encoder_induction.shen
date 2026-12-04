@@ -230,5 +230,11 @@
       [scope "Erlang.binary" "encode_hex2" [offsets 1 257]
         [bytes prefix] [bytes rest] [bytes acc]]
       Base Step] ->
-    (trap-error (and (he.scalar! Files) (he.branches Base Step)) (/. Error false))
+    \\ The byte-list induction hypothesis supplies an explicit result for the
+    \\ arbitrary suffix call.  Check the actual OTP block worker in the same
+    \\ certificate, so its ordered lookup/append step feeds that recurrence.
+    (trap-error
+      (and (he.block-step! Files)
+        (and (he.scalar! Files) (he.branches Base Step)))
+      (/. Error false))
   _ _ _ -> false)

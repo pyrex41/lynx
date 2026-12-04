@@ -56,7 +56,8 @@ defmodule Lynx.ShenCodecSymbolicTest do
     assert Enum.all?(reports, &(&1.status == :ok)), inspect(reports, pretty: true)
 
     # Inspect the very same translated OTP module used by the sealed byte
-    # lemma. This isolated check is not yet a rule in the theorem runner.
+    # lemma. The hex-specific recurrence checker keeps the suffix and tail
+    # result symbolic, and composes that premise with OTP's ordered block step.
     {output, status} =
       System.cmd("python3", [
         "Shen/evaluation/check_hex_decoder_chunk.py",

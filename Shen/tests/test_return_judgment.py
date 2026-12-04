@@ -128,6 +128,29 @@ class ReturnJudgmentTests(unittest.TestCase):
                    ' [ev-var "s"] [ev-tuple [[ev-var "r"] [ev-var "h"]]])'
                    ' [ev-tuple [[ev-var "r"] [ev-var "h"]]])', 'true')
 
+    def test_sequence_worker_determinism_requires_a_validated_list_building_closure(self):
+        program = fixture()
+        source = program["files"][0]
+        source["module"] = "Erlang.lists"
+        source["contents"] = [definition("seq_loop", 4, returned(atom("ok")))]
+        with tempfile.NamedTemporaryFile(mode="w") as data:
+            def check_body(body, expected):
+                source["contents"][0]["body"] = body
+                data.seek(0)
+                data.truncate()
+                data.write(sexp(json_data(program)))
+                data.flush()
+                self.check(
+                    f'(sj.deterministic-worker? (sr.files (lj.decode-json (sd.read "{data.name}"))) '
+                    '"Erlang.lists" "seq_loop" 4)',
+                    expected,
+                )
+
+            check_body(returned(atom("ok")), "true")
+            check_body(remote("-", var(0), integer(1)), "true")
+            check_body(remote("-", var(0), integer(1), integer(2)), "false")
+            check_body(remote("keys", var(0), module="Erlang.maps"), "false")
+
     def test_required_call_only_follows_unconditional_uncaught_prefixes(self):
         program = fixture()
         source = program["files"][0]["contents"]

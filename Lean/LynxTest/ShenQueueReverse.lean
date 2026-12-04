@@ -1,6 +1,7 @@
 import Lynx.Modules.Erlang.lists
 import Lynx.Modules.Erlang.erlang.Guards
 import LynxTest.ProofAudit
+import Std.Tactic
 
 namespace LynxTest.ShenQueueReverse
 
@@ -56,6 +57,13 @@ theorem reverseEmptyLength (xs reversed : Term)
   cases h
   change Erlang.erlang.«length/1» (encode items.reverse) = _
   rw [lengthEncode, lengthEncode, List.length_reverse]
+
+theorem frontInteriorIndices (index frontLength : Int)
+    (positive : 1 ≤ index) (interior : index < frontLength) :
+    let moved := index - 1
+    let spare := frontLength - index
+    0 ≤ moved ∧ 1 ≤ spare ∧ frontLength = moved + spare + 1 := by
+  omega
 
 run_cmd do
   LynxTest.ProofAudit.checkModule `LynxTest.ShenQueueReverse

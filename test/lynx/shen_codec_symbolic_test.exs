@@ -6,6 +6,52 @@ defmodule Lynx.ShenCodecSymbolicTest do
   end
 
   @tag :tmp_dir
+  test "binary induction checks recursive Core construction against its suffix", context do
+    path = Path.join(context.tmp_dir, "shen_binary_copy.erl")
+
+    File.write!(path, """
+    -module(shen_binary_copy).
+    -export([witness/0, copy/1, drop/1]).
+    witness() -> copy(<<>>) =:= drop(<<>>).
+    copy(<<>>) -> <<>>;
+    copy(<<Byte:8, Tail/binary>>) -> <<Byte:8, (copy(Tail))/binary>>.
+    drop(<<>>) -> <<>>;
+    drop(<<_Byte:8, Tail/binary>>) -> drop(Tail).
+    """)
+
+    {:ok, _, beam} =
+      :compile.file(String.to_charlist(path), [:binary, :debug_info, :return_errors])
+
+    module = "Erlang.shen_binary_copy"
+    input = ~s|(ev-var "input")|
+    tail = ~s|(ev-var "tail")|
+    guard = fn value -> ~s|(returns "Erlang.erlang" "is_binary" (#{value}) (ev-atom "true"))| end
+    returns = fn value -> ~s|(returns "#{module}" "copy" (#{value}) #{value})| end
+
+    proof = """
+    (returns
+      (with-aux (forall "input" (implies #{guard.(input)} #{returns.(input)}))
+        (induct-binary "tail"
+          (intro (evaluate))
+          (intro
+            (with-fact #{returns.(tail)}
+              (apply #{guard.(tail)} (hypothesis) (evaluate))
+              (evaluate)))
+          (vacuous))
+        (evaluate)))
+    """
+
+    law = %{name: {:binary_copy, []}, ensures: :witness, proof: proof}
+    opts = [backend: :shen, cache: false]
+    reports = Lynx.verify(beam, [law], opts)
+    assert reports != [] and Enum.all?(reports, &(&1.status == :ok)), inspect(reports)
+
+    wrong = %{law | proof: String.replace(proof, ~s|"copy"|, ~s|"drop"|)}
+    reports = Lynx.verify(beam, [wrong], opts)
+    assert Enum.any?(reports, &(&1.status == :error)), inspect(reports)
+  end
+
+  @tag :tmp_dir
   test "checked byte-range lemma uses OTP hex encoder and decoder", context do
     path = Path.join(context.tmp_dir, "shen_codec_symbolic.erl")
 

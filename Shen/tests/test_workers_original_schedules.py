@@ -23,6 +23,39 @@ ELIXIR = os.environ.get("ELIXIR") or shutil.which("elixir")
 WORKERS_SOURCE = ROOT / "examples/concurrency/workers.exs"
 
 
+class OriginalWorkersTranslationTests(unittest.TestCase):
+    def test_translated_operations_compile_to_exact_worker_schedule_program(self):
+        # Pin the actual captured Core -> diagnostic-machine link. In
+        # particular, the function-table closures retain their captured parent
+        # PID and the second worker sends exactly 2.
+        from Shen.scripts.concurrent_probe import compile_law
+
+        request = json.loads(FIXTURE.read_text())
+        self.assertEqual(
+            compile_law(request, "Elixir.WorkersProofsTest", "sum_workers_is_three"),
+            [
+                ["self", "probe_1"],
+                ["spawn", "probe_2", [
+                    ["send", "probe_3", ["variable", "probe_1"], ["literal", ["integer", 1]]],
+                    ["return", ["variable", "probe_3"]],
+                ]],
+                ["spawn", "probe_4", [
+                    ["send", "probe_5", ["variable", "probe_1"], ["literal", ["integer", 2]]],
+                    ["return", ["variable", "probe_5"]],
+                ]],
+                ["receive", "probe_6", ["any"]],
+                ["receive", "probe_7", ["any"]],
+                ["builtin", "probe_8", "add", [
+                    ["variable", "probe_6"], ["variable", "probe_7"],
+                ]],
+                ["builtin", "probe_9", "equal", [
+                    ["variable", "probe_8"], ["literal", ["integer", 3]],
+                ]],
+                ["return", ["variable", "probe_9"]],
+            ],
+        )
+
+
 @unittest.skipUnless(Path(HOST).is_file(), "set LYNX_SHEN_HOST to the pinned Shen/JIT host")
 class OriginalWorkersScheduleTests(unittest.TestCase):
     def test_changed_second_send_exposes_false_original_workers_law(self):
@@ -56,6 +89,24 @@ class OriginalWorkersScheduleTests(unittest.TestCase):
         self.assertGreater(report["terminal_runs"], 0)
         self.assertEqual((report["deadlocks"], report["cutoffs"], report["blocked"]), (0, 0, 0))
         self.assertEqual(report["root_values_shen"], "[[atom false]]")
+        with tempfile.TemporaryDirectory() as directory:
+            fixture = Path(directory) / "changed_workers_request.json"
+            fixture.write_text(json.dumps(changed))
+            result = subprocess.run(
+                [
+                    sys.executable, str(SCRIPT), str(fixture),
+                    "--module", "Elixir.WorkersProofsTest", "--function", "sum_workers",
+                    "--host", HOST, "--fuel", "32",
+                ],
+                cwd=ROOT, text=True, capture_output=True, timeout=60,
+            )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["root_values_shen"], "[[integer 4]]")
+        self.assertEqual(
+            report["root_receive_witnesses_shen"],
+            "[[[integer 3] [integer 1]] [[integer 1] [integer 3]]]",
+        )
 
     def test_all_terminal_values_have_representative_original_schedules(self):
         result = subprocess.run(

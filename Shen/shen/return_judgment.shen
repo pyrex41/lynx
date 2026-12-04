@@ -760,7 +760,7 @@
                                 [(sj.substitute Name [ev-var Fresh] Body) | Context] Facts
                                 Proposition Next))))))))))))))
   \\ Two successful returns may be identified only for an explicitly audited
-  \\ constructor. The closure check also bars state and implicit dispatch.
+  \\ worker. The closure check also bars state and implicit dispatch.
   \\ Only the requested proposition is substituted: assumptions, refinements,
   \\ and scoped evaluator facts are not rewritten.
   Files Allowed Refinements Context Facts Goal
@@ -770,9 +770,7 @@
       (and (element? [Name bound] Refinements)
         (and (sj.list? Args)
           (and (sj.allowed-call-checked? Files Module Call Args Allowed Refinements)
-            (and (and (= Call "set_leaf_1") (= (length Args) 3)
-                       (element? Module ["Erlang.array" "Erlang.shen_otp_array_workers"])
-                       (st.pure-call! Files Module Call 3 [] false))
+            (and (sj.deterministic-worker? Files Module Call (length Args))
               (and (sj.valid-value-in-scope? Value Refinements)
                 (and (not (sj.occurs? Name [Args Value]))
                   (and (sj.proposition? Proposition)
@@ -900,6 +898,56 @@
       (= (sr.eval-call-with-facts Files Module Name Args
             (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))
   _ _ _ _ _ _ _ -> false)
+
+(define sj.deterministic-worker?
+  Files "Erlang.lists" "seq_loop" 4 ->
+    (sj.sequence-worker-closure? Files "seq_loop" 4 [])
+  Files Module "set_leaf_1" 3 ->
+    (and (element? Module ["Erlang.array" "Erlang.shen_otp_array_workers"])
+         (st.pure-call! Files Module "set_leaf_1" 3 [] false))
+  _ _ _ _ -> false)
+
+\\ Restrict the sequence witness rule to list-building source closures.
+\\ A pure map traversal could still return different orders.
+(define sj.sequence-worker-closure?
+  Files Name Arity Seen ->
+    (let Key [Name Arity]
+      (if (element? Key Seen) true
+        (and (sr.has-def? Files "Erlang.lists" Name Arity)
+          (let Def (sr.lookup-def Files "Erlang.lists" Name Arity)
+            (and (= (sr.get Def "purity") "pure")
+              (and (= (sr.get-or Def "dispatches" jfalse) jfalse)
+                (sj.sequence-worker-scan? (sr.get Def "body") Files [Key | Seen]))))))))
+
+(define sj.sequence-worker-scan?
+  [jo Fields] Files Seen ->
+    (and (sj.sequence-worker-node? (sr.get-or [jo Fields] "kind" missing) [jo Fields] Files Seen)
+         (sj.sequence-worker-fields? Fields Files Seen))
+  [ja Values] Files Seen -> (sj.sequence-worker-items? Values Files Seen)
+  _ _ _ -> true)
+
+(define sj.sequence-worker-fields?
+  [] _ _ -> true
+  [[_ Value] | More] Files Seen ->
+    (and (sj.sequence-worker-scan? Value Files Seen)
+         (sj.sequence-worker-fields? More Files Seen)))
+
+(define sj.sequence-worker-items?
+  [] _ _ -> true
+  [Value | More] Files Seen ->
+    (and (sj.sequence-worker-scan? Value Files Seen)
+         (sj.sequence-worker-items? More Files Seen)))
+
+(define sj.sequence-worker-node?
+  "local_call" Node Files Seen ->
+    (sj.sequence-worker-closure? Files (sr.get Node "name")
+      (length (sr.array (sr.get Node "args"))) Seen)
+  "remote_call" Node _ _ ->
+    (and (= (sr.get Node "module") "Erlang.erlang")
+         (element? (sr.get Node "name") ["+" "-" "*" "div" "rem" "=:=" ">=" "is_integer"]))
+  Kind _ _ _ ->
+    (element? Kind [missing "atom" "bind" "cons" "integer" "match" "nil" "raise"
+                    "remote_call" "return" "var"]))
 
 (define sj.enumerate-byte
   _ _ _ 256 -> true

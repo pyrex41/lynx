@@ -756,7 +756,7 @@
   "bit_size" [Value] Context -> (sr.bitstring-arg-error "bit_size" Value Context)
   "byte_size" [Value] Context -> (sr.bitstring-arg-error "byte_size" Value Context)
   "+" [Left Right] Context -> (sr.add Left Right Context)
-  "==" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context false))
+  "==" [Left Right] Context -> (sr.order-equal Left Right Context)
   "=:=" [Left Right] Context -> (sr.truth-result (sr.equal Left Right Context true))
   Name Args Context ->
     (if (sn.builtin? Name (length Args)) (sn.builtin Name Args Context)
@@ -854,6 +854,33 @@
   Module Name Args [_ | More] -> (sr.scoped-fact Module Name Args More)
   _ _ _ [] -> missing)
 
+(define sr.scoped-facts
+  [[scoped-return-facts Facts] | _] -> Facts
+  [_ | More] -> (sr.scoped-facts More)
+  [] -> [])
+
+\\ Decisions come only from checked =< facts closed under transitivity and swap.
+\\ >=, > and < are the same total order; an unknown decision stays unknown.
+(define sr.order-fact-value
+  "=<" Left Right Facts -> (sn.le-decision Left Right Facts)
+  ">=" Left Right Facts -> (sn.le-decision Right Left Facts)
+  ">" Left Right Facts -> (sn.flip-decision (sn.le-decision Left Right Facts))
+  "<" Left Right Facts -> (sn.flip-decision (sn.le-decision Right Left Facts))
+  _ _ _ _ -> unknown)
+
+\\ Erlang == is the equivalence induced by term order. A checked false =<
+\\ in either direction is strict, so the terms are not equivalent. Both
+\\ directions checked true means they are equivalent. One direction, or an
+\\ undecided comparison, does not decide ==.
+(define sr.order-equal
+  Left Right Context ->
+    (let Facts (sr.scoped-facts Context)
+         Forward (sn.le-decision Left Right Facts)
+         Backward (sn.le-decision Right Left Facts)
+      (if (or (= Forward false) (= Backward false)) [ok [ev-atom "false"]]
+        (if (and (= Forward true) (= Backward true)) [ok [ev-atom "true"]]
+          (sr.truth-result (sr.equal Left Right Context false))))))
+
 (define sr.eval-call-with-facts
   Files Module Name Args Context Fuel Facts ->
     (sr.eval-call-original Files Module Name Args
@@ -878,6 +905,12 @@
   \\ symbolic operands.
   [found Value] _ "Erlang.erlang" "bsr" [_ _] _ _ -> [ok Value]
   [found Value] _ "Erlang.erlang" "band" [_ _] _ _ -> [ok Value]
+  missing Files "Erlang.erlang" Name [Left Right] Context Fuel ->
+    (let Decision (sr.order-fact-value Name Left Right (sr.scoped-facts Context))
+      (if (= Decision unknown)
+        (sr.eval-call-original Files "Erlang.erlang" Name [Left Right] Context Fuel)
+        [ok [ev-atom (if (= Decision true) "true" "false")]]))
+    where (element? Name ["=<" ">=" ">" "<"])
   [found Value] Files Module Name Args Context Fuel ->
     (if (and (not (sr.runtime-builtin? Module Name (length Args)))
              (sr.has-def? Files Module Name (length Args)))

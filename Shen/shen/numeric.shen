@@ -1651,3 +1651,47 @@
         (sn.div-digit (sn.sub-mag R B) B (+ N 1))))))
 (define sn.builtin
   Name Args Context -> (sn.numeric Name Args Context))
+
+\\ Checked =< facts are the only order edges. A true fact is a forward edge.
+\\ A false fact is only the opposite true edge. Missing and non-boolean
+\\ comparisons are undecided and are not ordered.
+(define sn.le-false-fact?
+  Left Right [[returns "Erlang.erlang" "=<" [Left Right] [ev-atom "false"]] | _] -> true
+  Left Right [_ | More] -> (sn.le-false-fact? Left Right More)
+  _ _ [] -> false)
+
+(define sn.le-decision
+  Left Right Facts ->
+    (let Proved (sn.le-proved? Left Right Facts)
+         Denied (sn.le-false-fact? Left Right Facts)
+      (if (and Proved Denied) unknown
+        (if Proved true
+          (if Denied false unknown)))))
+
+(define sn.flip-decision
+  true -> false
+  false -> true
+  _ -> unknown)
+
+(define sn.le-proved?
+  Left Right Facts -> (sn.le-proved-from? Left Right Facts []))
+
+(define sn.le-proved-from?
+  Left Right Facts Seen ->
+    (if (element? Left Seen) false
+      (sn.le-follow? Left Right Facts Facts [Left | Seen])))
+
+(define sn.le-follow?
+  _ _ [] _ _ -> false
+  Left Right [[returns "Erlang.erlang" "=<" [Left Mid] [ev-atom "true"]] | More] Facts Seen ->
+    (if (sn.le-arrived? Mid Right Facts Seen) true
+      (sn.le-follow? Left Right More Facts Seen))
+  Left Right [[returns "Erlang.erlang" "=<" [Mid Left] [ev-atom "false"]] | More] Facts Seen ->
+    (if (sn.le-arrived? Mid Right Facts Seen) true
+      (sn.le-follow? Left Right More Facts Seen))
+  Left Right [_ | More] Facts Seen ->
+    (sn.le-follow? Left Right More Facts Seen))
+
+(define sn.le-arrived?
+  Right Right _ _ -> true
+  Mid Right Facts Seen -> (sn.le-proved-from? Mid Right Facts Seen))

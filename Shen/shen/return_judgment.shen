@@ -681,6 +681,23 @@
                 [FactLessEqual | Facts] Goal ProofLessEqual)
           (sj.derive-scoped Files Allowed Refinements Context
             [FactGreater | Facts] Goal ProofGreater))))
+  \\ Term order is a total preorder. Both premises are checked returns of
+  \\ =<, so an undecided comparison is not used as an edge.
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "=<" [Left Right] [ev-atom "true"]]
+    [erlang-order-le-trans Middle LeftProof RightProof] ->
+    (and (sj.valid-values-in-scope? [Left Middle Right] Refinements)
+      (and (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "=<" [Left Middle] [ev-atom "true"]] LeftProof)
+           (sj.derive-scoped Files Allowed Refinements Context Facts
+             [returns "Erlang.erlang" "=<" [Middle Right] [ev-atom "true"]] RightProof)))
+  \\ A checked false =< is the strict opposite direction, hence the swap is true.
+  Files Allowed Refinements Context Facts
+    [returns "Erlang.erlang" "=<" [Right Left] [ev-atom "true"]]
+    [erlang-order-swap Left Right Proof] ->
+    (and (sj.valid-values-in-scope? [Left Right] Refinements)
+      (sj.derive-scoped Files Allowed Refinements Context Facts
+        [returns "Erlang.erlang" "=<" [Left Right] [ev-atom "false"]] Proof))
   \\ Erlang's non-exact inequality is total and returns a boolean for every
   \\ pair of values. Both branches are checked; the values must be in scope.
   Files Allowed Refinements Context Facts Goal
@@ -988,6 +1005,12 @@
   Files _ Refinements _ _ Goal
     [quotient-induction [digits Quotient BaseArg | _] [undigits ListArg UndigitsBase | _]] ->
     (= (sj.quotient-round-trip? Files Refinements Goal Quotient BaseArg ListArg UndigitsBase) true)
+  \\ Sort follows split and merge using only checked =< facts.
+  Files _ Refinements _ _
+    [implies [returns RM RN Args [ev-atom "true"]]
+             [returns EM EN Args [ev-atom "true"]]]
+    [follow-split-merge] ->
+    (ssort.prove Files RM RN EM EN Args)
   _ _ _ _ _ _ _ -> false)
 
 

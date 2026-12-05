@@ -1,0 +1,1 @@
+(defun read-from-string-unprocessed (V2600) (let W2601 (shen.str->bytes V2600) (let W2602 (compile (lambda Z2603 (shen.<s-exprs> Z2603)) W2601) W2602)))

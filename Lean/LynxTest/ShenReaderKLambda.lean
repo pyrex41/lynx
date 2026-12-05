@@ -8,7 +8,7 @@ helpers over the checked byte scanner's token stream. Leaf recognizers
 operate on tokens; recursive sequence calls suspend the interpreter. -/
 namespace LynxTest.ShenReaderKLambda
 
-open Lynx.Shen.GeneratedShenSyntax LynxTest.ShenSelfKillReader
+open Lynx.Shen.GeneratedShenSyntax LynxTest.ShenSelfKillReader LynxTest.ShenCodecDecoder
 
 private inductive Tree where
   | atom (text : String)
@@ -54,6 +54,9 @@ private partial def treeExpr : Tree → MetaM Expr
     treeExpr (.list [.atom "if", test, yes, no])
   | .list [.atom "trap-error", body, .list [.atom "lambda", .atom _, _]] =>
     return mkApp (mkConst ``Code.trapSuccess) (← treeExpr body)
+  | .list [.atom "lambda", .atom param, .list [.atom "shen.<s-exprs>", .atom arg]] =>
+    if param == arg then pure (mkApp (mkConst ``Code.atom) (toExpr "shen.<s-exprs>"))
+    else throwError "unexpected reader grammar lambda"
   | .list [.atom "do", first, second] =>
     return mkApp2 (mkConst ``Code.sequence) (← treeExpr first) (← treeExpr second)
   | .list [.atom name] => pure (mkApp (mkConst ``Code.call0) (toExpr name))
@@ -113,10 +116,17 @@ elab "pinnedCompileBody" : term => do
     readDefinition (include_str "../../Shen/tests/fixtures/pinned_reader_compile.kl.txt")
     | throwError "unexpected compile signature"
   treeExpr body
+
+elab "pinnedUnprocessedBody" : term => do
+  let ("read-from-string-unprocessed", ["V2600"], body) ←
+    readDefinition (include_str "../../Shen/tests/fixtures/pinned_reader_unprocessed.kl.txt")
+    | throwError "unexpected unprocessed reader signature"
+  treeExpr body
 end
 
 private def sequenceBody : Code := pinnedSequenceBody
 private def compileBody : Code := pinnedCompileBody
+private def unprocessedBody : Code := pinnedUnprocessedBody
 private def helperBodies : List (String × (List String × Code)) := pinnedReaderHelpers
 
 private inductive Value where
@@ -225,6 +235,7 @@ private inductive Evaluation where
   | request (input : List ReaderToken) (next : Value → Evaluation)
   | byteRequest (input : List UInt8) (next : Value → Evaluation)
   | atomRequest (input : List UInt8) (next : Value → Evaluation)
+  | compileRequest (input : List UInt8) (next : Value → Evaluation)
 
 private def evaluate (call : String → List Value → (Value → Evaluation) → Evaluation) :
     Code → List (String × Value) → (Value → Evaluation) → Evaluation
@@ -523,7 +534,7 @@ private def resume (recur : List ReaderToken → Option (List ReaderToken × Lis
   | _, .done value => value.bind asResult
   | fuel + 1, .request input next => resume recur fuel (next (resultValue (recur input)))
   | 0, .request .. => none
-  | _, .byteRequest .. | _, .atomRequest .. => none
+  | _, .byteRequest .. | _, .atomRequest .. | _, .compileRequest .. => none
 
 private def beginBranch (input : List ReaderToken) :=
   evaluate (invoke 8) sequenceBody [("V2680", .input input)] (fun value => .done (some value))
@@ -541,6 +552,15 @@ private def bytePair (rest : List UInt8) (forms : List SValue) : Value :=
 private def beginCompile (input : List UInt8) : Evaluation :=
   evaluate (invoke 8) compileBody [("V112", .symbol "shen.<s-exprs>"), ("V113", .bytes input)]
     (fun value => .done (some value))
+
+-- The string-to-byte conversion is modeled as a callback at this boundary.
+private def beginUnprocessed (source : String) (bytes : List UInt8) : Evaluation :=
+  evaluate (fun name args yield =>
+    match name, args with
+    | "shen.str->bytes", [.item (.string _)] => yield (.bytes bytes)
+    | "compile", [.symbol "shen.<s-exprs>", .bytes input] => .compileRequest input yield
+    | _, _ => .done none)
+    unprocessedBody [("V2600", .item (.string source))] (fun value => .done (some value))
 
 /-- Evaluate the generated wrapper around one parser call. The callback
 supplies the parser's checked YACC pair, or `fail` for a failed parse. -/
@@ -597,6 +617,14 @@ sequence parser as its grammar argument. -/
 public def RunsByteCompile (input : List UInt8) (forms : List SValue) : Prop :=
   ∃ next rest parsed, beginCompile input = .byteRequest input next ∧
     RunsByteSequence input rest parsed ∧ next (bytePair rest parsed) = .done (some (.output forms))
+
+/-- Successful execution of the generated unprocessed reader, with the
+string conversion specified by its UTF-8 bytes. -/
+public def RunsUnprocessedReader (source : String) (forms : List SValue) : Prop :=
+  ∃ next, beginUnprocessed source source.toUTF8.data.toList =
+      .compileRequest source.toUTF8.data.toList next ∧
+    RunsByteCompile source.toUTF8.data.toList forms ∧
+    next (.output forms) = .done (some (.output forms))
 
 set_option maxRecDepth 4096 in
 private theorem compile_of_empty_remainder {input : List UInt8} {forms : List SValue}
@@ -1011,6 +1039,31 @@ public theorem exact_pinned_byte_compile (fuel : Nat)
     RunsByteCompile parenthesizedRequestBytes.data.toList [wireValue snapshotWire] ∧
       selectInertForm [wireValue snapshotWire] = some (wireValue snapshotWire) :=
   ⟨compile_of_empty_remainder (exact_pinned_byte_sequence fuel enough), rfl⟩
+
+/-- The original reader entry point passes its byte-converted string to the
+checked grammar and returns the singleton without further evaluation. -/
+public theorem exact_pinned_unprocessed_reader (fuel : Nat)
+    (enough : sizeOf [wireValue snapshotWire] < fuel) (source : String)
+    (bytes : source.toUTF8.data.toList = parenthesizedRequestBytes.data.toList) :
+    RunsUnprocessedReader source [wireValue snapshotWire] := by
+  refine ⟨_, rfl, ?_, rfl⟩
+  rw [bytes]
+  exact (exact_pinned_byte_compile fuel enough).1
+
+public theorem exact_pinned_reader_decoder (fuel : Nat)
+    (enough : sizeOf [wireValue snapshotWire] < fuel) (source : String)
+    (bytes : source.toUTF8.data.toList = parenthesizedRequestBytes.data.toList)
+    (external : String → List SValue → Option SValue)
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    RunsUnprocessedReader source [wireValue snapshotWire] ∧
+    ∃ value, selectInertForm [wireValue snapshotWire] = some value ∧
+      LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+        (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot :=
+  ⟨exact_pinned_unprocessed_reader fuel enough source bytes,
+    wireValue snapshotWire, rfl, snapshot_decoder_agrees _ external rfl clause valid convert⟩
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.ShenReaderKLambda
 

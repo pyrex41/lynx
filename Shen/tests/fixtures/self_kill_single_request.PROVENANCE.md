@@ -213,5 +213,14 @@ unprocessed read and verifies that a nonempty remainder raises on both
 pins, including in the eval-free native slice. The Lean wrapper model
 only checks whether a parse returns a value; it does not model the
 exception text or the residue write.
+
+`exact_pinned_unprocessed_reader` interprets the generated
+`read-from-string-unprocessed` definition and its grammar lambda,
+composing the checked `compile` and byte sequence execution. The
+source audit checks this definition byte for byte on both pins.
+`exact_pinned_reader_decoder` additionally supplies the singleton
+selection and structural decoder premise. String-to-byte conversion
+is modeled as UTF-8, and the codec callback contracts and native
+execution correspondence remain assumptions.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

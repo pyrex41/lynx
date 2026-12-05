@@ -31,12 +31,9 @@ class SingleLawSourceAudit(unittest.TestCase):
         sequence, = (line for line in source.splitlines(keepends=True)
                      if line.startswith(b"(defun shen.<s-exprs> "))
         self.assertEqual((FIXTURE.parent / "pinned_reader_sequence.kl.txt").read_bytes(), sequence)
-        self.assertIn(
-            b"(defun read-from-string-unprocessed (V2600) "
-            b"(let W2601 (shen.str->bytes V2600) "
-            b"(let W2602 (compile (lambda Z2603 (shen.<s-exprs> Z2603)) W2601) W2602)))",
-            source.splitlines(),
-        )
+        unprocessed, = (line for line in source.splitlines(keepends=True)
+                        if line.startswith(b"(defun read-from-string-unprocessed "))
+        self.assertEqual((FIXTURE.parent / "pinned_reader_unprocessed.kl.txt").read_bytes(), unprocessed)
         yacc = generated.with_name("yacc.forms").read_bytes()
         self.assertEqual(hashlib.sha256(yacc).hexdigest(),
                          "9c73f4c4f79cbb08ca93d8a95ff6ddf0d6135f0b20de8a333b7712baa8098313")

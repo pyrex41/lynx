@@ -190,9 +190,12 @@ therefore returns false at every parenthesis action, and evaluation takes
 its `cons` branch. The interpreter also executes the generated symbol and
 unsigned-integer recognizers, including digit collection and Horner
 accumulation. `exact_request_leaf_recognized` checks every atom in the
-exact request on its canonical spelling followed by a transport separator,
-and proves the separator is left unread. The dispatcher refinement uses
-these checks before running the token-level sequence. Byte-level execution
-on arbitrary suffixes and native execution remain separate obligations.
+exact request on its canonical spelling followed by a transport separator.
+The theorem quantifies over all bytes after the separator and proves that
+the entire suffix, starting with that separator, is left unread.
+`exact_pinned_request_execution` composes these atom calls over the
+original bytes with the generated token dispatcher and the checked byte
+parser, yielding the empty remainder and singleton wire. Native
+execution remains a separate obligation.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

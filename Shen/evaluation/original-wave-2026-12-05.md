@@ -20,7 +20,12 @@ container at `/tmp/lynx-ledger-refresh.jVTfPV/integrated-{27,29}` and
 The denominator is 109 positive laws and four controls on each pin.
 Direct runtime inspection showed `rand:shuffle/1` and
 `rand:shuffle_s/2` absent on OTP 27.3.4.1 and available on OTP 29.1.2.
-This absence is not yet classified automatically by the ledger.
+The ledger now classifies these two laws and three unavailable Integer
+API laws using `runtime_availability.exs`. The failed translation control
+also has a frontend rejection receipt. The classified ledger files
+are `classified-ledger-{27,29}.json` in the same validation directory.
+The updated counts are 5 API absences and 10 missing translations on
+OTP 27, with 3 verified and 1 pending negative control on each pin.
 The OTP 29 short shuffle false mutation was rejected by both checkers.
 
 Calendar time roundtrips, February bounds for negative years, fractional

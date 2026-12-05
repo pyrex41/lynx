@@ -774,6 +774,11 @@ private theorem scanRequestChunks_eq (chunks : List (List UInt8)) (state : Reque
 private def scanRequestBytes (bytes : ByteArray) : Option (List RequestLexeme) :=
   (bytes.data.toList.foldlM scanRequestByte {}).bind finishRequestScan
 
+/-- Project the byte scanner's token stream for readers that track their
+own remainder. -/
+@[no_expose] def scanRequestTokens (bytes : ByteArray) : Option (List ReaderToken) :=
+  (scanRequestBytes bytes).map (List.map RequestLexeme.token)
+
 set_option maxRecDepth 100000 in
 set_option maxHeartbeats 8000000 in
 set_option cbv.maxSteps 8000000 in
@@ -785,6 +790,10 @@ private theorem exact_request_byte_tokens :
   rw [scanRequestChunks_eq]
   apply beq_iff_eq.mp
   cbv
+
+theorem exact_request_scan_tokens :
+    scanRequestTokens parenthesizedRequestBytes = some (emitReaderTokens requestForm []) :=
+  exact_request_byte_tokens
 
 private theorem parseRequestSequence_map {α : Type} (token : α → ReaderToken)
     (fuel : Nat) (input : List α) :

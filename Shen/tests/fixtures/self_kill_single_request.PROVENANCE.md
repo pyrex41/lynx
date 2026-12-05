@@ -170,5 +170,14 @@ stream and proves that erasing offsets commutes with sequence parsing.
 wire, and `request_driver_decoder_agrees` now uses that byte model through
 `compile`, `sd.read`, and `sd.one`. The native probe also checks a nonempty
 remainder containing a closing parenthesis and trailing space. The source
-audit and probe provide evidence for the pinned implementation; the proof
-does not interpret the generated KLambda or the native executable.
+audit and probe provide evidence for the pinned implementation.
+
+`Lean/LynxTest/ShenReaderKLambda.lean` interprets the generated
+`shen.<s-exprs>` dispatcher from `pinned_reader_sequence.kl.txt`. The source
+audit compares the entire definition byte for byte on both pins. The
+dispatcher proof uses the token-level semantics of its primitive calls;
+`exact_pinned_sequence_refines` starts from the checked byte scanner and
+proves that the interpreted dispatcher and the byte parser both return
+the empty remainder and singleton wire. `exact_pinned_sequence_compile`
+then extracts the singleton. The proof does not interpret the generated
+bodies of the primitive calls or the native executable.

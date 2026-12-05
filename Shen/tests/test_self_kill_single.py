@@ -28,6 +28,9 @@ class SingleLawSourceAudit(unittest.TestCase):
         source = generated.read_bytes()
         self.assertEqual(hashlib.sha256(source).hexdigest(),
                          "97cbf96272418d67f998b7115950ba876597d6827d644cf09b26c30e6c67a47d")
+        sequence, = (line for line in source.splitlines(keepends=True)
+                     if line.startswith(b"(defun shen.<s-exprs> "))
+        self.assertEqual((FIXTURE.parent / "pinned_reader_sequence.kl.txt").read_bytes(), sequence)
         self.assertIn(
             b"(defun read-from-string-unprocessed (V2600) "
             b"(let W2601 (shen.str->bytes V2600) "

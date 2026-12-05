@@ -596,6 +596,104 @@ theorem select_request_forms (bytes : ByteArray) :
   | none => rfl
   | some tokens => exact selectUnprocessed tokens
 
+/-- The parenthesis and atom branches of `shen.<s-exprs>` on tokenized
+transport. The pair has the same order as `shen.comb`: remaining input,
+then parsed forms. A close delimiter ends a sequence without consuming it. -/
+def parseRequestSequence : Nat → List ReaderToken → Option (List ReaderToken × List SValue)
+  | 0, _ => none
+  | fuel + 1, input =>
+    let prepend value rest := do
+      let (residue, values) ← parseRequestSequence fuel rest
+      pure (residue, value :: values)
+    match input with
+    | [] | .closeParen :: _ => some (input, [])
+    | .openParen :: rest => do
+      let (residue, children) ← parseRequestSequence fuel rest
+      let .closeParen :: after := residue | none
+      prepend (.list children) after
+    | .symbol name :: rest => prepend (.symbol name) rest
+    | .decimal value :: rest => prepend (.integer value) rest
+    | .quoted text :: rest => prepend (.string text) rest
+    | _ => none
+
+/-- Size the proof's fuel using the emitted syntax, without evaluating the
+parser on the entire request in the kernel. -/
+private theorem parseEmittedRequestSequence (values : List SValue) (rest : List ReaderToken)
+    (ends : rest = [] ∨ ∃ tail, rest = .closeParen :: tail)
+    (fuel : Nat) (enough : sizeOf values < fuel) :
+    parseRequestSequence fuel (emitReaderChildren (readerForms false values) rest) =
+      some (rest, values) := by
+  cases fuel with
+  | zero => omega
+  | succ fuel =>
+    cases values with
+    | nil =>
+      rcases ends with rfl | ⟨_, rfl⟩ <;> rfl
+    | cons value values =>
+      have tailEnough : sizeOf values < fuel := by
+        simp only [List.cons.sizeOf_spec] at enough
+        omega
+      have tail := parseEmittedRequestSequence values rest ends fuel tailEnough
+      cases value with
+      | symbol | integer | string =>
+        simp only [readerForms, emitReaderChildren, readerForm, emitReaderTokens,
+          parseRequestSequence, tail]
+        rfl
+      | list children =>
+        have childrenEnough : sizeOf children < fuel := by
+          simp only [List.cons.sizeOf_spec, SValue.list.sizeOf_spec] at enough
+          omega
+        have childrenParsed :=
+          parseEmittedRequestSequence children
+            (.closeParen :: emitReaderChildren (readerForms false values) rest)
+            (Or.inr ⟨_, rfl⟩) fuel childrenEnough
+        simp only [readerForms, emitReaderChildren, readerForm, Bool.false_eq_true, ↓reduceIte,
+          emitReaderTokens, parseRequestSequence]
+        change (do
+          let (residue, children) ← parseRequestSequence fuel
+            (emitReaderChildren (readerForms false children)
+              (.closeParen :: emitReaderChildren (readerForms false values) rest))
+          let .closeParen :: after := residue | none
+          let (residue, values) ← parseRequestSequence fuel after
+          pure (residue, SValue.list children :: values)) = _
+        rw [childrenParsed]
+        change (parseRequestSequence fuel (emitReaderChildren (readerForms false values) rest)).bind
+          (fun (residue, values) => some (residue, .list children :: values)) = _
+        rw [tail]
+        rfl
+termination_by fuel
+decreasing_by all_goals simp_wf; omega
+
+/-- The success branch of the pinned YACC `compile`: reject a parse failure
+or leftover input, otherwise return the output component of `shen.comb`. -/
+def finishRequestParse (result : Option (List ReaderToken × List SValue)) : Option (List SValue) :=
+  match result with
+  | some ([], forms) => some forms
+  | _ => none
+
+example : finishRequestParse (some ([.closeParen], [])) = none := rfl
+
+def runRequestParser (fuel : Nat) (bytes : ByteArray) : Option (List SValue) :=
+  finishRequestParse ((transportTokens bytes).bind (parseRequestSequence fuel))
+
+theorem exact_request_parse_result (fuel : Nat) (enough : sizeOf [wireValue snapshotWire] < fuel) :
+    (transportTokens parenthesizedRequestBytes).bind (parseRequestSequence fuel) =
+      some ([], [wireValue snapshotWire]) := by
+  rw [exact_request_tokens, Option.bind_some]
+  exact parseEmittedRequestSequence [wireValue snapshotWire] [] (Or.inl rfl) fuel enough
+
+theorem exact_request_compile_result (fuel : Nat) (enough : sizeOf [wireValue snapshotWire] < fuel) :
+    runRequestParser fuel parenthesizedRequestBytes = some [wireValue snapshotWire] := by
+  rw [runRequestParser, exact_request_parse_result fuel enough]
+  rfl
+
+noncomputable def requestParserFuel : Nat := sizeOf [wireValue snapshotWire] + 1
+
+set_option maxRecDepth 100000 in
+private theorem exact_request_parser :
+    runRequestParser requestParserFuel parenthesizedRequestBytes = some [wireValue snapshotWire] :=
+  exact_request_compile_result requestParserFuel (Nat.lt_succ_self (sizeOf [wireValue snapshotWire]))
+
 meta section
 open Lean Elab Term
 
@@ -634,15 +732,15 @@ def runDriverRead (readFile : String → Option ByteArray)
     selectInertForm forms
   else none
 
+set_option maxRecDepth 100000 in
 theorem exact_request_driver_read
-    (readFile : String → Option ByteArray) (readForms : ByteArray → Option (List SValue))
-    (path : String)
-    (file : readFile path = some parenthesizedRequestBytes)
-    (reader : readForms parenthesizedRequestBytes = readRequestForms parenthesizedRequestBytes) :
-    runDriverRead readFile readForms path = some (wireValue snapshotWire) := by
+    (readFile : String → Option ByteArray) (path : String)
+    (file : readFile path = some parenthesizedRequestBytes) :
+    runDriverRead readFile (runRequestParser requestParserFuel) path =
+      some (wireValue snapshotWire) := by
   rw [runDriverRead, driver_read_source_exact, ite_eq_left rfl, file]
-  change (readForms parenthesizedRequestBytes).bind selectInertForm = _
-  rw [reader, exact_unprocessed_request]
+  change (runRequestParser requestParserFuel parenthesizedRequestBytes).bind selectInertForm = _
+  rw [exact_request_parser]
   rfl
 
 example : readPinnedTokens [.openParen, .closeBracket] = none := rfl
@@ -747,22 +845,21 @@ theorem byte_reader_decoder_agrees (wireArgument : Wire ByteArray → SValue)
   · exact Option.some.inj (result.symm.trans (request_bytes_read exact_request_tokens))
   · exact Option.some.inj (result.symm.trans (snapshot_bytes_read exact_snapshot_tokens))
 
-/-- Derive the decoder's reader premise through the source-linked driver.
-The native reader obligation is on the raw list of forms, before the
-driver checks that it contains exactly one element. -/
+/-- Derive the decoder's reader premise by executing the restricted parser
+and the source-linked driver. Native execution correspondence is separate. -/
 theorem request_driver_decoder_agrees
-    (readFile : String → Option ByteArray) (readForms : ByteArray → Option (List SValue))
+    (readFile : String → Option ByteArray)
     (path : String) (external : String → List SValue → Option SValue)
     (file : readFile path = some parenthesizedRequestBytes)
-    (reader : readForms parenthesizedRequestBytes = readRequestForms parenthesizedRequestBytes)
     (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
     (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
     (convert : ∀ bytes,
       external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
-    ∃ value, runDriverRead readFile readForms path = some value ∧
+    ∃ value, runDriverRead readFile (runRequestParser requestParserFuel) path =
+      some value ∧
       LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
         (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot :=
-  ⟨wireValue snapshotWire, exact_request_driver_read readFile readForms path file reader,
+  ⟨wireValue snapshotWire, exact_request_driver_read readFile path file,
     snapshot_decoder_agrees _ external rfl clause valid convert⟩
 
 /-- The compiled snapshot obtains the decoder's wire from the lowered body

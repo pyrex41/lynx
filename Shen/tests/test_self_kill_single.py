@@ -39,6 +39,13 @@ class SingleLawSourceAudit(unittest.TestCase):
                          "9c73f4c4f79cbb08ca93d8a95ff6ddf0d6135f0b20de8a333b7712baa8098313")
         self.assertIn(b"(defun shen.partial-parse-failure? (V127) (cons? (shen.in-> V127)))",
                       yacc.splitlines())
+        self.assertIn(
+            b"(defun compile (V112 V113) (let W114 (V112 V113) "
+            b'(if (shen.parse-failure? W114) (simple-error "parse failure\\x0a") '
+            b"(if (shen.partial-parse-failure? W114) (do (set shen.*residue* (shen.in-> W114)) "
+            b"(shen.raise-syntax-error (value shen.*residue*))) (shen.<-out W114)))))",
+            yacc.splitlines(),
+        )
         actions = (FIXTURE.parent / "pinned_reader_list_actions.txt").read_bytes().splitlines()
         for name, selected in ((b"shen.<s-exprs>", actions[:2]),
                                (b"shen.cons-form", actions[2:4]),
@@ -136,13 +143,16 @@ class SingleLawCandidateTests(unittest.TestCase):
         changed.write_text(transport.runner.json_data(control))
         literal.write_text(brackets)
         lowered.write_text(lower_lists(transport.wire(self.request)))
+        request_text = f"(read-file-as-string {json.dumps(str(request))})"
+        raw_parse = f"(shen.<s-exprs> (shen.str->bytes {request_text}))"
         expression = (
             "(let Snapshot (scx.single-snapshot 0) "
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
-            f"(and (= (read-from-string-unprocessed (read-file-as-string {json.dumps(str(request))})) [Snapshot]) "
+            f"(and (= {raw_parse} [[] [Snapshot]]) "
+            f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))"
         )
         return expression, lowered.read_text()
 

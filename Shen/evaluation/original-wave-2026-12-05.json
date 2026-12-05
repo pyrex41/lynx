@@ -1,0 +1,10 @@
+{
+  "Elixir.CalendarISOProofsTest.laws.twelve_months_in_year/1": "calendar_iso_months.sexp",
+  "Elixir.CalendarISOProofsTest.laws.quarter_contains_month/3": "calendar_iso_quarter.sexp",
+  "Elixir.FloatProofsTest.laws.finite_extrema_bound_every_float/1": "float_finite_bounds.sexp",
+  "Elixir.StringProofsTest.laws.next_codepoint_recovers_prefix/2": "string_next_codepoint.sexp",
+  "Elixir.RandProofsTest.laws.shuffle_short_consumes_nothing/3": "shuffle_short_probe.shen",
+  "Elixir.QueueProofsTest.laws.reverse_involution/1": "queue_structural.sexp",
+  "Elixir.QueueProofsTest.laws.reverse_exchanges_ends/2": "queue_structural.sexp",
+  "Elixir.QueueProofsTest.laws.front_insert_peek/2": "queue_structural.sexp"
+}

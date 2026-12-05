@@ -126,6 +126,8 @@ PY
 
 capture_failures=0
 source_number=0
+translation_run_log=
+translation_run_status=
 while IFS= read -r source; do
   source_number=$((source_number + 1))
   log_name=$(printf '%03d-%s' "$source_number" "${source//\//_}")
@@ -150,6 +152,10 @@ while IFS= read -r source; do
   fi
   status=$?
   set -e
+  if [[ "$source" == examples/errors/failed_translation.exs ]]; then
+    translation_run_log=$log
+    translation_run_status=$status
+  fi
   if ((status != 0)); then
     capture_failures=$((capture_failures + 1))
     printf '  exited %d after capture attempt; log: %s\n' "$status" "$log"
@@ -187,9 +193,69 @@ if unexpected:
 missing = expected - set(found)
 if not found:
     raise SystemExit("reference capture produced no translated laws")
-print(f"Captured {len(found)} of {len(expected)} positive laws; {len(missing)} have no reference translation.")
+print(f"Captured {len(found)} of {len(expected)} laws requiring translation; {len(missing)} have no reference translation.")
 for module, name, arity in sorted(missing):
     print(f"  missing capture: {module}.{name}/{arity}")
+PY
+
+translation_control_root=$evidence_root/translation-control
+mkdir -p "$translation_control_root"
+if [[ -z "$translation_run_log" || "$translation_run_status" != 2 ]]; then
+  printf 'Error: the pinned failed-translation example did not exit 2; see %s/capture-logs\n' \
+    "$evidence_root" >&2
+  exit 1
+fi
+cp "$translation_run_log" "$translation_control_root/translation.log"
+python3 - "$repo_root" "$inventory" "$translation_control_root" "$capture_root" "$otp" <<'PY'
+import hashlib
+import importlib
+import json
+import sys
+from pathlib import Path
+
+repo_root, inventory_path, control_root, capture_root, otp = sys.argv[1:]
+repo_root = Path(repo_root)
+inventory = json.loads(Path(inventory_path).read_text())
+law = next(law for law in inventory["laws"] if law["expected"] == "translation_rejected")
+pin = next(pin for pin in inventory["pins"] if pin["otp"].split(".")[0] == otp)
+log = Path(control_root) / "translation.log"
+text = log.read_text()
+if hashlib.sha256((repo_root / law["file"]).read_bytes()).hexdigest() != law["source_sha256"]:
+    raise SystemExit("failed-translation example in repo does not match the pinned inventory")
+required = [
+    "** (CompileError) examples/errors/failed_translation.exs:12: unsupported Core expression:",
+    "primop 'nif_start'",
+    "Lynx.Translation.translate/3",
+    "Result: 0/1 passed\nFailed: 1 laws",
+]
+if any(part not in text for part in required):
+    raise SystemExit("failed-translation output did not match the expected rejection")
+for path in Path(capture_root).rglob("*.json"):
+    capture = json.loads(path.read_text())
+    for file in capture.get("files", []):
+        if any(node.get("kind") == "theorem" and node["name"] == law["name"]
+               for node in file.get("contents", [])
+               if file["module"] == law["module"] + ".laws"):
+            raise SystemExit("failed-translation law unexpectedly produced a capture")
+
+sys.path.insert(0, str(repo_root / "Shen" / "scripts"))
+sys.path.insert(0, str(repo_root / "Shen" / "evaluation"))
+checker = importlib.import_module("check_original_laws")
+receipt = {
+    "pin": pin,
+    "source_sha256": law["source_sha256"],
+    "frontend_sha256": {
+        name: checker.sha(checker.REPO / name)
+        for name in [*checker.FRONTEND, "lib/lynx/case.ex"]
+    },
+    "exit": 2,
+    "capture_count": 0,
+    "log_sha256": hashlib.sha256(log.read_bytes()).hexdigest(),
+}
+(Path(control_root) / "translation-rejection.json").write_text(
+    json.dumps(receipt, indent=2) + "\n"
+)
+print("Validated and recorded the failed-translation negative control.")
 PY
 
 availability=$evidence_root/runtime-availability.txt
@@ -223,7 +289,8 @@ python3 "$repo_root/Shen/evaluation/check_original_laws.py" \
   --reference "$capture_root" \
   --host "$replay_root/host" \
   --native "$replay_root/native" \
-  --availability "$availability" >"$ledger"
+  --availability "$availability" \
+  --translation-control "$translation_control_root" >"$ledger"
 ledger_status=$?
 set -e
 if ((ledger_status > 1)); then

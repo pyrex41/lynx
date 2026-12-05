@@ -21,3 +21,4 @@
 (defun shen.<whitespaces> (Bytes) (if (and (cons? Bytes) (shen.whitespace? (hd Bytes))) (shen.comb (shen-jit.skip-whitespace (tl Bytes)) shen.skip) (shen.parse-failure)))
 (defun shen.<atom> (Bytes) (let Str (shen.<str> Bytes) (if (shen.parse-failure? Str) (let Number (if (shen-jit.number-start? Bytes) (shen.<number> Bytes) (shen.parse-failure)) (if (shen.parse-failure? Number) (let Sym (shen.<sym> Bytes) (if (shen.parse-failure? Sym) Sym (let S (shen.<-out Sym) (shen.comb (shen.in-> Sym) (if (= S "<>") (cons vector (cons 0 ())) (intern S)))))) Number)) Str)))
 (defun shen-jit.number-start? (Bytes) (and (cons? Bytes) (let B (hd Bytes) (or (shen.digit? B) (or (= B 45) (or (= B 43) (= B 46)))))))
+(defun shen.add-sexpr (V2769 V2770) (cond ((and (cons? V2769) (and (= $ (hd V2769)) (and (cons? (tl V2769)) (= () (tl (tl V2769)))))) (append (explode (hd (tl V2769))) V2770)) (true (cons V2769 V2770))))

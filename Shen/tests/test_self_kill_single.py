@@ -64,10 +64,13 @@ class SingleLawSourceAudit(unittest.TestCase):
             if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in helper_names
         ]
         self.assertEqual(len(helpers), len(helper_names))
-        helpers.extend(line for line in overrides.splitlines(keepends=True)
-                       if line.startswith((b"(defun shen.<whitespaces> ", b"(defun shen.<atom> ",
-                                           b"(defun shen-jit.number-start? ")))
-        self.assertEqual(len(helpers), len(helper_names) + 3)
+        for forms, names in (
+            (overrides, (b"shen.<whitespaces>", b"shen.<atom>", b"shen-jit.number-start?")),
+            (source, (b"shen.add-sexpr",)),
+        ):
+            helpers.extend(line for line in forms.splitlines(keepends=True)
+                           if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in names)
+        self.assertEqual(len(helpers), len(helper_names) + 4)
         self.assertEqual((FIXTURE.parent / "pinned_reader_helpers.kl.txt").read_bytes(),
                          b"".join(helpers))
         self.assertEqual(hashlib.sha256(overrides).hexdigest(),

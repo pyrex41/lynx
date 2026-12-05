@@ -182,7 +182,10 @@ the empty remainder and singleton wire. `exact_pinned_sequence_compile`
 then extracts the singleton. The same evaluator loads the pinned helper
 bodies for delimiter checks, recursive sequence wrappers, YACC pair
 construction and projections, failure and empty parses, comment and
-whitespace dispatch, and atom dispatch. The source audit checks all 23
-helper bodies byte for byte on both pins. The tokenized leaf recognizers,
-the ordinary `shen.add-sexpr` action, and native execution remain outside
-the generated-body correspondence.
+whitespace dispatch, atom dispatch, and `shen.add-sexpr`. The source
+audit checks all 24 helper bodies byte for byte on both pins. Lean checks
+that the exact token stream contains no `$` symbol and carries that fact
+through each recursive parse. The generated `shen.add-sexpr` guard
+therefore returns false at every parenthesis action, and evaluation takes
+its `cons` branch. The tokenized leaf recognizers and native execution
+remain outside the generated-body correspondence.

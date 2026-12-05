@@ -37,6 +37,8 @@ private partial def treeExpr : Tree → MetaM Expr
     treeExpr (.list [.atom "if", left, right, .atom "false"])
   | .list [.atom "or", left, right] =>
     treeExpr (.list [.atom "if", left, .atom "true", right])
+  | .list [.atom "cond", .list [test, yes], .list [.atom "true", no]] =>
+    treeExpr (.list [.atom "if", test, yes, no])
   | .list [.atom name] => pure (mkApp (mkConst ``Code.call0) (toExpr name))
   | .list [.atom name, arg] =>
     return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
@@ -125,12 +127,15 @@ private def primitive : String → List Value → Option Value
   | "=", [_, .failed] => some (boolean false)
   | "=", [.symbol left, .symbol right] => some (boolean (left == right))
   | "cons?", [.input tokens] => some (boolean !tokens.isEmpty)
+  | "cons?", [.output forms] => some (boolean !forms.isEmpty)
   | "hd", [.input (token :: _)] => some (tokenHead token)
+  | "hd", [.output (head :: _)] => some (.item head)
   | "hd", [.pair rest _] | "hd", [.atomPair rest _] => some (.input rest)
   | "hd", [.product (head :: _)] => some head
   | "tail", [.input (_ :: tail)] => some (.input tail)
   | "tl", [.pair _ forms] => some (.product [.output forms])
   | "tl", [.atomPair _ atom] => some (.product [.item atom])
+  | "tl", [.output (_ :: tail)] => some (.output tail)
   | "cons", [.input rest, .product [.output forms]] => some (.pair rest forms)
   | "cons", [.input rest, .product [.item atom]] => some (.atomPair rest atom)
   | "cons", [.input rest, .product [.product []]] => some (.pair rest [])
@@ -138,8 +143,6 @@ private def primitive : String → List Value → Option Value
   | "cons", [.item atom, .output forms] => some (.output (atom :: forms))
   | "cons", [.output children, .output forms] => some (.output (.list children :: forms))
   | "cons", [value, .product []] => some (.product [value])
-  -- The transport has no splice forms, so only the ordinary list action applies.
-  | "shen.add-sexpr", [.output children, .output forms] => some (.output (.list children :: forms))
   | "shen.<sym>", [.input (.symbol name :: tail)] => some (.atomPair tail (.symbol name))
   | "shen.<number>", [.input (.decimal n :: tail)] => some (.atomPair tail (.integer n))
   | "shen.<str>", [.input (.quoted text :: tail)] => some (.atomPair tail (.string text))
@@ -147,6 +150,9 @@ private def primitive : String → List Value → Option Value
   | "shen.digit?", [.symbol name] => some (boolean (name == "digit-start"))
   -- Only ordinary transport names are modeled; the special vector spelling is absent.
   | "=", [.item (.symbol _), .symbol "\"<>\""] => some (boolean false)
+  | "=", [.symbol "$", .item (.symbol name)] => some (boolean ("$" == name))
+  | "=", [.symbol "$", .item _] => some (boolean false)
+  | "=", [.product [], .output forms] => some (boolean forms.isEmpty)
   | "intern", [.item (.symbol name)] => some (.item (.symbol name))
   | "shen.<singleline>", [.input _] | "shen.<multiline>", [.input _] => some .failed
   | "shen.whitespace?", [.symbol _] => some (boolean false)
@@ -245,51 +251,123 @@ private theorem branch_quoted {recur : List ReaderToken → Option (List ReaderT
   simp only [resume, next]
   rfl
 
+private def spliceGuard (children forms : List SValue) (yield : Value → Evaluation) : Evaluation :=
+  match helperBodies.lookup "shen.add-sexpr" with
+  | some (params, .branch test _ _) =>
+    evaluate (invoke 7) test (params.zip [.output children, .output forms]) yield
+  | _ => .done none
+
+-- The source guard still recognizes the special two-element splice spelling.
+example : spliceGuard [.symbol "$", .string "a"] [] (fun value => .done (some value)) =
+    .done (some (.symbol "true")) := rfl
+
+private theorem spliceGuard_false (children forms : List SValue) (yield : Value → Evaluation)
+    (ordinary : children.head? ≠ some (.symbol "$")) :
+    spliceGuard children forms yield = yield (.symbol "false") := by
+  cases children with
+  | nil => rfl
+  | cons head tail =>
+    cases head with
+    | integer | string | list => rfl
+    | symbol name =>
+      have notDollar : ("$" == name) = false := by
+        apply Bool.eq_false_iff.mpr
+        intro equal
+        have same := beq_iff_eq.mp equal
+        subst name
+        exact ordinary rfl
+      cases tail with
+      | nil =>
+        change (match boolean ("$" == name) with
+          | .symbol "true" | .symbol "false" => yield (.symbol "false")
+          | _ => Evaluation.done none) = _
+        rw [notDollar]
+        rfl
+      | cons term tail =>
+        change (match boolean ("$" == name) with
+          | .symbol "true" => yield (boolean tail.isEmpty)
+          | .symbol "false" => yield (.symbol "false")
+          | _ => Evaluation.done none) = _
+        rw [notDollar]
+        rfl
+
+private def finishAddSexpr (children forms : List SValue) (yield : Value → Evaluation) :
+    Value → Evaluation :=
+  match helperBodies.lookup "shen.add-sexpr" with
+  | some (params, .branch _ yes no) =>
+    let env := params.zip [.output children, .output forms]
+    fun
+    | .symbol "true" => evaluate (invoke 7) yes env yield
+    | .symbol "false" => evaluate (invoke 7) no env yield
+    | _ => .done none
+  | _ => fun _ => .done none
+
+private theorem addSexpr_ordinary (children forms : List SValue) (yield : Value → Evaluation)
+    (ordinary : children.head? ≠ some (.symbol "$")) :
+    invoke 8 "shen.add-sexpr" [.output children, .output forms] yield =
+      yield (.output (.list children :: forms)) := by
+  change spliceGuard children forms (finishAddSexpr children forms yield) = _
+  rw [spliceGuard_false children forms _ ordinary]
+  rfl
+
 private theorem branch_paren {recur : List ReaderToken → Option (List ReaderToken × List SValue)}
     {tail after rest : List ReaderToken} {children forms : List SValue}
     (inside : recur tail = some (.closeParen :: after, children))
-    (next : recur after = some (rest, forms)) :
+    (next : recur after = some (rest, forms))
+    (ordinary : children.head? ≠ some (.symbol "$")) :
     runBranch recur (.openParen :: tail) = some (rest, .list children :: forms) := by
   change resume recur 2 (.request tail _) = _
   simp only [resume, inside]
   change resume recur 1 (.request after _) = _
   simp only [resume, next]
+  change resume recur 0 (invoke 8 "shen.add-sexpr" [.output children, .output forms] _) = _
+  rw [addSexpr_ordinary children forms _ ordinary]
   rfl
 
 end
 
 private theorem sequence_refines (fuel : Nat) (input rest : List ReaderToken)
-    (forms : List SValue) (parsed : parseRequestSequence fuel input = some (rest, forms)) :
-    runSequence fuel input = some (rest, forms) := by
+    (forms : List SValue) (parsed : parseRequestSequence fuel input = some (rest, forms))
+    (ordinary : ReaderToken.symbol "$" ∉ input) :
+    runSequence fuel input = some (rest, forms) ∧ ReaderToken.symbol "$" ∉ rest ∧
+      SValue.symbol "$" ∉ forms := by
   induction fuel generalizing input rest forms with
   | zero => cases parsed
   | succ fuel ih =>
     cases input with
     | nil =>
       cases parsed
-      exact branch_nil _
+      exact ⟨branch_nil _, by simp, by simp⟩
     | cons head tail =>
-      have atomStep (value : SValue)
+      have tailOrdinary : ReaderToken.symbol "$" ∉ tail :=
+        fun member => ordinary (List.mem_cons_of_mem _ member)
+      have atomStep (value : SValue) (notDollar : SValue.symbol "$" ≠ value)
           (branch : ∀ {r : List ReaderToken} {vs : List SValue},
             runSequence fuel tail = some (r, vs) →
             runBranch (runSequence fuel) (head :: tail) = some (r, value :: vs))
           (result : (parseRequestSequence fuel tail).bind
             (fun pair => some (pair.1, value :: pair.2)) = some (rest, forms)) :
-          runSequence (fuel + 1) (head :: tail) = some (rest, forms) := by
+          runSequence (fuel + 1) (head :: tail) = some (rest, forms) ∧
+            ReaderToken.symbol "$" ∉ rest ∧ SValue.symbol "$" ∉ forms := by
         cases h : parseRequestSequence fuel tail with
         | none => simp [h] at result
         | some pair =>
           obtain ⟨r, vs⟩ := pair
           rw [h, Option.bind_some] at result
-          rw [← result]
-          exact branch (ih tail r vs h)
+          cases result
+          obtain ⟨run, safeRest, safeForms⟩ := ih tail r vs h tailOrdinary
+          exact ⟨branch run, safeRest, by simpa [notDollar] using safeForms⟩
       cases head with
-      | symbol name => exact atomStep (.symbol name) (branch_symbol name) parsed
-      | decimal n => exact atomStep (.integer n) (branch_decimal n) parsed
-      | quoted text => exact atomStep (.string text) (branch_quoted text) parsed
+      | symbol name =>
+        apply atomStep (.symbol name) _ (branch_symbol name) parsed
+        intro same
+        cases same
+        exact ordinary List.mem_cons_self
+      | decimal n => exact atomStep (.integer n) (by simp) (branch_decimal n) parsed
+      | quoted text => exact atomStep (.string text) (by simp) (branch_quoted text) parsed
       | closeParen =>
         cases parsed
-        exact branch_close _ _
+        exact ⟨branch_close _ _, ordinary, by simp⟩
       | openBracket | closeBracket => cases parsed
       | openParen =>
         simp only [parseRequestSequenceWith, id] at parsed
@@ -312,9 +390,28 @@ private theorem sequence_refines (fuel : Nat) (input rest : List ReaderToken)
               | some next =>
                 obtain ⟨r, vs⟩ := next
                 simp only [beq_self_eq_true, ↓reduceIte, hnext, Option.bind_some] at parsed
-                rw [← parsed]
-                exact branch_paren (ih tail _ _ h) (ih after r vs hnext)
+                obtain ⟨inside, safeAfter, safeChildren⟩ := ih tail _ _ h tailOrdinary
+                obtain ⟨next, safeRest, safeForms⟩ := ih after r vs hnext
+                  (fun member => safeAfter (List.mem_cons_of_mem _ member))
+                have guard : children.head? ≠ some (.symbol "$") := by
+                  cases children with
+                  | nil => simp
+                  | cons head tail =>
+                    intro same
+                    cases same
+                    exact safeChildren List.mem_cons_self
+                cases parsed
+                exact ⟨branch_paren inside next guard, safeRest, by simpa using safeForms⟩
             · simp [hc] at parsed
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+set_option cbv.maxSteps 8000000 in
+/-- The exact wire never supplies the splice marker to a parenthesis action. -/
+private theorem exact_request_no_splices :
+    ReaderToken.symbol "$" ∉ emitReaderTokens requestForm [] := by
+  have check : (emitReaderTokens requestForm []).contains (.symbol "$") = false := by cbv
+  simpa using check
 
 /-- Evaluate the pinned sequence dispatch after byte recognition. On the
 exact request its returned remainder is empty, so no offset reconstruction
@@ -328,7 +425,7 @@ public theorem exact_pinned_sequence_refines (fuel : Nat)
   have parsed := exact_request_parse_result fuel enough
   rw [exact_request_tokens, Option.bind_some] at parsed
   rw [exact_request_scan_tokens, Option.bind_some]
-  exact sequence_refines fuel _ _ _ parsed
+  exact (sequence_refines fuel _ _ _ parsed exact_request_no_splices).1
 
 /-- The generated dispatcher supplies the singleton expected by `sd.one`
 after the modeled YACC `compile` checks the remainder. -/

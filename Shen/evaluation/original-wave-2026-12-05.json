@@ -6,5 +6,7 @@
   "Elixir.RandProofsTest.laws.shuffle_short_consumes_nothing/3": "shuffle_short_probe.shen",
   "Elixir.QueueProofsTest.laws.reverse_involution/1": "queue_structural.sexp",
   "Elixir.QueueProofsTest.laws.reverse_exchanges_ends/2": "queue_structural.sexp",
-  "Elixir.QueueProofsTest.laws.front_insert_peek/2": "queue_structural.sexp"
+  "Elixir.QueueProofsTest.laws.front_insert_peek/2": "queue_structural.sexp",
+  "Elixir.CalendarProofsTest.laws.seconds_to_time_roundtrips/3": "otp_calendar_time_roundtrip.sexp",
+  "Elixir.SVBench.AckermannTest.laws.ackermann03/1": "svbench_ackermann03.sexp"
 }

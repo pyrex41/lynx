@@ -1,6 +1,6 @@
 # Original-law replay checkpoint
 
-The eight certificate mappings in `original-wave-2026-12-05.json` refer
+The certificate mappings in `original-wave-2026-12-05.json` refer
 to files under `Shen/proofs`. They passed exact reference replay on both
 host and native checkers, except shuffle which is available only on OTP 29.
 The reference is `c17d7f8dffcd1dba5baf62c1262352f0383d1796`.
@@ -28,5 +28,19 @@ The updated counts are 5 API absences and 10 missing translations on
 OTP 27, with 3 verified and 1 pending negative control on each pin.
 The OTP 29 short shuffle false mutation was rejected by both checkers.
 
-Calendar time roundtrips, February bounds for negative years, fractional
+The subsequent integrated replay at `/tmp/lynx-ack-integrated.bPGm9c`
+verified the original calendar `seconds_to_time_roundtrips/3` and
+`ackermann03/1` on both host and native checkers on both pins.
+The complete `ledger-{27,29}.json` reports contain:
+
+| Status | OTP 27 | OTP 29 |
+|---|---:|---:|
+| Verified positive laws | 34 | 38 |
+| API unavailable | 5 | 0 |
+| Host original verdict missing | 60 | 67 |
+| Reference translation missing | 10 | 4 |
+| Verified negative controls | 3 | 3 |
+| Pending negative controls | 1 | 1 |
+
+Calendar daystime roundtrips, February bounds for negative years, fractional
 time bounds, decimal rounding and Ackermann04 remain unverified.

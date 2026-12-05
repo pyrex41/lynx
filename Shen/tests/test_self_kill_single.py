@@ -43,6 +43,13 @@ class SingleLawSourceAudit(unittest.TestCase):
                          if line.startswith(b"(defun compile "))
         self.assertEqual((FIXTURE.parent / "pinned_reader_compile.kl.txt").read_bytes(), compile_body)
         overrides = generated.with_name("shen-jit.forms").read_bytes()
+        conversion = [
+            line for line in overrides.splitlines(keepends=True)
+            if line.startswith((b"(defun shen.str->bytes ", b"(defun shen-jit.buffer->list "))
+        ]
+        self.assertEqual(len(conversion), 2)
+        self.assertEqual((FIXTURE.parent / "pinned_reader_conversion.kl.txt").read_bytes(),
+                         b"".join(conversion))
         # Check the exact bodies imported by the Lean evaluator, across the
         # reader, YACC support, and the Shen/JIT overrides.
         helper_names = {
@@ -207,6 +214,11 @@ class SingleLawCandidateTests(unittest.TestCase):
         integer_leaf = '(shen.<atom> (shen.str->bytes "127) jb"))'
         expression = (
             "(let Snapshot (scx.single-snapshot 0) "
+            f"(and (= (shen.str->bytes {request_text}) "
+            f"(let Stream (open {json.dumps(str(request))} in) "
+            "(let Bytes (sd.slurp Stream []) (do (close Stream) Bytes)))) "
+            '(and (= (shen.str->bytes "") []) '
+            '(and (= (shen.str->bytes "é") [195 169]) '
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
             f"(and (= {raw_parse} [[] [Snapshot]]) "
@@ -216,7 +228,7 @@ class SingleLawCandidateTests(unittest.TestCase):
             f"(and (= {integer_leaf} [[41 32 106 98] 127]) "
             f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))))))))))"
         )
         return expression, lowered.read_text()
 

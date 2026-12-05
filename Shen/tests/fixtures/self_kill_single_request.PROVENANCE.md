@@ -219,8 +219,13 @@ exception text or the residue write.
 composing the checked `compile` and byte sequence execution. The
 source audit checks this definition byte for byte on both pins.
 `exact_pinned_reader_decoder` additionally supplies the singleton
-selection and structural decoder premise. String-to-byte conversion
-is modeled as UTF-8, and the codec callback contracts and native
-execution correspondence remain assumptions.
+selection and structural decoder premise. The generated
+`shen.str->bytes` and `shen-jit.buffer->list` bodies are now interpreted:
+the buffer traversal proof covers all lengths, including zero, and
+establishes that descending byte reads and prepending reconstruct the
+UTF-8 buffer in order. The reader execution consumes that conversion
+result. Native string-buffer allocation and indexed access are modeled
+primitives; the codec callback contracts and native execution
+correspondence remain assumptions.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

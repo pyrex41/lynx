@@ -24,6 +24,7 @@ private inductive Code where
   | call0 (name : String)
   | call1 (name : String) (arg : Code)
   | call2 (name : String) (left right : Code)
+  | call3 (name : String) (first second third : Code)
   | apply1 (fn arg : Code)
   | sequence (first second : Code)
   -- Only the successful small-integer arithmetic path is modeled.
@@ -67,6 +68,8 @@ private partial def treeExpr : Tree → MetaM Expr
       return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
   | .list [.atom name, left, right] =>
     return mkApp3 (mkConst ``Code.call2) (toExpr name) (← treeExpr left) (← treeExpr right)
+  | .list [.atom name, first, second, third] =>
+    return mkApp4 (mkConst ``Code.call3) (toExpr name) (← treeExpr first) (← treeExpr second) (← treeExpr third)
   | _ => throwError "unsupported expression in the pinned sequence dispatcher"
 
 private def readTree (fuel : Nat) (stack : List (List Tree)) :
@@ -122,17 +125,27 @@ elab "pinnedUnprocessedBody" : term => do
     readDefinition (include_str "../../Shen/tests/fixtures/pinned_reader_unprocessed.kl.txt")
     | throwError "unexpected unprocessed reader signature"
   treeExpr body
+
+elab "pinnedConversionBody" name:str : term => do
+  let source := include_str "../../Shen/tests/fixtures/pinned_reader_conversion.kl.txt"
+  let defs ← ((source.splitOn "\n").filter (! ·.isEmpty)).mapM readDefinition
+  let some (_, _, body) := defs.find? (fun (fn, _, _) => fn == name.getString)
+    | throwError "missing conversion definition"
+  treeExpr body
 end
 
 private def sequenceBody : Code := pinnedSequenceBody
 private def compileBody : Code := pinnedCompileBody
 private def unprocessedBody : Code := pinnedUnprocessedBody
+private def stringBytesBody : Code := pinnedConversionBody "shen.str->bytes"
+private def bufferListBody : Code := pinnedConversionBody "shen-jit.buffer->list"
 private def helperBodies : List (String × (List String × Code)) := pinnedReaderHelpers
 
 private inductive Value where
   | symbol (name : String)
   | input (tokens : List ReaderToken)
   | bytes (data : List UInt8)
+  | buffer (data : List UInt8)
   | item (value : SValue)
   | output (forms : List SValue)
   | pair (rest : List ReaderToken) (forms : List SValue)
@@ -208,6 +221,12 @@ private def primitive : String → List Value → Option Value
   | ">=", [.item (.integer a), .item (.integer b)] => some (boolean (a >= b))
   | ">=", [.symbol "atom-start", .item (.integer _)] => some (boolean false)
   | "<=", [.item (.integer a), .item (.integer b)] => some (boolean (a <= b))
+  | "<", [.item (.integer a), .item (.integer b)] => some (boolean (a < b))
+  | "string?", [.item (.string _)] => some (boolean true)
+  | "shen-jit.string->bytes", [.item (.string text)] => some (.buffer text.toUTF8.data.toList)
+  | "shen-jit.bytes-length", [.buffer bytes] => some (.item (.integer bytes.length))
+  | "shen-jit.u8", [.buffer bytes, .item (.integer i)] =>
+    if i < 0 then none else bytes[i.toNat]?.map fun byte => .item (.integer byte.toNat)
   | "shen.<sym>", [.input (.symbol name :: tail)] => some (.atomPair tail (.symbol name))
   | "shen.<number>", [.input (.decimal n :: tail)] => some (.atomPair tail (.integer n))
   | "shen.<str>", [.input (.quoted text :: tail)] => some (.atomPair tail (.string text))
@@ -236,6 +255,9 @@ private inductive Evaluation where
   | byteRequest (input : List UInt8) (next : Value → Evaluation)
   | atomRequest (input : List UInt8) (next : Value → Evaluation)
   | compileRequest (input : List UInt8) (next : Value → Evaluation)
+  | bufferRequest (buffer : List UInt8) (index : Int) (acc : List UInt8) (next : Value → Evaluation)
+  | bufferRead (buffer : List UInt8) (index : Int) (next : Value → Evaluation)
+  | stringBytesRequest (source : String) (next : Value → Evaluation)
 
 private def evaluate (call : String → List Value → (Value → Evaluation) → Evaluation) :
     Code → List (String × Value) → (Value → Evaluation) → Evaluation
@@ -258,6 +280,10 @@ private def evaluate (call : String → List Value → (Value → Evaluation) �
     | .call2 name arg arg₂ =>
       evaluate call arg env fun value =>
         evaluate call arg₂ env fun value₂ => call name [value, value₂] yield
+    | .call3 name first second third =>
+      evaluate call first env fun a =>
+        evaluate call second env fun b =>
+          evaluate call third env fun c => call name [a, b, c] yield
     | .apply1 fn arg =>
       evaluate call fn env fun
         | .symbol name => evaluate call arg env fun value => call name [value] yield
@@ -535,6 +561,8 @@ private def resume (recur : List ReaderToken → Option (List ReaderToken × Lis
   | fuel + 1, .request input next => resume recur fuel (next (resultValue (recur input)))
   | 0, .request .. => none
   | _, .byteRequest .. | _, .atomRequest .. | _, .compileRequest .. => none
+  | _, .bufferRequest .. | _, .bufferRead .. => none
+  | _, .stringBytesRequest .. => none
 
 private def beginBranch (input : List ReaderToken) :=
   evaluate (invoke 8) sequenceBody [("V2680", .input input)] (fun value => .done (some value))
@@ -553,11 +581,107 @@ private def beginCompile (input : List UInt8) : Evaluation :=
   evaluate (invoke 8) compileBody [("V112", .symbol "shen.<s-exprs>"), ("V113", .bytes input)]
     (fun value => .done (some value))
 
--- The string-to-byte conversion is modeled as a callback at this boundary.
-private def beginUnprocessed (source : String) (bytes : List UInt8) : Evaluation :=
+private def conversionCall (name : String) (args : List Value) (yield : Value → Evaluation) :
+    Evaluation :=
+  match name, args with
+  | "shen-jit.buffer->list", [.buffer buffer, .item (.integer index), .product []] =>
+    .bufferRequest buffer index [] yield
+  | "shen-jit.buffer->list", [.buffer buffer, .item (.integer index), .bytes acc] =>
+    .bufferRequest buffer index acc yield
+  | "cons", [.item (.integer byte), .bytes acc] =>
+    yield (.bytes (UInt8.ofNat byte.toNat :: acc))
+  | "shen-jit.u8", [.buffer buffer, .item (.integer index)] =>
+    .bufferRead buffer index yield
+  | _, _ =>
+    match primitive name args with
+    | some value => yield value
+    | none => .done none
+
+private def beginBufferList (buffer : List UInt8) (index : Int) (acc : List UInt8) :=
+  evaluate conversionCall bufferListBody
+    [("Buffer", .buffer buffer), ("I", .item (.integer index)), ("Acc", .bytes acc)]
+    (fun value => .done (some value))
+
+private inductive BufferListRun (buffer : List UInt8) : Int → List UInt8 → List UInt8 → Prop where
+  | done : beginBufferList buffer index acc = .done (some (.bytes result)) →
+      BufferListRun buffer index acc result
+  | step : beginBufferList buffer index acc = .bufferRead buffer index readNext →
+      primitive "shen-jit.u8" [.buffer buffer, .item (.integer index)] = some byte →
+      readNext byte = .bufferRequest buffer nextIndex nextAcc next →
+      BufferListRun buffer nextIndex nextAcc result →
+      next (.bytes result) = .done (some (.bytes result)) →
+      BufferListRun buffer index acc result
+
+set_option maxRecDepth 4096 in
+private theorem bufferList_negative (buffer acc : List UInt8) :
+    BufferListRun buffer (-1) acc acc :=
+  .done rfl
+
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 4000000 in
+private theorem bufferList_step (buffer acc : List UInt8) (index : Nat) (byte : UInt8)
+    (get : buffer[index]? = some byte)
+    (tail : BufferListRun buffer (Int.ofNat index - 1) (byte :: acc) result) :
+    BufferListRun buffer (Int.ofNat index) acc result := by
+  refine BufferListRun.step (byte := .item (.integer byte.toNat))
+    (readNext := match beginBufferList buffer (Int.ofNat index) acc with
+      | .bufferRead _ _ next => next
+      | _ => fun _ => .done none)
+    (next := fun value => .done (some value)) ?_ ?_ ?_ tail rfl
+  · rfl
+  · change buffer[index]?.map (fun b => Value.item (.integer b.toNat)) = _
+    rw [get]
+    rfl
+  · change Evaluation.bufferRequest buffer (Int.ofNat index - 1)
+      (UInt8.ofNat byte.toNat :: acc) _ = _
+    rw [UInt8.ofNat_toNat]
+
+private theorem bufferList_prefix (prefixBytes suffix acc : List UInt8) :
+    BufferListRun (prefixBytes ++ suffix) (Int.ofNat prefixBytes.length - 1) acc
+      (prefixBytes ++ acc) := by
+  induction h : prefixBytes.reverse generalizing prefixBytes suffix acc with
+  | nil =>
+    have eq := congrArg List.reverse h
+    simp at eq
+    subst prefixBytes
+    exact bufferList_negative _ _
+  | cons byte reversed ih =>
+    have eq := congrArg List.reverse h
+    simp at eq
+    subst prefixBytes
+    let prefixBytes := reversed.reverse
+    have get : ((prefixBytes ++ [byte]) ++ suffix)[prefixBytes.length]? = some byte := by
+      rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
+      rfl
+    have tail := ih prefixBytes (byte :: suffix) (byte :: acc) (by simp [prefixBytes])
+    simp only [List.append_assoc, List.singleton_append] at tail get ⊢
+    have indexEq : (Int.ofNat (prefixBytes.length + 1) - 1) = Int.ofNat prefixBytes.length := by
+      change ((prefixBytes.length : Int) + 1) - 1 = (prefixBytes.length : Int)
+      omega
+    rw [List.length_append, List.length_singleton, indexEq]
+    exact bufferList_step _ _ _ _ get tail
+
+private theorem bufferList_full (buffer : List UInt8) :
+    BufferListRun buffer (Int.ofNat buffer.length - 1) [] buffer := by
+  simpa using bufferList_prefix buffer [] []
+
+private def beginStringBytes (source : String) : Evaluation :=
+  evaluate conversionCall stringBytesBody [("S", .item (.string source))]
+    (fun value => .done (some value))
+
+private def StringBytesRun (source : String) (bytes : List UInt8) : Prop :=
+  ∃ buffer index acc next, beginStringBytes source = .bufferRequest buffer index acc next ∧
+    BufferListRun buffer index acc bytes ∧ next (.bytes bytes) = .done (some (.bytes bytes))
+
+set_option maxRecDepth 4096 in
+private theorem stringBytes_utf8 (source : String) :
+    StringBytesRun source source.toUTF8.data.toList :=
+  ⟨_, _, [], _, rfl, bufferList_full _, rfl⟩
+
+private def beginUnprocessed (source : String) : Evaluation :=
   evaluate (fun name args yield =>
     match name, args with
-    | "shen.str->bytes", [.item (.string _)] => yield (.bytes bytes)
+    | "shen.str->bytes", [.item (.string text)] => .stringBytesRequest text yield
     | "compile", [.symbol "shen.<s-exprs>", .bytes input] => .compileRequest input yield
     | _, _ => .done none)
     unprocessedBody [("V2600", .item (.string source))] (fun value => .done (some value))
@@ -621,10 +745,12 @@ public def RunsByteCompile (input : List UInt8) (forms : List SValue) : Prop :=
 /-- Successful execution of the generated unprocessed reader, with the
 string conversion specified by its UTF-8 bytes. -/
 public def RunsUnprocessedReader (source : String) (forms : List SValue) : Prop :=
-  ∃ next, beginUnprocessed source source.toUTF8.data.toList =
-      .compileRequest source.toUTF8.data.toList next ∧
-    RunsByteCompile source.toUTF8.data.toList forms ∧
-    next (.output forms) = .done (some (.output forms))
+  ∃ bytes convertNext compileNext,
+    beginUnprocessed source = .stringBytesRequest source convertNext ∧
+    StringBytesRun source bytes ∧
+    convertNext (.bytes bytes) = .compileRequest bytes compileNext ∧
+    RunsByteCompile bytes forms ∧
+    compileNext (.output forms) = .done (some (.output forms))
 
 set_option maxRecDepth 4096 in
 private theorem compile_of_empty_remainder {input : List UInt8} {forms : List SValue}
@@ -1046,7 +1172,7 @@ public theorem exact_pinned_unprocessed_reader (fuel : Nat)
     (enough : sizeOf [wireValue snapshotWire] < fuel) (source : String)
     (bytes : source.toUTF8.data.toList = parenthesizedRequestBytes.data.toList) :
     RunsUnprocessedReader source [wireValue snapshotWire] := by
-  refine ⟨_, rfl, ?_, rfl⟩
+  refine ⟨source.toUTF8.data.toList, _, _, rfl, stringBytes_utf8 source, rfl, ?_, rfl⟩
   rw [bytes]
   exact (exact_pinned_byte_compile fuel enough).1
 

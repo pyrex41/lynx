@@ -1,0 +1,2 @@
+(defun shen.str->bytes (S) (if (string? S) (let Buffer (shen-jit.string->bytes S) (shen-jit.buffer->list Buffer (- (shen-jit.bytes-length Buffer) 1) ())) (shen.f-error shen.str->bytes)))
+(defun shen-jit.buffer->list (Buffer I Acc) (if (< I 0) Acc (shen-jit.buffer->list Buffer (- I 1) (cons (shen-jit.u8 Buffer I) Acc))))

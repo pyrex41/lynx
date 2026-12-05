@@ -50,6 +50,26 @@ class SingleLawSourceAudit(unittest.TestCase):
             yacc.splitlines(),
         )
         overrides = generated.with_name("shen-jit.forms").read_bytes()
+        # Check the exact bodies imported by the Lean evaluator, across the
+        # reader, YACC support, and the Shen/JIT overrides.
+        helper_names = {
+            b"shen.<s-exprs1>", b"shen.<s-exprs2>", b"shen.<lrb>", b"shen.<rrb>",
+            b"shen.<lsb>", b"shen.<lcurly>", b"shen.<rcurly>", b"shen.<bar>",
+            b"shen.<semicolon>", b"shen.<colon>", b"shen.<comma>", b"shen.<equal>",
+            b"shen.hds=?", b"shen.parse-failure?", b"shen.parse-failure",
+            b"shen.comb", b"shen.in->", b"shen.<-out", b"<e>", b"shen.<comment>",
+        }
+        helpers = [
+            line for forms in (source, yacc, overrides) for line in forms.splitlines(keepends=True)
+            if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in helper_names
+        ]
+        self.assertEqual(len(helpers), len(helper_names))
+        helpers.extend(line for line in overrides.splitlines(keepends=True)
+                       if line.startswith((b"(defun shen.<whitespaces> ", b"(defun shen.<atom> ",
+                                           b"(defun shen-jit.number-start? ")))
+        self.assertEqual(len(helpers), len(helper_names) + 3)
+        self.assertEqual((FIXTURE.parent / "pinned_reader_helpers.kl.txt").read_bytes(),
+                         b"".join(helpers))
         self.assertEqual(hashlib.sha256(overrides).hexdigest(),
                          "eeea0ec8083c85e768c520d34305d81f9fd6687457a121fde9f11612b1a20839")
         self.assertIn(

@@ -179,5 +179,10 @@ dispatcher proof uses the token-level semantics of its primitive calls;
 `exact_pinned_sequence_refines` starts from the checked byte scanner and
 proves that the interpreted dispatcher and the byte parser both return
 the empty remainder and singleton wire. `exact_pinned_sequence_compile`
-then extracts the singleton. The proof does not interpret the generated
-bodies of the primitive calls or the native executable.
+then extracts the singleton. The same evaluator loads the pinned helper
+bodies for delimiter checks, recursive sequence wrappers, YACC pair
+construction and projections, failure and empty parses, comment and
+whitespace dispatch, and atom dispatch. The source audit checks all 23
+helper bodies byte for byte on both pins. The tokenized leaf recognizers,
+the ordinary `shen.add-sexpr` action, and native execution remain outside
+the generated-body correspondence.

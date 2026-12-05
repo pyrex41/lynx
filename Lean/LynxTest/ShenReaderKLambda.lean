@@ -3,8 +3,9 @@ module
 public import LynxTest.ShenSelfKillReader
 meta import LynxTest.ProofAudit
 
-/-! Interpret the generated reader's ordered branch dispatcher. Calls into
-the lexer and recursive reader are explicit in the dispatcher semantics. -/
+/-! Interpret the generated reader's ordered branch dispatcher and its
+helpers over the checked byte scanner's token stream. Leaf recognizers
+operate on tokens; recursive sequence calls suspend the interpreter. -/
 namespace LynxTest.ShenReaderKLambda
 
 open Lynx.Shen.GeneratedShenSyntax LynxTest.ShenSelfKillReader
@@ -32,6 +33,10 @@ private partial def treeExpr : Tree → MetaM Expr
     return mkApp3 (mkConst ``Code.bind) (toExpr name) (← treeExpr rhs) (← treeExpr body)
   | .list [.atom "if", test, yes, no] =>
     return mkApp3 (mkConst ``Code.branch) (← treeExpr test) (← treeExpr yes) (← treeExpr no)
+  | .list [.atom "and", left, right] =>
+    treeExpr (.list [.atom "if", left, right, .atom "false"])
+  | .list [.atom "or", left, right] =>
+    treeExpr (.list [.atom "if", left, .atom "true", right])
   | .list [.atom name] => pure (mkApp (mkConst ``Code.call0) (toExpr name))
   | .list [.atom name, arg] =>
     return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
@@ -54,17 +59,35 @@ private def readTree (fuel : Nat) (stack : List (List Tree)) :
       else readTree n ((.atom token :: current) :: parents) rest
     | _, _ => none
 
-elab "pinnedSequenceBody" : term => do
-  let source := include_str "../../Shen/tests/fixtures/pinned_reader_sequence.kl.txt"
+private def readDefinition (source : String) : TermElabM (String × List String × Tree) := do
   let spaced := (source.replace "(" " ( ").replace ")" " ) "
   let tokens := (spaced.splitOn " ").map String.trimAscii |>.filter (! ·.isEmpty)
-  let some (.list [.atom "defun", .atom "shen.<s-exprs>", .list [.atom "V2680"], body]) :=
+  let some (.list [.atom "defun", .atom name, .list params, body]) :=
     readTree tokens.length [[]] (tokens.map (·.toString))
-    | throwError "invalid pinned shen.<s-exprs> definition"
+    | throwError "invalid pinned reader definition"
+  let params ← params.mapM fun
+    | .atom param => pure param
+    | _ => throwError "invalid parameter in {name}"
+  return (name, params, body)
+
+elab "pinnedSequenceBody" : term => do
+  let ("shen.<s-exprs>", ["V2680"], body) ←
+    readDefinition (include_str "../../Shen/tests/fixtures/pinned_reader_sequence.kl.txt")
+    | throwError "unexpected sequence dispatcher signature"
   treeExpr body
+
+elab "pinnedReaderHelpers" : term => do
+  let source := include_str "../../Shen/tests/fixtures/pinned_reader_helpers.kl.txt"
+  let defs ← ((source.splitOn "\n").filter (! ·.isEmpty)).mapM readDefinition
+  let type ← elabTerm (← `(String × (List String × Code))) none
+  let entries ← defs.mapM fun (name, params, body) => do
+    let fn ← Meta.mkAppM ``Prod.mk #[toExpr params, ← treeExpr body]
+    Meta.mkAppM ``Prod.mk #[toExpr name, fn]
+  Meta.mkListLit type entries
 end
 
 private def sequenceBody : Code := pinnedSequenceBody
+private def helperBodies : List (String × (List String × Code)) := pinnedReaderHelpers
 
 private inductive Value where
   | symbol (name : String)
@@ -73,6 +96,7 @@ private inductive Value where
   | output (forms : List SValue)
   | pair (rest : List ReaderToken) (forms : List SValue)
   | atomPair (rest : List ReaderToken) (atom : SValue)
+  | product (parts : List Value)
   | failed
 
 private def asResult : Value → Option (List ReaderToken × List SValue)
@@ -83,64 +107,91 @@ private def resultValue : Option (List ReaderToken × List SValue) → Value
   | some (rest, forms) => .pair rest forms
   | none => .failed
 
-private def delimiterResult (expected : ReaderToken) : List ReaderToken → Value
-  | token :: rest => if token == expected then .pair rest [] else .failed
-  | [] => .failed
+private def tokenHead : ReaderToken → Value
+  | .openParen => .symbol "40"
+  | .closeParen => .symbol "41"
+  | .openBracket => .symbol "91"
+  | .closeBracket => .symbol "93"
+  | .decimal _ => .symbol "digit-start"
+  | _ => .symbol "atom-start"
 
-private def dispatch : String → List Value → Option Value
-  | "shen.parse-failure", [] => some .failed
-  | "shen.parse-failure?", [.failed] => some (.symbol "true")
-  | "shen.parse-failure?", [_] => some (.symbol "false")
-  | "shen.in->", [.pair rest _] | "shen.in->", [.atomPair rest _] => some (.input rest)
-  | "shen.<-out", [.pair _ forms] => some (.output forms)
-  | "shen.<-out", [.atomPair _ atom] => some (.item atom)
-  | "shen.comb", [.input rest, .output forms] => some (.pair rest forms)
+private def boolean (value : Bool) : Value := .symbol (if value then "true" else "false")
+
+/-- Leaf operations on the tokenized fragment. In particular, a token
+denotes a complete atom, not a request to rerun a byte recognizer. -/
+private def primitive : String → List Value → Option Value
+  | "fail", [] => some .failed
+  | "=", [.failed, .failed] => some (boolean true)
+  | "=", [_, .failed] => some (boolean false)
+  | "=", [.symbol left, .symbol right] => some (boolean (left == right))
+  | "cons?", [.input tokens] => some (boolean !tokens.isEmpty)
+  | "hd", [.input (token :: _)] => some (tokenHead token)
+  | "hd", [.pair rest _] | "hd", [.atomPair rest _] => some (.input rest)
+  | "hd", [.product (head :: _)] => some head
+  | "tail", [.input (_ :: tail)] => some (.input tail)
+  | "tl", [.pair _ forms] => some (.product [.output forms])
+  | "tl", [.atomPair _ atom] => some (.product [.item atom])
+  | "cons", [.input rest, .product [.output forms]] => some (.pair rest forms)
+  | "cons", [.input rest, .product [.item atom]] => some (.atomPair rest atom)
+  | "cons", [.input rest, .product [.product []]] => some (.pair rest [])
+  | "cons", [.input rest, .product [.symbol "shen.skip"]] => some (.pair rest [])
   | "cons", [.item atom, .output forms] => some (.output (atom :: forms))
+  | "cons", [.output children, .output forms] => some (.output (.list children :: forms))
+  | "cons", [value, .product []] => some (.product [value])
+  -- The transport has no splice forms, so only the ordinary list action applies.
   | "shen.add-sexpr", [.output children, .output forms] => some (.output (.list children :: forms))
-  | "shen.<lrb>", [.input input] => some (delimiterResult .openParen input)
-  | "shen.<rrb>", [.input input] => some (delimiterResult .closeParen input)
-  | "shen.<atom>", [.input (.symbol name :: tail)] => some (.atomPair tail (.symbol name))
-  | "shen.<atom>", [.input (.decimal n :: tail)] => some (.atomPair tail (.integer n))
-  | "shen.<atom>", [.input (.quoted text :: tail)] => some (.atomPair tail (.string text))
-  | "shen.<atom>", [.input _] => some .failed
-  | "<e>", [.input rest] => some (.pair rest [])
-  | "shen.<lsb>", [.input input] => some (delimiterResult .openBracket input)
-  | "shen.<lcurly>", [.input _] | "shen.<rcurly>", [.input _] | "shen.<bar>", [.input _]
-  | "shen.<semicolon>", [.input _] | "shen.<colon>", [.input _] | "shen.<comma>", [.input _]
-  | "shen.<equal>", [.input _]
-  | "shen.<comment>", [.input _] | "shen.<whitespaces>", [.input _] => some .failed
+  | "shen.<sym>", [.input (.symbol name :: tail)] => some (.atomPair tail (.symbol name))
+  | "shen.<number>", [.input (.decimal n :: tail)] => some (.atomPair tail (.integer n))
+  | "shen.<str>", [.input (.quoted text :: tail)] => some (.atomPair tail (.string text))
+  | "shen.<sym>", [.input _] | "shen.<number>", [.input _] | "shen.<str>", [.input _] => some .failed
+  | "shen.digit?", [.symbol name] => some (boolean (name == "digit-start"))
+  -- Only ordinary transport names are modeled; the special vector spelling is absent.
+  | "=", [.item (.symbol _), .symbol "\"<>\""] => some (boolean false)
+  | "intern", [.item (.symbol name)] => some (.item (.symbol name))
+  | "shen.<singleline>", [.input _] | "shen.<multiline>", [.input _] => some .failed
+  | "shen.whitespace?", [.symbol _] => some (boolean false)
   | _, _ => none
 
 private inductive Evaluation where
   | done (value : Option Value)
   | request (input : List ReaderToken) (next : Value → Evaluation)
 
-private def evaluate :
+private def evaluate (call : String → List Value → (Value → Evaluation) → Evaluation) :
     Code → List (String × Value) → (Value → Evaluation) → Evaluation
   | tree, env, yield =>
-    let call name args :=
-      match name, args with
-      | "shen.<s-exprs>", [.input input] | "shen.<s-exprs1>", [.input input]
-      | "shen.<s-exprs2>", [.input input] => .request input yield
-      | _, _ =>
-        match dispatch name args with
-        | some value => yield value
-        | none => .done none
     match tree with
     | .atom name => yield ((env.lookup name).getD (.symbol name))
-    | .empty => yield (.output [])
+    | .empty => yield (.product [])
     | .bind name rhs body =>
-      evaluate rhs env fun value => evaluate body ((name, value) :: env) yield
+      evaluate call rhs env fun value => evaluate call body ((name, value) :: env) yield
     | .branch test yes no =>
-      evaluate test env fun
-        | .symbol "true" => evaluate yes env yield
-        | .symbol "false" => evaluate no env yield
+      evaluate call test env fun
+        | .symbol "true" => evaluate call yes env yield
+        | .symbol "false" => evaluate call no env yield
         | _ => .done none
-    | .call0 name => call name []
+    | .call0 name => call name [] yield
     | .call1 name arg =>
-      evaluate arg env fun value => call name [value]
+      evaluate call arg env fun value => call name [value] yield
     | .call2 name arg arg₂ =>
-      evaluate arg env fun value => evaluate arg₂ env fun value₂ => call name [value, value₂]
+      evaluate call arg env fun value =>
+        evaluate call arg₂ env fun value₂ => call name [value, value₂] yield
+
+private def invoke : Nat → String → List Value → (Value → Evaluation) → Evaluation
+  | 0, _, _, _ => .done none
+  | fuel + 1, name, args, yield =>
+    if name == "shen.<s-exprs>" then
+      match args with
+      | [.input input] => .request input yield
+      | _ => .done none
+    else
+      match helperBodies.lookup name with
+      | some (params, body) =>
+        if params.length == args.length then evaluate (invoke fuel) body (params.zip args) yield
+        else .done none
+      | none =>
+        match primitive name args with
+        | some value => yield value
+        | none => .done none
 
 private def resume (recur : List ReaderToken → Option (List ReaderToken × List SValue)) :
     Nat → Evaluation → Option (List ReaderToken × List SValue)
@@ -149,7 +200,7 @@ private def resume (recur : List ReaderToken → Option (List ReaderToken × Lis
   | 0, .request .. => none
 
 private def beginBranch (input : List ReaderToken) :=
-  evaluate sequenceBody [("V2680", .input input)] (fun value => .done (some value))
+  evaluate (invoke 8) sequenceBody [("V2680", .input input)] (fun value => .done (some value))
 
 private def runBranch (recur : List ReaderToken → Option (List ReaderToken × List SValue))
     (input : List ReaderToken) : Option (List ReaderToken × List SValue) :=
@@ -159,16 +210,16 @@ public def runSequence : Nat → List ReaderToken → Option (List ReaderToken �
   | 0, _ => none
   | fuel + 1, input => runBranch (runSequence fuel) input
 
+section
+set_option maxHeartbeats 4000000
+set_option maxRecDepth 4096
+
 private theorem branch_nil (recur : List ReaderToken → Option (List ReaderToken × List SValue)) :
     runBranch recur [] = some ([], []) := by rfl
 
 private theorem branch_close (recur : List ReaderToken → Option (List ReaderToken × List SValue))
     (tail : List ReaderToken) :
     runBranch recur (.closeParen :: tail) = some (.closeParen :: tail, []) := by rfl
-
-section
-set_option maxHeartbeats 4000000
-set_option maxRecDepth 4096
 
 private theorem branch_symbol {recur : List ReaderToken → Option (List ReaderToken × List SValue)}
     {tail rest : List ReaderToken} {forms : List SValue} (name : String)

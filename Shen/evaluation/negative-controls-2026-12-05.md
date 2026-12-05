@@ -20,7 +20,8 @@ transport, certificates, and checker logs are retained beneath
 The false-law and malformed-certificate controls produce the expected
 rejections. The deadlock control is still unresolved: missing JSON
 support is not evidence of deadlock checking. The failed-translation
-control also remains unresolved. The ledger's automatic negative-control
-classification is pending; these reports do not change its positive-law
-counts. The reference captures were previously generated; the checker
-executions and native builds were fresh.
+control also remains unresolved. The ledger now checks matching rejection
+receipts for the false-law and malformed-certificate controls; each is
+`negative_control_verified` on both pins. These reports do not change the
+positive-law counts. The reference captures were previously generated;
+the checker executions and native builds were fresh.

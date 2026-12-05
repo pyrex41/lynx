@@ -7,7 +7,7 @@ from pathlib import Path
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from runner import FRONTEND, REPO, checker_hashes, json_data, law_entries, read_json, sha
+from runner import FRONTEND, REPO, checker_hashes, json_data, law_entries, read_json, sha, sexp_data
 
 
 def load(path):
@@ -72,12 +72,12 @@ def translated_laws(files):
         yield key, semantic(header), definitions
 
 
-def evidence(root, pin, native):
+def evidence(root, pin, native, rejected=False):
     source_hashes = checker_hashes()
     frontend_hashes = {name: sha(REPO / name) for name in FRONTEND}
     for path in sorted(root.rglob("report.json")):
         report = load(path)
-        if report.get("status") != "verified":
+        if report.get("status") != ("rejected" if rejected else "verified"):
             continue
         if ("native_checker" in report) != native:
             raise ValueError(f"{path}: unexpected checker mode")
@@ -102,11 +102,26 @@ def evidence(root, pin, native):
             {"module": module, "name": name, "arity": arity}
             for (module, name, arity), _, _ in laws
         ]
-        if report.get("verdict") != {"status": "verified", "laws": expected}:
+        if load(path.with_name("verdict.json")) != report.get("verdict"):
+            raise ValueError(f"{path}: verdict differs from report")
+        if rejected:
+            verdict = report.get("verdict", {})
+            if verdict.get("status") != "rejected" or not isinstance(verdict.get("error"), str):
+                raise ValueError(f"{path}: missing structured rejection")
+            # A group rejection cannot identify which law failed.
+            if len(laws) != 1:
+                continue
+            table = [[*key, law["proof"]["source"]] for key, law in law_entries(program)]
+            if path.with_name("certificates.sexp").read_text() != sexp_data(table) + "\n":
+                raise ValueError(f"{path}: certificate does not encode the compared proof")
+        elif report.get("verdict") != {"status": "verified", "laws": expected}:
             raise ValueError(f"{path}: verdict does not cover the exact request")
         receipt = (report["transport_sha256"], report["certificates_sha256"])
         for key, header, definitions in laws:
-            yield key, header, definitions, receipt
+            if rejected:
+                yield key, header, definitions, receipt, verdict["error"], table[0][3]
+            else:
+                yield key, header, definitions, receipt
 
 
 def index(rows):
@@ -138,6 +153,32 @@ def matched_pair(original, host, native):
                for row in native)
 
 
+def negative_control_status(law, key, originals, host, native, rejected_host, rejected_native):
+    expected = law["expected"]
+    if expected != "invalid_certificate_rejected" and (host or native):
+        return "negative_control_accepted"
+    if len(originals) != 1:
+        return "negative_control_pending"
+    module, name, arity = key
+    if expected == "false_law_rejected":
+        reason = f"certificate does not prove the original Lynx theorem: {module}.{name}/{arity}"
+        matches = lambda error: error == reason
+        certificate = "(normalize)"
+    elif expected == "invalid_certificate_rejected":
+        matches = lambda error: error.startswith("syntax error here:")
+        certificate = "(normalize"
+    else:
+        # Generic rejection does not establish deadlock or translation semantics.
+        return "negative_control_pending"
+    original = originals[0]
+    receipts = {row[2] for row in rejected_host
+                if same_translation(original, row) and matches(row[3]) and row[4] == certificate}
+    if any(row[2] in receipts and same_translation(original, row) and matches(row[3]) and row[4] == certificate
+           for row in rejected_native):
+        return "negative_control_verified"
+    return "negative_control_pending"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("inventory", "reference", "host", "native"):
@@ -154,6 +195,8 @@ def main():
     reference = index(reference_laws(args.reference, pin, original_ids))
     host = index(evidence(args.host, pin, native=False))
     native = index(evidence(args.native, pin, native=True))
+    rejected_host = index(evidence(args.host, pin, native=False, rejected=True))
+    rejected_native = index(evidence(args.native, pin, native=True, rejected=True))
     rows = []
     for law in inventory["laws"]:
         key = law["module"] + ".laws", law["name"], law["arity"]
@@ -161,11 +204,9 @@ def main():
         if len(originals) > 1:
             raise ValueError(f"multiple reference captures for {key}")
         if law["expected"] != "verified":
-            status = (
-                "negative_control_accepted"
-                if law["expected"] != "invalid_certificate_rejected" and (host.get(key) or native.get(key))
-                else "negative_control_pending"
-            )
+            status = negative_control_status(
+                law, key, originals, host.get(key, []), native.get(key, []),
+                rejected_host.get(key, []), rejected_native.get(key, []))
         elif not originals:
             status = "reference_translation_missing"
         else:
@@ -183,7 +224,8 @@ def main():
               for status in sorted({row["status"] for row in rows})}
     print(json.dumps({"pin": pin, "reference": inventory["reference"], "counts": counts,
                       "laws": rows}, indent=2))
-    return 0 if rows and counts == {"verified": len(rows)} else 1
+    return 0 if rows and all(row["status"] in {"verified", "negative_control_verified"}
+                             for row in rows) else 1
 
 
 if __name__ == "__main__":

@@ -1405,6 +1405,10 @@
   _ -> false)
 
 (define sj.valid-value-in-scope?
+  [ev-var [byte-suffix Head [Byte | Bytes]]] Refinements ->
+    (and (sj.literal-bytes? [Byte | Bytes])
+      (and (sj.valid-value-in-scope? Head Refinements)
+           (= (sr.bitstring-status Head Refinements true) yes)))
   [ev-var [byte-prefix [Byte | Bytes] Tail]] Refinements ->
     (and (sj.literal-bytes? [Byte | Bytes])
       (and (sj.valid-value-in-scope? Tail Refinements)

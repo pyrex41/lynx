@@ -163,6 +163,8 @@
           ((and (not (= (sn.compare-int Cut "1") lt))
                 (or (and (= A0 at-least) (= B0 below))
                     (and (= A1 below) (= B1 at-least)))) below)
+          ((and (sn.positive-literal? Divisor) (= A0 at-least))
+            (sn.scaled-dividend-cut Dividend Divisor Cut Context))
           (true unknown)))
       unknown)
   [integer-trem Dividend Divisor] Cut Context ->
@@ -170,6 +172,8 @@
       (let Explicit (sn.integer-cut [integer-trem Dividend Divisor] Cut Context)
       (if (not (= Explicit unknown)) Explicit
       (cond
+      ((and (sn.positive-literal? Divisor)
+            (not (= (sn.compare-int Cut (hd (tl Divisor))) lt))) below)
       ((and (not (= (sn.compare-int Cut "0") gt))
             (= (sn.integer-expression-cut Dividend "0" Context) at-least)) at-least)
       ((and (not (= (sn.compare-int Cut "1") lt))
@@ -203,6 +207,18 @@
       (true unknown))
   Name Cut Context ->
     (sn.cut-with-sign (sn.integer-cut Name Cut Context) (sr.refinement Name Context) Cut))
+
+(define sn.positive-literal?
+  [ev-int Text] -> (= (sn.compare-int Text "0") gt)
+  _ -> false)
+
+(define sn.scaled-dividend-cut
+  Dividend [ev-int Divisor] Cut Context ->
+    (sn.scaled-cut-result Dividend (sn.multiply Cut Divisor) Context))
+
+(define sn.scaled-cut-result
+  Dividend [ok [ev-int Bound]] Context -> (sn.integer-expression-cut Dividend Bound Context)
+  _ _ _ -> unknown)
 
 \\ A negative factor times a nonnegative factor is at most zero.
 \\ At cut zero the second factor must be strictly positive.

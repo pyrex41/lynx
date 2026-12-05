@@ -666,6 +666,7 @@
 
 (define sr.shape
   [ev-var [byte-prefix _ _]] -> bitstring
+  [ev-var [byte-suffix _ _]] -> bitstring
   [ev-var [radix-tuple-update _ _ _]] -> tuple
   [ev-float _ _ _] -> float
   [ev-float-neg _] -> float
@@ -734,6 +735,9 @@
   Name [[ev-var [byte-prefix Bytes Tail]]] Context ->
     (sr.prefixed-size Name Tail Context (length Bytes))
     where (element? Name ["bit_size" "byte_size"])
+  Name [[ev-var [byte-suffix Head Bytes]]] Context ->
+    (sr.prefixed-size Name Head Context (length Bytes))
+    where (element? Name ["bit_size" "byte_size"])
   Name [[ev-var [utf8-prefix [ev-int Scalar] Tail]]] Context ->
     (sr.utf8-prefixed-size Name Tail Context (length (st.utf8-bytes (sn.small-from-mag Scalar))))
     where (element? Name ["bit_size" "byte_size"])
@@ -781,6 +785,7 @@
 
 (define sr.bitstring-status
   [ev-var [byte-prefix _ _]] _ _ -> yes
+  [ev-var [byte-suffix _ _]] _ _ -> yes
   [ev-var [utf8-prefix _ _]] _ _ -> yes
   [ev-var [bitstring-measure _ _]] _ _ -> no
   [ev-var [integer-negation _]] _ _ -> no

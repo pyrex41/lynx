@@ -91,6 +91,13 @@ theorem truncatingRemainderBounds (a b : Int) :
     have h := Int.lt_tmod_of_pos a (show 0 < -b by omega)
     simpa using h
 
+/-- Nonnegative truncating division has the same cut as the scaled dividend. -/
+theorem positiveDivisorCut (a b cut : Int) (ha : 0 ≤ a) (hb : 0 < b) :
+    (a.tdiv b < cut ↔ a < cut * b) ∧
+    (cut ≤ a.tdiv b ↔ cut * b ≤ a) := by
+  rw [Int.tdiv_eq_ediv_of_nonneg ha]
+  exact ⟨Int.ediv_lt_iff_lt_mul hb, Int.le_ediv_iff_mul_le hb⟩
+
 /-- Truncation may yield zero, so opposite signs imply nonpositivity, not negativity. -/
 theorem truncatingQuotientSigns (a b : Int) :
     (0 ≤ a → 0 ≤ b → 0 ≤ a.tdiv b) ∧
@@ -211,6 +218,7 @@ run_cmd do
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.exactProduct
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingReconstruction
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingRemainderBounds
+  LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.positiveDivisorCut
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.truncatingQuotientSigns
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.additiveCancellation
   LynxTest.ProofAudit.checkDeclaration ``LynxTest.ShenSignedDivBridge.adjustedReconstruction

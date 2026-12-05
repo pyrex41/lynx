@@ -96,6 +96,9 @@ class NumericPrimitiveTests(unittest.TestCase):
                 "".join(f"(load {runner.quoted(SHEN / 'shen' / module)})\n" for module in MODULES)
                 + "".join(f'(output "~A~%" (st.integer-within [ev-var "n"] [ev-int "0"] '
                           f'[ev-int "23"] {context}))\n' for context in contexts)
+                + '(output "~A~%" (sn.integer-expression-cut [ev-var [integer-tdiv [ev-var "n"] [ev-int "60"]]] "120" '
+                  '[["n" integer] [integer-bound "n" "3600" at-least] [integer-bound "n" "7200" below]]))\n'
+                + '(output "~A~%" (sc.join-symbolic-byte-suffix [ok [ev-var "acc"]] [ok [ev-bitstring ["65" "66"] "0"]]))\n'
             )
             sliced = directory / "slice"
             sliced.mkdir()
@@ -112,6 +115,7 @@ class NumericPrimitiveTests(unittest.TestCase):
                 "[ok [ev-atom true]]", "[ok [ev-atom false]]", "[ok [ev-atom false]]",
                 "[blocked symbolic bounded integer test is undecided]",
                 "[blocked symbolic bounded integer test is undecided]",
+                "below", "[ok [ev-var [byte-suffix [ev-var acc] [65 66]]]]",
             ])
 
     def test_common_integer_prefix_and_nested_cancellation(self):
@@ -325,6 +329,21 @@ class NumericPrimitiveTests(unittest.TestCase):
                 self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "{cut}" {ctx})').strip(), expected)
         unknown = '[["a" integer] ["b" integer] [integer-bound "a" "0" at-least]]'
         self.assertEqual(self.expr(f'(sn.integer-expression-cut {q} "0" {unknown})').strip(), "unknown")
+
+    def test_positive_literal_divisor_cuts(self):
+        value = '[ev-var "n"]'
+        quotient = f'[ev-var [integer-tdiv {value} [ev-int "60"]]]'
+        remainder = f'[ev-var [integer-trem {value} [ev-int "60"]]]'
+        context = '[["n" integer] [integer-bound "n" "3600" at-least] [integer-bound "n" "7200" below]]'
+        for expression, cut, expected in (
+            (quotient, "60", "at-least"), (quotient, "120", "below"),
+            (quotient, "61", "unknown"), (remainder, "60", "below"),
+            (remainder, "59", "unknown"),
+        ):
+            self.assertEqual(self.expr(f'(sn.integer-expression-cut {expression} "{cut}" {context})').strip(),
+                             expected)
+        self.assertEqual(self.expr(f'(sn.integer-expression-cut {quotient} "120" [["n" integer]])').strip(),
+                         "unknown")
 
     def test_low_bit_mask_requires_integer_and_both_sound_range_cuts(self):
         mask = 2**58 - 1

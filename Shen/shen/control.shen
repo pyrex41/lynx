@@ -212,7 +212,13 @@
   missing [Segment] Env Context ->
     (sc.constructor-segment-result (sc.symbolic-whole-segment Segment Env Context) [Segment] Env)
    missing Segments Env Context ->
-     (sc.constructor-segment-result (sc.symbolic-byte-prefix Segments Env Context) Segments Env)
+     (sc.constructor-segment-result
+       (sc.constructor-prefix-result (sc.symbolic-byte-prefix Segments Env Context) Segments Env Context)
+       Segments Env)
+  Result _ _ _ -> Result)
+
+(define sc.constructor-prefix-result
+  missing Segments Env Context -> (sc.symbolic-byte-suffix Segments Env Context)
   Result _ _ _ -> Result)
 
 \\ Keep unknown bytes symbolic. The prefix identifies the scalar and
@@ -282,6 +288,21 @@
   [ok [ev-bitstring Bytes "0"]] [byte-prefix More Tail] ->
     [ok [ev-var [byte-prefix (append Bytes More) Tail]]]
   [ok [ev-bitstring Bytes "0"]] Tail -> [ok [ev-var [byte-prefix Bytes [ev-var Tail]]]]
+  _ _ -> missing)
+
+\\ An aligned accumulator followed by a concrete, aligned block. Keep
+\\ the entire opaque prefix, and merge successive concrete suffixes.
+(define sc.symbolic-byte-suffix
+  [Head | More] Env Context ->
+    (sc.join-symbolic-byte-suffix (sc.symbolic-aligned-tail Head Env Context)
+      (sc.eval-bitstring-segments More Env []))
+  _ _ _ -> missing)
+(define sc.join-symbolic-byte-suffix
+  [ok [ev-var Name]] [ok [ev-bitstring [] "0"]] -> [ok [ev-var Name]]
+  [ok [ev-var [byte-suffix Head Bytes]]] [ok [ev-bitstring More "0"]] ->
+    [ok [ev-var [byte-suffix Head (append Bytes More)]]]
+  [ok [ev-var Name]] [ok [ev-bitstring Bytes "0"]] ->
+    [ok [ev-var [byte-suffix [ev-var Name] Bytes]]]
   _ _ -> missing)
 
 \\ For a whole segment, validated alignment can determine that the

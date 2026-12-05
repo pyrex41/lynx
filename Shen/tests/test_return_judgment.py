@@ -125,6 +125,37 @@ class ReturnJudgmentTests(unittest.TestCase):
             'true',
         )
 
+    def test_symbolic_aligned_accumulator_extension(self):
+        head = '[ok [ev-var "acc"]]'
+        block = '[ok [ev-bitstring ["65" "66"] "0"]]'
+        value = '[ev-var [byte-suffix [ev-var "acc"] ["65" "66"]]]'
+        self.check(f'(= (sc.join-symbolic-byte-suffix {head} {block}) [ok {value}])', 'true')
+        self.check(f'(= (sc.join-symbolic-byte-suffix [ok {value}] [ok [ev-bitstring ["67"] "0"]]) '
+                   '[ok [ev-var [byte-suffix [ev-var "acc"] ["65" "66" "67"]]]])', 'true')
+        self.check(f'(= (sc.join-symbolic-byte-suffix {head} [ok [ev-bitstring ["128"] "1"]]) missing)',
+                   'true')
+        self.check(f'(= (sr.builtin "byte_size" [{value}] [["acc" binary]]) '
+                   '[ok [ev-add [ev-var [bitstring-measure "byte_size" "acc"]] [ev-int "2"]]])',
+                   'true')
+        self.check(f'(sj.valid-value-in-scope? {value} [["acc" binary]])', 'true')
+        self.check(f'(sj.valid-value-in-scope? {value} [["acc" bitstring]])', 'false')
+        self.check('(sj.valid-value-in-scope? [ev-var [byte-suffix [ev-var "acc"] ["256"]]] '
+                   '[["acc" binary]])', 'false')
+        head_segment = {
+            "type": "binary", "size": atom("all"), "unit": 8,
+            "signed": False, "endian": "big", "value": var(0), "span": [],
+        }
+        block_segment = {
+            "type": "integer", "size": integer(16), "unit": 1,
+            "signed": False, "endian": "big", "value": integer(0x4142), "span": [],
+        }
+        with tempfile.NamedTemporaryFile(mode="w") as data:
+            data.write(sexp(json_data([head_segment, block_segment])))
+            data.flush()
+            expr = f'(sr.array (lj.decode-json (sd.read "{data.name}")))'
+            self.check(f'(= (sc.eval-bitstring-constructor {expr} [[[num "0"] [ev-var "acc"]]] '
+                       f'[["acc" binary]]) [ok {value}])', 'true')
+
     def test_exact_pair_replacement_is_structural(self):
         self.check('(= (sj.replace-exact [ev-tuple [[ev-var "h"] [ev-var "r"]]]'
                    ' [ev-var "s"] [[ev-var "x"] [ev-tuple [[ev-var "h"] [ev-var "r"]]]])'

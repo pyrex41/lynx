@@ -95,9 +95,10 @@ step_case = eliminate(
     inner_prop, "u", ih(pred(q), True),
     eliminate(
         outer_prop, "v", instantiate(outer_ih, [inner_value], ih(pred(p))),
+        # evaluate-known sees the collected fact, not this raw term.
         choose(slack, fact(inner_ret, hyp(), fact(outer_ret, hyp(),
             fact(outer_m_normalized, norm(hyp()),
-                aux(raw_step, evaluate(), norm(norm(hyp())))))))))
+                aux(raw_step, norm(evaluate()), norm(norm(hyp())))))))))
 
 outer_step = form("induct-nonnegative-integer-strong", quote("q"), zero_case, step_case)
 invariant_proof = form("induct-nonnegative-integer", quote("p"), outer_base, outer_step)

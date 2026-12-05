@@ -317,7 +317,7 @@
                                               (ev-var "u")))
                                           (ev-int "3"))
                                         (ev-var "v")))
-                                    (evaluate-known)
+                                    (normalize-return (evaluate-known))
                                     (normalize-return (normalize-return (hypothesis))))))))))))
                   (intro
                     (exists-nonnegative-integer-elim

@@ -19,7 +19,9 @@ For the step, strongly induct on `n` with the outer hypothesis fixed:
   Its returned value is `2 * n + 1 + d`. Apply the outer hypothesis at
   that non-negative input, obtaining slack `e`. The returned value is
   `4 * n + 5 + 2 * d + e`, hence the new slack is
-  `2 * n + 2 + 2 * d + e`, which is non-negative.
+  `2 * n + 2 + 2 * d + e`, which is non-negative. The recursive step is
+  checked with `normalize-return` around `evaluate-known`, because the
+  scoped facts are stored in collected normal form.
 
 Finally use `a = m - 2` when `m >= 2`. The original example uses this
 certificate under `LYNX_BACKEND=shen`. `ackermann04_generate.py` embeds the checked

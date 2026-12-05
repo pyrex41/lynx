@@ -16,18 +16,27 @@ private inductive Tree where
 
 private inductive Code where
   | atom (text : String)
+  | integer (value : Int)
+  | text (value : String)
   | empty
   | bind (name : String) (rhs body : Code)
   | branch (test yes no : Code)
   | call0 (name : String)
   | call1 (name : String) (arg : Code)
   | call2 (name : String) (left right : Code)
+  -- Only the successful small-integer arithmetic path is modeled.
+  | trapSuccess (body : Code)
 
 meta section
 open Lean Elab Term
 
 private partial def treeExpr : Tree → MetaM Expr
-  | .atom name => pure (mkApp (mkConst ``Code.atom) (toExpr name))
+  | .atom name =>
+    if let some n := name.toInt? then
+      pure (mkApp (mkConst ``Code.integer) (toExpr n))
+    else if name == "\"\"" || name == "\"<>\"" then
+      pure (mkApp (mkConst ``Code.text) (toExpr ((name.drop 1).dropEnd 1).toString))
+    else pure (mkApp (mkConst ``Code.atom) (toExpr name))
   | .list [] => pure (mkConst ``Code.empty)
   | .list [.atom "let", .atom name, rhs, body] =>
     return mkApp3 (mkConst ``Code.bind) (toExpr name) (← treeExpr rhs) (← treeExpr body)
@@ -39,6 +48,8 @@ private partial def treeExpr : Tree → MetaM Expr
     treeExpr (.list [.atom "if", left, .atom "true", right])
   | .list [.atom "cond", .list [test, yes], .list [.atom "true", no]] =>
     treeExpr (.list [.atom "if", test, yes, no])
+  | .list [.atom "trap-error", body, .list [.atom "lambda", .atom _, _]] =>
+    return mkApp (mkConst ``Code.trapSuccess) (← treeExpr body)
   | .list [.atom name] => pure (mkApp (mkConst ``Code.call0) (toExpr name))
   | .list [.atom name, arg] =>
     return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
@@ -94,6 +105,7 @@ private def helperBodies : List (String × (List String × Code)) := pinnedReade
 private inductive Value where
   | symbol (name : String)
   | input (tokens : List ReaderToken)
+  | bytes (data : List UInt8)
   | item (value : SValue)
   | output (forms : List SValue)
   | pair (rest : List ReaderToken) (forms : List SValue)
@@ -110,11 +122,11 @@ private def resultValue : Option (List ReaderToken × List SValue) → Value
   | none => .failed
 
 private def tokenHead : ReaderToken → Value
-  | .openParen => .symbol "40"
-  | .closeParen => .symbol "41"
-  | .openBracket => .symbol "91"
-  | .closeBracket => .symbol "93"
-  | .decimal _ => .symbol "digit-start"
+  | .openParen => .item (.integer 40)
+  | .closeParen => .item (.integer 41)
+  | .openBracket => .item (.integer 91)
+  | .closeBracket => .item (.integer 93)
+  | .decimal _ => .item (.integer 48)
   | _ => .symbol "atom-start"
 
 private def boolean (value : Bool) : Value := .symbol (if value then "true" else "false")
@@ -126,13 +138,23 @@ private def primitive : String → List Value → Option Value
   | "=", [.failed, .failed] => some (boolean true)
   | "=", [_, .failed] => some (boolean false)
   | "=", [.symbol left, .symbol right] => some (boolean (left == right))
+  | "=", [.item (.integer a), .item (.integer b)] => some (boolean (a == b))
+  | "=", [.item (.string a), .item (.string b)] => some (boolean (a == b))
+  | "=", [.product [], .product parts] => some (boolean parts.isEmpty)
+  | "=", [.product [], .item (.integer _)] => some (boolean false)
+  | "=", [.symbol _, .item (.integer _)] => some (boolean false)
   | "cons?", [.input tokens] => some (boolean !tokens.isEmpty)
+  | "cons?", [.bytes bytes] => some (boolean !bytes.isEmpty)
   | "cons?", [.output forms] => some (boolean !forms.isEmpty)
   | "hd", [.input (token :: _)] => some (tokenHead token)
+  | "hd", [.bytes (byte :: _)] | "head", [.bytes (byte :: _)] =>
+    some (.item (.integer byte.toNat))
   | "hd", [.output (head :: _)] => some (.item head)
   | "hd", [.pair rest _] | "hd", [.atomPair rest _] => some (.input rest)
   | "hd", [.product (head :: _)] => some head
   | "tail", [.input (_ :: tail)] => some (.input tail)
+  | "tail", [.bytes (_ :: tail)] | "tl", [.bytes (_ :: tail)] => some (.bytes tail)
+  | "tl", [.product (_ :: tail)] => some (.product tail)
   | "tl", [.pair _ forms] => some (.product [.output forms])
   | "tl", [.atomPair _ atom] => some (.product [.item atom])
   | "tl", [.output (_ :: tail)] => some (.output tail)
@@ -142,20 +164,33 @@ private def primitive : String → List Value → Option Value
   | "cons", [.input rest, .product [.symbol "shen.skip"]] => some (.pair rest [])
   | "cons", [.item atom, .output forms] => some (.output (atom :: forms))
   | "cons", [.output children, .output forms] => some (.output (.list children :: forms))
-  | "cons", [value, .product []] => some (.product [value])
+  | "cons", [value, .product parts] => some (.product (value :: parts))
+  | "n->string", [.item (.integer n)] => some (.item (.string (String.singleton (Char.ofNat n.toNat))))
+  | "cn", [.item (.string left), .item (.string right)] => some (.item (.string (left ++ right)))
+  | "intern", [.item (.string text)] => some (.item (.symbol text))
+  | "+", [.item (.integer a), .item (.integer b)] => some (.item (.integer (a + b)))
+  | "-", [.item (.integer a), .item (.integer b)] => some (.item (.integer (a - b)))
+  | "*", [.item (.integer a), .item (.integer b)] => some (.item (.integer (a * b)))
+  | ">=", [.item (.integer a), .item (.integer b)] => some (boolean (a >= b))
+  | ">=", [.symbol "atom-start", .item (.integer _)] => some (boolean false)
+  | "<=", [.item (.integer a), .item (.integer b)] => some (boolean (a <= b))
   | "shen.<sym>", [.input (.symbol name :: tail)] => some (.atomPair tail (.symbol name))
   | "shen.<number>", [.input (.decimal n :: tail)] => some (.atomPair tail (.integer n))
   | "shen.<str>", [.input (.quoted text :: tail)] => some (.atomPair tail (.string text))
   | "shen.<sym>", [.input _] | "shen.<number>", [.input _] | "shen.<str>", [.input _] => some .failed
-  | "shen.digit?", [.symbol name] => some (boolean (name == "digit-start"))
   -- Only ordinary transport names are modeled; the special vector spelling is absent.
-  | "=", [.item (.symbol _), .symbol "\"<>\""] => some (boolean false)
+  | "=", [.item (.symbol _), .item (.string "<>")] => some (boolean false)
   | "=", [.symbol "$", .item (.symbol name)] => some (boolean ("$" == name))
   | "=", [.symbol "$", .item _] => some (boolean false)
   | "=", [.product [], .output forms] => some (boolean forms.isEmpty)
   | "intern", [.item (.symbol name)] => some (.item (.symbol name))
   | "shen.<singleline>", [.input _] | "shen.<multiline>", [.input _] => some .failed
   | "shen.whitespace?", [.symbol _] => some (boolean false)
+  | "shen.whitespace?", [.item (.integer n)] => some (boolean (n == 32 || n == 9 || n == 10 || n == 13))
+  -- The byte lane contains lowercase ASCII, digits and transport delimiters.
+  | "shen.uppercase?", [.item (.integer n)] => some (boolean (65 ≤ n && n ≤ 90))
+  | "shen.misc?", [.item (.integer _)] => some (boolean false)
+  | "shen.<str>", [.bytes _] => some .failed
   | _, _ => none
 
 private inductive Evaluation where
@@ -167,6 +202,8 @@ private def evaluate (call : String → List Value → (Value → Evaluation) �
   | tree, env, yield =>
     match tree with
     | .atom name => yield ((env.lookup name).getD (.symbol name))
+    | .integer n => yield (.item (.integer n))
+    | .text text => yield (.item (.string text))
     | .empty => yield (.product [])
     | .bind name rhs body =>
       evaluate call rhs env fun value => evaluate call body ((name, value) :: env) yield
@@ -181,6 +218,10 @@ private def evaluate (call : String → List Value → (Value → Evaluation) �
     | .call2 name arg arg₂ =>
       evaluate call arg env fun value =>
         evaluate call arg₂ env fun value₂ => call name [value, value₂] yield
+    | .trapSuccess body =>
+      match evaluate call body env (fun value => .done (some value)) with
+      | .done (some value) => yield value
+      | _ => .done none
 
 private def invoke : Nat → String → List Value → (Value → Evaluation) → Evaluation
   | 0, _, _, _ => .done none
@@ -190,7 +231,10 @@ private def invoke : Nat → String → List Value → (Value → Evaluation) �
       | [.input input] => .request input yield
       | _ => .done none
     else
-      match helperBodies.lookup name with
+      let body := match name, args with
+        | "shen.<sym>", [.input _] | "shen.<number>", [.input _] => none
+        | _, _ => helperBodies.lookup name
+      match body with
       | some (params, body) =>
         if params.length == args.length then evaluate (invoke fuel) body (params.zip args) yield
         else .done none
@@ -198,6 +242,88 @@ private def invoke : Nat → String → List Value → (Value → Evaluation) �
         match primitive name args with
         | some value => yield value
         | none => .done none
+
+public def recognizeByteAtom (bytes : List UInt8) : Option (List UInt8 × ReaderToken) :=
+  match invoke 32 "shen.<atom>" [.bytes bytes] (fun result => .done (some result)) with
+  | .done (some (.product [.bytes rest, .item (.symbol name)])) => some (rest, .symbol name)
+  | .done (some (.product [.bytes rest, .item (.integer n)])) => some (rest, .decimal n)
+  | _ => none
+
+set_option maxRecDepth 4096 in
+example : recognizeByteAtom [106, 111, 32] = some ([32], .symbol "jo") := by rfl
+set_option maxRecDepth 4096 in
+example : recognizeByteAtom [49, 50, 55, 41] = some ([41], .decimal 127) := by rfl
+
+private def tags : List String := ["jb", "ja", "ji", "jo", "jnull", "jtrue", "jfalse"]
+
+private def decimalBytes (n : Nat) : List UInt8 :=
+  let digit (k : Nat) := UInt8.ofNat (48 + k % 10)
+  let units := [digit n]
+  let tens := if n < 10 then units else digit (n / 10) :: units
+  if n < 100 then tens else digit (n / 100) :: tens
+
+/-- Canonical spellings in the pinned transport alphabet. -/
+public def atomSpelling : ReaderToken → Option (List UInt8)
+  | .symbol name => some name.toUTF8.data.toList
+  | .decimal n => if 0 ≤ n && n < 256 then some (decimalBytes n.toNat) else none
+  | _ => none
+
+private def leafMatches (token : ReaderToken) : Bool :=
+  match atomSpelling token with
+  | none => true
+  | some spelling =>
+    [32, 41].all fun boundary =>
+      recognizeByteAtom (spelling ++ [boundary]) == some ([boundary], token)
+
+-- The domain check below verifies that this finite test basis covers
+-- every decimal leaf of the exact request.
+private def requestNumerals : List Int :=
+  [32, 40, 41, 45, 46, 47, 48, 49, 50, 52, 53, 54, 58, 61, 64, 69, 73, 75, 80, 83,
+    84, 88, 95, 97, 98, 99, 100, 101, 102, 103, 104, 105, 107, 108, 109, 110, 111,
+    112, 113, 114, 115, 116, 117, 118, 119, 120, 121]
+
+private def transportLeaf (token : ReaderToken) : Bool :=
+  match token with
+  | .symbol name => tags.contains name
+  | .decimal n => requestNumerals.contains n
+  | _ => true
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+set_option cbv.maxSteps 8000000 in
+private theorem exact_leaf_domain :
+    (emitReaderTokens requestForm []).all transportLeaf = true := by cbv
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 4000000 in
+set_option cbv.maxSteps 4000000 in
+private theorem leaf_matches_of_transport (token : ReaderToken) (valid : transportLeaf token = true) :
+    leafMatches token = true := by
+  cases token with
+  | symbol name =>
+    have checked : tags.all (fun s => leafMatches (.symbol s)) = true := by
+      decide +kernel
+    exact List.all_eq_true.mp checked name (List.contains_iff_mem.mp valid)
+  | decimal n =>
+    have checked : requestNumerals.all (fun k => leafMatches (.decimal k)) = true := by
+      simp only [requestNumerals, List.all_cons, List.all_nil, Bool.and_eq_true]
+      repeat' first | exact rfl | exact True.intro | apply And.intro
+    exact List.all_eq_true.mp checked n (List.contains_iff_mem.mp valid)
+  | _ => rfl
+
+/-- Every atom in the exact request is recognized by the generated byte
+grammar on its canonical transport spelling, leaving its separator unread. -/
+public theorem exact_request_leaf_recognized {token : ReaderToken} {spelling : List UInt8}
+    {boundary : UInt8} (member : token ∈ emitReaderTokens requestForm [])
+    (canonical : atomSpelling token = some spelling) (separator : boundary ∈ ([32, 41] : List UInt8)) :
+    recognizeByteAtom (spelling ++ [boundary]) = some ([boundary], token) := by
+  have checked := leaf_matches_of_transport token (List.all_eq_true.mp exact_leaf_domain token member)
+  unfold leafMatches at checked
+  rw [canonical] at checked
+  have accepted : ([32, 41] : List UInt8).all (fun byte =>
+      recognizeByteAtom (spelling ++ [byte]) == some ([byte], token)) = true :=
+    checked
+  exact beq_iff_eq.mp (List.all_eq_true.mp accepted boundary separator)
 
 private def resume (recur : List ReaderToken → Option (List ReaderToken × List SValue)) :
     Nat → Evaluation → Option (List ReaderToken × List SValue)
@@ -212,9 +338,15 @@ private def runBranch (recur : List ReaderToken → Option (List ReaderToken × 
     (input : List ReaderToken) : Option (List ReaderToken × List SValue) :=
   resume recur 2 (beginBranch input)
 
-public def runSequence : Nat → List ReaderToken → Option (List ReaderToken × List SValue)
+private def runSequenceCore : Nat → List ReaderToken → Option (List ReaderToken × List SValue)
   | 0, _ => none
-  | fuel + 1, input => runBranch (runSequence fuel) input
+  | fuel + 1, input => runBranch (runSequenceCore fuel) input
+
+/-- The generated dispatcher with its atom results checked against the
+byte-level recognizers on the transport spellings. -/
+public def runSequence (fuel : Nat) (input : List ReaderToken) :
+    Option (List ReaderToken × List SValue) :=
+  if input.all leafMatches then runSequenceCore fuel input else none
 
 section
 set_option maxHeartbeats 4000000
@@ -329,7 +461,7 @@ end
 private theorem sequence_refines (fuel : Nat) (input rest : List ReaderToken)
     (forms : List SValue) (parsed : parseRequestSequence fuel input = some (rest, forms))
     (ordinary : ReaderToken.symbol "$" ∉ input) :
-    runSequence fuel input = some (rest, forms) ∧ ReaderToken.symbol "$" ∉ rest ∧
+    runSequenceCore fuel input = some (rest, forms) ∧ ReaderToken.symbol "$" ∉ rest ∧
       SValue.symbol "$" ∉ forms := by
   induction fuel generalizing input rest forms with
   | zero => cases parsed
@@ -343,11 +475,11 @@ private theorem sequence_refines (fuel : Nat) (input rest : List ReaderToken)
         fun member => ordinary (List.mem_cons_of_mem _ member)
       have atomStep (value : SValue) (notDollar : SValue.symbol "$" ≠ value)
           (branch : ∀ {r : List ReaderToken} {vs : List SValue},
-            runSequence fuel tail = some (r, vs) →
-            runBranch (runSequence fuel) (head :: tail) = some (r, value :: vs))
+            runSequenceCore fuel tail = some (r, vs) →
+            runBranch (runSequenceCore fuel) (head :: tail) = some (r, value :: vs))
           (result : (parseRequestSequence fuel tail).bind
             (fun pair => some (pair.1, value :: pair.2)) = some (rest, forms)) :
-          runSequence (fuel + 1) (head :: tail) = some (rest, forms) ∧
+          runSequenceCore (fuel + 1) (head :: tail) = some (rest, forms) ∧
             ReaderToken.symbol "$" ∉ rest ∧ SValue.symbol "$" ∉ forms := by
         cases h : parseRequestSequence fuel tail with
         | none => simp [h] at result
@@ -425,6 +557,10 @@ public theorem exact_pinned_sequence_refines (fuel : Nat)
   have parsed := exact_request_parse_result fuel enough
   rw [exact_request_tokens, Option.bind_some] at parsed
   rw [exact_request_scan_tokens, Option.bind_some]
+  have checked : (emitReaderTokens requestForm []).all leafMatches = true :=
+    List.all_eq_true.mpr fun token member =>
+      leaf_matches_of_transport token (List.all_eq_true.mp exact_leaf_domain token member)
+  rw [runSequence, ite_eq_left checked]
   exact (sequence_refines fuel _ _ _ parsed exact_request_no_splices).1
 
 /-- The generated dispatcher supplies the singleton expected by `sd.one`

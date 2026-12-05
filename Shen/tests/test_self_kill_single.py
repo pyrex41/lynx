@@ -71,6 +71,17 @@ class SingleLawSourceAudit(unittest.TestCase):
             helpers.extend(line for line in forms.splitlines(keepends=True)
                            if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in names)
         self.assertEqual(len(helpers), len(helper_names) + 4)
+        leaf_names = {
+            b"shen.<sym>", b"shen.<alpha>", b"shen.alpha?", b"shen.lowercase?",
+            b"shen.<alphanums>", b"shen-jit.digits", b"shen-jit.horner",
+            b"shen.compute-integer", b"shen.<digits>", b"shen.<number>",
+            b"shen.<e-number>", b"shen.<float>", b"shen.<minus>", b"shen.<plus>",
+            b"shen.byte->digit", b"shen.<integer>", b"shen.<stop>", b"shen.<lowE>",
+            b"shen.digit?",
+        }
+        helpers.extend(line for forms in (source, overrides) for line in forms.splitlines(keepends=True)
+                       if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in leaf_names)
+        self.assertEqual(len(helpers), len(helper_names) + 4 + len(leaf_names))
         self.assertEqual((FIXTURE.parent / "pinned_reader_helpers.kl.txt").read_bytes(),
                          b"".join(helpers))
         self.assertEqual(hashlib.sha256(overrides).hexdigest(),
@@ -192,15 +203,19 @@ class SingleLawCandidateTests(unittest.TestCase):
         request_text = f"(read-file-as-string {json.dumps(str(request))})"
         raw_parse = f"(shen.<s-exprs> (shen.str->bytes {request_text}))"
         partial_parse = '(shen.<s-exprs> (shen.str->bytes " (jb (65))  ) "))'
+        symbol_leaf = '(shen.<atom> (shen.str->bytes "jfalse 127"))'
+        integer_leaf = '(shen.<atom> (shen.str->bytes "127) jb"))'
         expression = (
             "(let Snapshot (scx.single-snapshot 0) "
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
             f"(and (= {raw_parse} [[] [Snapshot]]) "
             f"(and (= {partial_parse} [[41 32] [[jb [65]]]]) "
+            f"(and (= {symbol_leaf} [[32 49 50 55] jfalse]) "
+            f"(and (= {integer_leaf} [[41 32 106 98] 127]) "
             f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))))))"
         )
         return expression, lowered.read_text()
 

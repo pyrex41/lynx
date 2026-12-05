@@ -183,9 +183,16 @@ then extracts the singleton. The same evaluator loads the pinned helper
 bodies for delimiter checks, recursive sequence wrappers, YACC pair
 construction and projections, failure and empty parses, comment and
 whitespace dispatch, atom dispatch, and `shen.add-sexpr`. The source
-audit checks all 24 helper bodies byte for byte on both pins. Lean checks
+audit checks all 43 helper bodies byte for byte on both pins. Lean checks
 that the exact token stream contains no `$` symbol and carries that fact
 through each recursive parse. The generated `shen.add-sexpr` guard
 therefore returns false at every parenthesis action, and evaluation takes
-its `cons` branch. The tokenized leaf recognizers and native execution
-remain outside the generated-body correspondence.
+its `cons` branch. The interpreter also executes the generated symbol and
+unsigned-integer recognizers, including digit collection and Horner
+accumulation. `exact_request_leaf_recognized` checks every atom in the
+exact request on its canonical spelling followed by a transport separator,
+and proves the separator is left unread. The dispatcher refinement uses
+these checks before running the token-level sequence. Byte-level execution
+on arbitrary suffixes and native execution remain separate obligations.
+The host and eval-free native probes separately check that `jfalse 127`
+and `127) jb` preserve the complete suffix after the first atom.

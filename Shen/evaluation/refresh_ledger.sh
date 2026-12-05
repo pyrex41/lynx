@@ -135,13 +135,16 @@ while IFS= read -r source; do
   if [[ "$source" == examples/deps/* ]]; then
     (
       cd "$project_root"
-      LYNX_DEBUG=lean LYNX_CACHE=0 LYNX_CAPTURE_TRANSLATED_LAWS="$capture_root" \
+      LYNX_BACKEND=shen LYNX_DEBUG=lean LYNX_CACHE=0 LYNX_CAPTURE_TRANSLATED_LAWS="$capture_root" \
         elixir "$source"
     ) >"$log" 2>&1
   else
     (
       cd "$project_root"
-      MIX_ENV=test LYNX_DEBUG=lean LYNX_CACHE=0 \
+      # LYNX_BACKEND=shen skips Mix's eager Lake build only. Lynx.Case in the
+      # pinned examples still defaults to Lean, so the capture is written
+      # before the expected missing/prebuilt Lean-runner failure.
+      MIX_ENV=test LYNX_BACKEND=shen LYNX_DEBUG=lean LYNX_CACHE=0 \
         LYNX_CAPTURE_TRANSLATED_LAWS="$capture_root" mix run "$source"
     ) >"$log" 2>&1
   fi

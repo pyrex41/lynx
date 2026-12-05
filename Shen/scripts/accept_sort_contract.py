@@ -83,6 +83,66 @@ def drop_split_element(request):
     return dropped
 
 
+def merge_def(request, name, arity):
+    def walk(node):
+        if isinstance(node, dict):
+            if (node.get("kind") == "def" and node.get("name") == name
+                    and len(node.get("params") or []) == arity):
+                return node
+            for child in node.values():
+                found = walk(child)
+                if found is not None:
+                    return found
+        elif isinstance(node, list):
+            for child in node:
+                found = walk(child)
+                if found is not None:
+                    return found
+        return None
+
+    for file in request["files"]:
+        if file.get("module") != "Erlang.lists":
+            continue
+        found = walk(file)
+        if found is not None:
+            return found
+    raise SystemExit(f"Erlang.lists {name}/{arity} is missing")
+
+
+def self_recursive_merge(request):
+    """A merge worker that recurses on the list it was given, not its tail.
+
+    The body still denotes the same one-step merge as the model, so only the
+    smaller-measure rule can reject it.
+    """
+    mutated = copy.deepcopy(request)
+    definition = merge_def(mutated, "merge2_1", 4)
+    params = copy.deepcopy(definition["params"])
+    found = {"ok": False}
+
+    def walk(value):
+        if found["ok"]:
+            return
+        if isinstance(value, dict):
+            if (value.get("kind") == "local_call"
+                    and value.get("name") == "merge2_1"
+                    and isinstance(value.get("args"), list)
+                    and len(value["args"]) == len(params)):
+                value["args"] = copy.deepcopy(params)
+                found["ok"] = True
+                return
+            for child in value.values():
+                walk(child)
+        elif isinstance(value, list):
+            for child in value:
+                walk(child)
+
+    walk(definition.get("body"))
+    if not found["ok"]:
+        raise SystemExit("could not build a self-recursive merge worker")
+    return mutated
+
+
 def run(request):
     module, name, arity, source = theorem(request)
     if source != "(returns (follow-split-merge))":
@@ -121,6 +181,10 @@ def main():
     rejected(dropped, drop_module, drop_name, drop_arity)
     if (drop_module, drop_name, drop_arity) != (module, name, arity):
         raise SystemExit("dropped-split certificate changed the theorem")
+    loop_module, loop_name, loop_arity, looped = run(self_recursive_merge(original))
+    rejected(looped, loop_module, loop_name, loop_arity)
+    if (loop_module, loop_name, loop_arity) != (module, name, arity):
+        raise SystemExit("self-recursive merge certificate changed the theorem")
     print("accepted")
     return 0
 

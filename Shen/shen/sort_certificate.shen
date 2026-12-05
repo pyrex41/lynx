@@ -81,6 +81,93 @@
   "rmerge3_21_3" -> desc
   _ -> missing)
 
+\\ A merge worker recurses only to a strictly smaller measure. The mode is
+\\ the number of lists still being merged, so handing the remainder of a
+\\ three-way merge to a two-way worker decreases it, and a call inside the
+\\ same mode must consume a cons from one of its inputs.
+(define ssort.merge-mode
+  "merge2_1" -> 2
+  "merge2_2" -> 2
+  "rmerge2_1" -> 2
+  "rmerge2_2" -> 2
+  "merge3_1" -> 3
+  "merge3_2" -> 3
+  "merge3_12_3" -> 3
+  "merge3_21_3" -> 3
+  "rmerge3_1" -> 3
+  "rmerge3_2" -> 3
+  "rmerge3_12_3" -> 3
+  "rmerge3_21_3" -> 3
+  _ -> missing)
+
+\\ The inputs that are consumed, by parameter position. The accumulator and
+\\ the held heads are not part of the measure.
+(define ssort.inputs
+  "merge2_1" -> [0 2]
+  "merge2_2" -> [0 2]
+  "rmerge2_1" -> [0 2]
+  "rmerge2_2" -> [0 2]
+  "merge3_1" -> [0 3 5]
+  "merge3_2" -> [0 3 5]
+  "merge3_12_3" -> [0 3 5]
+  "merge3_21_3" -> [0 3 5]
+  "rmerge3_1" -> [0 3 5]
+  "rmerge3_2" -> [0 3 5]
+  "rmerge3_12_3" -> [0 3 5]
+  "rmerge3_21_3" -> [0 3 5]
+  _ -> missing)
+
+\\ Number of cons cells visible in a skeleton value.
+(define ssort.vlen
+  missing -> 0
+  [nil] -> 0
+  [cons _ Tail] -> (+ 1 (ssort.vlen Tail))
+  _ -> 0)
+
+(define ssort.sum-vlen
+  _ [] -> 0
+  Values [Index | More] ->
+    (+ (ssort.vlen (ssort.at Values Index)) (ssort.sum-vlen Values More)))
+
+(define ssort.measure
+  Name Values ->
+    (let Mode (ssort.merge-mode Name)
+         Positions (ssort.inputs Name)
+      (if (or (= Mode missing) (= Positions missing) (= Values missing)) missing
+        [Mode (ssort.sum-vlen Values Positions)])))
+
+(define ssort.measure<
+  [ModeA TotalA] [ModeB TotalB] ->
+    (if (< ModeA ModeB) true
+      (if (= ModeA ModeB) (< TotalA TotalB) false))
+  _ _ -> false)
+
+(define ssort.calls-ok?
+  Name Current Node Env ->
+    (let Kind (sr.get Node "kind")
+      (if (= Kind "local_call")
+        (let Callee (sr.get Node "name")
+             Depths (ssort.depth Callee)
+             Args (if (= Depths missing) missing
+                    (ssort.exprs (sr.array (sr.get Node "args")) Env Depths))
+             Next (if (= Args missing) missing (ssort.measure Callee Args))
+          (if (= Next missing) true
+            (if (ssort.measure< Next Current) true
+              (ssort.note (cn Name " recursive call " Callee)))))
+        (if (= Kind "bind")
+          (let Vars (sr.array (sr.get Node "vars"))
+               Value (ssort.code (sr.get Node "computation") Env)
+            (if (or (= Value missing) (not (= (length Vars) 1))) true
+              (ssort.calls-ok? Name Current (sr.get Node "body")
+                (ssort.env-put (ssort.binder (hd Vars)) Value Env))))
+          true))))
+
+(define ssort.rec-calls-ok?
+  Name Params Node Env ->
+    (let Current (ssort.measure Name (ssort.param-values Params Env))
+      (if (= Current missing) true
+        (ssort.calls-ok? Name Current Node Env))))
+
 (define ssort.norm
   E _ Fuel -> E where (<= Fuel 0)
   [app A B] Facts Fuel ->
@@ -362,14 +449,15 @@
         (if (= Sexes missing) (ssort.note "scrutinee")
           (ssort.check-cases Name Params Sexes [] (sr.array (sr.get Node "cases")) Env Facts)))
       (if (= (sr.get Node "kind") "raise") true
-        (let Direction (ssort.direction Name)
-             Goal (ssort.model Name (ssort.param-values Params Env) Direction)
-             Code (ssort.code Node Env)
-          (if (or (= Goal missing) (= Code missing))
-            (ssort.note (cn Name " meaning"))
-            (let Left (ssort.norm Code Facts 16)
-                 Right (ssort.norm Goal Facts 16)
-              (if (= Left Right) true (ssort.note (cn Name " model")))))))))
+        (if (not (ssort.rec-calls-ok? Name Params Node Env)) false
+          (let Direction (ssort.direction Name)
+               Goal (ssort.model Name (ssort.param-values Params Env) Direction)
+               Code (ssort.code Node Env)
+            (if (or (= Goal missing) (= Code missing))
+              (ssort.note (cn Name " meaning"))
+              (let Left (ssort.norm Code Facts 16)
+                   Right (ssort.norm Goal Facts 16)
+                (if (= Left Right) true (ssort.note (cn Name " model"))))))))))
 
 (define ssort.merge-one?
   Files Name ->

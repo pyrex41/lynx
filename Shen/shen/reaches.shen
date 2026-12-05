@@ -246,7 +246,7 @@
 
 (define sk.deadlock-reject
   [lowered State [] [deadlock State []]] ->
-    (simple-error "deadlock: infinite receive in the initial configuration has no enabled transition")
+    (simple-error (cn "deadlock: initial stuck receive " (make-string "~A" State)))
   _ -> (simple-error "deadlock lowering did not establish an initial stuck receive"))
 
 (define sk.closed-root-law

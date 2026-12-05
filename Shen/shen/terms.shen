@@ -1558,7 +1558,14 @@
   Value [ev-int Lower] [ev-int Upper] Context ->
     (if (or (= (sn.compare-int Lower Upper) gt) (= (sr.integer-status Value Context) no))
       [ok [ev-atom "false"]]
-      [blocked "symbolic bounded integer test is undecided"])
+      (if (= (sr.integer-status Value Context) yes)
+        (let Low (sn.integer-expression-cut Value Lower Context)
+             High (sn.integer-expression-cut Value (sn.add-signed Upper "1") Context)
+          (cond
+            ((or (= Low below) (= High at-least)) [ok [ev-atom "false"]])
+            ((and (= Low at-least) (= High below)) [ok [ev-atom "true"]])
+            (true [blocked "symbolic bounded integer test is undecided"])))
+        [blocked "symbolic bounded integer test is undecided"]))
   Value Lower Upper Context ->
     (let Bounds (sr.and-status (sr.integer-status Lower Context) (sr.integer-status Upper Context))
       (if (= Bounds no) [error "error" [ev-atom "badarg"]]

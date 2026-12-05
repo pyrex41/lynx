@@ -5,9 +5,12 @@ from pathlib import Path
 import random
 import struct
 import subprocess
+import tempfile
+import os
 import unittest
 
 from test_kernel import HOST, ROOT, SHEN, MODULES
+from test_self_kill_exact_transport import runner
 
 
 def _literal(n: int) -> str:
@@ -57,6 +60,59 @@ class NumericPrimitiveTests(unittest.TestCase):
         for op in ("div", "rem"):
             self.assertEqual(self.expr(f'(sn.builtin "{op}" [{variable} {zero}] [])').strip(),
                              "[error error [ev-atom badarith]]")
+
+    def test_bounded_integer_predicate_uses_refinements(self):
+        for context, result in (
+            ('[["n" integer] [integer-bound "n" "0" at-least] [integer-bound "n" "24" below]]',
+             "[ok [ev-atom true]]"),
+            ('[["n" integer] [integer-bound "n" "24" at-least]]', "[ok [ev-atom false]]"),
+            ('[["n" integer] [integer-bound "n" "0" below]]', "[ok [ev-atom false]]"),
+            ('[["n" integer]]', "[blocked symbolic bounded integer test is undecided]"),
+            ('[[integer-bound "n" "0" at-least] [integer-bound "n" "24" below]]',
+             "[blocked symbolic bounded integer test is undecided]"),
+        ):
+            with self.subTest(context=context):
+                self.assertEqual(self.expr(
+                    f'(st.integer-within [ev-var "n"] [ev-int "0"] [ev-int "23"] {context})'
+                ).strip(), result)
+
+    def test_native_bounded_integer_refinements(self):
+        ygg = Path(os.environ.get("LYNX_SHEN_YGGDRASIL", SHEN / ".tools/yggdrasil")).resolve()
+        if not ygg.is_dir():
+            self.skipTest("set LYNX_SHEN_YGGDRASIL to pinned Yggdrasil")
+        self.assertEqual(runner.run(["git", "rev-parse", "HEAD"], cwd=ygg).strip(),
+                         runner.LOCK["yggdrasil"]["commit"])
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            wrapper = directory / "bounds.shen"
+            contexts = [
+                '[["n" integer] [integer-bound "n" "0" at-least] [integer-bound "n" "24" below]]',
+                '[["n" integer] [integer-bound "n" "24" at-least]]',
+                '[["n" integer] [integer-bound "n" "0" below]]',
+                '[["n" integer]]',
+                '[[integer-bound "n" "0" at-least] [integer-bound "n" "24" below]]',
+            ]
+            wrapper.write_text(
+                "".join(f"(load {runner.quoted(SHEN / 'shen' / module)})\n" for module in MODULES)
+                + "".join(f'(output "~A~%" (st.integer-within [ev-var "n"] [ev-int "0"] '
+                          f'[ev-int "23"] {context}))\n' for context in contexts)
+            )
+            sliced = directory / "slice"
+            sliced.mkdir()
+            runner.run([HOST, "eval", "-q", "-l", "yggdrasil.shen", "-e",
+                        f"(yggdrasil.shake [{runner.quoted(wrapper)}] {runner.quoted(sliced)})"],
+                       cwd=ygg, timeout=300)
+            manifest = (sliced / "yggdrasil.manifest.txt").read_text()
+            self.assertIn("cannot-reach=eval\n", manifest)
+            binary = directory / "bounds"
+            runner.run(["bash", ygg / "builders/jit/build.sh", sliced, binary],
+                       cwd=ygg, env=dict(os.environ, SHEN_JIT=str(HOST.resolve().parent.parent)),
+                       timeout=300)
+            self.assertEqual(runner.run([binary]).splitlines(), [
+                "[ok [ev-atom true]]", "[ok [ev-atom false]]", "[ok [ev-atom false]]",
+                "[blocked symbolic bounded integer test is undecided]",
+                "[blocked symbolic bounded integer test is undecided]",
+            ])
 
     def test_common_integer_prefix_and_nested_cancellation(self):
         base, delta, step = '[ev-var "a"]', '[ev-var "d"]', '[ev-var "s"]'

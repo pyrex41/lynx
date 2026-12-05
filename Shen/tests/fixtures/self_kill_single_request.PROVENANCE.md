@@ -144,3 +144,14 @@ parenthesized bytes against the normalized runner input. The checked
 append law shows that processing the input in chunks preserves lexing.
 `byte_reader_decoder_agrees` uses these equations directly. Native
 execution correspondence remains a separate premise.
+
+`test_native_reader_and_compiled_snapshot` builds the isolated reader
+probe with pinned Yggdrasil. It checks that the emitted KLambda body of
+`scx.single-snapshot` is exactly the expected `cons` tree and that the
+slice cannot reach `eval`. It then runs the native binary on the exact
+parenthesized request and bracket literal, with a changed-version control.
+The Lean theorem `compiled_snapshot_decoder_agrees` derives the snapshot
+decoder premise from the compiled-body equation and constructor execution
+with the `cons` primitive contract. The executable probe provides concrete
+evidence for these boundaries; it does not prove correspondence for native
+parser execution, compilation, or the native primitive itself.

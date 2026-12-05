@@ -377,6 +377,32 @@ theorem pinned_snapshot_tokens_read :
   rw [read, Option.bind_some]
   exact evalSnapshotForm_complete evaluation
 
+/-- Execute the compiled snapshot's constructor fragment through a supplied
+`cons` primitive. The result type only represents proper lists, so the
+primitive contract is needed only when its second operand is a list. -/
+def evalSnapshotWithCons (cons : SValue → SValue → Option SValue) : SValue → Option SValue
+  | .symbol name => some (.symbol name)
+  | .integer number => some (.integer number)
+  | .string text => some (.string text)
+  | .list [] => some (.list [])
+  | .list [.symbol "cons", head, tail] => do
+      let head ← evalSnapshotWithCons cons head
+      let tail ← evalSnapshotWithCons cons tail
+      cons head tail
+  | .list _ => none
+termination_by form => sizeOf form
+
+theorem evalSnapshotWithCons_agrees
+    (cons : SValue → SValue → Option SValue)
+    (consList : ∀ head tail, cons head (.list tail) = some (.list (head :: tail)))
+    {form value : SValue} (evaluation : EvaluatesSnapshot form value) :
+    evalSnapshotWithCons cons form = some value := by
+  induction evaluation with
+  | symbol | integer | string | nil => rw [evalSnapshotWithCons]
+  | cons _ _ headIH tailIH =>
+    rw [evalSnapshotWithCons, headIH, tailIH]
+    exact consList _ _
+
 def transportAtom (reversed : List UInt8) : Option ReaderToken :=
   match reversed.reverse with
   | [106, 98] => some (.symbol "jb")
@@ -641,6 +667,34 @@ theorem byte_reader_decoder_agrees (wireArgument : Wire ByteArray → SValue)
   rcases read with result | result
   · exact Option.some.inj (result.symm.trans (request_bytes_read exact_request_tokens))
   · exact Option.some.inj (result.symm.trans (snapshot_bytes_read exact_snapshot_tokens))
+
+/-- The compiled snapshot obtains the decoder's wire from the lowered body
+and the primitive contract, without assuming equality of final reader
+values. Linking the shipped compiler and native `cons` to this execution
+model remains separate. -/
+theorem compiled_snapshot_decoder_agrees (wireArgument : Wire ByteArray → SValue)
+    (external : String → List SValue → Option SValue)
+    (cons : SValue → SValue → Option SValue)
+    (consList : ∀ head tail, cons head (.list tail) = some (.list (head :: tail)))
+    (compiledBody : SValue)
+    (body : readRequestBytes embeddedSnapshotBytes = some compiledBody)
+    (execute : evalSnapshotWithCons cons compiledBody = some (wireArgument snapshotWire))
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+      wireArgument external LynxTest.ShenSelfKillSingle.snapshot := by
+  obtain ⟨raw, parsed, evaluation⟩ := pinned_snapshot_tokens_evaluate
+  have readBody : readRequestBytes embeddedSnapshotBytes = some raw := by
+    unfold readRequestBytes
+    rw [exact_snapshot_tokens, Option.bind_some]
+    exact parsed
+  have same := Option.some.inj (body.symm.trans readBody)
+  subst compiledBody
+  exact snapshot_decoder_agrees _ external
+    (Option.some.inj (execute.symm.trans (evalSnapshotWithCons_agrees cons consList evaluation)))
+    clause valid convert
 
 end LynxTest.ShenSelfKillReader
 

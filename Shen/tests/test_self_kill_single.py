@@ -12,6 +12,7 @@ import test_self_kill_exact_transport as transport
 
 ROOT = transport.ROOT
 HOST = Path(os.environ.get("LYNX_SHEN_HOST", ROOT / "Shen/.tools/shen-jit/build/shen-jit"))
+YGGDRASIL = Path(os.environ.get("LYNX_SHEN_YGGDRASIL", ROOT / "Shen/.tools/yggdrasil")).resolve()
 FIXTURE = ROOT / "Shen/tests/fixtures/self_kill_single_request.json"
 CERT = '[["Elixir.SelfKillProofsTest.laws" "self_kill_is_final" 0 [self-kill-all-runs 2 64]]]'
 
@@ -94,7 +95,7 @@ class SingleLawCandidateTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout.strip().splitlines()[-1], "true")
 
-    def test_inert_reader_matches_raw_embedded_snapshot(self):
+    def reader_probe(self, directory):
         normalized = transport.normalize(self.request)
         control = {**normalized, "version": "1.1"}
 
@@ -116,31 +117,67 @@ class SingleLawCandidateTests(unittest.TestCase):
 
         source = (ROOT / "Shen/shen/self_kill_single_generated.shen").read_text()
         brackets = source.split("  _ -> ", 1)[1].removesuffix(")\n")
+        request = directory / "request.sexp"
+        changed = directory / "changed.sexp"
+        literal = directory / "snapshot.sexp"
+        lowered = directory / "cons-tree.sexp"
+        request.write_text(transport.runner.json_data(normalized))
+        changed.write_text(transport.runner.json_data(control))
+        literal.write_text(brackets)
+        lowered.write_text(lower_lists(transport.wire(self.request)))
+        expression = (
+            "(let Snapshot (scx.single-snapshot 0) "
+            f"(and (= (sd.read {json.dumps(str(literal))}) "
+            f"(sd.read {json.dumps(str(lowered))})) "
+            f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))"
+        )
+        return expression, lowered.read_text()
+
+    def test_inert_reader_matches_raw_embedded_snapshot(self):
         with tempfile.TemporaryDirectory() as directory:
-            request = Path(directory) / "request.sexp"
-            changed = Path(directory) / "changed.sexp"
-            literal = Path(directory) / "snapshot.sexp"
-            lowered = Path(directory) / "cons-tree.sexp"
-            request.write_text(transport.runner.json_data(normalized))
-            changed.write_text(transport.runner.json_data(control))
-            literal.write_text(brackets)
-            lowered.write_text(lower_lists(transport.wire(self.request)))
-            expression = (
-                "(do (set *hush* false) "
-                "(pr (let Snapshot (scx.single-snapshot 0) "
-                f"(and (= (sd.read {json.dumps(str(literal))}) "
-                f"(sd.read {json.dumps(str(lowered))})) "
-                f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-                f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))"
-            )
+            expression, _ = self.reader_probe(Path(directory))
             result = subprocess.run(
                 [str(HOST), "eval", "-q",
                  "-l", str(ROOT / "Shen/shen/driver.shen"),
                  "-l", str(ROOT / "Shen/shen/self_kill_single_generated.shen"),
-                 "-e", expression],
+                 "-e", f"(do (set *hush* false) (pr {expression}))"],
                 cwd=ROOT, text=True, capture_output=True, check=True, timeout=60,
             )
         self.assertEqual(result.stdout.strip().splitlines()[-1], "true")
+
+    @unittest.skipUnless(YGGDRASIL.is_dir(), "set LYNX_SHEN_YGGDRASIL to pinned Yggdrasil")
+    def test_native_reader_and_compiled_snapshot(self):
+        runner = transport.runner
+        self.assertEqual(runner.run(["git", "rev-parse", "HEAD"], cwd=YGGDRASIL).strip(),
+                         runner.LOCK["yggdrasil"]["commit"])
+        runner.run(["git", "diff", "--exit-code", "HEAD", "--",
+                    "yggdrasil.shen", "builders", "KLambda", "Primitives"], cwd=YGGDRASIL)
+        with tempfile.TemporaryDirectory() as directory:
+            directory = Path(directory)
+            expression, lowered = self.reader_probe(directory)
+            wrapper = directory / "reader_probe.shen"
+            wrapper.write_text(
+                "".join(f"(load {runner.quoted(ROOT / 'Shen/shen' / module)})\n" for module in (
+                    "driver.shen", "self_kill_single_generated.shen"))
+                + f'(output "~A~%" {expression})\n')
+            sliced = directory / "slice"
+            sliced.mkdir()
+            runner.run([runner.host(), "eval", "-q", "-l", "yggdrasil.shen", "-e",
+                        f"(yggdrasil.shake [{runner.quoted(wrapper)}] {runner.quoted(sliced)})"],
+                       cwd=YGGDRASIL, timeout=300)
+            manifest = (sliced / "yggdrasil.manifest.txt").read_text().splitlines()
+            self.assertIn("needs-eval=false", manifest)
+            self.assertIn("cannot-reach=eval", manifest)
+            compiled = (sliced / "self_kill_single_generated.kl").read_text().strip()
+            header, body = compiled.split(") ", 1)
+            self.assertRegex(header, r"^\(defun scx\.single-snapshot \(V\d+$")
+            self.assertEqual(body.removesuffix(")"), lowered)
+            binary = directory / "reader-probe"
+            runner.run(["bash", YGGDRASIL / "builders/jit/build.sh", sliced, binary],
+                       cwd=YGGDRASIL, env=dict(os.environ, SHEN_JIT=str(runner.host().parent.parent)),
+                       timeout=300)
+            self.assertEqual(runner.run([binary]).strip(), "true")
 
     def run_candidate(self, value, field='"ensures"', cert=CERT):
         expression = (

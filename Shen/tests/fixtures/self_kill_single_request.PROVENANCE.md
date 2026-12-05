@@ -137,7 +137,10 @@ The audit now also checks the generated reader's delimiter byte tests
 modeled token stream, the pinned list actions, and execution of the
 resulting `cons` tree. Both modeled inputs yield the same wire; malformed
 delimiters and multiple top-level forms are rejected by the model.
-`byte_reader_decoder_agrees` composes those results from a successful
-lexing equation and a reader-result equation. The lexer has kernel-checked
-byte-level examples; the lexing equation for the full request and native
-execution correspondence are still separate obligations.
+The kernel now checks the full lexing equations for the bracket literal
+and its parenthesized request spelling. The byte chunks come from the
+generated snapshot definition, and the source test checks the
+parenthesized bytes against the normalized runner input. The checked
+append law shows that processing the input in chunks preserves lexing.
+`byte_reader_decoder_agrees` uses these equations directly. Native
+execution correspondence remains a separate premise.

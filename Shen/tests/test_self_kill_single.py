@@ -62,6 +62,10 @@ class SingleLawSourceAudit(unittest.TestCase):
         self.assertEqual((ROOT / "Shen/shen/self_kill_single_wrapper.shen").read_text(), wrapper)
         embedded = source[len(prefix):-2]
         self.assertEqual(embedded, transport.wire(request))
+        self.assertEqual(
+            embedded.translate(str.maketrans("[]", "()")).encode("ascii"),
+            transport.runner.json_data(transport.normalize(request)).encode("ascii"),
+        )
         if transport.MODELED:
             # The Lean emitter is separately built from the reconstructed model.
             self.assertEqual(embedded, Path(transport.MODELED).read_text().strip())

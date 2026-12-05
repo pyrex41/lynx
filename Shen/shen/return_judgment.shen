@@ -1421,6 +1421,10 @@
     (and (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
       (and (sj.valid-value-in-scope? Dividend Refinements)
            (sj.valid-value-in-scope? Divisor Refinements)))
+  [ev-var [integer-trem Dividend Divisor]] Refinements ->
+    (and (sj.integer-witness? [ev-var [integer-trem Dividend Divisor]] Refinements)
+      (and (sj.valid-value-in-scope? Dividend Refinements)
+           (sj.valid-value-in-scope? Divisor Refinements)))
   [ev-var [integer-negation Value]] Refinements ->
     (and (sj.integer-witness? Value Refinements) (sj.valid-value-in-scope? Value Refinements))
   [ev-var [integer-product Left Right]] Refinements ->
@@ -1674,6 +1678,11 @@
 (define sj.integer-witness?
   [ev-var [integer-tdiv Dividend Divisor]] Refinements ->
     (sj.integer-witness? [ev-div Dividend Divisor] Refinements)
+  [ev-var [integer-trem Dividend Divisor]] Refinements ->
+    (and (sj.integer-witness? Dividend Refinements)
+      (and (sj.integer-witness? Divisor Refinements)
+        (or (= (sn.integer-expression-cut (sj.normalize-value Divisor Refinements) "1" Refinements) at-least)
+            (= (sn.integer-expression-cut (sj.normalize-value Divisor Refinements) "0" Refinements) below))))
   [ev-div Dividend Divisor] Refinements ->
     (and (sj.integer-witness? Dividend Refinements)
       (and (sj.integer-witness? Divisor Refinements)

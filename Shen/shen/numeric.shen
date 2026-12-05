@@ -174,6 +174,10 @@
       (cond
       ((and (sn.positive-literal? Divisor)
             (not (= (sn.compare-int Cut (hd (tl Divisor))) lt))) below)
+      \\ Truncating rem with a positive divisor is at least 1 - D for every integer.
+      ((and (sn.positive-literal? Divisor)
+            (not (= (sn.compare-int Cut (sn.add-signed "1" (sn.negate (hd (tl Divisor))))) gt)))
+       at-least)
       ((and (not (= (sn.compare-int Cut "0") gt))
             (= (sn.integer-expression-cut Dividend "0" Context) at-least)) at-least)
       ((and (not (= (sn.compare-int Cut "1") lt))
@@ -857,11 +861,58 @@
 (define sn.view-integer
   [ok [ev-int N]] -> N)
 
+\\ Erlang truncating division gives A = (A div D) * D + (A rem D)
+\\ for every integer A and every positive literal divisor D.
+\\ (Q + K) * D + (R + M) is that same A when K * D + M is zero,
+\\ including a negative day count. The clock sum is only reassociated.
+(define sn.recover-expression
+  [ev-add Left Right] ->
+    (sn.recover-added (sn.recover-expression Left) (sn.recover-expression Right))
+  Value -> Value)
+
+(define sn.recover-added
+  Left Right ->
+    (let Recovered (sn.recover-quotient-sum Left Right)
+      (if (= Recovered unknown) [ev-add Left Right] Recovered)))
+
+(define sn.recover-quotient-sum
+  [ev-var [integer-product Quotient Divisor]] Remainder ->
+    (sn.recover-scaled Quotient Divisor Remainder)
+    where (not (= (sn.recover-scaled Quotient Divisor Remainder) unknown))
+  [ev-var [integer-product Divisor Quotient]] Remainder ->
+    (sn.recover-scaled Quotient Divisor Remainder)
+    where (and (sn.positive-literal? Divisor)
+               (not (= (sn.recover-scaled Quotient Divisor Remainder) unknown)))
+  _ _ -> unknown)
+
+(define sn.recover-scaled
+  Quotient Divisor Remainder -> (sn.recover-scaled-parts Quotient Divisor Remainder)
+    where (sn.positive-literal? Divisor)
+  _ _ _ -> unknown)
+
+(define sn.recover-scaled-parts
+  [ev-var [integer-tdiv Dividend Divisor]] Divisor
+  [ev-var [integer-trem Dividend Divisor]] -> Dividend
+  [ev-add [ev-var [integer-tdiv Dividend Divisor]] [ev-int K]] Divisor
+  [ev-add [ev-var [integer-trem Dividend Divisor]] [ev-int M]] -> Dividend
+    where (sn.literal-offset-cancels? K Divisor M)
+  _ _ _ -> unknown)
+
+(define sn.literal-offset-cancels?
+  K [ev-int D] M -> (sn.offset-total-cancels? (sn.multiply K D) M)
+  _ _ _ -> false)
+
+(define sn.offset-total-cancels?
+  [ok [ev-int Product]] M -> (= (sn.add-signed Product M) "0")
+  _ _ -> false)
+
+\\ Collapse a complete division sum before viewing so a reassociated clock
+\\ is compared as the dividend it denotes.
 \\ A view is used only to establish equality, never as an executable term.
 \\ Preserve the order of nonliteral summands; distribute literal factors and
 \\ collect offsets, with all operands already checked as integers.
 (define sn.equality-view
-  Expression Context -> (sn.view-sum Expression "1" Context))
+  Expression Context -> (sn.view-sum (sn.recover-expression Expression) "1" Context))
 
 (define sn.view-sum
   [ev-int N] Factor _ -> [view [] (sn.view-integer (sn.multiply N Factor))]

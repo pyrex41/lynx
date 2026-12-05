@@ -214,9 +214,47 @@ private theorem decodedList (value : Decoded) :
       simp only [toSValue, toSValues]
       cases toSValue head <;> cases toSValues tail <;> rfl
 
+def wireByteLeaves {Bytes : Type} : Wire Bytes → List Bytes
+  | .bytes bytes => [bytes]
+  | .cons head tail => wireByteLeaves head ++ wireByteLeaves tail
+  | _ => []
+
 /-- Discharge recursive decoder correspondence by induction over the read
 wire. Native execution is represented by a local clause contract, rather
 than by assuming the whole decoded request already agrees with the model. -/
+theorem decoded_wire_agrees_scoped {Bytes : Type}
+    (byteArgument : Bytes → SValue) (unbytes : Bytes → String)
+    (external : String → List SValue → Option SValue)
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    {wire : Wire Bytes} {input : SValue} (read : ReadsWire byteArgument wire input)
+    (valid : ∀ bytes ∈ wireByteLeaves wire, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes ∈ wireByteLeaves wire,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (unbytes bytes))) :
+    external "lj.decode-json" [input] = toSValue (decode unbytes wire) := by
+  induction read with
+  | symbol name =>
+      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
+      rfl
+  | bytes bytes =>
+      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
+      exact decoder_valid_bytes external (byteArgument bytes) _
+        (valid bytes (by simp [wireByteLeaves])) (convert bytes (by simp [wireByteLeaves]))
+  | nil =>
+      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
+      rfl
+  | @cons head tail value rest _ _ notMarker headIH tailIH =>
+      have hv := headIH (fun b h => valid b (by simp [wireByteLeaves, h]))
+        (fun b h => convert b (by simp [wireByteLeaves, h]))
+      have tv := tailIH (fun b h => valid b (by simp [wireByteLeaves, h]))
+        (fun b h => convert b (by simp [wireByteLeaves, h]))
+      rw [clause, decodeCons external value rest notMarker, hv, tv]
+      simp only [decode, toSValue]
+      rw [← decodedList (decode unbytes tail)]
+      cases toSValue (decode unbytes head) <;>
+        cases toSValue (decode unbytes tail) with
+        | none => rfl
+        | some result => cases result <;> rfl
+
 theorem decoded_wire_agrees {Bytes : Type}
     (byteArgument : Bytes → SValue) (unbytes : Bytes → String)
     (external : String → List SValue → Option SValue)
@@ -225,25 +263,9 @@ theorem decoded_wire_agrees {Bytes : Type}
     (convert : ∀ bytes,
       external "lj.bytes-string" [byteArgument bytes] = some (.string (unbytes bytes)))
     {wire : Wire Bytes} {input : SValue} (read : ReadsWire byteArgument wire input) :
-    external "lj.decode-json" [input] = toSValue (decode unbytes wire) := by
-  induction read with
-  | symbol name =>
-      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
-      rfl
-  | bytes bytes =>
-      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
-      exact decoder_valid_bytes external (byteArgument bytes) _ (valid bytes) (convert bytes)
-  | nil =>
-      simp only [clause, runDecoderClause, decoder_source_tokens, ↓reduceIte]
-      rfl
-  | @cons head tail value rest _ _ notMarker headIH tailIH =>
-      rw [clause, decodeCons external value rest notMarker, headIH, tailIH]
-      simp only [decode, toSValue]
-      rw [← decodedList (decode unbytes tail)]
-      cases toSValue (decode unbytes head) <;>
-        cases toSValue (decode unbytes tail) with
-        | none => rfl
-        | some result => cases result <;> rfl
+    external "lj.decode-json" [input] = toSValue (decode unbytes wire) :=
+  decoded_wire_agrees_scoped byteArgument unbytes external clause read
+    (fun b _ => valid b) (fun b _ => convert b)
 
 private theorem encodedHeadNotMarker {Bytes : Type}
     (bytes : String → Bytes) (byteArgument : Bytes → SValue)

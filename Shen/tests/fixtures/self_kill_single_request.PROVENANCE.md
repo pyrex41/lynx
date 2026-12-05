@@ -227,5 +227,16 @@ UTF-8 buffer in order. The reader execution consumes that conversion
 result. Native string-buffer allocation and indexed access are modeled
 primitives; the codec callback contracts and native execution
 correspondence remain assumptions.
+
+The scoped decoder theorem only requires validity and conversion for
+byte leaves of the actual wire. Lean verifies that every byte leaf of
+the exact self-kill snapshot is ASCII, so the empty-list and ASCII-step
+contracts of `lj.utf8?` suffice. `ShenCodecBytes.lean` checks the
+`lj.bytes-string` source and proves by induction that its recursive
+conversion preserves the complete raw byte list under the `n->string`
+and `cn` primitive contracts. `exact_pinned_reader_raw_codec` composes
+these results. The native primitive contracts, recursive clause
+execution, and interpretation of the resulting raw string still
+require native correspondence.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

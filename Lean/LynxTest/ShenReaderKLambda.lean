@@ -1,6 +1,7 @@
 module
 
 public import LynxTest.ShenSelfKillReader
+public import LynxTest.ShenCodecBytes
 meta import LynxTest.ProofAudit
 
 /-! Interpret the generated reader's ordered branch dispatcher and its
@@ -1176,20 +1177,73 @@ public theorem exact_pinned_unprocessed_reader (fuel : Nat)
   rw [bytes]
   exact (exact_pinned_byte_compile fuel enough).1
 
+public def byteListArg (xs : List UInt8) : SValue :=
+  .list (xs.map fun byte => .integer byte.toNat)
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 0 in
+private theorem snapshot_ascii :
+    (wireByteLeaves snapshotWire).all (fun b => b.data.toList.all fun x => x.toNat < 128) = true := by
+  decide +kernel
+
+private theorem ascii_utf8 (external : String → List SValue → Option SValue)
+    (empty : external "lj.utf8?" [.list []] = some (.symbol "true"))
+    (step : ∀ (b : UInt8) (bs : List UInt8), b.toNat < 128 →
+      external "lj.utf8?" [byteListArg (b :: bs)] = external "lj.utf8?" [byteListArg bs])
+    (xs : List UInt8) (h : xs.all (fun b => b.toNat < 128) = true) :
+    external "lj.utf8?" [byteListArg xs] = some (.symbol "true") := by
+  induction xs with
+  | nil => exact empty
+  | cons b bs ih =>
+    simp only [List.all_cons, Bool.and_eq_true, decide_eq_true_eq] at h
+    rw [step b bs h.1, ih h.2]
+
 public theorem exact_pinned_reader_decoder (fuel : Nat)
     (enough : sizeOf [wireValue snapshotWire] < fuel) (source : String)
     (bytes : source.toUTF8.data.toList = parenthesizedRequestBytes.data.toList)
     (external : String → List SValue → Option SValue)
     (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
-    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
-    (convert : ∀ bytes,
+    (empty : external "lj.utf8?" [.list []] = some (.symbol "true"))
+    (step : ∀ (b : UInt8) (bs : List UInt8), b.toNat < 128 →
+      external "lj.utf8?" [byteListArg (b :: bs)] = external "lj.utf8?" [byteListArg bs])
+    (convert : ∀ bytes ∈ wireByteLeaves snapshotWire,
       external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
     RunsUnprocessedReader source [wireValue snapshotWire] ∧
     ∃ value, selectInertForm [wireValue snapshotWire] = some value ∧
       LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+        (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot := by
+  refine ⟨exact_pinned_unprocessed_reader fuel enough source bytes, wireValue snapshotWire, rfl, ?_⟩
+  intro out decoded
+  change external "lj.decode-json" [wireValue snapshotWire] = some out at decoded
+  have valid : ∀ b ∈ wireByteLeaves snapshotWire,
+      external "lj.utf8?" [byteArgument b] = some (.symbol "true") :=
+    fun b mem => ascii_utf8 external empty step b.data.toList (List.all_eq_true.mp snapshot_ascii b mem)
+  exact (decoded_wire_agrees_scoped byteArgument String.fromUTF8Lossy external clause
+    snapshot_reads_wire valid convert).symm.trans decoded
+
+public theorem exact_pinned_reader_raw_codec (fuel : Nat)
+    (enough : sizeOf [wireValue snapshotWire] < fuel) (source : String)
+    (bytes : source.toUTF8.data.toList = parenthesizedRequestBytes.data.toList)
+    (external : String → List SValue → Option SValue)
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (empty : external "lj.utf8?" [.list []] = some (.symbol "true"))
+    (step : ∀ (b : UInt8) (bs : List UInt8), b.toNat < 128 →
+      external "lj.utf8?" [byteListArg (b :: bs)] = external "lj.utf8?" [byteListArg bs])
+    (rec : SValue → Option (List UInt8))
+    (nstring : Int → Option (List UInt8))
+    (cn : List UInt8 → List UInt8 → Option (List UInt8))
+    (byteClause : ∀ input, rec input = LynxTest.ShenCodecBytes.runClause rec nstring cn input)
+    (nativeN : ∀ b : UInt8, nstring b.toNat = some [b])
+    (nativeCn : ∀ a b, cn a b = some (a ++ b))
+    (bridge : ∀ input, external "lj.bytes-string" [input] =
+      (rec input).map (fun raw => .string (String.fromUTF8Lossy ⟨raw.toArray⟩))) :
+    RunsUnprocessedReader source [wireValue snapshotWire] ∧
+    ∃ value, selectInertForm [wireValue snapshotWire] = some value ∧
+      LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
         (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot :=
-  ⟨exact_pinned_unprocessed_reader fuel enough source bytes,
-    wireValue snapshotWire, rfl, snapshot_decoder_agrees _ external rfl clause valid convert⟩
+  exact_pinned_reader_decoder fuel enough source bytes external clause empty step
+    (fun b _ => LynxTest.ShenCodecBytes.final_conversion rec nstring cn external
+      byteClause nativeN nativeCn bridge b)
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.ShenReaderKLambda
 

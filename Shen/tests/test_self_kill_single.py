@@ -21,7 +21,7 @@ class SingleLawSourceAudit(unittest.TestCase):
     """Executable linkage checks; these are not a proof about the Shen reader."""
 
     @unittest.skipUnless(HOST.is_file(), "set LYNX_SHEN_HOST to pinned Shen/JIT")
-    def test_pinned_generated_reader_list_actions(self):
+    def test_pinned_generated_reader_branches(self):
         generated = HOST.resolve().parent.parent / "generated/stage0/reader.forms"
         if not generated.is_file():
             self.skipTest("pinned Shen/JIT source tree is needed for the generated reader audit")
@@ -46,6 +46,26 @@ class SingleLawSourceAudit(unittest.TestCase):
             b"(shen.raise-syntax-error (value shen.*residue*))) (shen.<-out W114)))))",
             yacc.splitlines(),
         )
+        overrides = generated.with_name("shen-jit.forms").read_bytes()
+        self.assertEqual(hashlib.sha256(overrides).hexdigest(),
+                         "eeea0ec8083c85e768c520d34305d81f9fd6687457a121fde9f11612b1a20839")
+        self.assertIn(
+            b"(defun shen-jit.horner (Digits N) (if (= () Digits) N "
+            b"(shen-jit.horner (tl Digits) (+ (* N 10) (hd Digits)))))",
+            overrides.splitlines(),
+        )
+        atom, = (line for line in overrides.splitlines() if line.startswith(b"(defun shen.<atom> "))
+        self.assertRegex(atom, rb"shen\.<str>.*shen-jit\.number-start\?.*shen\.<number>.*shen\.<sym>")
+        self.assertIn(b"(defun <e> (V395) (cons V395 (cons () ())))", yacc.splitlines())
+        self.assertIn(
+            b"(defun shen.whitespace? (V3143) (cond ((= 32 V3143) true) "
+            b"((= 13 V3143) true) ((= 10 V3143) true) ((= 9 V3143) true) (true false)))",
+            source.splitlines(),
+        )
+        for name, lower, upper in ((b"lowercase", 97, 122), (b"digit", 48, 57)):
+            definition, = (line for line in source.splitlines()
+                           if line.startswith(b"(defun shen." + name + b"? "))
+            self.assertRegex(definition, rb"\(and \(>= V\d+ %d\) \(<= V\d+ %d\)\)" % (lower, upper))
         actions = (FIXTURE.parent / "pinned_reader_list_actions.txt").read_bytes().splitlines()
         for name, selected in ((b"shen.<s-exprs>", actions[:2]),
                                (b"shen.cons-form", actions[2:4]),
@@ -145,14 +165,16 @@ class SingleLawCandidateTests(unittest.TestCase):
         lowered.write_text(lower_lists(transport.wire(self.request)))
         request_text = f"(read-file-as-string {json.dumps(str(request))})"
         raw_parse = f"(shen.<s-exprs> (shen.str->bytes {request_text}))"
+        partial_parse = '(shen.<s-exprs> (shen.str->bytes " (jb (65))  ) "))'
         expression = (
             "(let Snapshot (scx.single-snapshot 0) "
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
             f"(and (= {raw_parse} [[] [Snapshot]]) "
+            f"(and (= {partial_parse} [[41 32] [[jb [65]]]]) "
             f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))))"
         )
         return expression, lowered.read_text()
 

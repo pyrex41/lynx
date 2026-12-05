@@ -599,22 +599,28 @@ theorem select_request_forms (bytes : ByteArray) :
 /-- The parenthesis and atom branches of `shen.<s-exprs>` on tokenized
 transport. The pair has the same order as `shen.comb`: remaining input,
 then parsed forms. A close delimiter ends a sequence without consuming it. -/
-def parseRequestSequence : Nat → List ReaderToken → Option (List ReaderToken × List SValue)
+def parseRequestSequenceWith {α : Type} (token : α → ReaderToken) :
+    Nat → List α → Option (List α × List SValue)
   | 0, _ => none
   | fuel + 1, input =>
     let prepend value rest := do
-      let (residue, values) ← parseRequestSequence fuel rest
+      let (residue, values) ← parseRequestSequenceWith token fuel rest
       pure (residue, value :: values)
     match input with
-    | [] | .closeParen :: _ => some (input, [])
-    | .openParen :: rest => do
-      let (residue, children) ← parseRequestSequence fuel rest
-      let .closeParen :: after := residue | none
-      prepend (.list children) after
-    | .symbol name :: rest => prepend (.symbol name) rest
-    | .decimal value :: rest => prepend (.integer value) rest
-    | .quoted text :: rest => prepend (.string text) rest
-    | _ => none
+    | [] => some ([], [])
+    | head :: rest =>
+      match token head with
+      | .closeParen => some (input, [])
+      | .openParen => do
+        let (residue, children) ← parseRequestSequenceWith token fuel rest
+        let close :: after := residue | none
+        if token close == .closeParen then prepend (.list children) after else none
+      | .symbol name => prepend (.symbol name) rest
+      | .decimal value => prepend (.integer value) rest
+      | .quoted text => prepend (.string text) rest
+      | _ => none
+
+abbrev parseRequestSequence := parseRequestSequenceWith id
 
 /-- Size the proof's fuel using the emitted syntax, without evaluating the
 parser on the entire request in the kernel. -/
@@ -637,25 +643,21 @@ private theorem parseEmittedRequestSequence (values : List SValue) (rest : List 
       cases value with
       | symbol | integer | string =>
         simp only [readerForms, emitReaderChildren, readerForm, emitReaderTokens,
-          parseRequestSequence, tail]
+          parseRequestSequenceWith, id, tail]
         rfl
       | list children =>
         have childrenEnough : sizeOf children < fuel := by
           simp only [List.cons.sizeOf_spec, SValue.list.sizeOf_spec] at enough
           omega
-        have childrenParsed :=
+        have childrenParsed : parseRequestSequenceWith id fuel
+            (emitReaderChildren (readerForms false children)
+              (.closeParen :: emitReaderChildren (readerForms false values) rest)) =
+            some (.closeParen :: emitReaderChildren (readerForms false values) rest, children) :=
           parseEmittedRequestSequence children
             (.closeParen :: emitReaderChildren (readerForms false values) rest)
             (Or.inr ⟨_, rfl⟩) fuel childrenEnough
         simp only [readerForms, emitReaderChildren, readerForm, Bool.false_eq_true, ↓reduceIte,
-          emitReaderTokens, parseRequestSequence]
-        change (do
-          let (residue, children) ← parseRequestSequence fuel
-            (emitReaderChildren (readerForms false children)
-              (.closeParen :: emitReaderChildren (readerForms false values) rest))
-          let .closeParen :: after := residue | none
-          let (residue, values) ← parseRequestSequence fuel after
-          pure (residue, SValue.list children :: values)) = _
+          emitReaderTokens, parseRequestSequenceWith, id]
         rw [childrenParsed]
         change (parseRequestSequence fuel (emitReaderChildren (readerForms false values) rest)).bind
           (fun (residue, values) => some (residue, .list children :: values)) = _
@@ -666,12 +668,12 @@ decreasing_by all_goals simp_wf; omega
 
 /-- The success branch of the pinned YACC `compile`: reject a parse failure
 or leftover input, otherwise return the output component of `shen.comb`. -/
-def finishRequestParse (result : Option (List ReaderToken × List SValue)) : Option (List SValue) :=
+def finishRequestParse {α : Type} (result : Option (List α × List SValue)) : Option (List SValue) :=
   match result with
   | some ([], forms) => some forms
   | _ => none
 
-example : finishRequestParse (some ([.closeParen], [])) = none := rfl
+example : finishRequestParse (some ([ReaderToken.closeParen], [])) = none := rfl
 
 def runRequestParser (fuel : Nat) (bytes : ByteArray) : Option (List SValue) :=
   finishRequestParse ((transportTokens bytes).bind (parseRequestSequence fuel))
@@ -693,6 +695,185 @@ set_option maxRecDepth 100000 in
 private theorem exact_request_parser :
     runRequestParser requestParserFuel parenthesizedRequestBytes = some [wireValue snapshotWire] :=
   exact_request_compile_result requestParserFuel (Nat.lt_succ_self (sizeOf [wireValue snapshotWire]))
+
+/-- Byte offset of the unconsumed input if the sequence stops at this token. -/
+structure RequestLexeme where
+  token : ReaderToken
+  offset : Nat
+
+private structure RequestScan where
+  offset : Nat := 0
+  reversedAtom : List UInt8 := []
+  reversedLexemes : List RequestLexeme := []
+
+private def requestDigit (byte : UInt8) : Bool := 48 ≤ byte.toNat && byte.toNat ≤ 57
+
+private def requestLowercase (byte : UInt8) : Bool := 97 ≤ byte.toNat && byte.toNat ≤ 122
+
+/-- Restricted `shen.<atom>`: an unsigned integer or an ordinary symbol.
+The exact input contains only complete runs of digits or lowercase letters.
+Reject other runs rather than modeling fallback, interning special symbols,
+or parsing a numeric prefix of a more general atom. -/
+private def readRequestAtom (atom : List UInt8) : Option ReaderToken := do
+  let head :: tail := atom | none
+  if requestDigit head then
+    if tail.all requestDigit then
+      some (.decimal (atom.foldl (fun n byte => 10 * n + (byte.toNat - 48)) 0 : Nat))
+    else none
+  else if atom.all requestLowercase then
+    some (.symbol (String.ofList (atom.map fun byte => Char.ofNat byte.toNat)))
+  else none
+
+private def flushRequestAtom (state : RequestScan) : Option RequestScan :=
+  if state.reversedAtom.isEmpty then some state
+  else do
+    let token ← readRequestAtom state.reversedAtom.reverse
+    pure { state with
+      reversedAtom := []
+      reversedLexemes := ⟨token, state.offset - state.reversedAtom.length⟩ :: state.reversedLexemes }
+
+/-- Consume one byte in the parenthesis, atom, or whitespace fragment.
+Offsets refer to the original byte stream, including skipped whitespace. -/
+private def scanRequestByte (state : RequestScan) (byte : UInt8) : Option RequestScan := do
+  let delimiter :=
+    if byte == 40 then some ReaderToken.openParen
+    else if byte == 41 then some ReaderToken.closeParen else none
+  let next := state.offset + 1
+  match delimiter with
+  | some token =>
+    let flushed ← flushRequestAtom state
+    pure { flushed with
+      offset := next
+      reversedLexemes := ⟨token, state.offset⟩ :: flushed.reversedLexemes }
+  | none =>
+    if byte == 32 || byte == 13 || byte == 10 || byte == 9 then
+      (flushRequestAtom state).map fun state => { state with offset := next }
+    else
+      some { state with offset := next, reversedAtom := byte :: state.reversedAtom }
+
+private def finishRequestScan (state : RequestScan) : Option (List RequestLexeme) :=
+  (flushRequestAtom state).map fun state => state.reversedLexemes.reverse
+
+private def scanRequestChunks (chunks : List (List UInt8)) (state : RequestScan) :
+    Option (List RequestLexeme) :=
+  match chunks with
+  | [] => finishRequestScan state
+  | bytes :: rest => (bytes.foldlM scanRequestByte state).bind (scanRequestChunks rest)
+
+private theorem scanRequestChunks_eq (chunks : List (List UInt8)) (state : RequestScan) :
+    (chunks.flatten.foldlM scanRequestByte state).bind finishRequestScan =
+      scanRequestChunks chunks state := by
+  induction chunks generalizing state with
+  | nil => rfl
+  | cons bytes chunks ih =>
+    simp only [List.flatten_cons, List.foldlM_append, scanRequestChunks]
+    cases h : bytes.foldlM scanRequestByte state with
+    | none => rfl
+    | some state => exact ih state
+
+private def scanRequestBytes (bytes : ByteArray) : Option (List RequestLexeme) :=
+  (bytes.data.toList.foldlM scanRequestByte {}).bind finishRequestScan
+
+set_option maxRecDepth 100000 in
+set_option maxHeartbeats 8000000 in
+set_option cbv.maxSteps 8000000 in
+private theorem exact_request_byte_tokens :
+    (scanRequestBytes parenthesizedRequestBytes).map (List.map RequestLexeme.token) =
+      some (emitReaderTokens requestForm []) := by
+  change ((parenthesizedRequestChunks.flatten.foldlM scanRequestByte {}).bind
+    finishRequestScan).map (List.map RequestLexeme.token) = _
+  rw [scanRequestChunks_eq]
+  apply beq_iff_eq.mp
+  cbv
+
+private theorem parseRequestSequence_map {α : Type} (token : α → ReaderToken)
+    (fuel : Nat) (input : List α) :
+    (parseRequestSequenceWith token fuel input).map (fun (rest, forms) => (rest.map token, forms)) =
+      parseRequestSequence fuel (input.map token) := by
+  induction fuel generalizing input with
+  | zero => rfl
+  | succ fuel ih =>
+    cases input with
+    | nil => rfl
+    | cons head tail =>
+      simp only [List.map_cons, parseRequestSequenceWith, id]
+      split
+      all_goals try rfl
+      all_goals rw [show parseRequestSequenceWith id fuel (tail.map token) = _ from (ih tail).symm]
+      all_goals
+        cases parseRequestSequenceWith token fuel tail with
+        | none => rfl
+        | some parsed =>
+          first
+          | rfl
+          | obtain ⟨rest, forms⟩ := parsed
+            cases rest with
+            | nil => rfl
+            | cons close after =>
+              change (Option.map _ (if token close == .closeParen then _ else none)) =
+                (if token close == .closeParen then _ else none)
+              split
+              · rw [show parseRequestSequenceWith id fuel (after.map token) = _ from (ih after).symm]
+                cases parseRequestSequenceWith token fuel after <;> rfl
+              · rfl
+
+/-- Execute the restricted byte grammar, retaining the original byte suffix
+when the parser stops at a close delimiter. -/
+@[no_expose] def parseRequestBytes (fuel : Nat) (bytes : ByteArray) :
+    Option (List UInt8 × List SValue) := do
+  let lexemes ← scanRequestBytes bytes
+  let (residue, forms) ← parseRequestSequenceWith RequestLexeme.token fuel lexemes
+  let remaining := match residue with
+    | [] => []
+    | next :: _ => bytes.data.toList.drop next.offset
+  pure (remaining, forms)
+
+set_option maxRecDepth 100000 in
+theorem exact_request_byte_parse (fuel : Nat) (enough : sizeOf [wireValue snapshotWire] < fuel) :
+    parseRequestBytes fuel parenthesizedRequestBytes = some ([], [wireValue snapshotWire]) := by
+  have parsed := exact_request_parse_result fuel enough
+  rw [exact_request_tokens, Option.bind_some] at parsed
+  unfold parseRequestBytes
+  have tokens := exact_request_byte_tokens
+  cases h : scanRequestBytes parenthesizedRequestBytes with
+  | none => rw [h] at tokens; contradiction
+  | some lexemes =>
+    have same := parseRequestSequence_map RequestLexeme.token fuel lexemes
+    rw [h] at tokens
+    have tokens : lexemes.map RequestLexeme.token = emitReaderTokens requestForm [] :=
+      Option.some.inj tokens
+    rw [tokens, parsed] at same
+    cases hparse : parseRequestSequenceWith RequestLexeme.token fuel lexemes with
+    | none => rw [hparse] at same; contradiction
+    | some result =>
+      obtain ⟨residue, forms⟩ := result
+      rw [hparse] at same
+      cases residue with
+      | nil =>
+        cases same
+        change (parseRequestSequenceWith RequestLexeme.token fuel lexemes).bind
+          (fun (residue, forms) =>
+            some (match residue with
+              | [] => []
+              | next :: _ => parenthesizedRequestBytes.data.toList.drop next.offset, forms)) = _
+        rw [hparse]
+        rfl
+      | cons => cases same
+
+example : parseRequestBytes 8 " (jb (65))  ) ".toUTF8 =
+    some (") ".toUTF8.data.toList, [.list [.symbol "jb", .list [.integer 65]]]) := by cbv
+
+def runRequestByteParser (fuel : Nat) (bytes : ByteArray) : Option (List SValue) :=
+  finishRequestParse (parseRequestBytes fuel bytes)
+
+set_option maxRecDepth 100000 in
+theorem exact_request_byte_compile :
+    runRequestByteParser requestParserFuel parenthesizedRequestBytes =
+      runRequestParser requestParserFuel parenthesizedRequestBytes := by
+  rw [runRequestByteParser,
+    exact_request_byte_parse requestParserFuel (Nat.lt_succ_self (sizeOf [wireValue snapshotWire])),
+    exact_request_parser]
+  rfl
 
 meta section
 open Lean Elab Term
@@ -736,11 +917,11 @@ set_option maxRecDepth 100000 in
 theorem exact_request_driver_read
     (readFile : String → Option ByteArray) (path : String)
     (file : readFile path = some parenthesizedRequestBytes) :
-    runDriverRead readFile (runRequestParser requestParserFuel) path =
+    runDriverRead readFile (runRequestByteParser requestParserFuel) path =
       some (wireValue snapshotWire) := by
   rw [runDriverRead, driver_read_source_exact, ite_eq_left rfl, file]
-  change (runRequestParser requestParserFuel parenthesizedRequestBytes).bind selectInertForm = _
-  rw [exact_request_parser]
+  change (runRequestByteParser requestParserFuel parenthesizedRequestBytes).bind selectInertForm = _
+  rw [exact_request_byte_compile, exact_request_parser]
   rfl
 
 example : readPinnedTokens [.openParen, .closeBracket] = none := rfl
@@ -855,7 +1036,7 @@ theorem request_driver_decoder_agrees
     (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
     (convert : ∀ bytes,
       external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
-    ∃ value, runDriverRead readFile (runRequestParser requestParserFuel) path =
+    ∃ value, runDriverRead readFile (runRequestByteParser requestParserFuel) path =
       some value ∧
       LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
         (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot :=

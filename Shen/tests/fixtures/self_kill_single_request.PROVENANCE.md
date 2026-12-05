@@ -161,7 +161,14 @@ remainder and singleton output) before `compile` and `sd.one` select its
 components. The source audit checks the pinned `compile` definition.
 Lean's `exact_request_parse_result` proves the same pair for a restricted
 token parser, and `exact_request_compile_result` derives the singleton
-output. `request_driver_decoder_agrees` composes that parser with the
-source-linked `sd.read` and `sd.one` model without assuming a parser
-result. The correspondence between the pinned native byte-level parser
-and the restricted token parser is still a separate obligation.
+output. The byte-branch model separately scans parentheses, whitespace,
+lowercase symbols, and unsigned integers using the reader's digit ranges
+and Horner step. It keeps source offsets so a remainder is a suffix of
+the original bytes. Lean checks the exact byte scan against the token
+stream and proves that erasing offsets commutes with sequence parsing.
+`exact_request_byte_parse` gives the empty byte remainder and singleton
+wire, and `request_driver_decoder_agrees` now uses that byte model through
+`compile`, `sd.read`, and `sd.one`. The native probe also checks a nonempty
+remainder containing a closing parenthesis and trailing space. The source
+audit and probe provide evidence for the pinned implementation; the proof
+does not interpret the generated KLambda or the native executable.

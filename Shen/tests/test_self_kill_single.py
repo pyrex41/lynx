@@ -42,13 +42,9 @@ class SingleLawSourceAudit(unittest.TestCase):
                          "9c73f4c4f79cbb08ca93d8a95ff6ddf0d6135f0b20de8a333b7712baa8098313")
         self.assertIn(b"(defun shen.partial-parse-failure? (V127) (cons? (shen.in-> V127)))",
                       yacc.splitlines())
-        self.assertIn(
-            b"(defun compile (V112 V113) (let W114 (V112 V113) "
-            b'(if (shen.parse-failure? W114) (simple-error "parse failure\\x0a") '
-            b"(if (shen.partial-parse-failure? W114) (do (set shen.*residue* (shen.in-> W114)) "
-            b"(shen.raise-syntax-error (value shen.*residue*))) (shen.<-out W114)))))",
-            yacc.splitlines(),
-        )
+        compile_body, = (line for line in yacc.splitlines(keepends=True)
+                         if line.startswith(b"(defun compile "))
+        self.assertEqual((FIXTURE.parent / "pinned_reader_compile.kl.txt").read_bytes(), compile_body)
         overrides = generated.with_name("shen-jit.forms").read_bytes()
         # Check the exact bodies imported by the Lean evaluator, across the
         # reader, YACC support, and the Shen/JIT overrides.
@@ -82,6 +78,9 @@ class SingleLawSourceAudit(unittest.TestCase):
         helpers.extend(line for forms in (source, overrides) for line in forms.splitlines(keepends=True)
                        if line.startswith(b"(defun ") and line.split(b" ", 2)[1] in leaf_names)
         self.assertEqual(len(helpers), len(helper_names) + 4 + len(leaf_names))
+        partial_failure, = (line for line in yacc.splitlines(keepends=True)
+                            if line.startswith(b"(defun shen.partial-parse-failure? "))
+        helpers.append(partial_failure)
         self.assertEqual((FIXTURE.parent / "pinned_reader_helpers.kl.txt").read_bytes(),
                          b"".join(helpers))
         self.assertEqual(hashlib.sha256(overrides).hexdigest(),
@@ -203,6 +202,10 @@ class SingleLawCandidateTests(unittest.TestCase):
         request_text = f"(read-file-as-string {json.dumps(str(request))})"
         raw_parse = f"(shen.<s-exprs> (shen.str->bytes {request_text}))"
         partial_parse = '(shen.<s-exprs> (shen.str->bytes " (jb (65))  ) jfalse 127"))'
+        rejected_partial = (
+            '(trap-error (do (read-from-string-unprocessed "(jb (65)) )") false) '
+            '(lambda Error true))'
+        )
         symbol_leaf = '(shen.<atom> (shen.str->bytes "jfalse 127"))'
         integer_leaf = '(shen.<atom> (shen.str->bytes "127) jb"))'
         expression = (
@@ -211,11 +214,12 @@ class SingleLawCandidateTests(unittest.TestCase):
             f"(sd.read {json.dumps(str(lowered))})) "
             f"(and (= {raw_parse} [[] [Snapshot]]) "
             f"(and (= {partial_parse} [[41 32 106 102 97 108 115 101 32 49 50 55] [[jb [65]]]]) "
+            f"(and {rejected_partial} "
             f"(and (= {symbol_leaf} [[32 49 50 55] jfalse]) "
             f"(and (= {integer_leaf} [[41 32 106 98] 127]) "
             f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))))))))"
         )
         return expression, lowered.read_text()
 

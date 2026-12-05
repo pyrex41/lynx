@@ -1,0 +1,1 @@
+(defun compile (V112 V113) (let W114 (V112 V113) (if (shen.parse-failure? W114) (simple-error "parse failure\x0a") (if (shen.partial-parse-failure? W114) (do (set shen.*residue* (shen.in-> W114)) (shen.raise-syntax-error (value shen.*residue*))) (shen.<-out W114)))))

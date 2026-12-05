@@ -24,6 +24,8 @@ private inductive Code where
   | call0 (name : String)
   | call1 (name : String) (arg : Code)
   | call2 (name : String) (left right : Code)
+  | apply1 (fn arg : Code)
+  | sequence (first second : Code)
   -- Only the successful small-integer arithmetic path is modeled.
   | trapSuccess (body : Code)
 
@@ -34,6 +36,8 @@ private partial def treeExpr : Tree → MetaM Expr
   | .atom name =>
     if let some n := name.toInt? then
       pure (mkApp (mkConst ``Code.integer) (toExpr n))
+    else if name == "\"parse failure\\x0a\"" then
+      pure (mkApp (mkConst ``Code.text) (toExpr "parse failure\n"))
     else if name == "\"\"" || name == "\"<>\"" then
       pure (mkApp (mkConst ``Code.text) (toExpr ((name.drop 1).dropEnd 1).toString))
     else pure (mkApp (mkConst ``Code.atom) (toExpr name))
@@ -50,9 +54,14 @@ private partial def treeExpr : Tree → MetaM Expr
     treeExpr (.list [.atom "if", test, yes, no])
   | .list [.atom "trap-error", body, .list [.atom "lambda", .atom _, _]] =>
     return mkApp (mkConst ``Code.trapSuccess) (← treeExpr body)
+  | .list [.atom "do", first, second] =>
+    return mkApp2 (mkConst ``Code.sequence) (← treeExpr first) (← treeExpr second)
   | .list [.atom name] => pure (mkApp (mkConst ``Code.call0) (toExpr name))
   | .list [.atom name, arg] =>
-    return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
+    if name.startsWith "V" then
+      return mkApp2 (mkConst ``Code.apply1) (← treeExpr (.atom name)) (← treeExpr arg)
+    else
+      return mkApp2 (mkConst ``Code.call1) (toExpr name) (← treeExpr arg)
   | .list [.atom name, left, right] =>
     return mkApp3 (mkConst ``Code.call2) (toExpr name) (← treeExpr left) (← treeExpr right)
   | _ => throwError "unsupported expression in the pinned sequence dispatcher"
@@ -73,10 +82,11 @@ private def readTree (fuel : Nat) (stack : List (List Tree)) :
     | _, _ => none
 
 private def readDefinition (source : String) : TermElabM (String × List String × Tree) := do
-  let spaced := (source.replace "(" " ( ").replace ")" " ) "
+  -- Keep the pinned error literal together while splitting the surrounding code.
+  let spaced := ((source.replace "\"parse failure\\x0a\"" "\"parse_failure\\x0a\"").replace "(" " ( ").replace ")" " ) "
   let tokens := (spaced.splitOn " ").map String.trimAscii |>.filter (! ·.isEmpty)
   let some (.list [.atom "defun", .atom name, .list params, body]) :=
-    readTree tokens.length [[]] (tokens.map (·.toString))
+    readTree tokens.length [[]] (tokens.map fun t => t.toString.replace "\"parse_failure\\x0a\"" "\"parse failure\\x0a\"")
     | throwError "invalid pinned reader definition"
   let params ← params.mapM fun
     | .atom param => pure param
@@ -97,9 +107,16 @@ elab "pinnedReaderHelpers" : term => do
     let fn ← Meta.mkAppM ``Prod.mk #[toExpr params, ← treeExpr body]
     Meta.mkAppM ``Prod.mk #[toExpr name, fn]
   Meta.mkListLit type entries
+
+elab "pinnedCompileBody" : term => do
+  let ("compile", ["V112", "V113"], body) ←
+    readDefinition (include_str "../../Shen/tests/fixtures/pinned_reader_compile.kl.txt")
+    | throwError "unexpected compile signature"
+  treeExpr body
 end
 
 private def sequenceBody : Code := pinnedSequenceBody
+private def compileBody : Code := pinnedCompileBody
 private def helperBodies : List (String × (List String × Code)) := pinnedReaderHelpers
 
 private inductive Value where
@@ -137,6 +154,8 @@ public def isSpace (b : UInt8) : Bool := b == 32 || b == 10 || b == 13 || b == 9
 denotes a complete atom, not a request to rerun a byte recognizer. -/
 private def primitive : String → List Value → Option Value
   | "fail", [] => some .failed
+  -- Parse errors and their residue writes are outside this success model.
+  | "simple-error", [_] | "set", [.symbol "shen.*residue*", _] => none
   | "=", [.failed, .failed] => some (boolean true)
   | "=", [_, .failed] => some (boolean false)
   | "=", [.symbol left, .symbol right] => some (boolean (left == right))
@@ -228,6 +247,12 @@ private def evaluate (call : String → List Value → (Value → Evaluation) �
     | .call2 name arg arg₂ =>
       evaluate call arg env fun value =>
         evaluate call arg₂ env fun value₂ => call name [value, value₂] yield
+    | .apply1 fn arg =>
+      evaluate call fn env fun
+        | .symbol name => evaluate call arg env fun value => call name [value] yield
+        | _ => .done none
+    | .sequence first second =>
+      evaluate call first env fun _ => evaluate call second env yield
     | .trapSuccess body =>
       match evaluate call body env (fun value => .done (some value)) with
       | .done (some value) => yield value
@@ -513,6 +538,40 @@ private def beginByteBranch (input : List UInt8) :=
 private def bytePair (rest : List UInt8) (forms : List SValue) : Value :=
   .product [.bytes rest, .output forms]
 
+private def beginCompile (input : List UInt8) : Evaluation :=
+  evaluate (invoke 8) compileBody [("V112", .symbol "shen.<s-exprs>"), ("V113", .bytes input)]
+    (fun value => .done (some value))
+
+/-- Evaluate the generated wrapper around one parser call. The callback
+supplies the parser's checked YACC pair, or `fail` for a failed parse. -/
+private def resumeCompile (parse : List UInt8 → Option (List UInt8 × List SValue))
+    (input : List UInt8) : Option (List SValue) :=
+  match beginCompile input with
+  | .byteRequest bytes next =>
+    let parsed := match parse bytes with
+      | some (rest, forms) => bytePair rest forms
+      | none => .failed
+    match next parsed with
+    | .done (some (.output forms)) => some forms
+    | _ => none
+  | _ => none
+
+set_option maxRecDepth 4096 in
+private theorem resumeCompile_eq (parse : List UInt8 → Option (List UInt8 × List SValue))
+    (input : List UInt8) : resumeCompile parse input = finishRequestParse (parse input) := by
+  change (match (match beginCompile input with
+    | .byteRequest _ next => next
+    | _ => fun _ => .done none) (match parse input with
+      | some (rest, forms) => bytePair rest forms
+      | none => .failed) with
+    | .done (some (.output forms)) => some forms
+    | _ => none) = _
+  cases h : parse input with
+  | none => rfl
+  | some result =>
+    obtain ⟨rest, forms⟩ := result
+    cases rest <;> rfl
+
 -- Successful executions of the suspended evaluator. Recursive calls receive
 -- the byte suffix produced by the generated helper, without re-tokenizing.
 mutual
@@ -532,6 +591,17 @@ end
 
 public def RunsByteSequence (input rest : List UInt8) (forms : List SValue) : Prop :=
   ByteSequenceRun input rest forms
+
+/-- Successful execution of the pinned `compile` body with the byte
+sequence parser as its grammar argument. -/
+public def RunsByteCompile (input : List UInt8) (forms : List SValue) : Prop :=
+  ∃ next rest parsed, beginCompile input = .byteRequest input next ∧
+    RunsByteSequence input rest parsed ∧ next (bytePair rest parsed) = .done (some (.output forms))
+
+set_option maxRecDepth 4096 in
+private theorem compile_of_empty_remainder {input : List UInt8} {forms : List SValue}
+    (parsed : RunsByteSequence input [] forms) : RunsByteCompile input forms := by
+  exact ⟨_, [], forms, rfl, parsed, rfl⟩
 
 private theorem byteAtomResult_symbol {input rest : List UInt8} {name : String}
     (h : recognizeByteAtom input = some (rest, .symbol name)) :
@@ -933,6 +1003,14 @@ public theorem exact_pinned_byte_sequence (fuel : Nat)
   obtain ⟨rest, run, _, empty, _⟩ :=
     byte_sequence_refines fuel exact_request_recognition parsed exact_request_no_splices
   simpa only [empty rfl] using run
+
+/-- The generated `compile` consumes the checked parser result and
+hands its singleton output to the modeled `sd.one` selection. -/
+public theorem exact_pinned_byte_compile (fuel : Nat)
+    (enough : sizeOf [wireValue snapshotWire] < fuel) :
+    RunsByteCompile parenthesizedRequestBytes.data.toList [wireValue snapshotWire] ∧
+      selectInertForm [wireValue snapshotWire] = some (wireValue snapshotWire) :=
+  ⟨compile_of_empty_remainder (exact_pinned_byte_sequence fuel enough), rfl⟩
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.ShenReaderKLambda
 

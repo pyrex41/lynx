@@ -183,7 +183,7 @@ then extracts the singleton. The same evaluator loads the pinned helper
 bodies for delimiter checks, recursive sequence wrappers, YACC pair
 construction and projections, failure and empty parses, comment and
 whitespace dispatch, atom dispatch, and `shen.add-sexpr`. The source
-audit checks all 43 helper bodies byte for byte on both pins. Lean checks
+audit checks all 44 helper bodies byte for byte on both pins. Lean checks
 that the exact token stream contains no `$` symbol and carries that fact
 through each recursive parse. The generated `shen.add-sexpr` guard
 therefore returns false at every parenthesis action, and evaluation takes
@@ -203,5 +203,15 @@ returns an empty byte remainder and the singleton wire. Whitespace
 skipping and the failure of comment and quoted-string recognition on
 this input use restricted primitive models. Native execution remains a
 separate obligation.
+
+`exact_pinned_byte_compile` interprets the pinned `compile` definition
+from `pinned_reader_compile.kl.txt`. The body calls the checked byte
+sequence parser, evaluates the generated failure and residue predicates,
+and projects the output with `shen.<-out>`. The result is the singleton
+form that the `sd.one` model selects. The focused probe checks the exact
+unprocessed read and verifies that a nonempty remainder raises on both
+pins, including in the eval-free native slice. The Lean wrapper model
+only checks whether a parse returns a value; it does not model the
+exception text or the residue write.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

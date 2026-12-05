@@ -41,3 +41,4 @@
 (defun shen.<alphanums> (Bytes) (if (and (cons? Bytes) (or (shen.alpha? (hd Bytes)) (shen.digit? (hd Bytes)))) (let Rest (shen.<alphanums> (tl Bytes)) (shen.comb (hd Rest) (cn (n->string (hd Bytes)) (hd (tl Rest))))) (shen.comb Bytes "")))
 (defun shen.compute-integer (Digits) (trap-error (shen-jit.horner Digits 0) (lambda E (shen-jit.decimal (shen-jit.digits-text Digits "") 0))))
 (defun shen-jit.horner (Digits N) (if (= () Digits) N (shen-jit.horner (tl Digits) (+ (* N 10) (hd Digits)))))
+(defun shen.partial-parse-failure? (V127) (cons? (shen.in-> V127)))

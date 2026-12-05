@@ -244,7 +244,19 @@
     (let Checked (sk.root-guarded-proof Field Proof Code Guard) [verified [[Module Name 0]]])
   _ _ _ _ _ -> (simple-error "invalid reachability certificate key or source"))
 
+(define sk.deadlock-reject
+  [lowered State [] [deadlock State []]] ->
+    (simple-error "deadlock: infinite receive in the initial configuration has no enabled transition")
+  _ -> (simple-error "deadlock lowering did not establish an initial stuck receive"))
+
 (define sk.closed-root-law
+  Field Request Certificates ->
+    (let Witness (sd.deadlock-witness Request)
+      (if (= Witness unsupported)
+        (sk.closed-root-dispatch Field Request Certificates)
+        (sk.deadlock-reject Witness))))
+
+(define sk.closed-root-dispatch
   Field Request Certificates ->
     (let JSON (sr.json! Request)
          Fields (sr.fields! Request ["version" "files" "command" "options" "debug_dir"])

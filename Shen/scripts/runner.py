@@ -25,6 +25,7 @@ LOCK = json.loads((ROOT / "toolchains.json").read_text())
 REPLAY_SOURCES = (
     "concurrent.shen",
     "single_root_probe.shen",
+    "deadlock_lower.shen",
     "field_helper_entries.shen",
     "field_helper_get-list.shen",
     "field_helper_get.shen",

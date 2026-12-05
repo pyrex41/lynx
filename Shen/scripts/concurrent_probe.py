@@ -379,7 +379,11 @@ def compile_law(request, module, law):
     tables = [file.get("module") + "." + item.get("name") for file in files
               for item in file.get("contents", []) if item.get("kind") == "fun_table"
               and isinstance(file.get("module"), str) and isinstance(item.get("name"), str)]
-    if not isinstance(table, str) or tables.count(table) != 1:
+    # A closed program with no function values has no table. A named table
+    # must still identify exactly one dispatcher.
+    if table is None and not tables:
+        table = ""
+    elif not isinstance(table, str) or tables.count(table) != 1:
         raise Unsupported("law function table is absent or ambiguous")
     compiler = Compiler(files, table)
     return compiler.call_source(module, ensures["name"], [],

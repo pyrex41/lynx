@@ -345,6 +345,16 @@ class NumericPrimitiveTests(unittest.TestCase):
         self.assertEqual(self.expr(f'(sn.integer-expression-cut {quotient} "120" [["n" integer]])').strip(),
                          "unknown")
 
+    def test_radix_normalization_requires_exact_integer_bounds(self):
+        q, r = '[ev-var "q"]', '[ev-var "r"]'
+        value = f'[ev-add [ev-var [integer-product {q} [ev-int "60"]]] {r}]'
+        ctx = '[["q" integer] ["r" integer] [integer-bound "q" "0" at-least] [integer-bound "r" "0" at-least] [integer-bound "r" "60" below]]'
+        self.assertEqual(self.expr(f'(sn.numeric "div" [{value} [ev-int "60"]] {ctx})').strip(), "[ok [ev-var q]]")
+        self.assertEqual(self.expr(f'(sn.numeric "rem" [{value} [ev-int "60"]] {ctx})').strip(), "[ok [ev-var r]]")
+        for bad in (ctx.replace('"60" below', '"61" below'), ctx.replace('"q" "0" at-least', '"q" "-1" at-least')):
+            self.assertNotEqual(self.expr(f'(sn.numeric "div" [{value} [ev-int "60"]] {bad})').strip(),
+                                "[ok [ev-var q]]")
+
     def test_low_bit_mask_requires_integer_and_both_sound_range_cuts(self):
         mask = 2**58 - 1
         good = f'[[integer-bound "x" "0" at-least] [integer-bound "x" "{mask + 1}" below] ["x" integer]]'

@@ -195,6 +195,8 @@
         at-least
         unknown)
       at-least)
+  [integer-product Left Right] Cut Context -> below
+    where (sn.nonnegative-upper-cut? [ev-var [integer-product Left Right]] Cut Context)
   [integer-product Left Right] Cut Context ->
     (cond
       ((or (sn.product-below-cut? Left Right Cut Context)
@@ -256,6 +258,8 @@
                    (= (sn.integer-expression-cut Right "1" Context) below)))
   [ev-add Left Right] "1" Context -> below
     where (= (sn.integer-expression-cut [ev-add Left Right] "0" Context) below)
+  [ev-add Left Right] Cut Context -> below
+    where (sn.nonnegative-upper-cut? [ev-add Left Right] Cut Context)
   [ev-add Left Right] Cut Context ->
     (sn.lower-bound-cut (sn.integer-lower-bound [ev-add Left Right] Context) Cut)
   _ _ _ -> unknown)
@@ -332,6 +336,45 @@
   [Term | More] Other ->
     (let Rest (sn.remove-summand Term Other)
       (and (not (= Rest missing)) (sn.same-summands? More Rest))))
+
+\\ Inclusive upper bounds propagate through sums and nonnegative literal scales.
+(define sn.nonnegative-upper-cut?
+  Value Cut Context ->
+    (let Upper (sn.nonnegative-upper Value Context)
+      (sn.upper-cut? Upper Cut)))
+
+(define sn.upper-cut?
+  [upper Bound] Cut -> (= (sn.compare-int Bound Cut) lt)
+  _ _ -> false)
+
+(define sn.nonnegative-upper
+  [ev-int N] _ -> [upper N]
+  [ev-add A B] Context ->
+    (sn.upper-add (sn.nonnegative-upper A Context) (sn.nonnegative-upper B Context))
+  [ev-var [integer-product A [ev-int N]]] Context ->
+    (sn.upper-scale (sn.nonnegative-upper A Context) N)
+    where (and (not (= (sn.compare-int N "0") lt))
+               (= (sr.integer-status A Context) yes))
+  [ev-var [integer-product [ev-int N] A]] Context ->
+    (sn.upper-scale (sn.nonnegative-upper A Context) N)
+    where (and (not (= (sn.compare-int N "0") lt))
+               (= (sr.integer-status A Context) yes))
+  [ev-var Name] Context -> (sn.context-upper Name Context)
+    where (= (sr.integer-status [ev-var Name] Context) yes)
+  _ _ -> unknown)
+
+(define sn.context-upper
+  Name [[integer-bound Name Bound below] | _] -> [upper (sn.add-signed Bound "-1")]
+  Name [_ | More] -> (sn.context-upper Name More)
+  _ [] -> unknown)
+
+(define sn.upper-add
+  [upper A] [upper B] -> [upper (sn.add-signed A B)]
+  _ _ -> unknown)
+
+(define sn.upper-scale
+  [upper A] N -> [upper (sn.view-integer (sn.multiply A N))]
+  _ _ -> unknown)
 
 \\ Compute each summand's lower bound once. An unknown term does not
 \\ contribute a bound, even when its sibling's bound is known.
@@ -714,6 +757,16 @@
                (= (sr.integer-status Value Context) yes)
                (sn.rem-sign-compatible Value Offset Context)
                (= (sn.divide Offset Divisor true) [ok [ev-int "0"]]))
+  "rem" [A [ev-int D]] Context -> [ok A]
+    where (and (sn.positive-literal? [ev-int D])
+               (and (= (sr.integer-status A Context) yes)
+                    (and (= (sn.integer-expression-cut A "0" Context) at-least)
+                         (= (sn.integer-expression-cut A D Context) below))))
+  Op [A [ev-int D]] Context ->
+    (sn.radix-result Op (sn.radix-split A D) D Context)
+    where (and (element? Op ["div" "rem"])
+               (and (sn.positive-literal? [ev-int D])
+                    (sn.radix-valid? (sn.radix-split A D) D Context)))
   "div" [[ev-int A] [ev-int B]] _ -> (sn.divide A B false)
   "rem" [[ev-int A] [ev-int B]] _ -> (sn.divide A B true)
   "div" [[ev-add Divisor Divisor] Divisor] Context ->
@@ -842,6 +895,24 @@
       (if (= Kind tdiv) (sn.view-integer (sn.multiply Factor Quotient)) "0")]
   Kind Dividend Divisor Factor Context unknown ->
     [view [[term [Kind (sn.equality-view Dividend Context) (sn.equality-view Divisor Context)] Factor]] "0"])
+
+(define sn.radix-split
+  [ev-add [ev-var [integer-product Q [ev-int D]]] R] D -> [radix Q R]
+  [ev-add [ev-var [integer-product [ev-int D] Q]] R] D -> [radix Q R]
+  _ _ -> unknown)
+
+(define sn.radix-valid?
+  [radix Q R] D Context ->
+    (and (= (sr.integer-status Q Context) yes)
+         (and (= (sr.integer-status R Context) yes)
+              (and (= (sn.integer-expression-cut Q "0" Context) at-least)
+                   (and (= (sn.integer-expression-cut R "0" Context) at-least)
+                        (= (sn.integer-expression-cut R D Context) below)))))
+  _ _ _ -> false)
+
+(define sn.radix-result
+  "div" [radix Q _] _ _ -> [ok Q]
+  "rem" [radix _ R] _ _ -> [ok R])
 
 (define sn.remainder-zero?
   Dividend Divisor Context ->

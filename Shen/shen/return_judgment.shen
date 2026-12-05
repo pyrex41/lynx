@@ -981,7 +981,401 @@
     (and (sj.allowed-return? Files Module Name Args Value Allowed Refinements)
       (= (sr.eval-call-with-facts Files Module Name Args
             (sj.eval-context Refinements Context) 1000 Facts) [ok Value]))
+  \\ Quotient induction for the Integer digits round trip. The certificate's
+  \\ recursive call is admitted only when its base is the law's base and its
+  \\ argument is that dividend's truncating quotient. base >= 2 and the zero
+  \\ clause before the call make the quotient strictly smaller.
+  Files _ Refinements _ _ Goal
+    [quotient-induction [digits Quotient BaseArg | _] [undigits ListArg UndigitsBase | _]] ->
+    (= (sj.quotient-round-trip? Files Refinements Goal Quotient BaseArg ListArg UndigitsBase) true)
   _ _ _ _ _ _ _ -> false)
+
+
+\\ The recursive digits step is the strictly smaller quotient integer-tdiv(n, base)
+\\ at the same base. digits(Q, Q, ...) reuses the quotient as the base, so it is
+\\ not admitted. undigits may recurse only on the list tail, not the product.
+(define sj.quotient-round-trip?
+  Files Refinements [returns Module "digits_round_trip:ensures" [N B] [ev-atom "true"]]
+    Quotient BaseArg ListArg UndigitsBase ->
+    (cond
+      ((not (and (sj.integer-witness? N Refinements) (sj.integer-witness? B Refinements)))
+       "witness")
+      ((not (sj.admitted-quotient-certificate? Quotient BaseArg ListArg UndigitsBase N B Refinements))
+       "certificate")
+      ((not (sj.division-step-obligations? N B Refinements)) "numeric")
+      ((not (sj.digits-entry? Files N B Refinements)) "digits-entry")
+      ((not (sj.digits-worker-step? Files N B Refinements)) "digits-worker")
+      ((not (sj.undigits-entry? Files B Refinements)) "undigits-entry")
+      ((not (sj.undigits-worker? Files N B Refinements)) "undigits-worker")
+      ((not (sj.round-trip-ensures? Files Module N B Refinements)) "ensures")
+      (true true))
+  _ _ _ _ _ _ _ -> "goal")
+
+(define sj.admitted-quotient-certificate?
+  Quotient BaseArg ListArg UndigitsBase N B Refinements ->
+    (and (= Quotient [ev-var [integer-tdiv N B]])
+      (and (= BaseArg B)
+        (and (= ListArg [ev-var "tail"])
+          (and (= UndigitsBase B)
+            (= (sn.integer-expression-cut B "2" Refinements) at-least))))))
+
+(define sj.division-step-obligations?
+  N B Refinements ->
+    (let Q [ev-var [integer-tdiv N B]]
+         R [ev-var [integer-trem N B]]
+         Product (sn.numeric "*" [Q B] Refinements)
+      (and (= (sn.numeric "=<" [R [ev-var [integer-negation B]]] Refinements) [ok [ev-atom "false"]])
+        (and (= (sn.numeric ">=" [R B] Refinements) [ok [ev-atom "false"]])
+          (and (= (hd Product) ok)
+            (= (sn.numeric "+" [R (hd (tl Product))] Refinements) [ok N]))))))
+
+(define sj.digits-entry?
+  Files N B Refinements ->
+    (let Records (sj.function-records Files "Elixir.Integer" "digits" 2 [N B] Refinements "digits" 3)
+      (and (= (sj.only-call Records) [N B [ev-nil]])
+           (sj.zero-before-call? Records [ev-cons [ev-int "0"] [ev-nil]]))))
+
+(define sj.digits-worker-step?
+  Files N B Refinements ->
+    (let Acc [ev-var "acc"]
+         Q [ev-var [integer-tdiv N B]]
+         R [ev-var [integer-trem N B]]
+         Records (sj.function-records Files "Elixir.Integer" "digits" 3 [N B Acc] Refinements "digits" 3)
+      (and (= (sj.only-call Records) [Q B [ev-cons R Acc]])
+           (sj.zero-before-call? Records Acc))))
+
+(define sj.undigits-entry?
+  Files B Refinements ->
+    (let L [ev-var "list"]
+         Records (sj.function-records Files "Elixir.Integer" "undigits" 2 [L B] Refinements "undigits" 3)
+      (= (sj.only-call Records) [L B [ev-int "0"]])))
+
+(define sj.undigits-worker?
+  Files N B Refinements ->
+    (let Acc [ev-var "acc"]
+         Context (sj.worker-context Refinements)
+         Records (sj.function-records Files "Elixir.Integer" "undigits" 3
+                   [[ev-var "list"] B Acc] Context "undigits" 3)
+         Found (sj.only-call Records)
+         Sum (sj.positional-sum Acc B Context)
+      (and (not (= Found missing))
+        (and (not (= Sum missing))
+          (and (= Found [[ev-var "tail"] B Sum])
+            (and (not (= (hd Found) Sum))
+              (and (sj.nil-returns? Records Acc)
+                   (sj.remainder-clause-covered? Records [ev-var [integer-trem N B]] B Found Files "Elixir.Integer" Context))))))))
+
+(define sj.worker-context
+  Refinements -> [["digit" integer] ["acc" integer] | Refinements])
+
+(define sj.positional-sum
+  Acc Base Context ->
+    (let Product (sn.numeric "*" [Acc Base] Context)
+      (if (= (hd Product) ok)
+        (let Sum (sn.numeric "+" [(hd (tl Product)) [ev-var "digit"]] Context)
+          (if (= (hd Sum) ok) (hd (tl Sum)) missing))
+        missing)))
+
+(define sj.function-records
+  Files Module Name Arity Values Context CallName CallArity ->
+    (if (and (sr.has-def? Files Module Name Arity)
+             (= (sr.get-or (sr.lookup-def Files Module Name Arity) "purity" missing) "pure"))
+      (let Def (sr.lookup-def Files Module Name Arity)
+           Params (sr.array (sr.get Def "params"))
+        (if (= (length Params) (length Values))
+          (sj.clause-records (sr.get Def "body") (sr.environment Params Values)
+            CallName CallArity Files Module Context)
+          []))
+      []))
+
+(define sj.clause-records
+  Node Env CallName CallArity Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (cond
+        ((= Kind "match")
+         (let Values (sj.value-list (sr.array (sr.get Node "expressions")) Env Files Module Context)
+           (if (= Values missing) []
+             (sj.records-of (sr.array (sr.get Node "cases")) Values Env
+               CallName CallArity Files Module Context))))
+        ((= Kind "bind")
+         (sj.clause-records (sr.get Node "body") (sj.after-bind-env Node Env Files Module Context)
+           CallName CallArity Files Module Context))
+        (true []))))
+
+(define sj.records-of
+  [] _ _ _ _ _ _ _ -> []
+  [Case | More] Values Env CallName CallArity Files Module Context ->
+    (let Patterns (sr.array (sr.get Case "patterns"))
+         Guard (sr.get-or Case "guard" missing)
+         Env2 (append (sj.pattern-env Patterns Values) Env)
+         Body (sr.get Case "body")
+         Calls (sj.calls-in Body Env2 CallName CallArity Files Module Context)
+         Ret (sj.straight-return Body Env2 Files Module Context)
+      (append [[Patterns Guard Calls Ret Env2]]
+        (append (sj.clause-records Body Env2 CallName CallArity Files Module Context)
+          (sj.records-of More Values Env CallName CallArity Files Module Context)))))
+
+(define sj.calls-in
+  Node Env CallName CallArity Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (cond
+        ((= Kind "local_call") (sj.record-call Node Env CallName CallArity Files Module Context))
+        ((= Kind "bind")
+         (append (sj.record-call-if (sr.get Node "computation") Env CallName CallArity Files Module Context)
+           (sj.calls-in (sr.get Node "body") (sj.after-bind-env Node Env Files Module Context)
+             CallName CallArity Files Module Context)))
+        ((= Kind "match") [])
+        (true []))))
+
+(define sj.record-call-if
+  Node Env CallName CallArity Files Module Context ->
+    (if (= (sr.get-or Node "kind" missing) "local_call")
+      (sj.record-call Node Env CallName CallArity Files Module Context)
+      []))
+
+(define sj.record-call
+  Node Env CallName CallArity Files Module Context ->
+    (let Args (sr.array (sr.get Node "args"))
+      (if (and (= (sr.get-or Node "name" missing) CallName) (= (length Args) CallArity))
+        (let Values (sj.value-list Args Env Files Module Context)
+          (if (= Values missing) [] [Values]))
+        [])))
+
+(define sj.straight-return
+  Node Env Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (cond
+        ((= Kind "return")
+         (let Values (sj.value-list (sr.array (sr.get Node "values")) Env Files Module Context)
+           (if (and (not (= Values missing)) (= (length Values) 1)) (hd Values) missing)))
+        ((= Kind "bind")
+         (sj.straight-return (sr.get Node "body") (sj.after-bind-env Node Env Files Module Context)
+           Files Module Context))
+        (true missing))))
+
+(define sj.ok-value
+  [ok Value] -> Value
+  _ -> missing)
+
+(define sj.after-bind-env
+  Node Env Files Module Context ->
+    (let Comp (sr.get Node "computation")
+         Kind (sr.get-or Comp "kind" missing)
+         Vars (sr.array (sr.get Node "vars"))
+      (if (element? Kind ["local_call" "fun_call" "match"]) Env
+        (let Value (sj.ok-value (sj.safe-eval Comp Env Files Module Context))
+          (if (= Value missing) Env
+            (trap-error (sc.bind-results Vars [Value] Env) (/. Error Env)))))))
+
+(define sj.safe-eval
+  Node Env Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (cond
+        ((element? Kind ["local_call" "fun_call" "match"]) blocked)
+        ((= Kind "remote_call")
+         (if (= (sr.get-or Node "module" missing) "Erlang.erlang")
+           (let Args (sj.value-list (sr.array (sr.get Node "args")) Env Files Module Context)
+             (if (= Args missing) blocked
+               (trap-error (sr.builtin (sr.get Node "name") Args Context) (/. Error blocked))))
+           blocked))
+        ((= Kind "andalso")
+         (sj.safe-and (sj.safe-eval (sr.get Node "left") Env Files Module Context)
+           Node Env Files Module Context))
+        ((= Kind "orelse")
+         (sj.safe-or (sj.safe-eval (sr.get Node "left") Env Files Module Context)
+           Node Env Files Module Context))
+        ((= Kind "bind")
+         (sj.safe-eval (sr.get Node "body") (sj.after-bind-env Node Env Files Module Context)
+           Files Module Context))
+        (true (trap-error (sr.eval Node Env Files Module Context 40) (/. Error blocked))))))
+
+(define sj.safe-and
+  [ok [ev-atom "true"]] Node Env Files Module Context ->
+    (sj.safe-eval (sr.get Node "right") Env Files Module Context)
+  [ok [ev-atom "false"]] _ _ _ _ _ -> [ok [ev-atom "false"]]
+  Other _ _ _ _ _ -> Other)
+
+(define sj.safe-or
+  [ok [ev-atom "true"]] _ _ _ _ _ -> [ok [ev-atom "true"]]
+  [ok [ev-atom "false"]] Node Env Files Module Context ->
+    (sj.safe-eval (sr.get Node "right") Env Files Module Context)
+  Other _ _ _ _ _ -> Other)
+
+(define sj.safe-value
+  Node Env Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (if (= Kind "cons")
+        (let Head (sj.safe-value (sr.get Node "head") Env Files Module Context)
+             Tail (sj.safe-value (sr.get Node "tail") Env Files Module Context)
+          (if (or (= Head missing) (= Tail missing)) missing [ev-cons Head Tail]))
+        (trap-error (sr.eval-value Node Env)
+          (/. Error (sj.ok-value (sj.safe-eval Node Env Files Module Context)))))))
+
+(define sj.value-list
+  [] _ _ _ _ -> []
+  [Node | More] Env Files Module Context ->
+    (let Value (sj.safe-value Node Env Files Module Context)
+         Rest (sj.value-list More Env Files Module Context)
+      (if (or (= Value missing) (= Rest missing)) missing [Value | Rest])))
+
+(define sj.pattern-env
+  [] [] -> []
+  [Pattern | Patterns] [Value | Values] ->
+    (append (sj.pattern-bind Pattern Value) (sj.pattern-env Patterns Values))
+  _ _ -> [])
+
+(define sj.pattern-bind
+  Pattern Value ->
+    (let Kind (sr.get-or Pattern "kind" missing)
+      (cond
+        ((= Kind "var") [[(sr.binder Pattern) Value]])
+        ((= Kind "cons")
+         (append (sj.pattern-bind (sr.get Pattern "head") [ev-var "digit"])
+                 (sj.pattern-bind (sr.get Pattern "tail") [ev-var "tail"])))
+        (true []))))
+
+(define sj.only-call
+  Records ->
+    (let Calls (sj.all-calls Records)
+      (if (= (length Calls) 1) (hd Calls) missing)))
+
+(define sj.all-calls
+  [] -> []
+  [[_ _ Calls _ _] | More] -> (append Calls (sj.all-calls More)))
+
+(define sj.zero-before-call?
+  Records Expected -> (sj.zero-seen? Records Expected false))
+
+(define sj.zero-seen?
+  [] _ _ -> false
+  [[Patterns _ Calls Return _] | More] Expected Seen ->
+    (if (not (= Calls []))
+      (and Seen (= Return missing))
+      (sj.zero-seen? More Expected
+        (or Seen (and (sj.has-integer-pattern? Patterns "0") (= Return Expected))))))
+
+(define sj.has-integer-pattern?
+  [] _ -> false
+  [Pattern | More] Text ->
+    (or (sj.node-integer? Pattern Text) (sj.has-integer-pattern? More Text)))
+
+(define sj.node-integer?
+  Node Text ->
+    (and (= (sr.get-or Node "kind" missing) "integer")
+         (trap-error (= (sr.integer (sr.get Node "value")) Text) (/. Error false))))
+
+(define sj.nil-returns?
+  [] _ -> false
+  [[Patterns _ Calls Return _] | More] Acc ->
+    (if (and (sj.has-kind-pattern? Patterns "nil") (and (= Calls []) (= Return Acc)))
+      true
+      (sj.nil-returns? More Acc)))
+
+(define sj.has-kind-pattern?
+  [] _ -> false
+  [Pattern | More] Kind ->
+    (or (= (sr.get-or Pattern "kind" missing) Kind) (sj.has-kind-pattern? More Kind)))
+
+(define sj.has-cons-pattern?
+  Patterns -> (sj.has-kind-pattern? Patterns "cons"))
+
+(define sj.remainder-clause-covered?
+  [] _ _ _ _ _ _ -> false
+  [[Patterns Guard Calls _ Env] | More] R B Expected Files Module Context ->
+    (if (not (sj.has-cons-pattern? Patterns))
+      (sj.remainder-clause-covered? More R B Expected Files Module Context)
+      (let Decision (sj.guard-result Guard Env R Files Module Context)
+        (cond
+          ((= Decision false)
+           (sj.remainder-clause-covered? More R B Expected Files Module Context))
+          ((= Decision true)
+           (and (= Calls [Expected])
+                (sj.no-other-cons? More R B Expected Files Module Context)))
+          (true false)))))
+
+(define sj.no-other-cons?
+  [] _ _ _ _ _ _ -> true
+  [[Patterns Guard Calls _ Env] | More] R B Expected Files Module Context ->
+    (if (not (sj.has-cons-pattern? Patterns))
+      (sj.no-other-cons? More R B Expected Files Module Context)
+      (let Decision (sj.guard-result Guard Env R Files Module Context)
+        (and (= Decision false)
+             (sj.no-other-cons? More R B Expected Files Module Context)))))
+
+(define sj.guard-result
+  missing _ _ _ _ _ -> true
+  Guard Env R Files Module Context ->
+    (let Result (sj.safe-eval Guard (sj.rebind-digit Env R) Files Module Context)
+      (cond
+        ((= Result [ok [ev-atom "true"]]) true)
+        ((= Result [ok [ev-atom "false"]]) false)
+        (true unknown))))
+
+(define sj.rebind-digit
+  [] _ -> []
+  [[Id [ev-var "digit"]] | More] R -> [[Id R] | More]
+  [Pair | More] R -> [Pair | (sj.rebind-digit More R)])
+
+(define sj.round-trip-ensures?
+  Files Module N B Context ->
+    (and (sr.has-def? Files Module "digits_round_trip:ensures" 2)
+      (let Def (sr.lookup-def Files Module "digits_round_trip:ensures" 2)
+           Params (sr.array (sr.get Def "params"))
+        (and (= (sr.get-or Def "purity" missing) "pure")
+          (and (= (length Params) 2)
+            (sj.round-trip-chain (sr.get Def "body") (sr.environment Params [N B])
+              N B Files Module Context digits))))))
+
+(define sj.round-trip-chain
+  Node Env N B Files Module Context digits ->
+    (if (and (= (sr.get-or Node "kind" missing) "bind") (= (length (sr.array (sr.get Node "vars"))) 1))
+      (if (sj.remote-named? (sr.get Node "computation") "Elixir.Integer" "digits" [N B] Env Files Module Context)
+        (sj.round-trip-chain (sr.get Node "body")
+          [[(sr.binder (hd (sr.array (sr.get Node "vars")))) [ev-var "digits-result"]] | Env]
+          N B Files Module Context undigits)
+        false)
+      false)
+  Node Env N B Files Module Context undigits ->
+    (if (and (= (sr.get-or Node "kind" missing) "bind") (= (length (sr.array (sr.get Node "vars"))) 1))
+      (if (sj.remote-named? (sr.get Node "computation") "Elixir.Integer" "undigits"
+            [[ev-var "digits-result"] B] Env Files Module Context)
+        (sj.round-trip-chain (sr.get Node "body")
+          [[(sr.binder (hd (sr.array (sr.get Node "vars")))) [ev-var "undigits-result"]] | Env]
+          N B Files Module Context compare)
+        false)
+      false)
+  Node Env N B Files Module Context compare ->
+    (sj.comparison-of? Node Env N [ev-var "undigits-result"] Files Module Context)
+  _ _ _ _ _ _ _ _ -> false)
+
+(define sj.remote-named?
+  Node Module Name Expected Env Files ModuleContext Context ->
+    (and (= (sr.get-or Node "kind" missing) "remote_call")
+      (and (= (sr.get-or Node "module" missing) Module)
+        (and (= (sr.get-or Node "name" missing) Name)
+          (let Args (sr.array (sr.get Node "args"))
+            (and (= (length Args) (length Expected))
+                 (= (sj.value-list Args Env Files ModuleContext Context) Expected)))))))
+
+(define sj.comparison-of?
+  Node Env N Result Files Module Context ->
+    (let Kind (sr.get-or Node "kind" missing)
+      (cond
+        ((= Kind "remote_call") (sj.same-comparison? Node Env N Result Files Module Context))
+        ((= Kind "return")
+         (let Values (sr.array (sr.get Node "values"))
+           (and (= (length Values) 1)
+             (sj.comparison-of? (hd Values) Env N Result Files Module Context))))
+        (true false))))
+
+(define sj.same-comparison?
+  Node Env N Result Files Module Context ->
+    (and (= (sr.get-or Node "module" missing) "Erlang.erlang")
+      (and (= (sr.get-or Node "name" missing) "=:=")
+        (let Args (sr.array (sr.get Node "args"))
+             Sides (sj.value-list Args Env Files Module Context)
+          (and (= (length Args) 2)
+            (or (= Sides [Result N]) (= Sides [N Result])))))))
 
 (define sj.deterministic-worker?
   Files "Erlang.lists" "seq_loop" 4 ->

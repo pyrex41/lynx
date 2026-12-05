@@ -468,6 +468,44 @@
         (true unknown))
       unknown))
 
+
+\\ integer-trem(n, d) =< -d is false exactly when d >= 2.
+\\ A negative remainder is at least 1 - d, hence above -d. A nonnegative
+\\ remainder is at least 0 while -d is below 0.
+(define sn.remainder-not-le-negated-divisor?
+  Dividend Divisor Context ->
+    (and (sn.division-operands? Dividend Divisor Context)
+      (and (= (sn.integer-expression-cut Divisor "2" Context) at-least)
+           (sn.remainder-sign-above-negated-divisor? Dividend Divisor Context))))
+
+(define sn.remainder-sign-above-negated-divisor?
+  Dividend Divisor Context ->
+    (let Sign (sn.integer-expression-cut [ev-var [integer-trem Dividend Divisor]] "0" Context)
+      (cond
+        ((= Sign below)
+         (sn.negative-remainder-above-negated-divisor? Dividend Divisor Context))
+        ((= Sign at-least)
+         (sn.nonnegative-remainder-above-negated-divisor? Dividend Divisor Context))
+        (true
+         (and (sn.negative-remainder-above-negated-divisor? Dividend Divisor
+                (sn.remainder-sign-context Dividend Divisor below Context))
+              (sn.nonnegative-remainder-above-negated-divisor? Dividend Divisor
+                (sn.remainder-sign-context Dividend Divisor at-least Context)))))))
+
+(define sn.remainder-sign-context
+  Dividend Divisor Direction Context ->
+    [[integer-bound [integer-trem Dividend Divisor] "0" Direction] | Context])
+
+(define sn.negative-remainder-above-negated-divisor?
+  Dividend Divisor Context ->
+    (= (sn.integer-expression-cut
+         [ev-add [ev-var [integer-trem Dividend Divisor]] Divisor] "1" Context) at-least))
+
+(define sn.nonnegative-remainder-above-negated-divisor?
+  Dividend Divisor Context ->
+    (and (= (sn.integer-expression-cut [ev-var [integer-trem Dividend Divisor]] "0" Context) at-least)
+         (= (sn.integer-expression-cut [ev-var [integer-negation Divisor]] "0" Context) below)))
+
 (define sn.order-at-cut
   Left Right Cut Context ->
     (let L (sn.integer-expression-cut Left Cut Context)
@@ -714,6 +752,9 @@
           (and (= (sr.integer-status Right Context) yes)
             (and (= (sn.integer-expression-cut Left "1" Context) at-least)
                  (= (sn.integer-expression-cut Right "1" Context) below))))))
+  "=<" [[ev-var [integer-trem Dividend Divisor]] [ev-var [integer-negation Divisor]]] Context ->
+    [ok [ev-atom "false"]]
+    where (sn.remainder-not-le-negated-divisor? Dividend Divisor Context)
   Op [Left Right] Context ->
     (sn.numeric-order-result Op Left Right (st.order-in-context Left Right false Context))
     where (element? Op ["min" "max" "<" "=<" ">" ">="])

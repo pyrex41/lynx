@@ -179,11 +179,74 @@ def negative_control_status(law, key, originals, host, native, rejected_host, re
     return "negative_control_pending"
 
 
+LAW_APIS = {
+    ("Elixir.IntegerProofsTest.laws", "signed_division_contract", 2): "Integer.ceil_div/2",
+    ("Elixir.IntegerProofsTest.laws", "zero_divisor_raises_badarith", 1): "Integer.ceil_div/2",
+    ("Elixir.IntegerProofsTest.laws", "popcount_total_and_bounded", 1): "Integer.popcount/1",
+    ("Elixir.RandProofsTest.laws", "shuffle_permutes", 4): ":rand.shuffle_s/2",
+    ("Elixir.RandProofsTest.laws", "shuffle_short_consumes_nothing", 3): ":rand.shuffle_s/2",
+}
+
+API_REFERENCE = "c17d7f8dffcd1dba5baf62c1262352f0383d1796"
+API_SOURCE_DIGESTS = {
+    # Reference-source digests, not the backend-adapted example's digest.
+    "examples/elixir/integer.exs": "edc532deb4abb9510ee3154cb229fb926e7cf9695b3d6909bff085c593acbec7",
+    "examples/otp/rand.exs": "3f6f0e42c309217c8bd1335884eb51d3fc3c3c478a835d4748c9a1dce881fd85",
+}
+
+
+def unavailable_apis(path, pin):
+    if path is None:
+        return set()
+    lines = path.read_text().splitlines()
+    if lines[:2] != [f"otp={pin['otp']}", f"elixir={pin['elixir']}"]:
+        raise ValueError(f"{path}: API probe from wrong pin")
+    result = set()
+    for api in set(LAW_APIS.values()):
+        unavailable = f"{api} exported=false call=undefined"
+        available = f"{api} exported=true call=returned"
+        if lines.count(unavailable) + lines.count(available) != 1:
+            raise ValueError(f"{path}: incomplete or ambiguous API observation for {api}")
+        if unavailable in lines:
+            result.add(api)
+    return result
+
+
+def translation_control_verified(root, law, pin):
+    if (law["module"], law["name"], law["arity"]) != (
+        "Elixir.FailedTranslationTest", "load_nif_succeeds", 0
+    ):
+        return False
+    receipt = load(root / "translation-rejection.json")
+    log = root / "translation.log"
+    if receipt != {
+        "pin": pin,
+        "source_sha256": law["source_sha256"],
+        "frontend_sha256": {name: sha(REPO / name) for name in [*FRONTEND, "lib/lynx/case.ex"]},
+        "exit": 2,
+        "capture_count": 0,
+        "log_sha256": sha(log),
+    }:
+        return False
+    text = log.read_text()
+    return (
+        sha(REPO / law["file"]) == law["source_sha256"]
+        and "** (CompileError) examples/errors/failed_translation.exs:12: unsupported Core expression:" in text
+        and "primop 'nif_start'" in text
+        and "Lynx.Translation.translate/3" in text
+        and ("1 laws, 1 failure" in text or "Result: 0/1 passed\nFailed: 1 laws" in text)
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for arg in ("inventory", "reference", "host", "native"):
         parser.add_argument(f"--{arg}", required=True, type=Path)
     parser.add_argument("--otp", required=True, choices=("27", "29"))
+    parser.add_argument("--availability", type=Path,
+                        help="output from runtime_availability.exs on the corresponding pin")
+    parser.add_argument("--translation-control", type=Path,
+                        help="directory containing a failed-translation frontend receipt")
     args = parser.parse_args()
     inventory = load(args.inventory)
     pin = next(x for x in inventory["pins"] if x["otp"].split(".")[0] == args.otp)
@@ -197,6 +260,7 @@ def main():
     native = index(evidence(args.native, pin, native=True))
     rejected_host = index(evidence(args.host, pin, native=False, rejected=True))
     rejected_native = index(evidence(args.native, pin, native=True, rejected=True))
+    unavailable = unavailable_apis(args.availability, pin)
     rows = []
     for law in inventory["laws"]:
         key = law["module"] + ".laws", law["name"], law["arity"]
@@ -207,8 +271,16 @@ def main():
             status = negative_control_status(
                 law, key, originals, host.get(key, []), native.get(key, []),
                 rejected_host.get(key, []), rejected_native.get(key, []))
+            if (status == "negative_control_pending" and not originals
+                    and law["expected"] == "translation_rejected"
+                    and args.translation_control
+                    and translation_control_verified(args.translation_control, law, pin)):
+                status = "negative_control_verified"
         elif not originals:
-            status = "reference_translation_missing"
+            api = LAW_APIS.get(key)
+            status = ("api_unavailable" if api in unavailable and inventory["reference"] == API_REFERENCE
+                      and law["source_sha256"] == API_SOURCE_DIGESTS.get(law["file"])
+                      else "reference_translation_missing")
         else:
             original = originals[0]
             host_rows = host.get(key, [])
@@ -224,7 +296,7 @@ def main():
               for status in sorted({row["status"] for row in rows})}
     print(json.dumps({"pin": pin, "reference": inventory["reference"], "counts": counts,
                       "laws": rows}, indent=2))
-    return 0 if rows and all(row["status"] in {"verified", "negative_control_verified"}
+    return 0 if rows and all(row["status"] in {"verified", "negative_control_verified", "api_unavailable"}
                              for row in rows) else 1
 
 

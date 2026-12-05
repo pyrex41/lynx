@@ -89,7 +89,7 @@
                               (ev-mul (ev-int "2") (ev-add (ev-var "q") (ev-int "-1")))
                               (ev-int "3"))
                             (ev-int "2")))
-                        (evaluate-known)
+                        (normalize-return (evaluate-known))
                         (normalize-return (hypothesis))))))
                 (with-scoped-aux
                   (forall-nonnegative-integer

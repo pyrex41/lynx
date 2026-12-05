@@ -155,3 +155,12 @@ decoder premise from the compiled-body equation and constructor execution
 with the `cons` primitive contract. The executable probe provides concrete
 evidence for these boundaries; it does not prove correspondence for native
 parser execution, compilation, or the native primitive itself.
+
+The request-side probe also checks the raw return of
+`read-from-string-unprocessed` before `sd.one` extracts its only element.
+Lean checks the exact `sd.read` and `sd.one` clauses in `driver.shen`,
+proves `exact_unprocessed_request` for the modeled reader on the entire
+parenthesized input, and composes the singleton selection and decoder in
+`request_driver_decoder_agrees`. The remaining request-side assumptions
+are that the native file primitive supplies the exact bytes and that
+the native unprocessed reader implements the model on those bytes.

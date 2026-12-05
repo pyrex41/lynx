@@ -329,6 +329,20 @@ end
 def readPinnedTokens (tokens : List ReaderToken) : Option SValue :=
   (recognizeReaderTokens tokens [] []).bind readPinnedForm
 
+/-- Return the reader's top-level forms before `sd.one` checks the count.
+In this fragment there are no splice expressions. -/
+def unprocessedTransportRead (tokens : List ReaderToken) : Option (List SValue) :=
+  (readPinnedTokens tokens).map fun value => [value]
+
+def selectInertForm : List SValue → Option SValue
+  | [only] => some only
+  | _ => none
+
+private theorem selectUnprocessed (tokens : List ReaderToken) :
+    (unprocessedTransportRead tokens).bind selectInertForm = readPinnedTokens tokens := by
+  unfold unprocessedTransportRead
+  cases readPinnedTokens tokens <;> rfl
+
 private theorem readEmitted (form : ReaderForm) :
     readPinnedTokens (emitReaderTokens form []) = readPinnedForm form := by
   unfold readPinnedTokens
@@ -566,6 +580,71 @@ theorem exact_request_tokens :
   apply beq_iff_eq.mp
   cbv
 
+def readRequestForms (bytes : ByteArray) : Option (List SValue) :=
+  (transportTokens bytes).bind unprocessedTransportRead
+
+theorem exact_unprocessed_request :
+    readRequestForms parenthesizedRequestBytes = some [wireValue snapshotWire] := by
+  rw [readRequestForms, exact_request_tokens, Option.bind_some, unprocessedTransportRead,
+    pinned_request_tokens_read]
+  rfl
+
+theorem select_request_forms (bytes : ByteArray) :
+    (readRequestForms bytes).bind selectInertForm = readRequestBytes bytes := by
+  unfold readRequestForms readRequestBytes
+  cases transportTokens bytes with
+  | none => rfl
+  | some tokens => exact selectUnprocessed tokens
+
+meta section
+open Lean Elab Term
+
+elab "driverReadPrefix" : term => do
+  let source := include_str "../../Shen/shen/driver.shen"
+  let leading :: _ := source.splitOn "(define sd.certificate\n"
+    | throwError "missing sd.certificate in driver.shen"
+  unless leading != source do
+    throwError "missing sd.certificate in driver.shen"
+  pure (toExpr leading)
+end
+
+def driverReadSource : String := driverReadPrefix
+
+def driverReadClauses : String :=
+  "(define sd.one\n  [Only] -> Only\n  _ -> (simple-error \"expected exactly one inert data form\"))\n\n" ++
+  "(define sd.read\n  Path -> (sd.one (read-from-string-unprocessed (read-file-as-string Path))))\n\n"
+
+def driverReadSourceMatches : Bool :=
+  let leading := "\\\\ Portable inert-data runner. The only executable code is the fixed checker.\n" ++
+    "\\\\ Both paths arrive as UTF-8 byte lists; program strings use lj.decode-json.\n\n" ++
+    "(define sd.slurp\n  Stream Acc ->\n    (let Byte (read-byte Stream)\n" ++
+    "      (if (= Byte -1) (reverse Acc) (sd.slurp Stream [Byte | Acc]))))\n\n" ++
+    "(define sd.string\n  [] -> \"\"\n  [Code | More] -> (cn (n->string Code) (sd.string More)))\n\n"
+  driverReadSource == leading ++ driverReadClauses
+
+set_option maxRecDepth 100000 in
+/-- Check the exact driver handoff that this model interprets. -/
+theorem driver_read_source_exact : driverReadSourceMatches = true := by decide +kernel
+
+def runDriverRead (readFile : String → Option ByteArray)
+    (readForms : ByteArray → Option (List SValue)) (path : String) : Option SValue :=
+  if driverReadSourceMatches then do
+    let bytes ← readFile path
+    let forms ← readForms bytes
+    selectInertForm forms
+  else none
+
+theorem exact_request_driver_read
+    (readFile : String → Option ByteArray) (readForms : ByteArray → Option (List SValue))
+    (path : String)
+    (file : readFile path = some parenthesizedRequestBytes)
+    (reader : readForms parenthesizedRequestBytes = readRequestForms parenthesizedRequestBytes) :
+    runDriverRead readFile readForms path = some (wireValue snapshotWire) := by
+  rw [runDriverRead, driver_read_source_exact, ite_eq_left rfl, file]
+  change (readForms parenthesizedRequestBytes).bind selectInertForm = _
+  rw [reader, exact_unprocessed_request]
+  rfl
+
 example : readPinnedTokens [.openParen, .closeBracket] = none := rfl
 example : readPinnedTokens [.openParen, .closeParen, .symbol "jnull"] = none := rfl
 example : readRequestBytes "(jb (65))".toUTF8 =
@@ -667,6 +746,24 @@ theorem byte_reader_decoder_agrees (wireArgument : Wire ByteArray → SValue)
   rcases read with result | result
   · exact Option.some.inj (result.symm.trans (request_bytes_read exact_request_tokens))
   · exact Option.some.inj (result.symm.trans (snapshot_bytes_read exact_snapshot_tokens))
+
+/-- Derive the decoder's reader premise through the source-linked driver.
+The native reader obligation is on the raw list of forms, before the
+driver checks that it contains exactly one element. -/
+theorem request_driver_decoder_agrees
+    (readFile : String → Option ByteArray) (readForms : ByteArray → Option (List SValue))
+    (path : String) (external : String → List SValue → Option SValue)
+    (file : readFile path = some parenthesizedRequestBytes)
+    (reader : readForms parenthesizedRequestBytes = readRequestForms parenthesizedRequestBytes)
+    (clause : ∀ input, external "lj.decode-json" [input] = runDecoderClause external input)
+    (valid : ∀ bytes, external "lj.utf8?" [byteArgument bytes] = some (.symbol "true"))
+    (convert : ∀ bytes,
+      external "lj.bytes-string" [byteArgument bytes] = some (.string (String.fromUTF8Lossy bytes))) :
+    ∃ value, runDriverRead readFile readForms path = some value ∧
+      LynxTest.ShenSelfKillDecoder.NativeDecoderAgrees String.toByteArray String.fromUTF8Lossy
+        (fun _ => value) external LynxTest.ShenSelfKillSingle.snapshot :=
+  ⟨wireValue snapshotWire, exact_request_driver_read readFile readForms path file reader,
+    snapshot_decoder_agrees _ external rfl clause valid convert⟩
 
 /-- The compiled snapshot obtains the decoder's wire from the lowered body
 and the primitive contract, without assuming equality of final reader

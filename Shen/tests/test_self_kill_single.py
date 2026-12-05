@@ -28,6 +28,17 @@ class SingleLawSourceAudit(unittest.TestCase):
         source = generated.read_bytes()
         self.assertEqual(hashlib.sha256(source).hexdigest(),
                          "97cbf96272418d67f998b7115950ba876597d6827d644cf09b26c30e6c67a47d")
+        self.assertIn(
+            b"(defun read-from-string-unprocessed (V2600) "
+            b"(let W2601 (shen.str->bytes V2600) "
+            b"(let W2602 (compile (lambda Z2603 (shen.<s-exprs> Z2603)) W2601) W2602)))",
+            source.splitlines(),
+        )
+        yacc = generated.with_name("yacc.forms").read_bytes()
+        self.assertEqual(hashlib.sha256(yacc).hexdigest(),
+                         "9c73f4c4f79cbb08ca93d8a95ff6ddf0d6135f0b20de8a333b7712baa8098313")
+        self.assertIn(b"(defun shen.partial-parse-failure? (V127) (cons? (shen.in-> V127)))",
+                      yacc.splitlines())
         actions = (FIXTURE.parent / "pinned_reader_list_actions.txt").read_bytes().splitlines()
         for name, selected in ((b"shen.<s-exprs>", actions[:2]),
                                (b"shen.cons-form", actions[2:4]),
@@ -129,8 +140,9 @@ class SingleLawCandidateTests(unittest.TestCase):
             "(let Snapshot (scx.single-snapshot 0) "
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
+            f"(and (= (read-from-string-unprocessed (read-file-as-string {json.dumps(str(request))})) [Snapshot]) "
             f"(and (= (sd.read {json.dumps(str(request))}) Snapshot) "
-            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot)))))"
+            f"(not (= (sd.read {json.dumps(str(changed))}) Snapshot))))))"
         )
         return expression, lowered.read_text()
 

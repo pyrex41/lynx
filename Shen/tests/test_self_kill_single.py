@@ -202,7 +202,7 @@ class SingleLawCandidateTests(unittest.TestCase):
         lowered.write_text(lower_lists(transport.wire(self.request)))
         request_text = f"(read-file-as-string {json.dumps(str(request))})"
         raw_parse = f"(shen.<s-exprs> (shen.str->bytes {request_text}))"
-        partial_parse = '(shen.<s-exprs> (shen.str->bytes " (jb (65))  ) "))'
+        partial_parse = '(shen.<s-exprs> (shen.str->bytes " (jb (65))  ) jfalse 127"))'
         symbol_leaf = '(shen.<atom> (shen.str->bytes "jfalse 127"))'
         integer_leaf = '(shen.<atom> (shen.str->bytes "127) jb"))'
         expression = (
@@ -210,7 +210,7 @@ class SingleLawCandidateTests(unittest.TestCase):
             f"(and (= (sd.read {json.dumps(str(literal))}) "
             f"(sd.read {json.dumps(str(lowered))})) "
             f"(and (= {raw_parse} [[] [Snapshot]]) "
-            f"(and (= {partial_parse} [[41 32] [[jb [65]]]]) "
+            f"(and (= {partial_parse} [[41 32 106 102 97 108 115 101 32 49 50 55] [[jb [65]]]]) "
             f"(and (= {symbol_leaf} [[32 49 50 55] jfalse]) "
             f"(and (= {integer_leaf} [[41 32 106 98] 127]) "
             f"(and (= (read-from-string-unprocessed {request_text}) [Snapshot]) "

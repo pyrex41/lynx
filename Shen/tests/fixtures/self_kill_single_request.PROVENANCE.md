@@ -195,7 +195,13 @@ The theorem quantifies over all bytes after the separator and proves that
 the entire suffix, starting with that separator, is left unread.
 `exact_pinned_request_execution` composes these atom calls over the
 original bytes with the generated token dispatcher and the checked byte
-parser, yielding the empty remainder and singleton wire. Native
-execution remains a separate obligation.
+parser. `exact_pinned_byte_sequence` goes through the generated sequence
+body with byte input: an atom call evaluates its generated recognizer on
+the current byte suffix, and each recursive sequence call receives the
+bytes returned by the preceding helper. The resulting execution relation
+returns an empty byte remainder and the singleton wire. Whitespace
+skipping and the failure of comment and quoted-string recognition on
+this input use restricted primitive models. Native execution remains a
+separate obligation.
 The host and eval-free native probes separately check that `jfalse 127`
 and `127) jb` preserve the complete suffix after the first atom.

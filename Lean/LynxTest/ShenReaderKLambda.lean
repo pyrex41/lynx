@@ -131,6 +131,8 @@ private def tokenHead : ReaderToken → Value
 
 private def boolean (value : Bool) : Value := .symbol (if value then "true" else "false")
 
+public def isSpace (b : UInt8) : Bool := b == 32 || b == 10 || b == 13 || b == 9
+
 /-- Leaf operations on the tokenized fragment. In particular, a token
 denotes a complete atom, not a request to rerun a byte recognizer. -/
 private def primitive : String → List Value → Option Value
@@ -162,6 +164,9 @@ private def primitive : String → List Value → Option Value
   | "cons", [.input rest, .product [.item atom]] => some (.atomPair rest atom)
   | "cons", [.input rest, .product [.product []]] => some (.pair rest [])
   | "cons", [.input rest, .product [.symbol "shen.skip"]] => some (.pair rest [])
+  | "cons", [.bytes rest, .product [.output forms]] => some (.product [.bytes rest, .output forms])
+  | "cons", [.bytes rest, .product [.product []]]
+  | "cons", [.bytes rest, .product [.symbol "shen.skip"]] => some (.product [.bytes rest, .output []])
   | "cons", [.item atom, .output forms] => some (.output (atom :: forms))
   | "cons", [.output children, .output forms] => some (.output (.list children :: forms))
   | "cons", [value, .product parts] => some (.product (value :: parts))
@@ -185,6 +190,9 @@ private def primitive : String → List Value → Option Value
   | "=", [.product [], .output forms] => some (boolean forms.isEmpty)
   | "intern", [.item (.symbol name)] => some (.item (.symbol name))
   | "shen.<singleline>", [.input _] | "shen.<multiline>", [.input _] => some .failed
+  | "shen.<singleline>", [.bytes _] | "shen.<multiline>", [.bytes _] => some .failed
+  | "shen-jit.skip-whitespace", [.bytes bytes] =>
+    some (.bytes (bytes.dropWhile isSpace))
   | "shen.whitespace?", [.symbol _] => some (boolean false)
   | "shen.whitespace?", [.item (.integer n)] => some (boolean (n == 32 || n == 9 || n == 10 || n == 13))
   -- The byte lane contains lowercase ASCII, digits and transport delimiters.
@@ -196,6 +204,8 @@ private def primitive : String → List Value → Option Value
 private inductive Evaluation where
   | done (value : Option Value)
   | request (input : List ReaderToken) (next : Value → Evaluation)
+  | byteRequest (input : List UInt8) (next : Value → Evaluation)
+  | atomRequest (input : List UInt8) (next : Value → Evaluation)
 
 private def evaluate (call : String → List Value → (Value → Evaluation) → Evaluation) :
     Code → List (String × Value) → (Value → Evaluation) → Evaluation
@@ -223,12 +233,17 @@ private def evaluate (call : String → List Value → (Value → Evaluation) �
       | .done (some value) => yield value
       | _ => .done none
 
-private def invoke : Nat → String → List Value → (Value → Evaluation) → Evaluation
+private def invokeWith (suspendAtoms : Bool) : Nat → String → List Value → (Value → Evaluation) → Evaluation
   | 0, _, _, _ => .done none
   | fuel + 1, name, args, yield =>
     if name == "shen.<s-exprs>" then
       match args with
       | [.input input] => .request input yield
+      | [.bytes input] => .byteRequest input yield
+      | _ => .done none
+    else if suspendAtoms && name == "shen.<atom>" then
+      match args with
+      | [.bytes input] => .atomRequest input yield
       | _ => .done none
     else
       let body := match name, args with
@@ -236,17 +251,24 @@ private def invoke : Nat → String → List Value → (Value → Evaluation) �
         | _, _ => helperBodies.lookup name
       match body with
       | some (params, body) =>
-        if params.length == args.length then evaluate (invoke fuel) body (params.zip args) yield
+        if params.length == args.length then evaluate (invokeWith suspendAtoms fuel) body (params.zip args) yield
         else .done none
       | none =>
         match primitive name args with
         | some value => yield value
         | none => .done none
 
-public def recognizeByteAtom (bytes : List UInt8) : Option (List UInt8 × ReaderToken) :=
+private abbrev invoke := invokeWith false
+
+private def byteAtomResult (bytes : List UInt8) : Option Value :=
   match invoke 32 "shen.<atom>" [.bytes bytes] (fun result => .done (some result)) with
-  | .done (some (.product [.bytes rest, .item (.symbol name)])) => some (rest, .symbol name)
-  | .done (some (.product [.bytes rest, .item (.integer n)])) => some (rest, .decimal n)
+  | .done value => value
+  | _ => none
+
+public def recognizeByteAtom (bytes : List UInt8) : Option (List UInt8 × ReaderToken) :=
+  match byteAtomResult bytes with
+  | some (.product [.bytes rest, .item (.symbol name)]) => some (rest, .symbol name)
+  | some (.product [.bytes rest, .item (.integer n)]) => some (rest, .decimal n)
   | _ => none
 
 set_option maxRecDepth 4096 in
@@ -337,15 +359,18 @@ public theorem exact_request_leaf_recognized {token : ReaderToken} {spelling : L
 
 /-- A byte-to-token execution trace. The atom constructor invokes the
 generated recognizer on the entire remaining byte stream. -/
+public def atomStarts : List UInt8 := [106, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57]
+
 public inductive RecognizesRequest : List UInt8 → List ReaderToken → Prop where
   | nil : RecognizesRequest [] []
-  | space : RecognizesRequest bytes tokens → RecognizesRequest (32 :: bytes) tokens
+  | space : (bytes.head?.any isSpace = false) →
+      RecognizesRequest bytes tokens → RecognizesRequest (32 :: bytes) tokens
   | openParen : RecognizesRequest bytes tokens →
       RecognizesRequest (40 :: bytes) (.openParen :: tokens)
   | closeParen : RecognizesRequest bytes tokens →
       RecognizesRequest (41 :: bytes) (.closeParen :: tokens)
-  | atom : recognizeByteAtom input = some (rest, token) →
-      RecognizesRequest rest tokens → RecognizesRequest input (token :: tokens)
+  | atom : head ∈ atomStarts → recognizeByteAtom (head :: input) = some (rest, token) →
+      RecognizesRequest rest tokens → RecognizesRequest (head :: input) (token :: tokens)
 
 private def afterToken (tokens : List ReaderToken) (bytes : List UInt8) : List UInt8 :=
   match tokens with
@@ -363,24 +388,40 @@ private def renderRequestPrefix : List ReaderToken → List UInt8
     | _ => (atomSpelling token).getD [] ++ afterToken rest bytes
 
 private theorem afterToken_recognized {tokens : List ReaderToken} {bytes : List UInt8}
+    (clean : bytes.head?.any isSpace = false)
     (run : RecognizesRequest bytes (tokens ++ [.closeParen])) :
     RecognizesRequest (afterToken tokens bytes) (tokens ++ [.closeParen]) := by
   cases tokens with
   | nil => exact run
-  | cons token rest => cases token <;> first | exact run | exact .space run
+  | cons token rest => cases token <;> first | exact run | exact .space clean run
 
 private theorem renderRequestPrefix_recognized (leading : List ReaderToken)
     (members : ∀ token ∈ leading, token ∈ emitReaderTokens requestForm [])
     (supported : ∀ token ∈ leading, token = .openParen ∨ token = .closeParen ∨
-      ∃ spelling, atomSpelling token = some spelling) :
+      ∃ head tail, atomSpelling token = some (head :: tail) ∧ head ∈ atomStarts) :
     RecognizesRequest (renderRequestPrefix leading) (leading ++ [.closeParen]) := by
   induction leading with
   | nil => exact .closeParen .nil
   | cons token rest ih =>
     have tail := ih (fun t h => members t (List.mem_cons_of_mem _ h))
       (fun t h => supported t (List.mem_cons_of_mem _ h))
-    have suffix := afterToken_recognized tail
-    rcases supported token List.mem_cons_self with rfl | rfl | ⟨spelling, h⟩
+    have clean : (renderRequestPrefix rest).head?.any isSpace = false := by
+      cases rest with
+      | nil => rfl
+      | cons t ts =>
+        rcases supported t (List.mem_cons_of_mem _ List.mem_cons_self) with
+          rfl | rfl | ⟨b, spelling, h, start⟩
+        · rfl
+        · rfl
+        · cases t with
+          | symbol | decimal =>
+            simp only [renderRequestPrefix, h, Option.getD_some, List.cons_append,
+              List.head?_cons, Option.any_some]
+            simp only [atomStarts, List.mem_cons, List.not_mem_nil, or_false] at start
+            rcases start with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> rfl
+          | _ => cases h
+    have suffix := afterToken_recognized clean tail
+    rcases supported token List.mem_cons_self with rfl | rfl | ⟨head, spelling, h, start⟩
     · exact .openParen tail
     · exact .closeParen suffix
     · have firstByte : ∃ b bytes, b ∈ ([32, 41] : List UInt8) ∧
@@ -394,14 +435,14 @@ private theorem renderRequestPrefix_recognized (leading : List ReaderToken)
       obtain ⟨b, bytes, separator, remainder⟩ := firstByte
       have leaf := exact_request_leaf_recognized bytes (members token List.mem_cons_self) h separator
       have evaluated : recognizeByteAtom
-          (spelling ++ afterToken rest (renderRequestPrefix rest)) =
+          ((head :: spelling) ++ afterToken rest (renderRequestPrefix rest)) =
           some (afterToken rest (renderRequestPrefix rest), token) := by
         rw [remainder]
         exact leaf
       cases token with
       | symbol | decimal =>
         simp only [renderRequestPrefix, h, Option.getD_some]
-        exact .atom evaluated suffix
+        exact .atom start evaluated suffix
       | _ => cases h
 
 private noncomputable def requestPrefix := (emitReaderTokens requestForm []).dropLast
@@ -423,7 +464,8 @@ private theorem render_exact_request :
   cbv
 
 private def supportedToken (token : ReaderToken) : Bool :=
-  token == .openParen || token == .closeParen || (atomSpelling token).isSome
+  token == .openParen || token == .closeParen ||
+    ((atomSpelling token).bind List.head?).any atomStarts.contains
 
 private theorem requestPrefix_supported : requestPrefix.all supportedToken = true := by cbv
 end
@@ -439,13 +481,24 @@ public theorem exact_request_recognition :
     exact List.mem_append_left _ member
   · intro token member
     have h := List.all_eq_true.mp requestPrefix_supported token member
-    simpa [supportedToken, Bool.or_assoc, beq_iff_eq, Option.isSome_iff_exists] using h
+    simp only [supportedToken, Bool.or_eq_true, beq_iff_eq] at h
+    rcases h with (opened | closed) | atom
+    · exact Or.inl opened
+    · exact Or.inr (Or.inl closed)
+    · cases hs : atomSpelling token with
+      | none => simp [hs] at atom
+      | some spelling =>
+        cases spelling with
+        | nil => simp [hs] at atom
+        | cons head tail =>
+          exact Or.inr (Or.inr ⟨head, tail, rfl, by simpa [hs] using atom⟩)
 
 private def resume (recur : List ReaderToken → Option (List ReaderToken × List SValue)) :
     Nat → Evaluation → Option (List ReaderToken × List SValue)
   | _, .done value => value.bind asResult
   | fuel + 1, .request input next => resume recur fuel (next (resultValue (recur input)))
   | 0, .request .. => none
+  | _, .byteRequest .. | _, .atomRequest .. => none
 
 private def beginBranch (input : List ReaderToken) :=
   evaluate (invoke 8) sequenceBody [("V2680", .input input)] (fun value => .done (some value))
@@ -453,6 +506,44 @@ private def beginBranch (input : List ReaderToken) :=
 private def runBranch (recur : List ReaderToken → Option (List ReaderToken × List SValue))
     (input : List ReaderToken) : Option (List ReaderToken × List SValue) :=
   resume recur 2 (beginBranch input)
+
+private def beginByteBranch (input : List UInt8) :=
+  evaluate (invokeWith true 8) sequenceBody [("V2680", .bytes input)] (fun value => .done (some value))
+
+private def bytePair (rest : List UInt8) (forms : List SValue) : Value :=
+  .product [.bytes rest, .output forms]
+
+-- Successful executions of the suspended evaluator. Recursive calls receive
+-- the byte suffix produced by the generated helper, without re-tokenizing.
+mutual
+  private inductive ByteSequenceRun : List UInt8 → List UInt8 → List SValue → Prop where
+    | run : ResumesByteSequence (beginByteBranch input) rest forms →
+        ByteSequenceRun input rest forms
+
+  private inductive ResumesByteSequence : Evaluation → List UInt8 → List SValue → Prop where
+    | done : ResumesByteSequence (.done (some (bytePair rest forms))) rest forms
+    | recur : ByteSequenceRun input suffix output →
+        ResumesByteSequence (next (bytePair suffix output)) rest forms →
+        ResumesByteSequence (.byteRequest input next) rest forms
+    | atom : byteAtomResult input = some value →
+        ResumesByteSequence (next value) rest forms →
+        ResumesByteSequence (.atomRequest input next) rest forms
+end
+
+public def RunsByteSequence (input rest : List UInt8) (forms : List SValue) : Prop :=
+  ByteSequenceRun input rest forms
+
+private theorem byteAtomResult_symbol {input rest : List UInt8} {name : String}
+    (h : recognizeByteAtom input = some (rest, .symbol name)) :
+    byteAtomResult input = some (.product [.bytes rest, .item (.symbol name)]) := by
+  unfold recognizeByteAtom at h
+  split at h <;> cases h <;> assumption
+
+private theorem byteAtomResult_decimal {input rest : List UInt8} {n : Int}
+    (h : recognizeByteAtom input = some (rest, .decimal n)) :
+    byteAtomResult input = some (.product [.bytes rest, .item (.integer n)]) := by
+  unfold recognizeByteAtom at h
+  split at h <;> cases h <;> assumption
 
 private def runSequenceCore : Nat → List ReaderToken → Option (List ReaderToken × List SValue)
   | 0, _ => none
@@ -572,6 +663,55 @@ private theorem branch_paren {recur : List ReaderToken → Option (List ReaderTo
   rw [addSexpr_ordinary children forms _ ordinary]
   rfl
 
+private theorem byte_nil : RunsByteSequence [] [] [] := by
+  apply ByteSequenceRun.run
+  exact .atom rfl .done
+
+private theorem byte_close (tail : List UInt8) : RunsByteSequence (41 :: tail) (41 :: tail) [] := by
+  apply ByteSequenceRun.run
+  exact .atom rfl .done
+
+private theorem byte_open {input after rest : List UInt8} {children forms : List SValue}
+    (inside : RunsByteSequence input (41 :: after) children)
+    (next : RunsByteSequence after rest forms)
+    (ordinary : children.head? ≠ some (.symbol "$")) :
+    RunsByteSequence (40 :: input) rest (.list children :: forms) := by
+  apply ByteSequenceRun.run
+  change ResumesByteSequence (.byteRequest input _) _ _
+  apply ResumesByteSequence.recur inside
+  change ResumesByteSequence (.byteRequest after _) _ _
+  apply ResumesByteSequence.recur next
+  change ResumesByteSequence (invoke 8 "shen.add-sexpr" [.output children, .output forms] _) _ _
+  rw [addSexpr_ordinary children forms _ ordinary]
+  exact .done
+
+private theorem byte_atom {head : UInt8} {input suffix rest : List UInt8} {forms : List SValue}
+    (start : head ∈ atomStarts) (value : SValue)
+    (recognized : byteAtomResult (head :: input) = some (.product [.bytes suffix, .item value]))
+    (next : RunsByteSequence suffix rest forms) :
+    RunsByteSequence (head :: input) rest (value :: forms) := by
+  simp only [atomStarts, List.mem_cons, List.not_mem_nil, or_false] at start
+  rcases start with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;>
+    apply ByteSequenceRun.run <;>
+    exact .atom recognized (.recur next .done)
+
+private theorem skip_clean (bytes : List UInt8) (clean : bytes.head?.any isSpace = false) :
+    bytes.dropWhile isSpace = bytes := by
+  cases bytes with
+  | nil => rfl
+  | cons head tail =>
+    change isSpace head = false at clean
+    simp [List.dropWhile, clean]
+
+private theorem byte_space {input rest : List UInt8} {forms : List SValue}
+    (clean : input.head?.any isSpace = false) (next : RunsByteSequence input rest forms) :
+    RunsByteSequence (32 :: input) rest forms := by
+  apply ByteSequenceRun.run
+  apply ResumesByteSequence.atom (show byteAtomResult (32 :: input) = some .failed from rfl)
+  change ResumesByteSequence (.byteRequest (input.dropWhile isSpace) _) _ _
+  rw [skip_clean input clean]
+  exact .recur next .done
+
 end
 
 private theorem sequence_refines (fuel : Nat) (input rest : List ReaderToken)
@@ -661,6 +801,91 @@ private theorem exact_request_no_splices :
   have check : (emitReaderTokens requestForm []).contains (.symbol "$") = false := by cbv
   simpa using check
 
+private def ByteRemainder (bytes : List UInt8) (tokens : List ReaderToken) : Prop :=
+  RecognizesRequest bytes tokens ∧
+    (tokens = [] → bytes = []) ∧
+    (∀ after, tokens = .closeParen :: after →
+      ∃ suffix, bytes = 41 :: suffix ∧ RecognizesRequest suffix after)
+
+private theorem byte_sequence_refines (fuel : Nat) {input : List UInt8}
+    {tokens rest : List ReaderToken} {forms : List SValue}
+    (trace : RecognizesRequest input tokens)
+    (parsed : parseRequestSequence fuel tokens = some (rest, forms))
+    (ordinary : ReaderToken.symbol "$" ∉ tokens) :
+    ∃ remaining, RunsByteSequence input remaining forms ∧ ByteRemainder remaining rest := by
+  induction fuel generalizing input tokens rest forms with
+  | zero => cases parsed
+  | succ fuel ih =>
+    induction trace with
+    | nil => cases parsed; exact ⟨[], byte_nil, .nil, fun _ => rfl, by simp⟩
+    | space clean _ inner =>
+      obtain ⟨remaining, run, stopped⟩ := inner parsed ordinary
+      exact ⟨remaining, byte_space clean run, stopped⟩
+    | closeParen trace =>
+      cases parsed
+      refine ⟨_, byte_close _, .closeParen trace, by simp, ?_⟩
+      intro after same
+      cases same
+      exact ⟨_, rfl, trace⟩
+    | @openParen input tokens trace _ =>
+      simp only [parseRequestSequenceWith, id] at parsed
+      cases h : parseRequestSequenceWith id fuel tokens with
+      | none => rw [h] at parsed; cases parsed
+      | some pair =>
+        obtain ⟨residue, children⟩ := pair
+        cases residue with
+        | nil => rw [h] at parsed; cases parsed
+        | cons close after =>
+          rw [h] at parsed
+          change (if close == ReaderToken.closeParen then
+            (parseRequestSequence fuel after).bind
+              (fun next => some (next.1, SValue.list children :: next.2))
+            else none) = _ at parsed
+          by_cases hc : close = .closeParen
+          · subst close
+            have safe : ReaderToken.symbol "$" ∉ tokens :=
+              fun member => ordinary (List.mem_cons_of_mem _ member)
+            obtain ⟨_, inside, _, _, atClose⟩ := ih trace h safe
+            obtain ⟨suffix, rfl, suffixTrace⟩ := atClose after rfl
+            obtain ⟨_, safeAfter, safeChildren⟩ := sequence_refines fuel _ _ _ h safe
+            cases hnext : parseRequestSequence fuel after with
+            | none => simp [hnext] at parsed
+            | some next =>
+              obtain ⟨r, vs⟩ := next
+              simp only [beq_self_eq_true, ↓reduceIte, hnext, Option.bind_some] at parsed
+              obtain ⟨remaining, next, stopped⟩ := ih suffixTrace hnext
+                (fun member => safeAfter (List.mem_cons_of_mem _ member))
+              have guard : children.head? ≠ some (.symbol "$") := by
+                cases children with
+                | nil => simp
+                | cons head tail =>
+                  intro same
+                  cases same
+                  exact safeChildren List.mem_cons_self
+              cases parsed
+              exact ⟨remaining, byte_open inside next guard, stopped⟩
+          · simp [hc] at parsed
+    | @atom head input suffix token tokens start recognized trace _ =>
+      have safe : ReaderToken.symbol "$" ∉ tokens :=
+        fun member => ordinary (List.mem_cons_of_mem _ member)
+      have atomStep (value : SValue)
+          (leaf : byteAtomResult (head :: input) = some (.product [.bytes suffix, .item value]))
+          (result : (parseRequestSequence fuel tokens).bind
+            (fun pair => some (pair.1, value :: pair.2)) = some (rest, forms)) :
+          ∃ remaining, RunsByteSequence (head :: input) remaining forms ∧ ByteRemainder remaining rest := by
+        cases h : parseRequestSequence fuel tokens with
+        | none => simp [h] at result
+        | some pair =>
+          obtain ⟨r, vs⟩ := pair
+          rw [h, Option.bind_some] at result
+          cases result
+          obtain ⟨remaining, next, stopped⟩ := ih trace h safe
+          exact ⟨remaining, byte_atom start value leaf next, stopped⟩
+      cases token with
+      | symbol name => exact atomStep (.symbol name) (byteAtomResult_symbol recognized) parsed
+      | decimal n => exact atomStep (.integer n) (byteAtomResult_decimal recognized) parsed
+      | _ => unfold recognizeByteAtom at recognized; split at recognized <;> cases recognized
+
 /-- Evaluate the pinned sequence dispatch after byte recognition. On the
 exact request its returned remainder is empty, so no offset reconstruction
 is needed to translate the result back to bytes. -/
@@ -697,6 +922,17 @@ public theorem exact_pinned_request_execution (fuel : Nat)
   obtain ⟨dispatcher, modeled⟩ := exact_pinned_sequence_refines fuel enough
   rw [exact_request_scan_tokens, Option.bind_some] at dispatcher
   exact ⟨_, exact_request_recognition, dispatcher, modeled⟩
+
+/-- The generated sequence body calls its generated atom helpers directly
+on the original byte stream and consumes the whole request. -/
+public theorem exact_pinned_byte_sequence (fuel : Nat)
+    (enough : sizeOf [wireValue snapshotWire] < fuel) :
+    RunsByteSequence parenthesizedRequestBytes.data.toList [] [wireValue snapshotWire] := by
+  have parsed := exact_request_parse_result fuel enough
+  rw [exact_request_tokens, Option.bind_some] at parsed
+  obtain ⟨rest, run, _, empty, _⟩ :=
+    byte_sequence_refines fuel exact_request_recognition parsed exact_request_no_splices
+  simpa only [empty rfl] using run
 
 run_cmd LynxTest.ProofAudit.checkModule `LynxTest.ShenReaderKLambda
 

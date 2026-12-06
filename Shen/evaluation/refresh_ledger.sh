@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
   cat <<'EOF'
-Usage: refresh_ledger.sh --otp 27|29 [options]
+Usage: refresh_ledger.sh --otp 29 [options]
 
 Options:
   --otp VERSION             Pinned OTP major version (required)
@@ -42,8 +42,8 @@ while (($#)); do
   esac
 done
 
-if [[ "$otp" != 27 && "$otp" != 29 ]]; then
-  printf 'Error: --otp must be 27 or 29\n' >&2
+if [[ "$otp" != 29 ]]; then
+  printf 'Error: --otp must be 29\n' >&2
   exit 2
 fi
 

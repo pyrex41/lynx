@@ -27,6 +27,8 @@ def main():
     args = parser.parse_args()
 
     inventory = read_json(args.inventory)
+    if args.otp != "29":
+        raise SystemExit("this certificate map is pinned to OTP 29")
     if len(inventory.get("laws", [])) != 113:
         raise SystemExit("expected the pinned 113-law inventory")
     pin = next(
@@ -96,9 +98,8 @@ def main():
                 attached[key] = source
 
     certificates = {}
-    provenance = {}
 
-    def add(key, source, source_description):
+    def add(key, source):
         if key not in keys:
             raise SystemExit(f"certificate source refers to unknown law: {key}")
         if not isinstance(source, str) or not source:
@@ -107,20 +108,19 @@ def main():
         if previous is not None and previous != source:
             raise SystemExit(f"certificate sources disagree for {key}")
         certificates[key] = source
-        provenance[key] = source_description
 
     # The checkpoint is the committed explicit law-to-proof-file manifest.
     for key, relative_path in sorted(read_json(args.wave).items()):
         proof_path = args.proofs / relative_path
         if not proof_path.is_file():
             raise SystemExit(f"checkpoint proof file is missing: {proof_path}")
-        add(key, proof_path.read_bytes().decode("utf-8"), str(proof_path))
+        add(key, proof_path.read_bytes().decode("utf-8"))
 
     # The current ported examples' evaluated proof.source values are captured
     # before checking. Their source hashes above bind them to committed examples.
     for key, source in sorted(attached.items()):
         if key not in certificates:
-            add(key, source, "ported example proof.source")
+            add(key, source)
 
     # OTP 29's list fixtures are committed proof files whose law names are
     # unambiguous in the inventory.
@@ -129,7 +129,7 @@ def main():
         if path.is_file():
             key = law_key(law["module"], law["name"], law["arity"])
             if key not in certificates:
-                add(key, path.read_bytes().decode("utf-8"), str(path))
+                add(key, path.read_bytes().decode("utf-8"))
 
     # Use the committed source directly for Ackermann04's stale old-map entry.
     ackermann04_key = "Elixir.SVBench.AckermannTest.laws.ackermann04/2"
@@ -137,7 +137,6 @@ def main():
     add(
         ackermann04_key,
         ackermann04_path.read_bytes().decode("utf-8"),
-        str(ackermann04_path),
     )
 
     if not certificates:
@@ -152,8 +151,16 @@ def main():
         f"{len(read_json(args.wave))} checkpoint mappings, OTP 29 proof files, "
         "and Ackermann04)."
     )
-    for key in sorted(keys.keys() - certificates.keys()):
-        print(f"no committed certificate source: {key}")
+    missing = [
+        law
+        for key, law in keys.items()
+        if law["expected"] == "verified" and key not in certificates
+    ]
+    print(
+        f"No committed certificate source for {len(missing)} of "
+        f"{sum(law['expected'] == 'verified' for law in laws)} "
+        "expected-verified inventory laws."
+    )
 
 
 if __name__ == "__main__":

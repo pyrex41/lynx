@@ -90,6 +90,7 @@ Wrote /tmp/lynx-r1-committed-evidence/ledger-29.json
 ```
 
 The refresh script itself exited 0. The checker returns 1 because unresolved rows remain; their reason codes follow.
+The exact generated snapshot is committed at `Shen/evaluation/ledger-29.json`.
 
 ## Every row whose status is not `verified`
 

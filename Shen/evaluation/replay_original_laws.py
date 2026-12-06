@@ -1,4 +1,9 @@
-"""Run existing Shen certificates against exact reference translations."""
+"""Run existing Shen certificates against exact reference translations.
+
+Acceptance certificates must verify on host and native. The optional
+``--rejections`` map replays certificates that must *fail*, which is how the
+negative-control rows in the inventory get their receipts.
+"""
 
 import argparse
 import json
@@ -25,10 +30,39 @@ def checker_input(value):
     return value
 
 
+def build_request(capture, file, law, source, pin):
+    """Attach one certificate to the exact captured translation of one law."""
+    selected = {"version": "1.0", "files": [], "toolchain": pin}
+    for item in capture["files"]:
+        nodes = [node for node in item["contents"] if node["kind"] != "theorem"]
+        if item is file:
+            nodes.append(dict(law, proof={"source": source, "indentation": 0}))
+        selected["files"].append(checker_input(dict(item, contents=nodes)))
+    return selected
+
+
+def replay(selected, name, out, checker, want):
+    """Run one request on host and native; return {mode: observed outcome}."""
+    outcome = {}
+    for mode, binary in (("host", None), ("native", checker)):
+        directory = out / mode / f"{name.replace('/', '-')}-{want}"
+        try:
+            _, report = verify(selected, out=directory, checker=binary)
+            if report["status"] == want:
+                outcome[mode] = want
+            else:
+                outcome[mode] = report.get("verdict", {}).get("error", report["status"])
+        except BackendError as error:
+            outcome[mode] = str(error)
+    return outcome
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("inventory", "reference", "certificates", "out", "checker"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--rejections", type=Path,
+                        help="JSON map of law key to a certificate that must be rejected")
     parser.add_argument("--otp", choices=("27", "29"), required=True)
     args = parser.parse_args()
     inventory = load(args.inventory)
@@ -37,12 +71,16 @@ def main():
                  for l in inventory["laws"]}
     # Validate the capture before attaching any certificate.
     list(reference_laws(args.reference, pin, originals))
+
     certificates = load(args.certificates)
-    if args.out.exists():
-        parser.error("--out must be a new directory")
-    args.out.mkdir(parents=True)
-    os.environ.pop("LYNX_SHEN_CHECKER", None)
-    results = {}
+    rejections = load(args.rejections) if args.rejections else {}
+    overlap = set(certificates) & set(rejections)
+    if overlap:
+        parser.error(f"law scheduled as both accepted and rejected: {sorted(overlap)}")
+
+    # Index every captured law so a requested name that is absent fails closed
+    # instead of silently shrinking the run.
+    found = {}
     for path in sorted(args.reference.rglob("*.json")):
         capture = load(path)
         for file in capture["files"]:
@@ -50,33 +88,39 @@ def main():
                 if law["kind"] != "theorem":
                     continue
                 name = f'{file["module"]}.{law["name"]}/{len(law["params"])}'
-                if name not in certificates:
+                if name not in certificates and name not in rejections:
                     continue
-                if name in results:
+                if name in found:
                     raise ValueError(f"duplicate reference translation for {name}")
-                selected = {"version": "1.0", "files": [], "toolchain": pin}
-                source = certificates[name]
-                if not isinstance(source, str) or not source.strip():
-                    raise ValueError(f"missing proof source for {name}")
-                for item in capture["files"]:
-                    nodes = [node for node in item["contents"] if node["kind"] != "theorem"]
-                    if item is file:
-                        nodes.append(dict(law, proof={"source": source, "indentation": 0}))
-                    selected["files"].append(checker_input(dict(item, contents=nodes)))
-                results[name] = {}
-                for mode, checker in (("host", None), ("native", args.checker)):
-                    directory = args.out / mode / name.replace("/", "-")
-                    try:
-                        _, report = verify(selected, out=directory, checker=checker)
-                        results[name][mode] = (
-                            report["status"] if report["status"] == "verified"
-                            else report["verdict"].get("error", report["status"])
-                        )
-                    except BackendError as error:
-                        results[name][mode] = str(error)
+                found[name] = (capture, file, law)
+
+    requested = set(certificates) | set(rejections)
+    absent = requested - set(found)
+    if absent:
+        parser.error(f"no reference capture for {sorted(absent)}")
+
+    if args.out.exists():
+        parser.error("--out must be a new directory")
+    args.out.mkdir(parents=True)
+    os.environ.pop("LYNX_SHEN_CHECKER", None)
+
+    results = {}
+    for name in sorted(requested):
+        capture, file, law = found[name]
+        source = (certificates if name in certificates else rejections)[name]
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f"missing proof source for {name}")
+        selected = build_request(capture, file, law, source, pin)
+        want = "verified" if name in certificates else "rejected"
+        results[name] = replay(selected, name, args.out, args.checker, want)
+
     print(json.dumps(results, indent=2))
-    return 0 if set(results) == set(certificates) and results and all(
-        row == {"host": "verified", "native": "verified"} for row in results.values()
+    accepted = {name: row for name, row in results.items() if name in certificates}
+    rejected = {name: row for name, row in results.items() if name in rejections}
+    return 0 if results and all(
+        row == {"host": "verified", "native": "verified"} for row in accepted.values()
+    ) and all(
+        row == {"host": "rejected", "native": "rejected"} for row in rejected.values()
     ) else 1
 
 

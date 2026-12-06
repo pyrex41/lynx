@@ -331,6 +331,7 @@ LYNX_SHEN_HOST="$host" python3 "$repo_root/Shen/evaluation/replay_original_laws.
   --inventory "$inventory" \
   --reference "$capture_root" \
   --certificates "$repo_root/Shen/evaluation/certificates.json" \
+  --rejections "$repo_root/Shen/evaluation/rejection-certificates.json" \
   --out "$replay_root" \
   --checker "$checker" >"$evidence_root/replay-results.json"
 replay_status=$?
@@ -398,3 +399,11 @@ printf 'Capture-only ported-source invocations: %d; their verdict output was not
 printf 'Replay exit: %d; ledger checker exit: %d (exit 1 denotes unresolved reason-coded rows).\n' \
   "$replay_status" "$ledger_status"
 printf 'Wrote %s\n' "$ledger"
+cat <<'EOF'
+
+Artifacts this run regenerated. Commit them together or the committed ledger
+and map will disagree with each other:
+  Shen/evaluation/certificates.json
+  Shen/evaluation/ledger-29.json
+Then run: python3 Shen/evaluation/check_verified_forms.py
+EOF

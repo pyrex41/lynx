@@ -15,6 +15,27 @@ production entry `sd.main` (`shen/driver.shen`), and extracts every proof tag
 the dispatching rules accept. It fails if this card omits a dispatched form,
 names one the parser does not find, or lists a disabled rule that is reachable.
 
+Companion check: `python3 Shen/evaluation/check_verified_forms.py`. It takes the
+`verified` rows of `Shen/evaluation/ledger-29.json`, reads each row's
+certificate, and fails if any certificate form it uses is not `trusted` in this
+card. It reads the card with the same parser as `check_trust_card.py`, so the
+two cannot disagree about the card's shape. Run `check_trust_card.py` first: it
+guarantees the card covers every dispatched form, which is what makes an
+unlisted identifier in a certificate an argument constructor rather than an
+uncatalogued dispatch head.
+
+## Floor coverage
+
+The 124 distinct certificate forms in this card are 116 fully trusted and 8
+open (`and-elim`, `cases-erlang-exact-equality`, `cases-erlang-order`,
+`cases-integer-relation`, `erlang-order-le-trans`, `erlang-order-swap`,
+`exists-pair-evaluate`, `use-combined-measure`). The 39-law reproducible floor
+uses 89 of the 124 forms and none of the 8 open ones.
+
+That is a statement about the floor, not the checker: a new certificate can
+still reach an open form. It does mean the published parity floor does not
+depend on any form this card cannot characterise.
+
 ## Dispatch structure
 
 `sd.main` → `sd.run` → `sk.verify` → `sk.rule` (`shen/kernel.shen`).

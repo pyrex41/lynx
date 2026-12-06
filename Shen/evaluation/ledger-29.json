@@ -6,8 +6,8 @@
   "reference": "c17d7f8dffcd1dba5baf62c1262352f0383d1796",
   "counts": {
     "host_original_verdict_missing": 69,
-    "negative_control_pending": 3,
-    "negative_control_verified": 1,
+    "negative_control_pending": 1,
+    "negative_control_verified": 3,
     "reference_translation_missing": 1,
     "verified": 39
   },
@@ -982,7 +982,7 @@
       "parameters": [],
       "proof_dependencies": [],
       "proof": "~LEAN\"rfl\"",
-      "status": "negative_control_pending"
+      "status": "negative_control_verified"
     },
     {
       "arity": 0,
@@ -1016,7 +1016,7 @@
       "parameters": [],
       "proof_dependencies": [],
       "proof": "~LEAN\"exact (\"",
-      "status": "negative_control_pending"
+      "status": "negative_control_verified"
     },
     {
       "arity": 4,

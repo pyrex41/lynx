@@ -1,62 +1,99 @@
-# R1 lane A — OTP 29 original-law ledger
+# R1 lane A — corrected OTP 29 original-law ledger
 
-## Reproduction
+## Scope and reproducibility
 
-Pinned reference: `c17d7f8dffcd1dba5baf62c1262352f0383d1796`; OTP 29.1.2 / Elixir 1.20.4. The committed inventory contains 113 rows and hashes for 61 source files. The refresh script checks every reference source hash before capture and copies reference `examples/` into a temporary copy of the clean archive; it does not modify the reference checkout.
+This worktree was rebased onto `9c54eedf49e8078b2f27de809557dc19c647ac3b`. The clean-archive refresh was run with the rebased source and a checker built from that same archive. The pinned reference is `c17d7f8dffcd1dba5baf62c1262352f0383d1796`, OTP 29.1.2 / Elixir 1.20.4. The inventory has 113 rows; the refresh validates the 61 referenced source-file hashes before generating captures.
 
-The committed inventory was generated from the repository root with:
+`derive_certificates.py` regenerates `certificates.json` without reading the old map: it uses the committed `original-wave-2026-12-05.json` mapping, current captured `proof.source` attachments whose source hashes match committed examples, matching committed `otp29_*.sexp` proof files, and `svbench_ackermann04.sexp`. The new `otp29_sequence_formula.sexp` is the output of the committed sequence probe. The generator emits only source-backed certificates; the ledger still decides exact translation correspondence. The 15 current-tree invocations are capture-only (`LYNX_SHEN_HOST=/bin/false`); their verdict output is discarded and is not passed to `check_original_laws.py`. No ported-example verdict evidence or old checker evidence is used.
 
-```sh
-elixir Shen/evaluation/original_laws.exs > /private/tmp/lynx-r1-a-ledger/inventory.local.json
-cp /private/tmp/lynx-r1-a-ledger/inventory.local.json Shen/evaluation/original-law-inventory.json
-```
-
-The clean-archive test used these exact commands:
+The sequence proof file was generated and tested with:
 
 ```sh
-git archive HEAD | docker exec -i lynx-shen-otp29 sh -lc 'mkdir -p /tmp/lynx-r1-lane-a-release-archive && tar -xf - -C /tmp/lynx-r1-lane-a-release-archive'
-cd /tmp/lynx-r1-lane-a-release-archive
-LYNX_SHEN_HOST=/tmp/lynx-otp29-build/Shen/.tools/shen-jit/build/shen-jit LYNX_SHEN_YGGDRASIL=/tmp/lynx-otp29-build/Shen/.tools/yggdrasil python3 Shen/scripts/runner.py build-checker
-LYNX_SHEN_HOST=/tmp/lynx-otp29-build/Shen/.tools/shen-jit/build/shen-jit LYNX_SHEN_CHECKER=/tmp/lynx-r1-lane-a-release-archive/Shen/build/checker/lynx-shen-checker LYNX_EVIDENCE_ROOT=/tmp/lynx-r1-lane-a-release-evidence Shen/evaluation/refresh_ledger.sh --otp 29
+docker exec lynx-shen-otp29 sh -lc 'cd /tmp/lynx-r1-defect-test && mkdir -p /tmp/lynx-r1-sequence-certificate && env -u LYNX_SHEN_CHECKER MIX_ENV=test LYNX_BACKEND=shen LYNX_CACHE=0 LYNX_SHEN_HOST=/tmp/lynx-otp29-build/Shen/.tools/shen-jit/build/shen-jit LYNX_SEQUENCE_CERTIFICATE_DIR=/tmp/lynx-r1-sequence-certificate mix test test/lynx/shen_sequence_contract_probe_test.exs'
 ```
 
-Reference, evidence, checker, and host paths can be overridden with `--reference-tree`, `--evidence-root`, `--checker`, and `--host` (or `LYNX_SHEN_CHECKER` / `LYNX_SHEN_HOST`).
+The probe passed 20 tests; its emitted certificate was committed as `Shen/proofs/otp29_sequence_formula.sexp` and is consumed byte-for-byte from that file.
 
-## Exact ledger result
+## Clean-archive commands
 
-The checker produced 113 rows. Exactly 28 certificate entries passed both host and native checks; the certificate file has 38 entries, 33 keys match inventory laws, and 5 of those matching entries were rejected. Five remaining map keys are outside this inventory. In all, 85 laws have a status other than `verified`.
+```sh
+git archive HEAD | docker exec -i lynx-shen-otp29 sh -lc 'mkdir -p /tmp/lynx-r1-committed-archive && tar -xf - -C /tmp/lynx-r1-committed-archive'
+docker exec lynx-shen-otp29 sh -lc 'cd /tmp/lynx-r1-committed-archive && LYNX_SHEN_HOST=/tmp/lynx-otp29-build/Shen/.tools/shen-jit/build/shen-jit LYNX_SHEN_YGGDRASIL=/tmp/lynx-otp29-build/Shen/.tools/yggdrasil python3 Shen/scripts/runner.py build-checker'
+docker exec lynx-shen-otp29 sh -lc 'cd /tmp/lynx-r1-committed-archive && LYNX_SHEN_HOST=/tmp/lynx-otp29-build/Shen/.tools/shen-jit/build/shen-jit LYNX_SHEN_CHECKER=/tmp/lynx-r1-committed-archive/Shen/build/checker/lynx-shen-checker LYNX_EVIDENCE_ROOT=/tmp/lynx-r1-committed-evidence Shen/evaluation/refresh_ledger.sh --otp 29'
+docker exec lynx-shen-otp29 sh -lc 'cd /tmp/lynx-r1-committed-archive && python3 Shen/evaluation/derive_certificates.py --inventory Shen/evaluation/original-law-inventory.json --wave Shen/evaluation/original-wave-2026-12-05.json --proofs Shen/proofs --examples examples --captures /tmp/lynx-r1-committed-evidence/ported-captures --otp 29 --out /tmp/lynx-r1-committed-evidence/certificates-repeat.json && cmp Shen/evaluation/certificates.json /tmp/lynx-r1-committed-evidence/certificates-repeat.json'
+```
+
+The final `cmp` succeeded: regeneration is byte-for-byte deterministic. The native checker built successfully (3,150,984 bytes; 178 retained kernel definitions).
+
+## Counts and reconciliation
+
+The generated certificate map has 38 entries; all 38 replayed as `host=verified` and `native=verified`. `ackermann03/1` now uses the exact bytes of `Shen/proofs/svbench_ackermann03.sexp`; both Ackermann03 and Ackermann04 rows are `verified`.
+
+| Baseline / transition | Verified rows | Reconciliation |
+|---|---:|---|
+| Earlier replay-only ledger | 28 | Included the temporary-map `QueueProofsTest.split_preserves_ordered_partition/2` row. |
+| Recoverable original-wave rows | +10 | Restored from the 10 committed wave mappings below; these were also present in the earlier combined 38 via example-run evidence. |
+| Ackermann04 | +1 | Replayed from committed `Shen/proofs/svbench_ackermann04.sexp`. |
+| Unsourceable old row | −1 | `QueueProofsTest.split_preserves_ordered_partition/2` has no committed Shen certificate or Shen proof attachment; its old temporary-map value is not reproducible from committed sources. Its current status is `host_original_verdict_missing`. |
+| Corrected committed-source replay | **38** | `28 − 1 + 10 + 1`; the expected 39 is not claimed because the queue-split certificate cannot pass the source guard. |
+| Earlier combined ledger | 38 | Was 28 replay rows plus 10 ported-example verdict rows. Current verified set is that 38-row set minus queue-split, plus Ackermann04; the 10 wave rows now replay directly from committed sources. |
+
+The 10 wave mappings restored/replayed are:
+
+| Law | Committed certificate source |
+|---|---|
+| `Elixir.CalendarISOProofsTest.laws.quarter_contains_month/3` | `Shen/proofs/calendar_iso_quarter.sexp` |
+| `Elixir.CalendarISOProofsTest.laws.twelve_months_in_year/1` | `Shen/proofs/calendar_iso_months.sexp` |
+| `Elixir.CalendarProofsTest.laws.seconds_to_time_roundtrips/3` | `Shen/proofs/otp_calendar_time_roundtrip.sexp` |
+| `Elixir.FloatProofsTest.laws.finite_extrema_bound_every_float/1` | `Shen/proofs/float_finite_bounds.sexp` |
+| `Elixir.QueueProofsTest.laws.front_insert_peek/2` | `Shen/proofs/queue_structural.sexp` |
+| `Elixir.QueueProofsTest.laws.reverse_exchanges_ends/2` | `Shen/proofs/queue_structural.sexp` |
+| `Elixir.QueueProofsTest.laws.reverse_involution/1` | `Shen/proofs/queue_structural.sexp` |
+| `Elixir.RandProofsTest.laws.shuffle_short_consumes_nothing/3` | `Shen/proofs/shuffle_short_probe.shen` |
+| `Elixir.SVBench.AckermannTest.laws.ackermann03/1` | `Shen/proofs/svbench_ackermann03.sexp` |
+| `Elixir.StringProofsTest.laws.next_codepoint_recovers_prefix/2` | `Shen/proofs/string_next_codepoint.sexp` |
+
+Status changes against the earlier combined 38-row ledger, with every difference accounted for:
+
+- `Elixir.SVBench.AckermannTest.laws.ackermann04/2`: `host_original_verdict_missing` → `verified`, using the committed Ackermann04 proof file.
+- `Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`: `verified` → `host_original_verdict_missing`; the only previously used certificate was in the temporary map and has no committed-file or proof-attachment source.
+- `Elixir.DecimalProofsTest.laws.integer_compare/2`, `integer_round_trip/1`, and `same_exponent_compare/5`: `reference_translation_missing` → `host_original_verdict_missing`; the clean OTP 29 capture now contains their translations, but there is no matching certificate evidence.
+- `Elixir.FailedProofTest.laws.false_is_true/0` and `Elixir.InvalidProofTest.laws.true_is_true/0`: `negative_control_verified` → `negative_control_pending`; the old verdicts depended on temporary certificates that have no committed proof source, and no example verdict evidence is used here.
+
+The ten wave rows above changed evidence provenance from example-run evidence in the earlier combined ledger to exact replay from committed sources; their verdict remains verified. No other row changed status between the previous combined ledger and this clean-archive ledger.
+
+Exact refresh summary:
 
 ```text
 Validated 113 inventory rows and 61 pinned source files.
 Captured 111 of 112 laws requiring translation; 1 have no reference translation.
   missing capture: Elixir.FloatProofsTest.laws.ratio_exact_reduced_and_total/1
+Generated 38 certificates from committed sources (31 captured example proof attachments, 10 checkpoint mappings, OTP 29 proof files, and Ackermann04).
+No committed certificate source for 71 of 109 expected-verified inventory laws.
 Validated and recorded the failed-translation negative control.
 {
   "counts": {
-    "host_original_verdict_missing": 80,
-    "negative_control_pending": 1,
-    "negative_control_verified": 3,
+    "host_original_verdict_missing": 70,
+    "negative_control_pending": 3,
+    "negative_control_verified": 1,
     "reference_translation_missing": 1,
-    "verified": 28
+    "verified": 38
   },
   "law_rows": 113,
-  "passing_certificates": 28,
-  "ledger": "/tmp/lynx-r1-lane-a-release-evidence/ledger-29.json"
+  "passing_certificates": 38,
+  "ledger": "/tmp/lynx-r1-committed-evidence/ledger-29.json"
 }
-
 Capture commands with nonzero exit: 61 (captures were validated above).
-Replay exit: 1; ledger checker exit: 1 (exit 1 denotes unresolved reason-coded rows).
-Wrote /tmp/lynx-r1-lane-a-release-evidence/ledger-29.json
-Refresh script exit: 0.
+Capture-only ported-source invocations: 15; their verdict output was not used.
+Replay exit: 0; ledger checker exit: 1 (exit 1 denotes unresolved reason-coded rows).
+Wrote /tmp/lynx-r1-committed-evidence/ledger-29.json
 ```
 
-All 61 source runs exited 2; their logs and the 111 produced captures were retained and validated. Ordinary proof runs reached the expected unavailable `lake` runner; the failed-translation law was separately checked as a negative control. Native checker build succeeded: 3,150,984 bytes, 178 retained kernel definitions. This is a native+host ledger, not a host-only result.
+The refresh script itself exited 0. The checker returns 1 because unresolved rows remain; their reason codes follow.
 
-## Every law not `verified`
+## Every row whose status is not `verified`
 
-The following are exact ledger status/reason codes:
-
-### `host_original_verdict_missing` (80)
+### `host_original_verdict_missing` (70)
 
 - `Elixir.ArrayProofsTest.laws.set_obeys_update_contract/4`
 - `Elixir.Base64ProofsTest.laws.encoding_roundtrip/1`
@@ -69,36 +106,27 @@ The following are exact ledger status/reason codes:
 - `Elixir.CalendarISOProofsTest.laws.date_from_iso_days_total/1`
 - `Elixir.CalendarISOProofsTest.laws.days_in_month_bounds/2`
 - `Elixir.CalendarISOProofsTest.laws.leap_year_cycle/1`
-- `Elixir.CalendarISOProofsTest.laws.quarter_contains_month/3`
 - `Elixir.CalendarISOProofsTest.laws.time_fraction_bounds/5`
 - `Elixir.CalendarISOProofsTest.laws.time_fraction_roundtrips/5`
-- `Elixir.CalendarISOProofsTest.laws.twelve_months_in_year/1`
 - `Elixir.CalendarISOProofsTest.laws.year_of_era_roundtrips/1`
 - `Elixir.CalendarProofsTest.laws.gregorian_days_roundtrip/1`
 - `Elixir.CalendarProofsTest.laws.iso_week_number_valid_date/1`
 - `Elixir.CalendarProofsTest.laws.seconds_to_daystime_roundtrips/1`
-- `Elixir.CalendarProofsTest.laws.seconds_to_time_roundtrips/3`
 - `Elixir.DecimalProofsTest.laws.integer_compare/2`
 - `Elixir.DecimalProofsTest.laws.integer_round_trip/1`
 - `Elixir.DecimalProofsTest.laws.same_exponent_compare/5`
 - `Elixir.FloatProofsTest.laws.decimal_rounding_preserves_exact_integers/2`
-- `Elixir.FloatProofsTest.laws.finite_extrema_bound_every_float/1`
 - `Elixir.GbTreesProofsTest.laws.balance_preserves_observations/2`
 - `Elixir.IntegerProofsTest.laws.digits_round_trip/2`
 - `Elixir.IntegerProofsTest.laws.gcd_characterization/3`
 - `Elixir.IntegerProofsTest.laws.popcount_total_and_bounded/1`
 - `Elixir.JsonProofsTest.laws.json_roundtrip/1`
 - `Elixir.ListsProofsTest.laws.sort_contract_holds/2`
-- `Elixir.QueueProofsTest.laws.front_insert_peek/2`
-- `Elixir.QueueProofsTest.laws.reverse_exchanges_ends/2`
-- `Elixir.QueueProofsTest.laws.reverse_involution/1`
+- `Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`
 - `Elixir.RandProofsTest.laws.shuffle_permutes/4`
-- `Elixir.RandProofsTest.laws.shuffle_short_consumes_nothing/3`
 - `Elixir.RangeProofsTest.laws.extended_gcd_obeys_bezout/2`
 - `Elixir.RangeProofsTest.laws.shift_obeys_translation_laws/6`
 - `Elixir.RangeProofsTest.laws.split_preserves_ordered_partition/5`
-- `Elixir.SVBench.AckermannTest.laws.ackermann03/1`
-- `Elixir.SVBench.AckermannTest.laws.ackermann04/2`
 - `Elixir.SVBench.BresenhamLlTest.laws.bresenham_ll/2`
 - `Elixir.SVBench.CohencuLLTest.laws.cohencu_ll/1`
 - `Elixir.SVBench.CohendivLlTest.laws.cohendiv_ll/2`
@@ -131,7 +159,6 @@ The following are exact ledger status/reason codes:
 - `Elixir.SelfKillProofsTest.laws.self_signal_may_exit/0`
 - `Elixir.SelfKillProofsTest.laws.self_signal_may_survive/0`
 - `Elixir.ServerProofsTest.laws.double_all_doubles/1`
-- `Elixir.StringProofsTest.laws.next_codepoint_recovers_prefix/2`
 - `Elixir.TaskProofsTest.laws.await_drains_reply/0`
 - `Elixir.TaskProofsTest.laws.await_many_drains_replies/0`
 - `Elixir.TaskProofsTest.laws.double_in_task_doubles/1`
@@ -139,24 +166,18 @@ The following are exact ledger status/reason codes:
 - `Elixir.TaskProofsTest.laws.ignore_drains_reply/0`
 - `Elixir.WorkersProofsTest.laws.sum_workers_is_three/0`
 
-### `negative_control_pending` (1)
+### `negative_control_pending` (3)
 
 - `Elixir.DeadlockTest.laws.receives_reply/0`
-
-### `negative_control_verified` (3)
-
 - `Elixir.FailedProofTest.laws.false_is_true/0`
-- `Elixir.FailedTranslationTest.laws.load_nif_succeeds/0`
 - `Elixir.InvalidProofTest.laws.true_is_true/0`
+
+### `negative_control_verified` (1)
+
+- `Elixir.FailedTranslationTest.laws.load_nif_succeeds/0`
 
 ### `reference_translation_missing` (1)
 
 - `Elixir.FloatProofsTest.laws.ratio_exact_reduced_and_total/1`
 
-Notes on the open reason codes:
-
-- `reference_translation_missing`: `Float.reduce_to_ratio/3` is not translated, so the exact reference theorem capture could not be produced.
-- `negative_control_pending`: the deadlock example was rejected as an initial stuck receive, but generic rejection is not enough to establish the intended deadlock semantics.
-- `host_original_verdict_missing`: no matching successful host/native verdict receipt exists for that exact original translation; this includes positive certificates that were rejected.
-
-Remaining obligation: obtain matching certificates/verdict evidence for the 80 `host_original_verdict_missing` laws, translate `Float.reduce_to_ratio/3` to close the missing reference capture, and add an explicit deadlock-semantics negative-control receipt. The ledger is reproducible and fully reason-coded, but G0 is not a fully verified 113-law ledger.
+Remaining obligation: obtain committed proof sources/evidence for the 70 `host_original_verdict_missing` rows, including the unsourceable queue-split law; supply a valid proof source for the three pending negative controls; and translate `Float.reduce_to_ratio/3` to close the missing reference capture. The 38 positive verifications are not represented as 39.

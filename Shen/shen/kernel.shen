@@ -195,17 +195,9 @@
   [value [ev-cons [ev-var Head] [ev-var Tail]]] _ Refinements ->
     [ev-cons (sk.argument Head Refinements) (sk.argument Tail Refinements)]
   [tuple-fields Names] _ Refinements -> [ev-tuple (sk.arguments Names Refinements)]
-  [map-fields Names] _ Refinements ->
-    [ev-map (sk.map-field-arguments Names Refinements)]
   Status Name Refinements -> (sk.singleton-argument Name (sn.integer-singleton Name Refinements))
     where (element? Status [integer negative-integer nonnegative-integer])
   _ Name _ -> [ev-var Name])
-
-(define sk.map-field-arguments
-  [] _ -> []
-  [Name | More] Refinements ->
-    [[ [ev-atom Name] (sk.argument Name Refinements)] |
-      (sk.map-field-arguments More Refinements)])
 
 (define sk.singleton-argument
   _ [integer-value Value] -> [ev-int Value]
@@ -743,10 +735,6 @@
     (sk.tuple-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Variable Fields TupleProof OtherProof)
   Files [law Key Params Requirement Expectation] Checked Refinements Context
-    [cases-map Variable Fields MapProof OtherProof] ->
-    (sk.map-branches Files [law Key Params Requirement Expectation]
-      Params Checked Refinements Context Variable Fields MapProof OtherProof)
-  Files [law Key Params Requirement Expectation] Checked Refinements Context
     [cases-list Variable Head Tail NilProof ConsProof OtherProof] ->
     (sk.list-branches Files [law Key Params Requirement Expectation]
       Params Checked Refinements Context Context
@@ -783,25 +771,8 @@
           (and (sk.rule Files Law Checked
                  [[Variable [tuple-fields Fields]] | (append (sk.bound-parameters Fields) Refinements)]
                  Context TupleProof)
-                (sk.rule Files Law Checked
-                  [[Variable [not-tuple-arity (length Fields)]] | Refinements]
-                  Context OtherProof))))))
-
-\\ This split is over exact map key sets, not Elixir's partial map patterns:
-\\ [map-fields Fields] means a map with exactly these atom keys and arbitrary
-\\ values. [not-map-fields Fields] is its complement. It cannot decide a
-\\ partial-key pattern, a nested pattern, or a guarded pattern.
-(define sk.map-branches
-  Files Law Params Checked Refinements Context Variable Fields MapProof OtherProof ->
-    (and (sk.unrefined-variable? Variable Params Refinements)
-      (and (sk.names? Fields)
-        (and (sk.fresh-fields? Fields Params Refinements)
-          (and (sk.rule Files Law Checked
-                 [[Variable [map-fields Fields]] |
-                   (append (sk.bound-parameters Fields) Refinements)]
-                 Context MapProof)
                (sk.rule Files Law Checked
-                 [[Variable [not-map-fields Fields]] | Refinements]
+                 [[Variable [not-tuple-arity (length Fields)]] | Refinements]
                  Context OtherProof))))))
 
 (define sk.tuple-field?

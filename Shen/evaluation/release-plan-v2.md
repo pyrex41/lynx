@@ -34,21 +34,37 @@ row per original law and a reason code for every non-verified row. The
 `original_laws.exs` inventory is the authority; a missing law or an empty test
 group fails the gate.
 
-G1 **Trust.** For every production-enabled rule and path, a mechanically
-checked preservation theorem, composed from request decoding to reported
-verdict. Experimental rules stay out of production admission. Hashes and
-host/native agreement are release checks, not substitutes.
+G1 **Trust.** Split, because the original wording set a bar no release could meet
+soon and so could never be either passed or honestly failed.
+
+- **G1a (R1, achievable).** A complete, machine-checked *inventory* of every
+  production-enabled rule and path, with every link classified `trusted` or
+  `open`, and an executable check that the published floor uses only `trusted`
+  links. `Shen/evaluation/trust-card.md` with `check_trust_card.py` and
+  `check_verified_forms.py` implements this. It is an enumeration plus an
+  executable guard, not a soundness proof, and must say so.
+- **G1b (R2, not yet started).** A mechanically checked preservation theorem for
+  every production-enabled rule and path, composed from request decoding to
+  reported verdict, with experimental rules out of production admission. Hashes
+  and host/native agreement are release checks, not substitutes.
+
+No acceptance claim may exceed G1a until G1b exists. Concretely, R1 may claim
+"the published floor depends only on links this inventory characterises", and
+may not claim "an accepted certificate implies the law".
 
 G2 **Reproducibility.** Clean Lean-free runs of the host checker and the
 native checker on both pins, from a fresh archive, with the translator,
 Shen/JIT, Yggdrasil, and native build chain pinned. The eval-free native
 manifest is checked, not assumed.
 
-G3 **Parity floor.** All deterministic library laws pass on both pins where the
-API exists; SVBench and concurrency laws are explicit, reason-coded exclusions
-until their gates land. Target floor: **73/109** on OTP 29 (all laws outside
-the 27 SVBench and 9 concurrency laws), with OTP 27 API/translation absences
-recorded rather than hidden.
+G3 **Parity floor.** Every law the ledger marks `verified` passes on both pins
+where the API exists; SVBench and concurrency laws are explicit, reason-coded
+exclusions until their gates land. The floor is whatever the ledger measures,
+published with the release; it is not a target. Measured now: **39/109** on OTP
+29. The earlier 73 was an aspiration that assumed the remaining laws failed on
+proof authorship; the expressiveness probes show at least some fail on checker
+capability instead, so 73 is not assumed. The ceiling becomes a number when
+`Shen/evaluation/wave-notes/r1-triage.md` classifies every remaining law.
 
 G4 **Upstream.** README, bootstrap, acceptance commands, CI-equivalent runs,
 benchmarks, and the ledger/plan links are ready for an upstream PR.

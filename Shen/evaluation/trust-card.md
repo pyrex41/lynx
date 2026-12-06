@@ -26,11 +26,11 @@ uncatalogued dispatch head.
 
 ## Floor coverage
 
-The 124 distinct certificate forms in this card are 116 fully trusted and 8
+The 125 distinct certificate forms in this card are 117 fully trusted and 8
 open (`and-elim`, `cases-erlang-exact-equality`, `cases-erlang-order`,
 `cases-integer-relation`, `erlang-order-le-trans`, `erlang-order-swap`,
 `exists-pair-evaluate`, `use-combined-measure`). The 39-law reproducible floor
-uses 89 of the 124 forms and none of the 8 open ones.
+uses 89 of the 125 forms and none of the 8 open ones.
 
 That is a statement about the floor, not the checker: a new certificate can
 still reach an open form. It does mean the published parity floor does not
@@ -63,7 +63,7 @@ Status key:
 
 ## Certificate forms
 
-All 137 (form, rule) pairs reachable from `sd.main`. Delegation is to the
+All 138 (form, rule) pairs reachable from `sd.main`. Delegation is to the
 named helpers in the cited file. Lean hits are model-level theorems and do not
 upgrade status to `checked`.
 
@@ -90,6 +90,7 @@ upgrade status to `checked`.
 | `cases-float` | `sk.pure-rule` | trusted | Case split on float value | `sr.*`; partial coverage per README |
 | `cases-list` | `sk.pure-rule` | trusted | Nil/cons case split on a list | `sr.*` (`shen/runtime.shen`) |
 | `cases-tuple` | `sk.pure-rule` | trusted | Case split on tuple shape | `sr.*` (`shen/runtime.shen`) |
+| `cases-map` | `sk.pure-rule` | trusted | Exact atom-key-set split on an unrefined parameter, with fresh value binders; complement is not that exact key set, not a partial-map mismatch | `sk.map-branches`, `sk.map-field-arguments`, `sk.rule` (`shen/kernel.shen`) |
 | `induct-list` | `sk.pure-rule` | trusted | Structural list induction | `sr.*`; Lean `ShenSubtermInduction` is model-level |
 | `induct-list-field` | `sk.pure-rule` | trusted | Induction over a list field of a term | `sr.*`; Lean `ShenSubtermInduction` is model-level |
 | `induct-paired-list` | `sk.pure-rule` | trusted | Induction over paired lists | `sr.*` |

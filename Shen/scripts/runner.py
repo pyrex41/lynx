@@ -161,6 +161,9 @@ def host_command():
     command = [host(), "eval", "-q"]
     for name in MODULES:
         command += ["-l", ROOT / "shen" / name]
+    if os.environ.get("LYNX_SHEN_EXPLAIN") == "1":
+        # Shen cannot read the environment; the explanation trace is opt-in and goes to stderr.
+        command += ["-e", "(set *lynx-explain* true)"]
     return command + ["-e", "(sd.main)"]
 
 

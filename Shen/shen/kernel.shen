@@ -619,8 +619,13 @@
         (append Refinements (sk.bound-parameters Params)) Context
         (sk.return-goal Premise Conclusion) Proof))
   Files [law _ Params _ Expectation] _ Refinements _ [normalize] ->
-    (and (= (sk.helper-dispatches Files Expectation Params) jfalse)
-         (sk.returned-true? (sk.eval-helper Files Expectation Params Refinements)))
+    (let Evaluated (sk.eval-helper Files Expectation Params Refinements)
+         Result (and (= (sk.helper-dispatches Files Expectation Params) jfalse)
+                     (sk.returned-true? Evaluated))
+         Logged (if (and (not Result) (sj.explaining?))
+                  (sj.explain-event (make-string "normalize-failed expectation=~A params=~A refinements=~A evaluated=~A" Expectation Params Refinements Evaluated))
+                  true)
+      Result)
   _ [law _ _ none _] _ _ _ [vacuous] -> false
   Files [law _ Params Requirement _] _ Refinements _ [vacuous] ->
     (sr.definitely-not-true? (sk.eval-helper Files Requirement Params Refinements) Refinements)
@@ -832,12 +837,28 @@
                    (sk.rule Files Law Checked
                      [[Variable nonlist] | Refinements] Context OtherProof))))))))
 
+(define sk.explain-events
+  [] -> true
+  [Line | More] -> (do (pr (cn Line (n->string 10)) (sterror)) (sk.explain-events More)))
+
+(define sk.explain
+  Key Law Certificate ->
+    (let Header (pr (make-string "lynx-explain: rejected law=~A certificate=~A statement=~A~%" Key Certificate Law) (sterror))
+         Events (value *lynx-explain-log*)
+         Shown (if (= Events [])
+                 (pr (make-string "lynx-explain: no goal-level event; the failure is above sj.check-context and normalize (law shape or refinement helper)~%") (sterror))
+                 (sk.explain-events Events))
+      false))
+
 (define sk.verify-laws
   _ [] _ _ -> []
   Files [[law Key Params Requirement Expectation] | More] Certificates Checked ->
     (let Law [law Key Params Requirement Expectation]
          Certificate (sk.certificate Key Certificates)
-         Valid (sk.require (sk.rule Files Law Checked [] [] Certificate)
+         Reset (sj.explain-reset)
+         Result (sk.rule Files Law Checked [] [] Certificate)
+         Explain (if (and (not Result) (sj.explaining?)) (sk.explain Key Law Certificate) true)
+         Valid (sk.require Result
                            (sk.failure Key))
          [Key | (sk.verify-laws Files More Certificates
                   [[Key (sk.statement Law)] | Checked])]))

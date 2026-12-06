@@ -78,6 +78,8 @@
 
 (define sd.main
   -> (let Enabled (set *hush* false)
+          Explain (if (bound? *lynx-explain*) (value *lynx-explain*) (set *lynx-explain* false))
+          Log (if (bound? *lynx-explain-log*) true (set *lynx-explain-log* []))
           Verdict
             (trap-error
               (sd.run (sd.one (read-from-string-unprocessed

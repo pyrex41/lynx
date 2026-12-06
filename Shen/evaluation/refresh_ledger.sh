@@ -52,7 +52,7 @@ inventory=${inventory:-$repo_root/Shen/evaluation/original-law-inventory.json}
 reference_tree=${reference_tree:-/tmp/lynx-reference-$otp}
 evidence_root=${evidence_root:-${TMPDIR:-/tmp}/lynx-ledger-refresh-otp${otp}-$$}
 
-for command in python3 elixir mix cp mv mkdir; do
+for command in python3 elixir mix cp mv mkdir env; do
   command -v "$command" >/dev/null || {
     printf 'Error: required command not found: %s\n' "$command" >&2
     exit 2
@@ -198,6 +198,66 @@ for module, name, arity in sorted(missing):
     print(f"  missing capture: {module}.{name}/{arity}")
 PY
 
+ported_project_root=$evidence_root/ported-capture-project
+ported_capture_root=$evidence_root/ported-captures
+mkdir -p "$ported_project_root" "$ported_capture_root" \
+  "$evidence_root/ported-capture-logs"
+cp -R "$repo_root/." "$ported_project_root/"
+
+python3 - "$ported_project_root/examples" >"$evidence_root/ported-source-files.txt" <<'PY'
+import sys
+from pathlib import Path
+
+root = Path(sys.argv[1])
+files = []
+for path in sorted(root.rglob("*.exs")):
+    source = path.read_text()
+    if (
+        "use Lynx.Case, backend: @backend" in source
+        and 'System.get_env("LYNX_BACKEND") == "shen"' in source
+    ):
+        files.append(path.relative_to(root.parent).as_posix())
+if not files:
+    raise SystemExit("no ported example proof attachments were found")
+print("\n".join(files))
+PY
+
+# These are capture-only invocations. The failing host prevents them from
+# contributing verdict evidence; only the translated proof.source attachments
+# are consumed by derive_certificates.py.
+port_capture_failures=0
+port_source_number=0
+while IFS= read -r source; do
+  port_source_number=$((port_source_number + 1))
+  log_name=$(printf '%03d-%s' "$port_source_number" "${source//\//_}")
+  log="$evidence_root/ported-capture-logs/$log_name.log"
+  printf 'Capture attached proof sources from %s\n' "$source"
+  set +e
+  (
+    cd "$ported_project_root"
+    env -u LYNX_SHEN_CHECKER -u LYNX_DEBUG \
+      MIX_ENV=test LYNX_BACKEND=shen LYNX_CACHE=0 \
+      LYNX_CAPTURE_TRANSLATED_LAWS="$ported_capture_root" \
+      LYNX_SHEN_HOST=/bin/false mix run "$source"
+  ) >"$log" 2>&1
+  status=$?
+  set -e
+  if ((status != 0)); then
+    port_capture_failures=$((port_capture_failures + 1))
+    printf '  capture-only run exited %d; its verdict output is discarded: %s\n' \
+      "$status" "$log"
+  fi
+done <"$evidence_root/ported-source-files.txt"
+
+python3 "$repo_root/Shen/evaluation/derive_certificates.py" \
+  --inventory "$inventory" \
+  --wave "$repo_root/Shen/evaluation/original-wave-2026-12-05.json" \
+  --proofs "$repo_root/Shen/proofs" \
+  --examples "$repo_root/examples" \
+  --captures "$ported_capture_root" \
+  --otp "$otp" \
+  --out "$repo_root/Shen/evaluation/certificates.json"
+
 translation_control_root=$evidence_root/translation-control
 mkdir -p "$translation_control_root"
 if [[ -z "$translation_run_log" || "$translation_run_status" != 2 ]]; then
@@ -333,6 +393,8 @@ print(json.dumps({
 PY
 
 printf 'Capture commands with nonzero exit: %d (captures were validated above).\n' "$capture_failures"
+printf 'Capture-only ported-source invocations: %d; their verdict output was not used.\n' \
+  "$port_capture_failures"
 printf 'Replay exit: %d; ledger checker exit: %d (exit 1 denotes unresolved reason-coded rows).\n' \
   "$replay_status" "$ledger_status"
 printf 'Wrote %s\n' "$ledger"

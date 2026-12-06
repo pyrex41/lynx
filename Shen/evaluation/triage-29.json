@@ -1,0 +1,668 @@
+[
+  {
+    "law": "Elixir.BloomFilterProofsTest.laws.no_false_negatives/2",
+    "group": "Bloom filter",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/bloom_filter.exs --module BloomFilterProofsTest --name no_false_negatives --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.BloomFilterProofsTest.laws.insert_keeps_members/3",
+    "group": "Bloom filter",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/bloom_filter.exs --module BloomFilterProofsTest --name insert_keeps_members --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.BloomFilterProofsTest.laws.union_from_lists/4",
+    "group": "Bloom filter",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/bloom_filter.exs --module BloomFilterProofsTest --name union_from_lists --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.BloomFilterProofsTest.laws.accepted_queries/1",
+    "group": "Bloom filter",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/bloom_filter.exs --module BloomFilterProofsTest --name accepted_queries --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.SelfKillProofsTest.laws.self_kill_is_final/0",
+    "group": "self kill",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Self-kill (4 laws) as R2; source is examples/concurrency/self_kill.exs.",
+    "blocker": "Self-kill concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Self-kill law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.SelfKillProofsTest.laws.self_signal_is_either/0",
+    "group": "self kill",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Self-kill (4 laws) as R2; source is examples/concurrency/self_kill.exs.",
+    "blocker": "Self-kill concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Self-kill law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.SelfKillProofsTest.laws.self_signal_may_survive/0",
+    "group": "self kill",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Self-kill (4 laws) as R2; source is examples/concurrency/self_kill.exs.",
+    "blocker": "Self-kill concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Self-kill law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.SelfKillProofsTest.laws.self_signal_may_exit/0",
+    "group": "self kill",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Self-kill (4 laws) as R2; source is examples/concurrency/self_kill.exs.",
+    "blocker": "Self-kill concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Self-kill law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.ServerProofsTest.laws.double_all_doubles/1",
+    "group": "server",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "concurrency-gated",
+    "evidence": "python3 Shen/evaluation/probe_law.py --example examples/concurrency/server.exs --module ServerProofsTest --name double_all_doubles --certificate-text '(normalize)'",
+    "blocker": "checker rejects the original program as “invalid closed spawn theorem”.",
+    "next_step": "extend closed-spawn admission to the server request/reply loop, then rerun this law."
+  },
+  {
+    "law": "Elixir.WorkersProofsTest.laws.sum_workers_is_three/0",
+    "group": "workers",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "concurrency-gated",
+    "evidence": "python3 Shen/evaluation/probe_law.py --example examples/concurrency/workers.exs --module WorkersProofsTest --name sum_workers_is_three --certificate-text '(normalize)'",
+    "blocker": "checker rejects the original program as “unsupported spawn/send program”.",
+    "next_step": "extend spawn/send admission to this worker program, then rerun this law."
+  },
+  {
+    "law": "Elixir.DecimalProofsTest.laws.integer_round_trip/1",
+    "group": "Decimal integers and comparison",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/deps/decimal.exs --module DecimalProofsTest --name integer_round_trip --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.DecimalProofsTest.laws.integer_compare/2",
+    "group": "Decimal integers and comparison",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/deps/decimal.exs --module DecimalProofsTest --name integer_compare --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.DecimalProofsTest.laws.same_exponent_compare/5",
+    "group": "Decimal integers and comparison",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/deps/decimal.exs --module DecimalProofsTest --name same_exponent_compare --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.time_fraction_roundtrips/5",
+    "group": "Calendar.ISO time round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name time_fraction_roundtrips --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.date_conversion_roundtrips_every_day/1",
+    "group": "Calendar.ISO date round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name date_conversion_roundtrips_every_day --certificate-text '(normalize)'`",
+    "blocker": "blocked integer operation requires concrete integers",
+    "next_step": "add a numeric case/refinement path for the blocked integer operation, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.year_of_era_roundtrips/1",
+    "group": "Calendar.ISO",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name year_of_era_roundtrips --certificate-text '(normalize)'`",
+    "blocker": "blocked term comparison requires the complete term order",
+    "next_step": "provide the complete-term-order refinement required by the blocked comparison, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.leap_year_cycle/1",
+    "group": "Calendar.ISO",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name leap_year_cycle --certificate-text '(normalize)'`",
+    "blocker": "blocked addition requires a known numeric case",
+    "next_step": "add the known-numeric-case refinement required by the blocked addition, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.days_in_month_bounds/2",
+    "group": "Calendar.ISO",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name days_in_month_bounds --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.date_from_iso_days_total/1",
+    "group": "Calendar.ISO",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name date_from_iso_days_total --certificate-text '(cases-integer \"days\" (normalize) (vacuous))'`",
+    "blocker": "trace after integer refinement: blocked term comparison requires the complete term order",
+    "next_step": "provide the complete-term-order refinement required by the blocked comparison, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarISOProofsTest.laws.time_fraction_bounds/5",
+    "group": "Calendar.ISO",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/calendar_iso.exs --module CalendarISOProofsTest --name time_fraction_bounds --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.FloatProofsTest.laws.ratio_exact_reduced_and_total/1",
+    "group": "Float exact reduced ratios",
+    "ledger_status": "reference_translation_missing",
+    "class": "translation-missing",
+    "evidence": "ledger-29.json records reference_translation_missing for Float.reduce_to_ratio/3.",
+    "blocker": "Float.reduce_to_ratio/3 has no committed reference translation in the OTP 29 ledger.",
+    "next_step": "translate Float.reduce_to_ratio/3, then probe the unchanged law."
+  },
+  {
+    "law": "Elixir.FloatProofsTest.laws.decimal_rounding_preserves_exact_integers/2",
+    "group": "Float decimal rounding",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/float.exs --module FloatProofsTest --name decimal_rounding_preserves_exact_integers --certificate-text '(normalize)'`",
+    "blocker": "blocked float segment value is symbolic",
+    "next_step": "add float-segment value refinement for the symbolic segment, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.IntegerProofsTest.laws.digits_round_trip/2",
+    "group": "Integer digits",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/integer.exs --module IntegerDigitsProofsTest --name digits_round_trip --certificate-text '(cases-integer \"integer\" (normalize) (vacuous))'`; ledger module is IntegerProofsTest, but the original declaration is in IntegerDigitsProofsTest; the probe selects the source module and fails closed on the ledger module.",
+    "blocker": "trace after integer refinement: blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.IntegerProofsTest.laws.gcd_characterization/3",
+    "group": "Integer recursion and parity",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/integer.exs --module IntegerProofsTest --name gcd_characterization --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.IntegerProofsTest.laws.popcount_total_and_bounded/1",
+    "group": "Integer recursion and parity",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/integer.exs --module IntegerProofsTest --name popcount_total_and_bounded --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.RangeProofsTest.laws.extended_gcd_obeys_bezout/2",
+    "group": "Range intersection arithmetic",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/range.exs --module RangeProofsTest --name extended_gcd_obeys_bezout --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.RangeProofsTest.laws.split_preserves_ordered_partition/5",
+    "group": "Range split",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/range.exs --module RangeProofsTest --name split_preserves_ordered_partition --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.RangeProofsTest.laws.shift_obeys_translation_laws/6",
+    "group": "Range shift",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/elixir/range.exs --module RangeProofsTest --name shift_obeys_translation_laws --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.TaskProofsTest.laws.double_in_task_doubles/1",
+    "group": "Task",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Task (5 laws) as R2; source is examples/elixir/task.exs.",
+    "blocker": "Task concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Task law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.TaskProofsTest.laws.double_or_timeout_doubles/1",
+    "group": "Task",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Task (5 laws) as R2; source is examples/elixir/task.exs.",
+    "blocker": "Task concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Task law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.TaskProofsTest.laws.ignore_drains_reply/0",
+    "group": "Task",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Task (5 laws) as R2; source is examples/elixir/task.exs.",
+    "blocker": "Task concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Task law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.TaskProofsTest.laws.await_drains_reply/0",
+    "group": "Task.await",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Task (5 laws) as R2; source is examples/elixir/task.exs.",
+    "blocker": "Task concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Task law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.TaskProofsTest.laws.await_many_drains_replies/0",
+    "group": "Task.await_many",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md lists Task (5 laws) as R2; source is examples/elixir/task.exs.",
+    "blocker": "Task concurrency request-to-verdict gate is explicitly deferred to R2.",
+    "next_step": "defer this Task law to the R2 concurrency request-to-verdict gate."
+  },
+  {
+    "law": "Elixir.DeadlockTest.laws.receives_reply/0",
+    "group": "deadlock",
+    "ledger_status": "negative_control_pending",
+    "class": "negative-control-pending",
+    "evidence": "ledger status is negative_control_pending; source is examples/errors/deadlock.exs.",
+    "blocker": "the required evidence is rejection, not an accepting certificate.",
+    "next_step": "add the planned request-to-verdict gate and verify this deadlock control rejects."
+  },
+  {
+    "law": "Elixir.FailedProofTest.laws.false_is_true/0",
+    "group": "failed proof",
+    "ledger_status": "negative_control_pending",
+    "class": "negative-control-pending",
+    "evidence": "ledger status is negative_control_pending; source is examples/errors/failed_proof.exs.",
+    "blocker": "the required evidence is rejection, not an accepting certificate.",
+    "next_step": "commit an explicit rejection assertion for the false claim."
+  },
+  {
+    "law": "Elixir.FailedTranslationTest.laws.load_nif_succeeds/0",
+    "group": "failed translation",
+    "ledger_status": "negative_control_verified",
+    "class": "translation-missing",
+    "evidence": "ledger status is negative_control_verified; examples/errors/failed_translation.exs uses erlang.load_nif/2.",
+    "blocker": "this negative control is intentionally untranslatable; its expected rejection is already verified.",
+    "next_step": "retain the verified rejection control; no positive acceptance certificate is needed."
+  },
+  {
+    "law": "Elixir.InvalidProofTest.laws.true_is_true/0",
+    "group": "invalid proof",
+    "ledger_status": "negative_control_pending",
+    "class": "negative-control-pending",
+    "evidence": "ledger status is negative_control_pending; source is examples/errors/invalid_proof.exs.",
+    "blocker": "the required evidence is rejection, not an accepting certificate.",
+    "next_step": "commit an explicit rejection assertion for the malformed certificate."
+  },
+  {
+    "law": "Elixir.ArrayProofsTest.laws.set_obeys_update_contract/4",
+    "group": "array updates",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/array.exs --module ArrayProofsTest --name set_obeys_update_contract --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.Base64ProofsTest.laws.encoding_roundtrip/1",
+    "group": "Base64 encoding round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/base64.exs --module Base64ProofsTest --name encoding_roundtrip --certificate-text '(normalize)'`",
+    "blocker": "blocked symbolic predicate is undecided",
+    "next_step": "add symbolic predicate refinement for the blocked guard, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.BinaryProofsTest.laws.hex_roundtrip/2",
+    "group": "hexadecimal encoding round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/binary.exs --module BinaryProofsTest --name hex_roundtrip --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarProofsTest.laws.seconds_to_daystime_roundtrips/1",
+    "group": "calendar",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/calendar.exs --module CalendarProofsTest --name seconds_to_daystime_roundtrips --certificate-text '(normalize)'`",
+    "blocker": "blocked integer operation requires concrete integers",
+    "next_step": "add a numeric case/refinement path for the blocked integer operation, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarProofsTest.laws.gregorian_days_roundtrip/1",
+    "group": "Gregorian day round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/calendar.exs --module CalendarProofsTest --name gregorian_days_roundtrip --certificate-text '(normalize)'`",
+    "blocker": "blocked integer operation requires concrete integers",
+    "next_step": "add a numeric case/refinement path for the blocked integer operation, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.CalendarProofsTest.laws.iso_week_number_valid_date/1",
+    "group": "ISO week totality",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/calendar.exs --module CalendarProofsTest --name iso_week_number_valid_date --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.GbTreesProofsTest.laws.balance_preserves_observations/2",
+    "group": "balance preserves tree observations",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/gb_trees.exs --module GbTreesProofsTest --name balance_preserves_observations --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.JsonProofsTest.laws.json_roundtrip/1",
+    "group": "json round trip",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/json.exs --module JsonProofsTest --name json_roundtrip --certificate-text '(normalize)'`",
+    "blocker": "undetermined",
+    "next_step": "inspect the law-shape/refinement path with LYNX_SHEN_EXPLAIN; do not infer a missing rule."
+  },
+  {
+    "law": "Elixir.ListsProofsTest.laws.sort_contract_holds/2",
+    "group": "sort preserves multiplicities and is idempotent",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/lists.exs --module ListsProofsTest --name sort_contract_holds --certificate-text '(normalize)'`",
+    "blocker": "blocked earlier pattern is undecidable",
+    "next_step": "add a symbolic earlier-pattern decision/refinement rule, then rerun this unchanged law."
+  },
+  {
+    "law": "Elixir.RandProofsTest.laws.shuffle_permutes/4",
+    "group": "shuffle",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "needs-rule",
+    "evidence": "probe command: `python3 Shen/evaluation/probe_law.py --example examples/otp/rand.exs --module RandProofsTest --name shuffle_permutes --certificate-text '(normalize)'`",
+    "blocker": "undetermined",
+    "next_step": "inspect the law-shape/refinement path with LYNX_SHEN_EXPLAIN; do not infer a missing rule."
+  },
+  {
+    "law": "Elixir.SVBench.BresenhamLlTest.laws.bresenham_ll/2",
+    "group": "bresenham-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/bresenham_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.CohencuLLTest.laws.cohencu_ll/1",
+    "group": "cohencu-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/cohencu_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.CohendivLlTest.laws.cohendiv_ll/2",
+    "group": "cohendiv-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/cohendiv_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.DijkstraUTest.laws.dijkstra_u/1",
+    "group": "dijkstra-u",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/dijkstra_u.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Divbin2Test.laws.divbin2/1",
+    "group": "divbin2",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/divbin2.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Egcd2LlTest.laws.egcd2_ll/2",
+    "group": "egcd2-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/egcd2_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Egcd3LlTest.laws.egcd3_ll/2",
+    "group": "egcd3-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/egcd3_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.EgcdLlTest.laws.egcd_ll/2",
+    "group": "egcd-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/egcd_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Fermat1LlTest.laws.fermat1_ll/2",
+    "group": "fermat1-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/fermat1_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Fermat2LlTest.laws.fermat2_ll/2",
+    "group": "fermat2-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/fermat2_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Geo1LLTest.laws.geo1_ll/2",
+    "group": "geo1-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/geo1_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Geo2LLTest.laws.geo2_ll/2",
+    "group": "geo2-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/geo2_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Geo3LLTest.laws.geo3_ll/3",
+    "group": "geo3-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/geo3_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Hard2Test.laws.hard2/1",
+    "group": "hard2",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/hard2.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.HardLlTest.laws.hard_ll/2",
+    "group": "hard-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/hard_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.KnuthTest.laws.knuth/2",
+    "group": "knuth",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/knuth.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Lcm1Test.laws.lcm1/2",
+    "group": "lcm1",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/lcm1.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Lcm2Test.laws.lcm2/2",
+    "group": "lcm2",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/lcm2.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.MannadivTest.laws.mannadiv/2",
+    "group": "mannadiv",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/mannadiv.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Prod4brLlTest.laws.prod4br_ll/2",
+    "group": "prod4br-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/prod4br_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.ProdbinLlTest.laws.prodbin_ll/2",
+    "group": "prodbin-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/prodbin_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Ps2LLTest.laws.ps2_ll/1",
+    "group": "ps2-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/ps2_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Ps3LLTest.laws.ps3_ll/1",
+    "group": "ps3-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/ps3_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Ps4LLTest.laws.ps4_ll/1",
+    "group": "ps4-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/ps4_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Ps5LLTest.laws.ps5_ll/1",
+    "group": "ps5-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/ps5_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Ps6LLTest.laws.ps6_ll/1",
+    "group": "ps6-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/ps6_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  },
+  {
+    "law": "Elixir.SVBench.Sqrt1LLTest.laws.sqrt1_ll/1",
+    "group": "sqrt1-ll",
+    "ledger_status": "host_original_verdict_missing",
+    "class": "out-of-scope-r2",
+    "evidence": "release-plan-v2.md excludes the 27 SVBench rows from R1; source is examples/svbench/nla/sqrt1_ll.exs.",
+    "blocker": "SVBench program invariant is explicitly deferred to R2.",
+    "next_step": "defer this law to the R2 SVBench/strongest-model lane."
+  }
+]

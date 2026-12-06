@@ -22,7 +22,17 @@ command prints the acceptance below on the integrated tree.
 | --- | --- | --- | --- | --- |
 | A | `/private/tmp/lynx-r1-a-ledger` | Make the OTP 29 ledger reproducible and publish the reason-coded count | `refresh-29` prints a ledger whose rows equal the certificate map and whose counts sum to 113 | gpt-6-luna |
 | B | `/private/tmp/lynx-r1-b-trust` | Write the production trust card: every dispatchable certificate rule and every production-enabled runtime fact, with its proof status | `trust-card.md` names every `sk.rule` certificate form and every `Lynx.Term` audit front; each row points at a theorem or is marked open | claude-haiku-5-5 |
-| C | `/private/tmp/lynx-r1-c-bloom` | Close the four Bloom filter laws with certificates and a rejection probe | probe prints the original law accepted and a false mutation rejected | deepseek-v4.1-flash-free |
+| C | `/private/tmp/lynx-r1-c-bloom` | Close the four Bloom filter laws with certificates and a rejection probe | probe prints the original law accepted and a false mutation rejected | deepseek-v4.1-flash-free (capped; relaunch pending) |
+| D | `/private/tmp/lynx-r1-d-explain` | Add an opt-in checker trace that names the failing certificate form and subgoal | flag off is byte-identical; flag on prints the failing step | claude-haiku-5-5 |
+
+## Finding after lane A's first result
+
+Lane A's clean replay showed 28, not 38. The cause is a stale certificate map,
+not failing laws: replaying the committed `Shen/proofs/` files proves 39,
+including all ten laws the stale map mis-stated plus `ackermann04`, which was
+never counted. The map is now generated from committed content. The checker's
+lack of a failure diagnostic is recorded as lane D because it is the current
+throughput limit for certificate work.
 
 ## Rules for every lane
 

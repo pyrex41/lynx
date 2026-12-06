@@ -67,7 +67,7 @@ In scope for R1:
 | Encoders / data | 6 | array, Base64, hex, JSON, gb_trees, shuffle |
 | Bloom filter | 4 | invariants + partial-fixpoint termination |
 | Server / workers | 2 | deterministic scheduling laws |
-| Already landed | ~42 | calendar daystime, digits, sort, Ackermann04, etc. |
+| Already reproducible | 39 | measured, replay-only baseline; see the finding below |
 
 Out of scope for R1, tracked for R2:
 
@@ -79,8 +79,28 @@ Out of scope for R1, tracked for R2:
 | OTP 27 API absences | 5 | documented verified absence |
 | OTP 27 translation-missing | 10 | frontend gaps |
 
-Target after R1: roughly 73/109 verified on OTP 29 and the corresponding
-available subset on OTP 27, with all other rows reason-coded.
+Target after R1: at least the 39-law reproducible baseline plus every law an
+existing rule can prove; **73 is aspirational, not assumed**. The floor is set
+by expressiveness triage, not by hope.
+
+### Finding: the ledger was not reproducible
+
+Wave 1 made the OTP 29 ledger reproducible for the first time and exposed
+three defects that made the earlier "38" hard to defend:
+
+1. The certificate map lived only in a container temp directory and had drifted
+   from the committed `Shen/proofs/` files. A clean replay of that map proved 28
+   laws, not 38.
+2. Replaying the committed certificate files instead proves **39** laws on host
+   and native: the 28 plus ten laws the stale map had wrong plus `ackermann04`,
+   which was never counted. That 39 is the reproducible baseline.
+3. The checker has no failure diagnostic. A rejected certificate produces one
+   generic string, so authoring a proof is blind. This, not law difficulty, is
+   the current throughput limit.
+
+The first two are now a G0 obligation: the map is generated from committed
+content and a guard fails if it drifts. The third is lane D and belongs to the
+trust workstream, because cheap parity work is not economic until it exists.
 
 ## Trust workstream (critical path)
 
@@ -148,8 +168,12 @@ the new reason-coded count.
 | W3 | Triage and close the cheapest encoder/array law | new probe + ledger row verified | cheap |
 | W4 | Write the production trust card: theorem, trusted base, gaps | reviewed document, no rule changes | cheap |
 | W5 | Audit the hex/Base64, calendar radix, and array foundations; name the next lemma | written obligation cards with exact commands | cheap |
+| W6 | Add an opt-in checker explanation trace that names the failing form and subgoal, with verdicts unchanged | flag off is byte-identical; flag on prints the failing step | cheap |
+| W7 | Classify every remaining law with an expressiveness reason code | a table: provable-now, needs-rule, concurrency-gated, api-absent, translation-missing | cheap |
 
-The lead owns W0, integration, the ledger, and any shared-rule change.
+The lead owns W0, integration, the ledger, and any shared-rule change. W6 lands
+before W1-W3 scale, because certificate authoring without a failure diagnostic
+is guesswork; W7 sets the real parity floor.
 
 ## Definition of done
 

@@ -99,6 +99,30 @@ Target after R1: at least the 39-law reproducible baseline plus every law an
 existing rule can prove; **73 is aspirational, not assumed**. The floor is set
 by expressiveness triage, not by hope.
 
+### Ceiling: measured, not assumed
+
+`Shen/evaluation/triage-29.json` classifies every one of the 74 unverified rows,
+each with a probe command and the checker's own blocked message. The result:
+
+| Class | Rows | Meaning |
+| --- | ---: | --- |
+| `provable-now` | 0 | Not one law is closable with an existing certificate form |
+| `needs-rule` | 31 | Blocked on six named engine capabilities |
+| `out-of-scope-r2` | 36 | 27 SVBench + 9 concurrency, per the tables above |
+| `negative-control-pending` | 3 | Rejections owed, not acceptances |
+| `translation-missing` | 2 | Frontend gaps |
+
+Ranked by laws blocked: undecidable earlier clause pattern (15), symbolic
+predicate refinement (7), symbolic numeric cases (4), symbolic term order (2),
+concurrency admission (2), float-segment refinement (1), undetermined (2).
+
+The zero is the important number. The gap between 39 and 73 is not proof
+authoring that cheap lanes could grind out; it is six capabilities in the
+evaluator, and each one changes what the checker accepts. That puts them behind
+G1b, not in a certificate lane. R1 therefore ships 39 with this ceiling
+published, and the next release tier is engine work with its own soundness
+argument.
+
 ### Finding: the ledger was not reproducible
 
 Wave 1 made the OTP 29 ledger reproducible for the first time and exposed
@@ -184,8 +208,8 @@ the new reason-coded count.
 | W3 | Triage and close the cheapest encoder/array law | new probe + ledger row verified | cheap |
 | W4 | Write the production trust card: theorem, trusted base, gaps | reviewed document, no rule changes | cheap |
 | W5 | Audit the hex/Base64, calendar radix, and array foundations; name the next lemma | written obligation cards with exact commands | cheap |
-| W6 | Add an opt-in checker explanation trace that names the failing form and subgoal, with verdicts unchanged | flag off is byte-identical; flag on prints the failing step | cheap |
-| W7 | Classify every remaining law with an expressiveness reason code | a table: provable-now, needs-rule, concurrency-gated, api-absent, translation-missing | cheap |
+| W6 | Add an opt-in checker explanation trace that names the failing form and subgoal, with verdicts unchanged | done: `LYNX_SHEN_EXPLAIN=1`, `r1-lane-d.md` | cheap |
+| W7 | Classify every remaining law with an expressiveness reason code | done: `triage-29.json`, `r1-triage.md`; 0 provable-now, 31 needs-rule | cheap |
 
 The lead owns W0, integration, the ledger, and any shared-rule change. W6 lands
 before W1-W3 scale, because certificate authoring without a failure diagnostic
@@ -196,11 +220,17 @@ is guesswork; W7 sets the real parity floor.
 R1 is done when:
 
 - G0-G4 print clean on the release commit;
-- the parity floor is measured and every uncovered law has a reason code;
-- the trust theorem covers every production-enabled path, with the trusted
-  base listed;
+- the parity floor is measured and every uncovered law has a reason code and an
+  owner, and the ceiling analysis is published with it;
+- G1a holds: every production-enabled link is classified, and the published
+  floor uses only links the inventory characterises;
 - a fresh Lean-free host and native run on both pins reproduces the ledger;
 - the upstream PR is ready.
 
+R1 does **not** claim that an accepted certificate implies the law. That is
+G1b. R1 claims a measured floor whose proofs depend only on characterisable
+links. Writing the stronger claim into the definition of done would make the
+gate unpassable and invite someone to quietly lower it later.
+
 R2 is done when the ledger has zero unexplained gaps, including SVBench and
-concurrency.
+concurrency, **and** G1b holds.

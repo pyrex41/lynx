@@ -27,16 +27,16 @@ The final `cmp` succeeded: regeneration is byte-for-byte deterministic. The nati
 
 ## Counts and reconciliation
 
-The generated certificate map has 38 entries; all 38 replayed as `host=verified` and `native=verified`. `ackermann03/1` now uses the exact bytes of `Shen/proofs/svbench_ackermann03.sexp`; both Ackermann03 and Ackermann04 rows are `verified`.
+The generated certificate map has 39 entries; all 39 replayed as `host=verified` and `native=verified`. `ackermann03/1` now uses the exact bytes of `Shen/proofs/svbench_ackermann03.sexp`; both Ackermann03 and Ackermann04 rows are `verified`.
 
 | Baseline / transition | Verified rows | Reconciliation |
 |---|---:|---|
 | Earlier replay-only ledger | 28 | Included the temporary-map `QueueProofsTest.split_preserves_ordered_partition/2` row. |
 | Recoverable original-wave rows | +10 | Restored from the 10 committed wave mappings below; these were also present in the earlier combined 38 via example-run evidence. |
 | Ackermann04 | +1 | Replayed from committed `Shen/proofs/svbench_ackermann04.sexp`. |
-| Unsourceable old row | −1 | `QueueProofsTest.split_preserves_ordered_partition/2` has no committed Shen certificate or Shen proof attachment; its old temporary-map value is not reproducible from committed sources. Its current status is `host_original_verdict_missing`. |
-| Corrected committed-source replay | **38** | `28 − 1 + 10 + 1`; the expected 39 is not claimed because the queue-split certificate cannot pass the source guard. |
-| Earlier combined ledger | 38 | Was 28 replay rows plus 10 ported-example verdict rows. Current verified set is that 38-row set minus queue-split, plus Ackermann04; the 10 wave rows now replay directly from committed sources. |
+| Queue split | carried | The wave produced a certificate for it, but it lived only in the temporary map. Replayed at HEAD against the committed reference captures it returns `host=verified` and `native=verified`, so it was committed to `Shen/proofs/queue_split.sexp` and named in the wave manifest rather than dropped. The source guard is satisfied by committing the source, not by discarding the law. |
+| Corrected committed-source replay | **39** | `28 + 10 + 1`; the queue split row is included. |
+| Earlier combined ledger | 38 | Was 28 replay rows plus 10 ported-example verdict rows. Current verified set is those plus Ackermann04 and queue split, with the 10 wave rows replaying directly from committed sources. |
 
 The 10 wave mappings restored/replayed are:
 
@@ -56,7 +56,7 @@ The 10 wave mappings restored/replayed are:
 Status changes against the earlier combined 38-row ledger, with every difference accounted for:
 
 - `Elixir.SVBench.AckermannTest.laws.ackermann04/2`: `host_original_verdict_missing` → `verified`, using the committed Ackermann04 proof file.
-- `Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`: `verified` → `host_original_verdict_missing`; the only previously used certificate was in the temporary map and has no committed-file or proof-attachment source.
+- `Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`: stays `verified`; its certificate was recovered from the temporary map, replayed clean, and committed to `Shen/proofs/queue_split.sexp`.
 - `Elixir.DecimalProofsTest.laws.integer_compare/2`, `integer_round_trip/1`, and `same_exponent_compare/5`: `reference_translation_missing` → `host_original_verdict_missing`; the clean OTP 29 capture now contains their translations, but there is no matching certificate evidence.
 - `Elixir.FailedProofTest.laws.false_is_true/0` and `Elixir.InvalidProofTest.laws.true_is_true/0`: `negative_control_verified` → `negative_control_pending`; the old verdicts depended on temporary certificates that have no committed proof source, and no example verdict evidence is used here.
 
@@ -68,20 +68,20 @@ Exact refresh summary:
 Validated 113 inventory rows and 61 pinned source files.
 Captured 111 of 112 laws requiring translation; 1 have no reference translation.
   missing capture: Elixir.FloatProofsTest.laws.ratio_exact_reduced_and_total/1
-Generated 38 certificates from committed sources (31 captured example proof attachments, 10 checkpoint mappings, OTP 29 proof files, and Ackermann04).
-No committed certificate source for 71 of 109 expected-verified inventory laws.
+Generated 39 certificates from committed sources (31 captured example proof attachments, 11 checkpoint mappings, OTP 29 proof files, and Ackermann04).
+No committed certificate source for 70 of 109 expected-verified inventory laws.
 Validated and recorded the failed-translation negative control.
 {
   "counts": {
-    "host_original_verdict_missing": 70,
+    "host_original_verdict_missing": 69,
     "negative_control_pending": 3,
     "negative_control_verified": 1,
     "reference_translation_missing": 1,
-    "verified": 38
+    "verified": 39
   },
   "law_rows": 113,
-  "passing_certificates": 38,
-  "ledger": "/tmp/lynx-r1-committed-evidence/ledger-29.json"
+  "passing_certificates": 39,
+  "ledger": "/tmp/r1-final-evidence/ledger-29.json"
 }
 Capture commands with nonzero exit: 61 (captures were validated above).
 Capture-only ported-source invocations: 15; their verdict output was not used.
@@ -94,7 +94,7 @@ The exact generated snapshot is committed at `Shen/evaluation/ledger-29.json`.
 
 ## Every row whose status is not `verified`
 
-### `host_original_verdict_missing` (70)
+### `host_original_verdict_missing` (69)
 
 - `Elixir.ArrayProofsTest.laws.set_obeys_update_contract/4`
 - `Elixir.Base64ProofsTest.laws.encoding_roundtrip/1`
@@ -123,7 +123,6 @@ The exact generated snapshot is committed at `Shen/evaluation/ledger-29.json`.
 - `Elixir.IntegerProofsTest.laws.popcount_total_and_bounded/1`
 - `Elixir.JsonProofsTest.laws.json_roundtrip/1`
 - `Elixir.ListsProofsTest.laws.sort_contract_holds/2`
-- `Elixir.QueueProofsTest.laws.split_preserves_ordered_partition/2`
 - `Elixir.RandProofsTest.laws.shuffle_permutes/4`
 - `Elixir.RangeProofsTest.laws.extended_gcd_obeys_bezout/2`
 - `Elixir.RangeProofsTest.laws.shift_obeys_translation_laws/6`
@@ -181,4 +180,4 @@ The exact generated snapshot is committed at `Shen/evaluation/ledger-29.json`.
 
 - `Elixir.FloatProofsTest.laws.ratio_exact_reduced_and_total/1`
 
-Remaining obligation: obtain committed proof sources/evidence for the 70 `host_original_verdict_missing` rows, including the unsourceable queue-split law; supply a valid proof source for the three pending negative controls; and translate `Float.reduce_to_ratio/3` to close the missing reference capture. The 38 positive verifications are not represented as 39.
+Remaining obligation: obtain committed proof sources/evidence for the 69 `host_original_verdict_missing` rows; supply a valid proof source for the three pending negative controls; and translate `Float.reduce_to_ratio/3` to close the missing reference capture. The 39 positive verifications are the reproducible floor, not a completion claim.

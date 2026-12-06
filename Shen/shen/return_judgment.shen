@@ -2705,7 +2705,22 @@
     (and (sj.proposition? Goal) (sj.derive Files Allowed [] Goal Proof)))
 
 \\ Only the kernel constructs this context, from structural induction.
+\\ Explanation trace (opt-in through *lynx-explain*): failed goals are buffered
+\\ per law and printed to stderr only if that law is rejected.
+(define sj.explaining?
+  -> (and (bound? *lynx-explain*) (value *lynx-explain*)))
+
+(define sj.explain-reset
+  -> (if (sj.explaining?) (set *lynx-explain-log* []) true))
+
+(define sj.explain-event
+  Line -> (set *lynx-explain-log* (append (value *lynx-explain-log*) [Line])))
+
 (define sj.check-context
   Files Allowed Refinements Context Goal Proof ->
-    (and (sj.proposition? Goal)
-      (sj.derive-scoped Files Allowed Refinements Context [] Goal Proof)))
+    (let Result (and (sj.proposition? Goal)
+                  (sj.derive-scoped Files Allowed Refinements Context [] Goal Proof))
+         Logged (if (and (not Result) (sj.explaining?))
+                  (sj.explain-event (make-string "goal-failed goal=~A proof=~A refinements=~A context=~A" Goal Proof Refinements Context))
+                  true)
+      Result))

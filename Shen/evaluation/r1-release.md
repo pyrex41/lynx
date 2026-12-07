@@ -37,6 +37,21 @@ That is engine work, not proof authoring, and each change alters what the
 checker accepts. It belongs behind the trust gate (G1b), not in a certificate
 lane.
 
+One cheap hypothesis was tested and eliminated. If the top blocker were simply
+a missing `cases-map` form, 7 of the 15 laws are map-struct patterns and a
+10-line analogue of `cases-tuple` would reach them. It does not: the Bloom and
+array parameters are tuples and the Decimal parameters are integers, so the
+undecidable map patterns sit on **intermediate** values inside the translated
+function, and every split form only refines a law *parameter*. Reaching them
+requires the evaluator to branch on an undecidable clause pattern itself, which
+is a proof-search change, not a certificate form. See
+`wave-notes/r2-mapsplit.md`.
+
+So the top blocker is architectural: proof search evaluates a function to a
+single value and blocks when a clause match is undecided. The fix is to turn
+that block into a disjunction the certificate language can discharge. That is
+the first real R2 work item, and it has to be designed with G1b in view.
+
 ## Gates
 
 **G0 Ledger.** `Shen/evaluation/ledger-29.json`, produced by
@@ -66,7 +81,10 @@ cannot silently outlive the checker it describes.
 earlier 73 was an aspiration that assumed the missing laws failed on proof
 authoring; the triage shows they do not.
 
-**G4 Upstream.** Not started.
+G4, an upstream PR, is deliberately not opened. At 39/109 with no G1b
+soundness theorem, an upstream PR would be proposing a partial-parity backend
+as if it were a drop-in replacement. The release record stays on the fork until
+the floor rises or G1b exists.
 
 ## What R1 claims
 

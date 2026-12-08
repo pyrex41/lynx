@@ -1376,8 +1376,21 @@ defmodule Lynx.Case do
       end
 
     # An optional search for counterexamples, before any time is spent on proofs.
-    if Lynx.Rosette.enabled?(), do: Lynx.Rosette.falsify!(files)
+    case Lynx.Rosette.mode() do
+      :only ->
+        Lynx.Rosette.falsify!(files)
+        :ok
 
+      :precheck ->
+        Lynx.Rosette.falsify!(files)
+        verify_with_lean(files, signatures, options, dir, cache, directories, debug, export)
+
+      :off ->
+        verify_with_lean(files, signatures, options, dir, cache, directories, debug, export)
+    end
+  end
+
+  defp verify_with_lean(files, signatures, options, dir, cache, directories, debug, export) do
     reports =
       Lynx.Commands.verify!(
         @lean_dir,

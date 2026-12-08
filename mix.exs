@@ -42,7 +42,8 @@ defmodule Lynx.MixProject do
       main: "Lynx",
       logo: "logo.png",
       source_ref: "v#{@version}",
-      source_url: @source_url
+      source_url: @source_url,
+      extras: ["guides/rosette.md"]
     ]
   end
 
@@ -55,6 +56,7 @@ defmodule Lynx.MixProject do
         "lib",
         "src",
         "Lean",
+        "guides",
         "rosette",
         "examples/concurrency",
         "examples/elixir",
@@ -71,16 +73,20 @@ defmodule Lynx.MixProject do
   end
 
   defp build_lean(_args) do
-    lean_dir = Path.join(__DIR__, "Lean")
-    lock_dir = Mix.Project.config()[:lockfile] |> Path.expand() |> Path.dirname()
+    if System.get_env("LYNX_ROSETTE") in ["only", "only:verbose"] do
+      :ok
+    else
+      lean_dir = Path.join(__DIR__, "Lean")
+      lock_dir = Mix.Project.config()[:lockfile] |> Path.expand() |> Path.dirname()
 
-    # The runner is not a default target, so `lake check` covers only the library.
-    args = ["--dir", lean_dir, "build", "Lynx", "Lynx.Runner"]
+      # The runner is not a default target, so `lake check` covers only the library.
+      args = ["--dir", lean_dir, "build", "Lynx", "Lynx.Runner"]
 
-    # Port output may split multibyte characters, so let Lake write directly.
-    case Mix.shell().cmd({"lake", args}, cd: lock_dir, use_stdio: false) do
-      0 -> :ok
-      status -> Mix.raise("Lake build failed with status #{status}")
+      # Port output may split multibyte characters, so let Lake write directly.
+      case Mix.shell().cmd({"lake", args}, cd: lock_dir, use_stdio: false) do
+        0 -> :ok
+        status -> Mix.raise("Lake build failed with status #{status}")
+      end
     end
   end
 

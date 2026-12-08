@@ -9,14 +9,29 @@ defmodule Lynx.Rosette do
   @script Path.expand("../../rosette/falsifier.rkt", __DIR__)
 
   @doc """
-  Whether `LYNX_ROSETTE` asks for the falsifier.
+  Returns the Rosette mode requested by `LYNX_ROSETTE`:
+
+    * `:off` — disabled (unset, `""`, or `"0"`)
+    * `:only` — run Rosette falsification only, skipping Lean (`"only"` or `"only:verbose"`)
+    * `:precheck` — run Rosette before Lean (any other value, e.g. `"1"` or `"verbose"`)
   """
-  def enabled?, do: System.get_env("LYNX_ROSETTE", "") not in ["", "0"]
+  def mode do
+    case System.get_env("LYNX_ROSETTE", "") do
+      value when value in ["", "0"] -> :off
+      value when value in ["only", "only:verbose"] -> :only
+      _ -> :precheck
+    end
+  end
 
   @doc """
-  Whether `LYNX_ROSETTE=verbose` asks for a line per law.
+  Whether `LYNX_ROSETTE` asks for the falsifier.
   """
-  def verbose?, do: System.get_env("LYNX_ROSETTE") == "verbose"
+  def enabled?, do: mode() != :off
+
+  @doc """
+  Whether `LYNX_ROSETTE` asks for a line per law (`"verbose"` or `"only:verbose"`).
+  """
+  def verbose?, do: System.get_env("LYNX_ROSETTE") in ["verbose", "only:verbose"]
 
   @doc """
   Runs the falsifier on assembled `Lynx.Translation` files.
@@ -28,12 +43,18 @@ defmodule Lynx.Rosette do
   ## Options
 
     * `:script` - the path of the falsifier
-    * `:timeout` - the seconds the falsifier may take, 60 by default
+    * `:timeout` - the seconds the falsifier may take (default `LYNX_ROSETTE_TIMEOUT` or `60`)
+    * `:max_combos` - maximum input shape combinations per law (default `LYNX_ROSETTE_COMBOS`)
+    * `:max_steps` - maximum total calls per law (default `LYNX_ROSETTE_STEPS`)
+    * `:max_path_calls` - maximum calls along a single path (default `LYNX_ROSETTE_CALLS`)
 
   """
   def check(files, opts \\ []) when is_list(files) and is_list(opts) do
     script = Keyword.get(opts, :script, @script)
-    timeout = Keyword.get(opts, :timeout, 60)
+    timeout = opt_int(opts, :timeout, "LYNX_ROSETTE_TIMEOUT", 60)
+    max_combos = opt_int(opts, :max_combos, "LYNX_ROSETTE_COMBOS", nil)
+    max_steps = opt_int(opts, :max_steps, "LYNX_ROSETTE_STEPS", nil)
+    max_path_calls = opt_int(opts, :max_path_calls, "LYNX_ROSETTE_CALLS", nil)
 
     if not File.exists?(script) do
       raise "LYNX_ROSETTE is set, but the falsifier was not found at #{script}"
@@ -53,7 +74,11 @@ defmodule Lynx.Rosette do
     try do
       File.write!(json, JSON.encode!(%{version: "1.0", files: files}))
 
-      args = [script, json, Integer.to_string(timeout)]
+      args =
+        [script, json, Integer.to_string(timeout)] ++
+          flag("--max-combos", max_combos) ++
+          flag("--max-steps", max_steps) ++
+          flag("--max-path-calls", max_path_calls)
 
       case System.cmd("racket", args, stderr_to_stdout: true) do
         {output, 0} ->
@@ -125,4 +150,21 @@ defmodule Lynx.Rosette do
   defp label(:pass), do: "found no counterexample within its bounds"
   defp label(:partial), do: "partly checked"
   defp label(:skip), do: "skipped"
+
+  defp opt_int(opts, key, env, default) do
+    case Keyword.fetch(opts, key) do
+      {:ok, value} when is_integer(value) ->
+        value
+
+      :error ->
+        case System.get_env(env) do
+          nil -> default
+          "" -> default
+          str -> String.to_integer(str)
+        end
+    end
+  end
+
+  defp flag(_name, nil), do: []
+  defp flag(name, value), do: [name, Integer.to_string(value)]
 end

@@ -29,7 +29,8 @@
 ;; supplies the symbolic integers and booleans and the solver. Comparisons and
 ;; boolean operators stay formulas (`t-bool`) and fork only when matched on.
 
-(require json)
+(require json
+         "concurrent.rkt")
 
 ;; ---------------------------------------------------------------------------
 ;; Terms
@@ -42,9 +43,11 @@
 (struct t-cons (hd tl) #:transparent)
 (struct t-tuple (elems) #:transparent)    ; elems: a list
 (struct t-map (entries) #:transparent)    ; list of (key . value), keys distinct
-(struct t-bits (bytes last) #:transparent) ; a literal bitstring
+(struct t-bits (bytes last) #:transparent) ; bitstring; bytes may be symbolic ints 0..255
 (struct t-float (json) #:transparent)     ; a literal float, opaque
 (struct t-fun (external module name arity captures) #:transparent)
+(struct t-pid (id) #:transparent)         ; process identifier
+(struct t-ref (id) #:transparent)         ; unique reference
 (struct t-exn (class reason) #:transparent) ; the raw exception of a handler
 (struct t-values (vs) #:transparent)      ; several Core values
 
@@ -97,12 +100,17 @@
 
 (define max-path-calls 400)   ; calls along one path
 (define max-steps 300000)     ; calls for one law, over all its paths
+(define max-interleavings 16) ; concurrent yield points per path
 (define prune-after 8)        ; forks on a path before each side is checked
 (define max-combos 250)       ; input shapes tried for one law
 
 (define path-cond #t)
 (define path-forks 0)
 (define path-calls 0)
+(define proc-dict '())             ; sequential process dictionary: list of (key . val)
+(define proc-next-ref 1)           ; sequential reference counter
+(define proc-self (t-pid 0))       ; current process pid
+(define conc-state #f)             ; #f unless running a concurrent law
 (define steps 0)
 (define law-deadline +inf.0)
 (define reached #f)                ; where `requires` held
@@ -137,7 +145,13 @@
     (raise (lx-abort 'stopped "the time limit"))))
 
 (define (run-side c thunk)
-  (let ([saved-cond path-cond] [saved-forks path-forks] [saved-calls path-calls])
+  (let ([saved-cond path-cond]
+        [saved-forks path-forks]
+        [saved-calls path-calls]
+        [saved-dict proc-dict]
+        [saved-ref proc-next-ref]
+        [saved-self proc-self]
+        [saved-conc conc-state])
     (set! path-cond (&& saved-cond c))
     (set! path-forks (+ saved-forks 1))
     (when (and (not (c-false? path-cond))
@@ -146,7 +160,11 @@
         (thunk)))
     (set! path-cond saved-cond)
     (set! path-forks saved-forks)
-    (set! path-calls saved-calls)))
+    (set! path-calls saved-calls)
+    (set! proc-dict saved-dict)
+    (set! proc-next-ref saved-ref)
+    (set! proc-self saved-self)
+    (set! conc-state saved-conc)))
 
 ;; Runs `kt` where `c` holds and `kf` where it does not.
 (define (lx-branch c kt kf)
@@ -167,11 +185,11 @@
 (define (int-list=? xs ys)
   (cond [(and (null? xs) (null? ys)) #t]
         [(or (null? xs) (null? ys)) #f]
-        [(= (car xs) (car ys)) (int-list=? (cdr xs) (cdr ys))]
-        [else #f]))
+        [else (&& (= (car xs) (car ys)) (int-list=? (cdr xs) (cdr ys)))]))
 
 (define (bits-same? a b)
   (and (= (t-bits-last a) (t-bits-last b))
+       (= (length (t-bits-bytes a)) (length (t-bits-bytes b)))
        (int-list=? (t-bits-bytes a) (t-bits-bytes b))))
 
 (define (all-eq xs ys exact?)
@@ -210,6 +228,8 @@
                  ea))
            #f))]
     [(and (t-bits? a) (t-bits? b)) (bits-same? a b)]
+    [(and (t-pid? a) (t-pid? b)) (= (t-pid-id a) (t-pid-id b))]
+    [(and (t-ref? a) (t-ref? b)) (= (t-ref-id a) (t-ref-id b))]
     [(and (t-fun? a) (t-fun? b))
      (if (and (if (t-fun-external a) (t-fun-external b) (not (t-fun-external b)))
               (string=? (t-fun-module a) (t-fun-module b))
@@ -641,6 +661,10 @@
                                             (member (t-atom-name cls) '("error" "throw" "exit")))
                                        (k (r-exn (t-atom-name cls) reason))
                                        (ret k (t-atom "badarg")))))))]
+      [(string=? kind "receive")
+       (if (not conc-state)
+           (lx-unknown! "receive outside concurrent mode")
+           (eval-receive e env mod k))]
       [(value-kind? kind) (eval-value e env (lambda (v) (ret k v)))]
       [else (lx-unknown! (format "construct `~a`" kind))])))
 
@@ -816,6 +840,8 @@
 (defb! E "is_map" 1 (test1 t-map?))
 (defb! E "is_bitstring" 1 (test1 t-bits?))
 (defb! E "is_binary" 1 (test1 (lambda (a) (and (t-bits? a) (= (t-bits-last a) 0)))))
+(defb! E "is_pid" 1 (test1 t-pid?))
+(defb! E "is_reference" 1 (test1 t-ref?))
 (defb! E "is_function" 1 (test1 t-fun?))
 (defb! E "is_pid" 1 (test1 (lambda (a) #f)))
 (defb! E "is_reference" 1 (test1 (lambda (a) #f)))
@@ -1080,6 +1106,243 @@
         (k (r-exn (t-atom-name cls) reason))
         (ret k (t-atom "badarg")))))
 
+;; Concurrent scheduler helpers
+(define (sched-dispatch!)
+  (when (> (cstate-steps conc-state) max-interleavings)
+    (lx-unknown! "the bound on concurrent interleavings"))
+  (let ([runnable (cstate-runnable-pids conc-state)])
+    (when (null? runnable)
+      (lx-unknown! "concurrent deadlock or waiting without timeout"))
+    (let ([saved-conc conc-state]
+          [saved-self proc-self]
+          [saved-dict proc-dict]
+          [saved-ref proc-next-ref]
+          [saved-cond path-cond]
+          [saved-forks path-forks]
+          [saved-calls path-calls])
+      (for ([pid runnable])
+        (let* ([p (cstate-proc saved-conc pid)]
+               [cont (cproc-cont p)]
+               [st1 (cstate-update-proc saved-conc pid
+                                        (lambda (pr) (struct-copy cproc pr [cont #f])))])
+          (set! conc-state st1)
+          (set! proc-self (t-pid pid))
+          (set! proc-dict (cproc-dict p))
+          (set! proc-next-ref saved-ref)
+          (set! path-cond saved-cond)
+          (set! path-forks saved-forks)
+          (set! path-calls saved-calls)
+          (with-handlers ([path-end? (lambda (e) (void))])
+            (cont))))
+      (set! conc-state saved-conc)
+      (set! proc-self saved-self)
+      (set! proc-dict saved-dict)
+      (set! proc-next-ref saved-ref)
+      (set! path-cond saved-cond)
+      (set! path-forks saved-forks)
+      (set! path-calls saved-calls))))
+
+(define (sched-yield! status cont)
+  (let ([pid (t-pid-id proc-self)])
+    (set! conc-state
+          (cstate-update-proc
+           conc-state pid
+           (lambda (p)
+             (struct-copy cproc p [dict proc-dict] [status status] [cont cont]))))
+    (sched-dispatch!)))
+
+(define (eval-receive e env mod k)
+  (let* ([pid (t-pid-id proc-self)]
+         [p (cstate-proc conc-state pid)]
+         [mb (cproc-mailbox p)]
+         [cases (hash-ref e 'cases '())]
+         [timeout (hash-ref e 'timeout #f)]
+         [after-comp (hash-ref e 'after #f)])
+    (define (try-mailbox idx rest)
+      (if (null? rest)
+          ;; No message matched.
+          (if (and (hash? timeout)
+                   (string=? (kind-of timeout) "integer")
+                   (= (hash-ref timeout 'value -1) 0)
+                   after-comp)
+              (eval-comp after-comp env mod k)
+              (sched-yield! 'waiting (lambda () (eval-receive e env mod k))))
+          (let ([msg (car rest)])
+            (define (try-cases cs)
+              (if (null? cs)
+                  (try-mailbox (+ idx 1) (cdr rest))
+                  (let* ([c (car cs)]
+                         [m (match-pattern (hash-ref c 'pattern) msg #t env)])
+                    (if (not m)
+                        (try-cases (cdr cs))
+                        (lx-branch
+                         (car m)
+                         (lambda ()
+                           (let ([env2 (cdr m)])
+                             (eval-comp
+                              (hash-ref c 'guard) env2 mod
+                              (lambda (gr)
+                                (if (and (r-ok? gr) (t-bool? (r-ok-v gr)))
+                                    (lx-branch
+                                     (t-bool-f (r-ok-v gr))
+                                     (lambda ()
+                                       (set! conc-state
+                                             (cstate-update-proc
+                                              conc-state pid
+                                              (lambda (pr)
+                                                (struct-copy cproc pr
+                                                             [mailbox (remove-at (cproc-mailbox pr) idx)]))))
+                                       (eval-comp (hash-ref c 'body) env2 mod k))
+                                     (lambda () (try-cases (cdr cs))))
+                                    (try-cases (cdr cs)))))))
+                         (lambda () (try-cases (cdr cs))))))))
+            (try-cases cases))))
+    (try-mailbox 0 mb)))
+
+(defb! E "spawn" 1
+  (lambda (k f)
+    (if (not conc-state)
+        (lx-unknown! "Erlang.erlang:spawn/1")
+        (let* ([res (cstate-spawn
+                     conc-state
+                     (lambda ()
+                       (apply-fun f '()
+                                  (lambda (r)
+                                    (let ([my-pid (t-pid-id proc-self)])
+                                      (set! conc-state
+                                            (cstate-update-proc
+                                             conc-state my-pid
+                                             (lambda (pr)
+                                               (struct-copy cproc pr [status 'done] [cont #f] [result r]))))
+                                      (sched-dispatch!))))))]
+               [new-pid (car res)])
+          (set! conc-state (cdr res))
+          (sched-yield! 'running (lambda () (ret k (t-pid new-pid))))))))
+
+(defb! E "spawn" 3
+  (lambda (k m f a)
+    (if (not conc-state)
+        (lx-unknown! "Erlang.erlang:spawn/3")
+        (let ([args (term->list a)])
+          (if (and (t-atom? m) (t-atom? f) args)
+              (let* ([res (cstate-spawn
+                           conc-state
+                           (lambda ()
+                             (call-fn (qualify (t-atom-name m)) (t-atom-name f) args
+                                      (lambda (r)
+                                        (let ([my-pid (t-pid-id proc-self)])
+                                          (set! conc-state
+                                                (cstate-update-proc
+                                                 conc-state my-pid
+                                                 (lambda (pr)
+                                                   (struct-copy cproc pr [status 'done] [cont #f] [result r]))))
+                                          (sched-dispatch!))))))]
+                     [new-pid (car res)])
+                (set! conc-state (cdr res))
+                (sched-yield! 'running (lambda () (ret k (t-pid new-pid)))))
+              (badarg k))))))
+
+(define (do-send k dest msg)
+  (cond
+    [(not conc-state) (lx-unknown! "Erlang.erlang:send/2")]
+    [(not (t-pid? dest)) (badarg k)]
+    [else
+     (set! conc-state
+           (cstate-send conc-state (t-pid-id proc-self) (t-pid-id dest) msg (show msg #f)))
+     (sched-yield! 'running (lambda () (ret k msg)))]))
+
+(defb! E "!" 2 do-send)
+(defb! E "send" 2 do-send)
+
+;; Sequential process primitives (self, make_ref, process dictionary)
+(defb! E "self" 0 (lambda (k) (ret k proc-self)))
+(defb! E "make_ref" 0
+  (lambda (k)
+    (let ([id proc-next-ref])
+      (set! proc-next-ref (+ id 1))
+      (ret k (t-ref id)))))
+
+(defb! E "get" 0
+  (lambda (k)
+    (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) proc-dict) (t-nil)))))
+
+(defb! E "get" 1
+  (lambda (k key)
+    (map-find proc-dict key
+              (lambda (_i val) (ret k val))
+              (lambda () (ret k (t-atom "undefined"))))))
+
+(defb! E "put" 2
+  (lambda (k key val)
+    (map-find proc-dict key
+              (lambda (i old)
+                (set! proc-dict (replace-at proc-dict i (cons key val)))
+                (ret k old))
+              (lambda ()
+                (set! proc-dict (cons (cons key val) proc-dict))
+                (ret k (t-atom "undefined"))))))
+
+(defb! E "erase" 0
+  (lambda (k)
+    (let ([old proc-dict])
+      (set! proc-dict '())
+      (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) old) (t-nil))))))
+
+(defb! E "erase" 1
+  (lambda (k key)
+    (map-find proc-dict key
+              (lambda (i old)
+                (set! proc-dict (remove-at proc-dict i))
+                (ret k old))
+              (lambda () (ret k (t-atom "undefined"))))))
+
+;; Binary helpers
+(defb! E "binary_to_list" 1
+  (lambda (k a)
+    (if (and (t-bits? a) (= (t-bits-last a) 0))
+        (ret k (list->term (map t-int (t-bits-bytes a)) (t-nil)))
+        (badarg k))))
+
+(defb! E "list_to_binary" 1
+  (lambda (k a)
+    (let ([xs (term->list a)])
+      (cond
+        [(not xs) (badarg k)]
+        [(andmap t-int? xs)
+         (let ([bs (map t-int-v xs)])
+           (lx-branch (all-of (map (lambda (b) (&& (<= 0 b) (<= b 255))) bs))
+                      (lambda () (ret k (t-bits bs 0)))
+                      (lambda () (badarg k))))]
+        [else (lx-unknown! "list_to_binary/1 on nested iolist")]))))
+
+(defb! E "iolist_to_binary" 1
+  (lambda (k a)
+    (cond
+      [(and (t-bits? a) (= (t-bits-last a) 0)) (ret k a)]
+      [(term->list a)
+       => (lambda (xs)
+            (if (andmap t-int? xs)
+                (let ([bs (map t-int-v xs)])
+                  (lx-branch (all-of (map (lambda (b) (&& (<= 0 b) (<= b 255))) bs))
+                             (lambda () (ret k (t-bits bs 0)))
+                             (lambda () (badarg k))))
+                (lx-unknown! "iolist_to_binary/1 on nested iolist")))]
+      [else (badarg k)])))
+
+(defb! E "binary_part" 3
+  (lambda (k bin pos len)
+    (if (and (t-bits? bin) (= (t-bits-last bin) 0) (t-int? pos) (t-int? len))
+        (let ([p (t-int-v pos)] [l (t-int-v len)] [bs (t-bits-bytes bin)])
+          (if (or (term? p) (term? l))
+              (lx-unknown! "binary_part/3 with symbolic slice bounds")
+              (let* ([n (length bs)]
+                     [start (if (< l 0) (+ p l) p)]
+                     [size (abs l)])
+                (if (and (>= start 0) (<= (+ start size) n))
+                    (ret k (t-bits (take (drop bs start) size) 0))
+                    (badarg k)))))
+        (badarg k))))
+
 ;; Function application
 (defb! E "apply" 2
   (lambda (k f a)
@@ -1152,6 +1415,21 @@
 
 ;; Makers of inputs, the likeliest first: laws of several parameters only try
 ;; the first few for each.
+(define (fresh-byte)
+  (define-symbolic* b integer?)
+  b)
+
+(define (term-constraints t)
+  (cond
+    [(t-bits? t)
+     (all-of (map (lambda (b) (&& (<= 0 b) (<= b 255))) (t-bits-bytes t)))]
+    [(t-cons? t) (&& (term-constraints (t-cons-hd t)) (term-constraints (t-cons-tl t)))]
+    [(t-tuple? t) (all-of (map term-constraints (t-tuple-elems t)))]
+    [(t-map? t)
+     (all-of (map (lambda (e) (&& (term-constraints (car e)) (term-constraints (cdr e))))
+                  (t-map-entries t)))]
+    [else #t]))
+
 (define (shape-makers atoms funs)
   (let ([key (if (null? atoms) "a" (car atoms))])
     (append
@@ -1161,7 +1439,10 @@
            (lambda () (t-atom "nil"))
            (lambda () (t-nil))
            (lambda () (t-tuple (ints 2)))
-           (lambda () (list->term (ints 1) (t-nil))))
+           (lambda () (list->term (ints 1) (t-nil)))
+           (lambda () (t-bits '() 0))
+           (lambda () (t-bits (list (fresh-byte)) 0))
+           (lambda () (t-bits (list (fresh-byte) (fresh-byte)) 0)))
      (map (lambda (a) (lambda () (t-atom a))) atoms)
      (map (lambda (j)
             (lambda ()
@@ -1226,7 +1507,11 @@
             ", ")
       "}")]
     [(t-bits? v)
-     (string-append "<<" (join (map number->string (t-bits-bytes v)) ", ") ">>")]
+     (string-append "<<"
+                    (join (map (lambda (b) (number->string (concrete b sol 0))) (t-bits-bytes v)) ", ")
+                    ">>")]
+    [(t-pid? v) (format "#PID<0.~a.0>" (t-pid-id v))]
+    [(t-ref? v) (format "#Reference<0.0.0.~a>" (t-ref-id v))]
     [(t-float? v) "a float"]
     [(t-fun? v) (format "&~a.~a/~a" (t-fun-module v) (t-fun-name v) (t-fun-arity v))]
     [else "a term"]))
@@ -1264,15 +1549,26 @@
       [f (raise (lx-abort 'counterexample (list #f r)))]
       [else (void)])))
 
-(define (run-law req-def ens-def args)
+(define (run-law req-def ens-def args concurrent? reaches?)
   (let ([ensures
          (lambda ()
            (set! reached (|| reached path-cond))
+           (when concurrent?
+             (set! conc-state (make-cstate))
+             (set! proc-self (t-pid 0)))
            (call-def ens-def args
                      (lambda (r)
-                       (if (and (r-ok? r) (t-bool? (r-ok-v r)))
-                           (leaf! (! (t-bool-f (r-ok-v r))) r)
-                           (leaf! #t r)))))])
+                       (if reaches?
+                           (when (and (r-ok? r) (t-bool? (r-ok-v r)))
+                             (let ([f (&& path-cond (t-bool-f (r-ok-v r)))])
+                               (cond
+                                 [(term? f)
+                                  (when (sat? (lx-solve f))
+                                    (raise (lx-abort 'witness #t)))]
+                                 [f (raise (lx-abort 'witness #t))])))
+                           (if (and (r-ok? r) (t-bool? (r-ok-v r)))
+                               (leaf! (! (t-bool-f (r-ok-v r))) r)
+                               (leaf! #t r))))))])
     (if req-def
         (call-def req-def args
                   (lambda (r)
@@ -1300,7 +1596,7 @@
 (define (find-def mod name arity)
   (hash-ref defs (def-key mod name arity) #f))
 
-(define (run-theorem label impl-mod params req-name ens-name)
+(define (run-theorem label impl-mod params req-name ens-name concurrent? reaches?)
   (let* ([n (length params)]
          [ens-def (find-def impl-mod ens-name n)]
          [req-def (if req-name (find-def impl-mod req-name n) #f)])
@@ -1324,33 +1620,51 @@
                      (let* ([args (map (lambda (make) (make)) (car cs))]
                             [result
                              (begin
-                               (set! path-cond #t)
+                               (set! path-cond (all-of (map term-constraints args)))
                                (set! path-forks 0)
                                (set! path-calls 0)
+                               (set! proc-dict '())
+                               (set! proc-next-ref 1)
+                               (set! proc-self (t-pid 0))
+                               (set! conc-state #f)
                                (set! reached #f)
                                (with-handlers
                                  ([lx-abort?
                                    (lambda (a)
-                                     (if (eq? (lx-abort-kind a) 'counterexample)
-                                         (list 'counterexample args
-                                               (car (lx-abort-info a))
-                                               (cadr (lx-abort-info a)))
-                                         (list 'stopped (lx-abort-info a))))]
+                                     (cond
+                                       [(eq? (lx-abort-kind a) 'counterexample)
+                                        (list 'counterexample args
+                                              (car (lx-abort-info a))
+                                              (cadr (lx-abort-info a))
+                                              (if conc-state (cstate-format-trace conc-state) #f))]
+                                       [(eq? (lx-abort-kind a) 'witness)
+                                        (list 'witness)]
+                                       [else (list 'stopped (lx-abort-info a))]))]
                                   [path-end? (lambda (e) #f)])
-                                 (run-law req-def ens-def args)
+                                 (run-law req-def ens-def args concurrent? reaches?)
                                  #f))])
                        (unless any-reached
                          (when (feasible? reached) (set! any-reached #t)))
                        (if result result (loop (cdr cs))))))])
          (cond
+           [(and outcome (eq? (car outcome) 'witness))
+            (report "PASS (bounded)" label #f)]
            [(and outcome (eq? (car outcome) 'counterexample))
-            (let ([args (cadr outcome)] [sol (caddr outcome)] [r (cadddr outcome)])
-              (report "FAIL (counterexample)" label
-                      (if (null? args)
-                          (show-result r sol)
-                          (format "~a -- ~a" (show-args params args sol) (show-result r sol)))))]
+            (let* ([args (cadr outcome)]
+                   [sol (caddr outcome)]
+                   [r (cadddr outcome)]
+                   [trace (car (cddddr outcome))]
+                   [base (if (null? args)
+                             (show-result r sol)
+                             (format "~a -- ~a" (show-args params args sol) (show-result r sol)))]
+                   [msg (if (and trace (not (string=? trace "")))
+                            (format "~a [schedule: ~a]" base trace)
+                            base)])
+              (report "FAIL (counterexample)" label msg))]
            [outcome
             (report "PARTIAL" label (format "no counterexample before ~a" (cadr outcome)))]
+           [reaches?
+            (report "PARTIAL" label "no witness found within bounds")]
            [else
             (let ([reasons (feasible-unknowns)])
               (cond
@@ -1362,56 +1676,91 @@
                          (string-append "no counterexample; " (not-modelled reasons)))]
                 [else (report "SKIP" label (not-modelled reasons))]))]))])))
 
-(define (pure? helper)
+(define (supported-purity? helper)
   (let ([purity (hash-ref helper 'purity "pure")])
-    (and (string? purity) (string=? purity "pure"))))
+    (and (string? purity)
+         (or (string=? purity "pure")
+             (string=? purity "apply")
+             (string=? purity "sequential")
+             (string=? purity "concurrent")))))
+
+(define (concurrent-purity? helper)
+  (and (hash? helper)
+       (equal? (hash-ref helper 'purity "pure") "concurrent")))
 
 (define (check-theorem law-mod thm)
   (let* ([label (format "~a.~a" law-mod (hash-ref thm 'name))]
          [ens (hash-ref thm 'ensures #f)]
+         [rch (hash-ref thm 'reaches #f)]
+         [prop (or ens rch)]
+         [reaches? (and (not ens) (hash? rch))]
          [req (hash-ref thm 'requires #f)]
          ;; Laws live in `<Mod>._laws`; what they require and ensure, in `<Mod>`.
          [impl-mod (regexp-replace #rx"[.]_?laws$" law-mod "")])
     (cond
-      [(not (hash? ens)) (report "SKIP" label "not an ensures law")]
-      [(not (and (pure? ens) (or (not (hash? req)) (pure? req))))
-       (report "SKIP" label "the law is not pure")]
+      [(not (hash? prop)) (report "SKIP" label "not an ensures or reaches law")]
+      [(not (and (supported-purity? prop) (or (not (hash? req)) (supported-purity? req))))
+       (report "SKIP" label "the law purity is not supported")]
       [else
        (with-handlers ([exn:fail?
                         (lambda (e)
                           (report "SKIP" label (format "falsifier error: ~a" (exn-message e))))])
          (run-theorem label impl-mod (hash-ref thm 'params)
                       (if (hash? req) (hash-ref req 'name) #f)
-                      (hash-ref ens 'name)))])))
+                      (hash-ref prop 'name)
+                      (or (concurrent-purity? prop) (concurrent-purity? req))
+                      reaches?))])))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry
 ;; ---------------------------------------------------------------------------
 
+(define (parse-args argv)
+  (let loop ([i 0] [pos '()])
+    (if (>= i (vector-length argv))
+        (reverse pos)
+        (let ([arg (vector-ref argv i)])
+          (cond
+            [(and (string=? arg "--max-combos") (< (+ i 1) (vector-length argv)))
+             (let ([v (string->number (vector-ref argv (+ i 1)))])
+               (when v (set! max-combos v)))
+             (loop (+ i 2) pos)]
+            [(and (string=? arg "--max-steps") (< (+ i 1) (vector-length argv)))
+             (let ([v (string->number (vector-ref argv (+ i 1)))])
+               (when v (set! max-steps v)))
+             (loop (+ i 2) pos)]
+            [(and (string=? arg "--max-path-calls") (< (+ i 1) (vector-length argv)))
+             (let ([v (string->number (vector-ref argv (+ i 1)))])
+               (when v (set! max-path-calls v)))
+             (loop (+ i 2) pos)]
+            [else (loop (+ i 1) (cons arg pos))])))))
+
 (define (main argv)
-  (when (< (vector-length argv) 1)
-    (eprintf "usage: racket falsifier.rkt translation.json [seconds]\n")
-    (exit 2))
-  (let* ([seconds (or (and (> (vector-length argv) 1) (string->number (vector-ref argv 1))) 60)]
-         [deadline (+ (current-inexact-milliseconds) (* 1000 seconds))])
-    ;; The limits above are checked between calls; this one also covers a
-    ;; solver query that does not return.
-    (thread (lambda ()
-              (sleep (+ (* 2 seconds) 10))
-              (eprintf "falsifier: timed out\n")
-              (exit 3)))
-    (load-ir! (vector-ref argv 0))
-    (let loop ([ts theorems])
-      (unless (null? ts)
-        (let ([now (current-inexact-milliseconds)])
-          (if (>= now deadline)
-              (report "SKIP" (format "~a.~a" (car (car ts)) (hash-ref (cdr (car ts)) 'name))
-                      "the time limit")
-              (begin
-                ;; Each law may take twice its share of what is left.
-                (set! law-deadline
-                      (min deadline (+ now (max 2000 (/ (* 2 (- deadline now)) (length ts))))))
-                (check-theorem (car (car ts)) (cdr (car ts))))))
-        (loop (cdr ts))))))
+  (let ([pos (parse-args argv)])
+    (when (null? pos)
+      (eprintf "usage: racket falsifier.rkt translation.json [seconds] [--max-combos N] [--max-steps N] [--max-path-calls N]\n")
+      (exit 2))
+    (let* ([json-path (car pos)]
+           [seconds (or (and (not (null? (cdr pos))) (string->number (cadr pos))) 60)]
+           [deadline (+ (current-inexact-milliseconds) (* 1000 seconds))])
+      ;; The limits above are checked between calls; this one also covers a
+      ;; solver query that does not return.
+      (thread (lambda ()
+                (sleep (+ (* 2 seconds) 10))
+                (eprintf "falsifier: timed out\n")
+                (exit 3)))
+      (load-ir! json-path)
+      (let loop ([ts theorems])
+        (unless (null? ts)
+          (let ([now (current-inexact-milliseconds)])
+            (if (>= now deadline)
+                (report "SKIP" (format "~a.~a" (car (car ts)) (hash-ref (cdr (car ts)) 'name))
+                        "the time limit")
+                (begin
+                  ;; Each law may take twice its share of what is left.
+                  (set! law-deadline
+                        (min deadline (+ now (max 2000 (/ (* 2 (- deadline now)) (length ts))))))
+                  (check-theorem (car (car ts)) (cdr (car ts))))))
+          (loop (cdr ts)))))))
 
 (main (current-command-line-arguments))

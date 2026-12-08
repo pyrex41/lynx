@@ -894,9 +894,63 @@ defmodule Lynx do
       |> Lynx.Translation.verify(name, laws)
       |> Lynx.Translation.assemble()
 
-    opts =
-      Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+    rosette_mode =
+      case Keyword.fetch(opts, :rosette) do
+        {:ok, :only} -> :only
+        {:ok, true} -> :precheck
+        {:ok, false} -> :off
+        :error -> Lynx.Rosette.mode()
+      end
 
-    Lynx.Commands.verify!(@lean_dir, files, opts)
+    case rosette_mode do
+      :only ->
+        Lynx.Rosette.falsify!(files, Keyword.take(opts, [:timeout, :max_combos, :max_steps, :max_path_calls]))
+        []
+
+      :precheck ->
+        Lynx.Rosette.falsify!(files, Keyword.take(opts, [:timeout, :max_combos, :max_steps, :max_path_calls]))
+        opts = Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+        Lynx.Commands.verify!(@lean_dir, files, opts)
+
+      :off ->
+        opts = Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+        Lynx.Commands.verify!(@lean_dir, files, opts)
+    end
+  end
+
+  @doc """
+  Translates `module` and its `laws` and runs the Rosette bounded falsifier
+  without invoking Lean.
+
+  Raises if Rosette finds a counterexample; otherwise returns the Rosette
+  report list `[{status, description}]`.
+  """
+  @spec falsify(module() | binary(), [law()], keyword()) :: [{atom(), String.t()}]
+  def falsify(module, laws, opts \\ []) when is_list(laws) and is_list(opts) do
+    translation = Lynx.Translation.new(opts)
+
+    {name, translation} =
+      case module do
+        module when is_atom(module) ->
+          {module, translation}
+
+        beam when is_binary(beam) ->
+          {:ok, {name, _}} = :beam_lib.chunks(beam, [])
+          {name, Lynx.Translation.add(translation, beam)}
+      end
+
+    if laws == [] do
+      raise ArgumentError, "no laws given for #{inspect(name)}"
+    end
+
+    files =
+      translation
+      |> Lynx.Translation.verify(name, laws)
+      |> Lynx.Translation.assemble()
+
+    Lynx.Rosette.falsify!(
+      files,
+      Keyword.take(opts, [:script, :timeout, :max_combos, :max_steps, :max_path_calls])
+    )
   end
 end

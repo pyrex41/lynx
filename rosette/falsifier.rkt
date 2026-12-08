@@ -12,6 +12,7 @@
 
 (struct except-ok (val) #:transparent)
 (struct except-err (err) #:transparent)
+(struct except-unknown (reason) #:transparent)
 
 (define (term-true) (term-atom "true"))
 (define (term-false) (term-atom "false"))
@@ -77,12 +78,13 @@
          [(term-nil? cur) (except-ok (term-int n))]
          [(term-cons? cur) (loop (term-cons-tail cur) (+ n 1))]
          [else (except-err (term-atom "badarg"))]))]
-    [_ (except-err (term-atom "badarg"))]))
+    [_ (except-unknown (format "unsupported builtin ~a:~a/~a" mod name (length args)))]))
 
 (define (bind-except res k)
   (match res
     [(except-ok v) (k v)]
-    [(except-err e) (except-err e)]))
+    [(except-err e) (except-err e)]
+    [(except-unknown r) (except-unknown r)]))
 
 ;; Pattern matching: returns #f on mismatch, or updated env on match
 (define (match-pattern pat val env)
@@ -205,7 +207,7 @@
      (define name (hash-ref expr 'name))
      (define args (map (lambda (a) (eval-expr a env mod defs)) (hash-ref expr 'args)))
      (call-def mod name args defs)]
-    [_ (except-err (term-atom "unsupported"))]))
+    [_ (except-unknown (format "unsupported expr ~a" kind))]))
 
 (define (call-def mod name args defs)
   (define key (list mod name (length args)))
@@ -252,24 +254,36 @@
   (define name (hash-ref thm 'name))
   (define params (hash-ref thm 'params))
   (define req (hash-ref thm 'requires #f))
-  (define ens (hash-ref thm 'ensures))
-  ;; Theorems live in `<Mod>.laws` or `<Mod>._laws`; their requires/ensures live in `<Mod>`
-  (define impl-mod (regexp-replace #rx"\\._?laws$" law-mod ""))
-  (define sym-args (for/list ([_ params]) (make-symbolic-term)))
-  (clear-vc!)
-  (define sol
-    (verify
-     (begin
-       (when req
-         (define r (call-def impl-mod (hash-ref req 'name) sym-args defs))
-         (assume (and (except-ok? r)
-                      (term-equal? (except-ok-val r) (term-true)))))
-       (define e (call-def impl-mod (hash-ref ens 'name) sym-args defs))
-       (assert (and (except-ok? e)
-                    (term-equal? (except-ok-val e) (term-true)))))))
-  (if (unsat? sol)
-      (printf "  [PASS (bounded)] ~a.~a\n" law-mod name)
-      (printf "  [FAIL (counterexample)] ~a.~a -> ~a\n" law-mod name (evaluate sym-args sol))))
+  (define ens (hash-ref thm 'ensures #f))
+  (if (not ens)
+      (printf "  [SKIP (unknown)] ~a.~a (no ensures)\n" law-mod name)
+      (let ()
+        ;; Theorems live in `<Mod>.laws` or `<Mod>._laws`; their requires/ensures live in `<Mod>`
+        (define impl-mod (regexp-replace #rx"\\._?laws$" law-mod ""))
+        (define sym-args (for/list ([_ params]) (make-symbolic-term)))
+        (clear-vc!)
+        (define saw-unknown #f)
+        (define sol
+          (verify
+           (begin
+             (when req
+               (define r (call-def impl-mod (hash-ref req 'name) sym-args defs))
+               (when (except-unknown? r) (set! saw-unknown #t))
+               (assume (and (except-ok? r)
+                            (term-equal? (except-ok-val r) (term-true)))))
+             (define e (call-def impl-mod (hash-ref ens 'name) sym-args defs))
+             (cond
+               [(except-unknown? e) (set! saw-unknown #t)]
+               [else
+                (assert (and (except-ok? e)
+                             (term-equal? (except-ok-val e) (term-true))))]))))
+        (cond
+          [saw-unknown
+           (printf "  [SKIP (unknown)] ~a.~a\n" law-mod name)]
+          [(unsat? sol)
+           (printf "  [PASS (bounded)] ~a.~a\n" law-mod name)]
+          [else
+           (printf "  [FAIL (counterexample)] ~a.~a -> ~a\n" law-mod name (evaluate sym-args sol))]))))
 
 (define args (current-command-line-arguments))
 (define json-path

@@ -30,8 +30,7 @@
 ;; boolean operators stay formulas (`t-bool`) and fork only when matched on.
 
 (require json
-         rosette/solver/smt/z3
-         "concurrent.rkt")
+         rosette/solver/smt/z3)
 
 ;; ---------------------------------------------------------------------------
 ;; Terms
@@ -101,7 +100,6 @@
 
 (define max-path-calls 400)   ; calls along one path
 (define max-steps 300000)     ; calls for one law, over all its paths
-(define max-interleavings 16) ; concurrent yield points per path
 (define solver-timeout-ms 2000) ; per-query Z3 timeout in ms
 (define prune-after 8)        ; forks on a path before each side is checked
 (define max-combos 250)       ; input shapes tried for one law
@@ -114,7 +112,6 @@
 (define proc-dict '())             ; sequential process dictionary: list of (key . val)
 (define proc-next-ref 1)           ; sequential reference counter
 (define proc-self (t-pid 0))       ; current process pid
-(define conc-state #f)             ; #f unless running a concurrent law
 (define steps 0)
 (define law-deadline +inf.0)
 (define reached #f)                ; where `requires` held
@@ -154,8 +151,7 @@
         [saved-calls path-calls]
         [saved-dict proc-dict]
         [saved-ref proc-next-ref]
-        [saved-self proc-self]
-        [saved-conc conc-state])
+        [saved-self proc-self])
     (set! path-cond (&& saved-cond c))
     (set! path-forks (+ saved-forks 1))
     (when (and (not (c-false? path-cond))
@@ -167,8 +163,7 @@
     (set! path-calls saved-calls)
     (set! proc-dict saved-dict)
     (set! proc-next-ref saved-ref)
-    (set! proc-self saved-self)
-    (set! conc-state saved-conc)))
+    (set! proc-self saved-self)))
 
 ;; Runs `kt` where `c` holds and `kf` where it does not.
 (define (lx-branch c kt kf)
@@ -500,9 +495,8 @@
            (match-map-entries (hash-ref pat 'entries) (t-map-entries v) c env)
            #f)]
       [(string=? kind "bitstring")
-       (if (and (t-bits? v)
-                (bits-same? v (t-bits (hash-ref pat 'bytes) (hash-ref pat 'last_bits))))
-           (cons c env)
+       (if (t-bits? v)
+           (with-cond (&& c (bits-same? v (t-bits (hash-ref pat 'bytes) (hash-ref pat 'last_bits)))) env)
            #f)]
       [(string=? kind "bitstring_pattern")
        (if (t-bits? v)
@@ -720,10 +714,6 @@
                                        (ret k (t-atom "badarg")))))))]
       [(string=? kind "bitstring_constructor")
        (eval-bitstring-constructor (hash-ref e 'segments '()) env '() k)]
-      [(string=? kind "receive")
-       (if (not conc-state)
-           (lx-unknown! "receive outside concurrent mode")
-           (eval-receive e env mod k))]
       [(value-kind? kind) (eval-value e env (lambda (v) (ret k v)))]
       [else (lx-unknown! (format "construct `~a`" kind))])))
 
@@ -1212,154 +1202,6 @@
                     (badarg k)))]
              [else (lx-unknown! "bitstring constructor segment")]))))))
 
-;; Concurrent scheduler helpers
-(define (sched-dispatch!)
-  (when (> (cstate-steps conc-state) max-interleavings)
-    (lx-unknown! "the bound on concurrent interleavings"))
-  (let ([runnable (cstate-runnable-pids conc-state)])
-    (when (null? runnable)
-      (lx-unknown! "concurrent deadlock or waiting without timeout"))
-    (let ([saved-conc conc-state]
-          [saved-self proc-self]
-          [saved-dict proc-dict]
-          [saved-ref proc-next-ref]
-          [saved-cond path-cond]
-          [saved-forks path-forks]
-          [saved-calls path-calls])
-      (for ([pid runnable])
-        (let* ([p (cstate-proc saved-conc pid)]
-               [cont (cproc-cont p)]
-               [st1 (cstate-update-proc saved-conc pid
-                                        (lambda (pr) (struct-copy cproc pr [cont #f])))])
-          (set! conc-state st1)
-          (set! proc-self (t-pid pid))
-          (set! proc-dict (cproc-dict p))
-          (set! proc-next-ref saved-ref)
-          (set! path-cond saved-cond)
-          (set! path-forks saved-forks)
-          (set! path-calls saved-calls)
-          (with-handlers ([path-end? (lambda (e) (void))])
-            (cont))))
-      (set! conc-state saved-conc)
-      (set! proc-self saved-self)
-      (set! proc-dict saved-dict)
-      (set! proc-next-ref saved-ref)
-      (set! path-cond saved-cond)
-      (set! path-forks saved-forks)
-      (set! path-calls saved-calls))))
-
-(define (sched-yield! status cont)
-  (let ([pid (t-pid-id proc-self)])
-    (set! conc-state
-          (cstate-update-proc
-           conc-state pid
-           (lambda (p)
-             (struct-copy cproc p [dict proc-dict] [status status] [cont cont]))))
-    (sched-dispatch!)))
-
-(define (eval-receive e env mod k)
-  (let* ([pid (t-pid-id proc-self)]
-         [p (cstate-proc conc-state pid)]
-         [mb (cproc-mailbox p)]
-         [cases (hash-ref e 'cases '())]
-         [timeout (hash-ref e 'timeout #f)]
-         [after-comp (hash-ref e 'after #f)])
-    (define (try-mailbox idx rest)
-      (if (null? rest)
-          ;; No message matched.
-          (if (and (hash? timeout)
-                   (string=? (kind-of timeout) "integer")
-                   (= (hash-ref timeout 'value -1) 0)
-                   after-comp)
-              (eval-comp after-comp env mod k)
-              (sched-yield! 'waiting (lambda () (eval-receive e env mod k))))
-          (let ([msg (car rest)])
-            (define (try-cases cs)
-              (if (null? cs)
-                  (try-mailbox (+ idx 1) (cdr rest))
-                  (let* ([c (car cs)]
-                         [m (match-pattern (hash-ref c 'pattern) msg #t env)])
-                    (if (not m)
-                        (try-cases (cdr cs))
-                        (lx-branch
-                         (car m)
-                         (lambda ()
-                           (let ([env2 (cdr m)])
-                             (eval-comp
-                              (hash-ref c 'guard) env2 mod
-                              (lambda (gr)
-                                (if (and (r-ok? gr) (t-bool? (r-ok-v gr)))
-                                    (lx-branch
-                                     (t-bool-f (r-ok-v gr))
-                                     (lambda ()
-                                       (set! conc-state
-                                             (cstate-update-proc
-                                              conc-state pid
-                                              (lambda (pr)
-                                                (struct-copy cproc pr
-                                                             [mailbox (remove-at (cproc-mailbox pr) idx)]))))
-                                       (eval-comp (hash-ref c 'body) env2 mod k))
-                                     (lambda () (try-cases (cdr cs))))
-                                    (try-cases (cdr cs)))))))
-                         (lambda () (try-cases (cdr cs))))))))
-            (try-cases cases))))
-    (try-mailbox 0 mb)))
-
-(defb! E "spawn" 1
-  (lambda (k f)
-    (if (not conc-state)
-        (lx-unknown! "Erlang.erlang:spawn/1")
-        (let* ([res (cstate-spawn
-                     conc-state
-                     (lambda ()
-                       (apply-fun f '()
-                                  (lambda (r)
-                                    (let ([my-pid (t-pid-id proc-self)])
-                                      (set! conc-state
-                                            (cstate-update-proc
-                                             conc-state my-pid
-                                             (lambda (pr)
-                                               (struct-copy cproc pr [status 'done] [cont #f] [result r]))))
-                                      (sched-dispatch!))))))]
-               [new-pid (car res)])
-          (set! conc-state (cdr res))
-          (sched-yield! 'running (lambda () (ret k (t-pid new-pid))))))))
-
-(defb! E "spawn" 3
-  (lambda (k m f a)
-    (if (not conc-state)
-        (lx-unknown! "Erlang.erlang:spawn/3")
-        (let ([args (term->list a)])
-          (if (and (t-atom? m) (t-atom? f) args)
-              (let* ([res (cstate-spawn
-                           conc-state
-                           (lambda ()
-                             (call-fn (qualify (t-atom-name m)) (t-atom-name f) args
-                                      (lambda (r)
-                                        (let ([my-pid (t-pid-id proc-self)])
-                                          (set! conc-state
-                                                (cstate-update-proc
-                                                 conc-state my-pid
-                                                 (lambda (pr)
-                                                   (struct-copy cproc pr [status 'done] [cont #f] [result r]))))
-                                          (sched-dispatch!))))))]
-                     [new-pid (car res)])
-                (set! conc-state (cdr res))
-                (sched-yield! 'running (lambda () (ret k (t-pid new-pid)))))
-              (badarg k))))))
-
-(define (do-send k dest msg)
-  (cond
-    [(not conc-state) (lx-unknown! "Erlang.erlang:send/2")]
-    [(not (t-pid? dest)) (badarg k)]
-    [else
-     (set! conc-state
-           (cstate-send conc-state (t-pid-id proc-self) (t-pid-id dest) msg (show msg #f)))
-     (sched-yield! 'running (lambda () (ret k msg)))]))
-
-(defb! E "!" 2 do-send)
-(defb! E "send" 2 do-send)
-
 ;; Sequential process primitives (self, make_ref, process dictionary)
 (defb! E "self" 0 (lambda (k) (ret k proc-self)))
 (defb! E "make_ref" 0
@@ -1406,13 +1248,16 @@
 (define (power-of-two? n)
   (and (exact-integer? n) (> n 0) (= (bitwise-and n (- n 1)) 0)))
 
+(define (concrete-zero? v)
+  (and (not (term? v)) (= v 0)))
+
 (defb! E "band" 2
   (lambda (k a b)
     (if (and (t-int? a) (t-int? b))
         (let ([va (t-int-v a)] [vb (t-int-v b)])
           (cond
             [(and (not (term? va)) (not (term? vb))) (ret k (t-int (bitwise-and va vb)))]
-            [(or (equal? va 0) (equal? vb 0)) (ret k (t-int 0))]
+            [(or (concrete-zero? va) (concrete-zero? vb)) (ret k (t-int 0))]
             [(and (not (term? vb)) (power-of-two? (+ vb 1)))
              (ret k (t-int (modulo va (+ vb 1))))]
             [(and (not (term? va)) (power-of-two? (+ va 1)))
@@ -1426,8 +1271,8 @@
         (let ([va (t-int-v a)] [vb (t-int-v b)])
           (cond
             [(and (not (term? va)) (not (term? vb))) (ret k (t-int (bitwise-ior va vb)))]
-            [(equal? va 0) (ret k b)]
-            [(equal? vb 0) (ret k a)]
+            [(concrete-zero? va) (ret k b)]
+            [(concrete-zero? vb) (ret k a)]
             [else (lx-unknown! "symbolic bor/2")]))
         (badarg k))))
 
@@ -1437,8 +1282,8 @@
         (let ([va (t-int-v a)] [vb (t-int-v b)])
           (cond
             [(and (not (term? va)) (not (term? vb))) (ret k (t-int (bitwise-xor va vb)))]
-            [(equal? va 0) (ret k b)]
-            [(equal? vb 0) (ret k a)]
+            [(concrete-zero? va) (ret k b)]
+            [(concrete-zero? vb) (ret k a)]
             [else (lx-unknown! "symbolic bxor/2")]))
         (badarg k))))
 
@@ -1455,7 +1300,7 @@
           (cond
             [(and (not (term? va)) (not (term? vb)) (<= (abs vb) 1024))
              (ret k (t-int (arithmetic-shift va vb)))]
-            [(equal? vb 0) (ret k a)]
+            [(concrete-zero? vb) (ret k a)]
             [(and (not (term? vb)) (>= vb 0) (<= vb 30))
              (ret k (t-int (* va (expt 2 vb))))]
             [else (lx-unknown! "symbolic bsl/2")]))
@@ -1468,9 +1313,10 @@
           (cond
             [(and (not (term? va)) (not (term? vb)) (<= (abs vb) 1024))
              (ret k (t-int (arithmetic-shift va (- vb))))]
-            [(equal? vb 0) (ret k a)]
+            [(concrete-zero? vb) (ret k a)]
             [(and (not (term? vb)) (>= vb 0) (<= vb 30))
-             (ret k (t-int (floor (/ va (expt 2 vb)))))]
+             (let ([d (expt 2 vb)])
+               (ret k (t-int (quotient (- va (modulo va d)) d))))]
             [else (lx-unknown! "symbolic bsr/2")]))
         (badarg k))))
 
@@ -1734,6 +1580,26 @@
         (loop (cdr ps) (cdr as) (+ i 1)
               (cons (format "~a = ~a" (param-name (car ps) i) (show (car as) sol)) acc)))))
 
+(define (term->jsexpr v sol)
+  (cond
+    [(t-int? v) (hash 't "int" 'v (concrete (t-int-v v) sol 0))]
+    [(t-bool? v) (hash 't "bool" 'v (concrete (t-bool-f v) sol #f))]
+    [(t-atom? v) (hash 't "atom" 'v (t-atom-name v))]
+    [(t-nil? v) (hash 't "list" 'v '())]
+    [(t-cons? v)
+     (let ([xs (term->list v)])
+       (if xs
+           (hash 't "list" 'v (map (lambda (x) (term->jsexpr x sol)) xs))
+           (hash 't "improper" 'hd (term->jsexpr (t-cons-hd v) sol) 'tl (term->jsexpr (t-cons-tl v) sol))))]
+    [(t-tuple? v) (hash 't "tuple" 'v (map (lambda (x) (term->jsexpr x sol)) (t-tuple-elems v)))]
+    [(t-map? v)
+     (hash 't "map"
+           'v (map (lambda (e) (list (term->jsexpr (car e) sol) (term->jsexpr (cdr e) sol)))
+                   (t-map-entries v)))]
+    [(and (t-bits? v) (= (t-bits-last v) 0))
+     (hash 't "bin" 'v (map (lambda (b) (concrete b sol 0)) (t-bits-bytes v)))]
+    [else (hash 't "opaque")]))
+
 (define (show-result r sol)
   (if (r-ok? r)
       (format "ensures returned ~a" (show (r-ok-v r) sol))
@@ -1755,27 +1621,16 @@
       [f (raise (lx-abort 'counterexample (list #f r)))]
       [else (void)])))
 
-(define (run-law req-def ens-def args concurrent? reaches?)
+(define (run-law req-def ens-def args)
   (let ([ensures
          (lambda ()
            (set! reached (|| reached path-cond))
            (set! explored-paths (+ explored-paths 1))
-           (when concurrent?
-             (set! conc-state (make-cstate))
-             (set! proc-self (t-pid 0)))
            (call-def ens-def args
                      (lambda (r)
-                       (if reaches?
-                           (when (and (r-ok? r) (t-bool? (r-ok-v r)))
-                             (let ([f (&& path-cond (t-bool-f (r-ok-v r)))])
-                               (cond
-                                 [(term? f)
-                                  (when (sat? (lx-solve f))
-                                    (raise (lx-abort 'witness #t)))]
-                                 [f (raise (lx-abort 'witness #t))])))
-                           (if (and (r-ok? r) (t-bool? (r-ok-v r)))
-                               (leaf! (! (t-bool-f (r-ok-v r))) r)
-                               (leaf! #t r))))))])
+                       (if (and (r-ok? r) (t-bool? (r-ok-v r)))
+                           (leaf! (! (t-bool-f (r-ok-v r))) r)
+                           (leaf! #t r)))))])
     (if req-def
         (call-def req-def args
                   (lambda (r)
@@ -1808,6 +1663,13 @@
 ;; 'binary, 'list, 'tuple, 'map, 'atom).
 (define (var-name-of e)
   (and (hash? e) (string=? (kind-of e) "var") (hash-ref e 'name #f)))
+
+(define (matches-true-pattern? c)
+  (let ([pats (hash-ref c 'patterns '())])
+    (and (= (length pats) 1)
+         (hash? (car pats))
+         (string=? (kind-of (car pats)) "atom")
+         (equal? (hash-ref (car pats) 'value #f) "true"))))
 
 (define (returns-false? e)
   (and (hash? e)
@@ -1884,7 +1746,8 @@
                    [cases (hash-ref e 'cases '())])
                (when (and (= (length exps) 1) (>= (length cases) 2))
                  (let ([c1 (car cases)] [c2 (cadr cases)])
-                   (when (returns-false? (hash-ref c2 'body #f))
+                   (when (and (matches-true-pattern? c1)
+                              (returns-false? (hash-ref c2 'body #f)))
                      (let* ([scrut (car exps)]
                             [vn (var-name-of scrut)]
                             [bound (if vn (hash-ref alias-env vn #f) #f)])
@@ -1938,7 +1801,45 @@
                      (lambda () (t-atom "lynx_other"))))]
       [else default-makers])))
 
-(define (run-theorem label impl-mod params req-name ens-name concurrent? reaches?)
+;; Confirm that excluded shapes actually fail `requires:` before trusting a type narrowing.
+(define (sentinel-for-type t)
+  (case t
+    [(atom) (t-int 0)]
+    [else (t-atom "lynx_sentinel")]))
+
+(define (type-excludes-sentinel? req-def param-types idx)
+  (let ([t (list-ref param-types idx)])
+    (if (not t)
+        #f
+        (let ([args (for/list ([pt param-types] [j (in-naturals)])
+                      (if (= j idx)
+                          (sentinel-for-type t)
+                          (case pt
+                            [(integer) (fresh-int)]
+                            [(boolean) (fresh-bool)]
+                            [else (fresh-int)])))]
+              [saved-unknowns (hash-copy unknowns)]
+              [sat-sentinel #f])
+          (set! path-cond #t)
+          (set! path-forks 0)
+          (set! path-calls 0)
+          (set! proc-dict '())
+          (set! proc-next-ref 1)
+          (set! proc-self (t-pid 0))
+          (hash-clear! unknowns)
+          (with-handlers ([lx-abort? (lambda (_) (set! sat-sentinel #t))]
+                          [path-end? (lambda (_) (set! sat-sentinel #t))])
+            (call-def req-def args
+                      (lambda (r)
+                        (when (and (r-ok? r) (t-bool? (r-ok-v r)))
+                          (when (feasible? (&& path-cond (t-bool-f (r-ok-v r))))
+                            (set! sat-sentinel #t))))))
+          (let ([ok (and (not sat-sentinel) (zero? (hash-count unknowns)))])
+            (hash-clear! unknowns)
+            (for ([(k v) (in-hash saved-unknowns)]) (hash-set! unknowns k v))
+            ok)))))
+
+(define (run-theorem label impl-mod params req-name ens-name)
   (let* ([n (length params)]
          [ens-def (find-def impl-mod ens-name n)]
          [req-def (if req-name (find-def impl-mod req-name n) #f)])
@@ -1958,14 +1859,17 @@
               [default-makers (shape-makers atoms funs structs)]
               [inferred (infer-param-types req-def)]
               [req-params (if req-def (hash-ref (cdr req-def) 'params '()) '())]
-              [param-types
+              [raw-types
                (if (= (length req-params) n)
                    (map (lambda (p) (hash-ref inferred (var-name-of p) #f)) req-params)
                    (map (lambda (_) #f) params))]
+              [param-types
+               (if req-def
+                   (for/list ([t raw-types] [i (in-naturals)])
+                     (if (and t (type-excludes-sentinel? req-def raw-types i)) t #f))
+                   raw-types)]
               [unbounded-complete?
-               (and (not concurrent?)
-                    (not reaches?)
-                    (andmap (lambda (t) (or (eq? t 'integer) (eq? t 'boolean))) param-types))]
+               (andmap (lambda (t) (or (eq? t 'integer) (eq? t 'boolean))) param-types)]
               [per-param-makers
                (map (lambda (t)
                       (makers-for-type t atoms funs structs default-makers))
@@ -1987,56 +1891,47 @@
                                (set! proc-dict '())
                                (set! proc-next-ref 1)
                                (set! proc-self (t-pid 0))
-                               (set! conc-state #f)
                                (set! reached #f)
                                (with-handlers
                                  ([lx-abort?
                                    (lambda (a)
-                                     (cond
-                                       [(eq? (lx-abort-kind a) 'counterexample)
-                                        (list 'counterexample args
-                                              (car (lx-abort-info a))
-                                              (cadr (lx-abort-info a))
-                                              (if conc-state (cstate-format-trace conc-state) #f)
-                                              path-forks)]
-                                       [(eq? (lx-abort-kind a) 'witness)
-                                        (list 'witness)]
-                                       [else (list 'stopped (lx-abort-info a))]))]
+                                     (if (eq? (lx-abort-kind a) 'counterexample)
+                                         (list 'counterexample args
+                                               (car (lx-abort-info a))
+                                               (cadr (lx-abort-info a))
+                                               path-forks)
+                                         (list 'stopped (lx-abort-info a))))]
                                   [path-end? (lambda (e) #f)])
-                                 (run-law req-def ens-def args concurrent? reaches?)
+                                 (run-law req-def ens-def args)
                                  #f))])
                        (unless any-reached
                          (when (feasible? reached) (set! any-reached #t)))
                        (if result result (loop (cdr cs))))))])
          (cond
-           [(and outcome (eq? (car outcome) 'witness))
-            (report "PASS (bounded)" label (format "witness found (~a paths)" explored-paths))]
            [(and outcome (eq? (car outcome) 'counterexample))
             (let* ([args (cadr outcome)]
                    [sol (caddr outcome)]
                    [r (cadddr outcome)]
-                   [trace (list-ref outcome 4)]
-                   [forks (list-ref outcome 5)]
+                   [forks (list-ref outcome 4)]
                    [base (if (null? args)
                              (show-result r sol)
                              (format "~a -- ~a" (show-args params args sol) (show-result r sol)))]
-                   [with-trace (if (and trace (not (string=? trace "")))
-                                   (format "~a [schedule: ~a]" base trace)
-                                   base)]
                    [msg (if (> forks 0)
-                            (format "~a [forks: ~a]" with-trace forks)
-                            with-trace)])
+                            (format "~a [forks: ~a]" base forks)
+                            base)])
+              (printf "[FAIL_JSON] ~a\n"
+                      (jsexpr->string
+                       (hash 'label label
+                             'args (map (lambda (a) (term->jsexpr a sol)) args))))
               (report "FAIL (counterexample)" label msg))]
            [outcome
             (report "PARTIAL" label (format "no counterexample before ~a" (cadr outcome)))]
-           [reaches?
-            (report "PARTIAL" label "no witness found within bounds")]
            [else
             (let ([reasons (feasible-unknowns)])
               (cond
                 [(and (null? reasons) any-reached unbounded-complete?)
-                 (report "PROVED (SMT)" label
-                         (format "all inputs verified (~a paths)" explored-paths))]
+                 (report "PASS (all ints/bools)" label
+                         (format "no counterexample over all integers/booleans (~a paths)" explored-paths))]
                 [(and (null? reasons) any-reached)
                  (report "PASS (bounded)" label
                          (format "~a paths explored" explored-paths))]
@@ -2057,35 +1952,25 @@
     (and (string? purity)
          (or (string=? purity "pure")
              (string=? purity "apply")
-             (string=? purity "sequential")
-             (string=? purity "concurrent")))))
-
-(define (concurrent-purity? helper)
-  (and (hash? helper)
-       (equal? (hash-ref helper 'purity "pure") "concurrent")))
+             (string=? purity "sequential")))))
 
 (define (check-theorem law-mod thm)
   (let* ([label (format "~a.~a" law-mod (hash-ref thm 'name))]
          [ens (hash-ref thm 'ensures #f)]
-         [rch (hash-ref thm 'reaches #f)]
-         [prop (or ens rch)]
-         [reaches? (and (not ens) (hash? rch))]
          [req (hash-ref thm 'requires #f)]
          ;; Laws live in `<Mod>._laws`; what they require and ensure, in `<Mod>`.
          [impl-mod (regexp-replace #rx"[.]_?laws$" law-mod "")])
     (cond
-      [(not (hash? prop)) (report "SKIP" label "not an ensures or reaches law")]
-      [(not (and (supported-purity? prop) (or (not (hash? req)) (supported-purity? req))))
-       (report "SKIP" label "the law purity is not supported")]
+      [(not (hash? ens)) (report "SKIP" label "not an ensures law (left to Lean)")]
+      [(not (and (supported-purity? ens) (or (not (hash? req)) (supported-purity? req))))
+       (report "SKIP" label "concurrent law (left to Lean)")]
       [else
        (with-handlers ([exn:fail?
                         (lambda (e)
                           (report "SKIP" label (format "falsifier error: ~a" (exn-message e))))])
          (run-theorem label impl-mod (hash-ref thm 'params)
                       (if (hash? req) (hash-ref req 'name) #f)
-                      (hash-ref prop 'name)
-                      (or (concurrent-purity? prop) (concurrent-purity? req))
-                      reaches?))])))
+                      (hash-ref ens 'name)))])))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry

@@ -69,7 +69,7 @@ defmodule Lynx.RosetteTest do
   test "checks every law of sum.json within its bounds" do
     files = @fixtures |> Path.join("sum.json") |> File.read!() |> JSON.decode!()
     report = Lynx.Rosette.check(files["files"])
-    assert Enum.map(report, &elem(&1, 0)) == [:proved, :proved, :proved]
+    assert Enum.map(report, &elem(&1, 0)) == [:pass_unbounded, :pass_unbounded, :pass_unbounded]
   end
 
   test "finds a counterexample of a false law" do
@@ -113,7 +113,7 @@ defmodule Lynx.RosetteTest do
       |> update_in([Access.at(0), "contents", Access.at(1), "purity"], fn _ -> "sequential" end)
       |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ -> "sequential" end)
 
-    assert [{:proved, _}] = Lynx.Rosette.check(files)
+    assert [{:pass_unbounded, _}] = Lynx.Rosette.check(files)
 
     # put(:k, x), get(:k) =/= 99 -> FAIL with x = 99
     neq_call = call("=/=", [var(2), integer(99)])
@@ -168,95 +168,50 @@ defmodule Lynx.RosetteTest do
     assert description =~ "b = <<42>>"
   end
 
-  test "detects a concurrent message-order race and prints schedule" do
-    # Root spawns worker1 (sends :a to root) and worker2 (sends :b to root),
-    # then receives first message and asserts it is :a.
-    # Under the interleaving where worker2 sends first, this fails!
-    send_atom = fn atom ->
-      %{
-        "kind" => "remote_call",
-        "module" => "Erlang.erlang",
-        "name" => "!",
-        "args" => [var(0), %{"kind" => "atom", "value" => atom}],
-        "purity" => "concurrent"
-      }
-    end
-
-    spawn_worker = fn name ->
-      %{
-        "kind" => "remote_call",
-        "module" => "Erlang.erlang",
-        "name" => "spawn",
-        "args" => [
-          %{"kind" => "atom", "value" => "race_sample"},
-          %{"kind" => "atom", "value" => name},
-          %{"kind" => "cons", "head" => var(0), "tail" => %{"kind" => "nil"}}
-        ],
-        "purity" => "concurrent"
-      }
-    end
-
-    recv = %{
-      "kind" => "receive",
-      "message" => var(3),
-      "timeout" => %{"kind" => "atom", "value" => "infinity"},
-      "after" => %{"kind" => "return", "values" => [%{"kind" => "atom", "value" => "false"}]},
-      "cases" => [
-        %{
-          "pattern" => var(3),
-          "guard" => %{"kind" => "return", "values" => [%{"kind" => "atom", "value" => "true"}]},
-          "body" => call("=:=", [var(3), %{"kind" => "atom", "value" => "a"}]),
-          "vars" => [var(3)]
-        }
-      ]
-    }
-
-    ensures_body =
-      bind(
-        0,
-        %{call("self", []) | "purity" => "sequential"},
-        bind(1, spawn_worker.("send_a"), bind(2, spawn_worker.("send_b"), recv))
-      )
-
+  test "leaves concurrent laws to Lean" do
     files = [
       %{
-        "module" => "Erlang.race_sample",
+        "module" => "Erlang.conc_sample",
         "contents" => [
-          %{"kind" => "def", "name" => "send_a", "params" => [var(0)], "purity" => "concurrent", "body" => send_atom.("a")},
-          %{"kind" => "def", "name" => "send_b", "params" => [var(0)], "purity" => "concurrent", "body" => send_atom.("b")},
-          %{"kind" => "def", "name" => "race_ensures", "params" => [], "purity" => "concurrent", "body" => ensures_body}
+          %{
+            "kind" => "def",
+            "name" => "conc_ensures",
+            "params" => [],
+            "purity" => "concurrent",
+            "body" => %{"kind" => "return", "values" => [%{"kind" => "atom", "value" => "true"}]}
+          }
         ]
       },
       %{
-        "module" => "Erlang.race_sample._laws",
+        "module" => "Erlang.conc_sample._laws",
         "contents" => [
           %{
             "kind" => "theorem",
-            "name" => "first_is_a",
+            "name" => "conc",
             "params" => [],
-            "ensures" => %{"name" => "race_ensures", "purity" => "concurrent"}
+            "ensures" => %{"name" => "conc_ensures", "purity" => "concurrent"}
           }
         ]
       }
     ]
 
-    assert [{:fail, description}] = Lynx.Rosette.check(files)
-    assert description =~ "schedule:"
+    assert [{:skip, description}] = Lynx.Rosette.check(files)
+    assert description =~ "left to Lean"
   end
 
   test "supports configurable bounds options" do
     files = @fixtures |> Path.join("sum.json") |> File.read!() |> JSON.decode!()
     report = Lynx.Rosette.check(files["files"], max_combos: 50, max_steps: 50_000, max_path_calls: 200)
-    assert Enum.map(report, &elem(&1, 0)) == [:proved, :proved, :proved]
+    assert Enum.map(report, &elem(&1, 0)) == [:pass_unbounded, :pass_unbounded, :pass_unbounded]
   end
 
-  test "reports PROVED (SMT) for unbounded integer laws" do
+  test "reports unbounded integer/boolean pass without claiming a kernel proof" do
     # requires: is_integer(x), ensures: x + 0 =:= x
     sum = call("+", [var(0), integer(0)])
     files = law("add_zero", bind(1, sum, call("=:=", [var(1), var(0)])))
 
-    assert [{:proved, description}] = Lynx.Rosette.check(files)
-    assert description =~ "all inputs verified"
+    assert [{:pass_unbounded, description}] = Lynx.Rosette.check(files)
+    assert description =~ "no counterexample over all integers/booleans"
   end
 
   test "reports VACUOUS when requires is unsatisfiable" do
@@ -280,12 +235,83 @@ defmodule Lynx.RosetteTest do
     assert description =~ "unsatisfiable"
   end
 
-  test "models bitwise band mask algebraically for PROVED (SMT)" do
+  test "does not misread negated is_integer requires as integer-only" do
+    # requires: not is_integer(x), ensures: x =/= :ok
+    not_int = bind(1, call("is_integer", [var(0)]), call("not", [var(1)]))
+
+    files =
+      law("not_int_law", call("=/=", [var(0), %{"kind" => "atom", "value" => "ok"}]))
+      |> put_in([Access.at(0), "contents", Access.at(0), "body"], not_int)
+
+    assert [{:fail, description}] = Lynx.Rosette.check(files)
+    assert description =~ "x = :ok"
+  end
+
+  test "models bitwise band mask and negative bsr accurately" do
     # requires: is_integer(x), ensures: band(x, 255) >= 0
     masked = call("band", [var(0), integer(255)])
     files = law("band_nonneg", bind(1, masked, call(">=", [var(1), integer(0)])))
+    assert [{:pass_unbounded, _}] = Lynx.Rosette.check(files)
 
-    assert [{:proved, _}] = Lynx.Rosette.check(files)
+    # requires: is_integer(x), ensures: bsr(x, 1) =/= -2 -> FAIL with x = -3 or -4
+    shifted = call("bsr", [var(0), integer(1)])
+    neg_files = law("bsr_neg", bind(1, shifted, call("=/=", [var(1), integer(-2)])))
+    assert [{:fail, description}] = Lynx.Rosette.check(neg_files)
+    assert description =~ ~r/x = -(3|4)/
+  end
+
+  test "preserves path constraint when matching symbolic binary against literal pattern" do
+    # requires: is_binary(b), ensures: case b of <<65>> -> b == <<65>>; _ -> true end
+    match_expr = %{
+      "kind" => "match",
+      "expressions" => [var(0)],
+      "cases" => [
+        %{
+          "patterns" => [%{"kind" => "bitstring", "bytes" => [65], "last_bits" => 0}],
+          "body" => call("=:=", [var(0), %{"kind" => "bitstring", "bytes" => [65], "last_bits" => 0}])
+        },
+        %{
+          "patterns" => [%{"kind" => "wildcard"}],
+          "body" => %{"kind" => "return", "values" => [%{"kind" => "atom", "value" => "true"}]}
+        }
+      ]
+    }
+
+    files = [
+      %{
+        "module" => "Erlang.bin_pat",
+        "contents" => [
+          %{
+            "kind" => "def",
+            "name" => "pat_requires",
+            "params" => [var(0)],
+            "purity" => "pure",
+            "body" => call("is_binary", [var(0)])
+          },
+          %{
+            "kind" => "def",
+            "name" => "pat_ensures",
+            "params" => [var(0)],
+            "purity" => "pure",
+            "body" => match_expr
+          }
+        ]
+      },
+      %{
+        "module" => "Erlang.bin_pat._laws",
+        "contents" => [
+          %{
+            "kind" => "theorem",
+            "name" => "pat",
+            "params" => ["b"],
+            "requires" => %{"name" => "pat_requires", "purity" => "pure"},
+            "ensures" => %{"name" => "pat_ensures", "purity" => "pure"}
+          }
+        ]
+      }
+    ]
+
+    assert [{:pass, _}] = Lynx.Rosette.check(files)
   end
 
   test "models bitstring_constructor roundtrip" do
@@ -310,6 +336,6 @@ defmodule Lynx.RosetteTest do
         bind(1, ctor, bind(2, call("byte_size", [var(1)]), call("=:=", [var(2), integer(1)])))
       )
 
-    assert [{:proved, _}] = Lynx.Rosette.check(files)
+    assert [{:pass_unbounded, _}] = Lynx.Rosette.check(files)
   end
 end

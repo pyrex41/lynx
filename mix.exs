@@ -74,6 +74,7 @@ defmodule Lynx.MixProject do
 
   defp build_lean(_args) do
     if System.get_env("LYNX_ROSETTE") in ["only", "only:verbose"] do
+      IO.puts(:stderr, "WARNING: LYNX_ROSETTE=only skipped building Lean — no Lean proofs will be checked!")
       :ok
     else
       lean_dir = Path.join(__DIR__, "Lean")

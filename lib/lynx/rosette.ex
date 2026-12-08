@@ -9,6 +9,7 @@ defmodule Lynx.Rosette do
   @script Path.expand("../../rosette/falsifier.rkt", __DIR__)
 
   @boundary_values [0, -1, 1, 2, -2, [], [0], <<>>, <<0>>, true, false, %{}]
+  @beam_call_timeout_ms 100
 
   @doc """
   Returns the Rosette mode requested by `LYNX_ROSETTE`:
@@ -36,16 +37,25 @@ defmodule Lynx.Rosette do
   def verbose?, do: System.get_env("LYNX_ROSETTE") in ["verbose", "only:verbose"]
 
   @doc """
+  Prints a prominent warning when `LYNX_ROSETTE=only` skips Lean verification.
+  """
+  def warn_skipped_lean! do
+    IO.puts(:stderr, "WARNING: LYNX_ROSETTE=only skipped Lean verification — no proofs were checked!")
+  end
+
+  @doc """
   Runs the falsifier on assembled `Lynx.Translation` files.
 
-  Returns one `{status, description}` per law, where the status is `:proved`,
-  `:pass`, `:partial`, `:vacuous`, `:skip`, or `:fail`. Raises when Racket or
-  Rosette is missing, or the falsifier does not finish.
+  Returns one `{status, description}` per law, where the status is
+  `:pass_unbounded`, `:pass`, `:partial`, `:vacuous`, `:skip`, or `:fail`.
+  Raises when Racket or Rosette is missing, reports an `[ERROR]`, or does not
+  finish.
 
   ## Options
 
     * `:script` - the path of the falsifier
-    * `:module` - compiled Elixir module (enables concrete-first BEAM pre-pass and counterexample confirmation)
+    * `:module` - compiled Elixir module (used with `:callable_laws`)
+    * `:callable_laws` - when `true` (set by `Lynx.Case`), enables the timed BEAM boundary pre-pass and BEAM counterexample confirmation
     * `:timeout` - the seconds the falsifier may take (default `LYNX_ROSETTE_TIMEOUT` or `30`)
     * `:solver_timeout` - per-query Z3 timeout in ms (default `LYNX_ROSETTE_SOLVER_TIMEOUT` or `2000`)
     * `:max_combos` - maximum input shape combinations per law (default `LYNX_ROSETTE_COMBOS`)
@@ -56,17 +66,18 @@ defmodule Lynx.Rosette do
   """
   def check(files, opts \\ []) when is_list(files) and is_list(opts) do
     module = Keyword.get(opts, :module)
+    callable? = Keyword.get(opts, :callable_laws, false)
 
-    case concrete_precheck(module, files) do
+    case if(callable?, do: concrete_precheck(module, files), else: :ok) do
       {:fail, failures} ->
         Enum.map(failures, &{:fail, &1})
 
       :ok ->
-        run_rosette(files, opts, module)
+        run_rosette(files, opts, if(callable?, do: module, else: nil))
     end
   end
 
-  defp run_rosette(files, opts, module) do
+  defp run_rosette(files, opts, callable_module) do
     script = Keyword.get(opts, :script, @script)
     timeout = opt_int(opts, :timeout, "LYNX_ROSETTE_TIMEOUT", 30)
     solver_timeout = opt_int(opts, :solver_timeout, "LYNX_ROSETTE_SOLVER_TIMEOUT", nil)
@@ -137,9 +148,8 @@ defmodule Lynx.Rosette do
           end
         end
 
-      output
-      |> parse_report()
-      |> Enum.map(&confirm_on_beam(&1, module))
+      {report, fail_args} = parse_report!(output)
+      Enum.map(report, &confirm_on_beam(&1, callable_module, fail_args))
     after
       File.rm(json)
     end
@@ -154,13 +164,79 @@ defmodule Lynx.Rosette do
     raise "The Rosette falsifier exited with status #{code}:\n#{output}#{hint}"
   end
 
-  defp parse_report(output) do
-    for line <- String.split(output, "\n"),
-        [_, status_str, description] <- [Regex.run(~r/^\[([^\]]+)\] (.*)$/, line)],
-        status = status(status_str) do
-      {status, description}
+  defp parse_report!(output) do
+    lines = String.split(output, "\n")
+
+    errors =
+      for line <- lines,
+          [_, msg] <- [Regex.run(~r/^\[ERROR\] (.*)$/, line)],
+          do: msg
+
+    if errors != [] do
+      raise "The Rosette falsifier reported an error:\n" <> Enum.join(errors, "\n")
+    end
+
+    fail_args =
+      for line <- lines,
+          [_, json_str] <- [Regex.run(~r/^\[FAIL_JSON\] (.*)$/, line)],
+          %{"label" => label, "args" => raw_args} <- [JSON.decode!(json_str)],
+          into: %{} do
+        {label, decode_terms(raw_args)}
+      end
+
+    report =
+      for line <- lines,
+          [_, status_str, description] <- [Regex.run(~r/^\[([^\]]+)\] (.*)$/, line)],
+          status = status(status_str) do
+        {status, description}
+      end
+
+    {report, fail_args}
+  end
+
+  defp decode_terms(list) when is_list(list) do
+    Enum.reduce_while(list, {:ok, []}, fn item, {:ok, acc} ->
+      case decode_term(item) do
+        {:ok, val} -> {:cont, {:ok, [val | acc]}}
+        :error -> {:halt, :error}
+      end
+    end)
+    |> case do
+      {:ok, vals} -> {:ok, Enum.reverse(vals)}
+      :error -> :error
     end
   end
+
+  defp decode_term(%{"t" => "int", "v" => v}) when is_integer(v), do: {:ok, v}
+  defp decode_term(%{"t" => "bool", "v" => v}) when is_boolean(v), do: {:ok, v}
+  defp decode_term(%{"t" => "atom", "v" => v}) when is_binary(v), do: {:ok, String.to_atom(v)}
+  defp decode_term(%{"t" => "bin", "v" => bs}) when is_list(bs), do: {:ok, :erlang.list_to_binary(bs)}
+
+  defp decode_term(%{"t" => "list", "v" => xs}) when is_list(xs), do: decode_terms(xs)
+
+  defp decode_term(%{"t" => "improper", "hd" => h, "tl" => t}) do
+    with {:ok, hv} <- decode_term(h),
+         {:ok, tv} <- decode_term(t) do
+      {:ok, [hv | tv]}
+    end
+  end
+
+  defp decode_term(%{"t" => "tuple", "v" => xs}) when is_list(xs) do
+    with {:ok, vals} <- decode_terms(xs), do: {:ok, List.to_tuple(vals)}
+  end
+
+  defp decode_term(%{"t" => "map", "v" => pairs}) when is_list(pairs) do
+    Enum.reduce_while(pairs, {:ok, %{}}, fn [k, v], {:ok, acc} ->
+      with {:ok, kv} <- decode_term(k),
+           {:ok, vv} <- decode_term(v) do
+        {:cont, {:ok, Map.put(acc, kv, vv)}}
+      else
+        _ -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp decode_term(_), do: :error
 
   @doc """
   Runs the falsifier as `check/2` does and raises on a counterexample.
@@ -182,8 +258,8 @@ defmodule Lynx.Rosette do
     end
   end
 
-  # Concrete-first BEAM boundary pre-pass: catches obvious bugs in milliseconds
-  # before invoking Racket/Z3 when a compiled module with exported laws is given.
+  # Concrete-first BEAM boundary pre-pass (only for `Lynx.Case` callable laws),
+  # with a strict per-call timeout so looping code never hangs tests.
   defp concrete_precheck(nil, _files), do: :ok
 
   defp concrete_precheck(module, files) when is_atom(module) do
@@ -192,6 +268,7 @@ defmodule Lynx.Rosette do
         for file <- files,
             %{"kind" => "theorem", "name" => name, "params" => params} = thm <- file["contents"],
             is_map(thm["ensures"]),
+            thm["ensures"]["purity"] in [nil, "pure", "apply", "sequential"],
             length(params) <= 2 do
           {file["module"], name, params}
         end
@@ -259,27 +336,37 @@ defmodule Lynx.Rosette do
   end
 
   defp run_beam_call(module, fun, args) do
-    try do
-      case apply(module, fun, args) do
-        true -> :ok
-        other -> {:fail, args, "ensures returned #{inspect(other)}"}
-      end
-    rescue
-      # ArgumentError from `requires` means this input didn't satisfy requires.
-      ArgumentError -> :ok
-      e in RuntimeError -> {:fail, args, Exception.message(e)}
+    task =
+      Task.async(fn ->
+        try do
+          case apply(module, fun, args) do
+            true -> :ok
+            other -> {:fail, args, "ensures returned #{inspect(other)}"}
+          end
+        rescue
+          # ArgumentError from `requires` means this input didn't satisfy requires.
+          ArgumentError -> :ok
+          e in RuntimeError -> {:fail, args, Exception.message(e)}
+          _ -> :ok
+        catch
+          _, _ -> :ok
+        end
+      end)
+
+    case Task.yield(task, @beam_call_timeout_ms) || Task.shutdown(task, :brutal_kill) do
+      {:ok, result} -> result
       _ -> :ok
-    catch
-      _, _ -> :ok
     end
   end
 
-  # When Rosette finds a counterexample, verify it on the BEAM if possible and
-  # attach a copy-pasteable reproduction call.
-  defp confirm_on_beam({:fail, description} = entry, module) when is_atom(module) and not is_nil(module) do
+  # When Rosette finds a counterexample, confirm it directly on the BEAM using
+  # the structured JSON args emitted by Racket (no regex or Code.eval_string).
+  defp confirm_on_beam({:fail, description} = entry, module, fail_args)
+       when is_atom(module) and not is_nil(module) do
     with true <- Code.ensure_loaded?(module),
-         [_, name, args_str] <- Regex.run(~r/^[^\s]+\.([^\s:]+): (.*?) -- /, description),
-         {:ok, values} <- parse_counterexample_args(args_str),
+         [_, label] <- Regex.run(~r/^([^\s:]+): /, description),
+         {:ok, {:ok, values}} <- Map.fetch(fail_args, label),
+         name = label |> String.split(".") |> List.last(),
          fun = String.to_atom(name),
          true <- function_exported?(module, fun, length(values)) do
       call_str = "#{inspect(module)}.#{name}(#{Enum.map_join(values, ", ", &inspect/1)})"
@@ -296,35 +383,9 @@ defmodule Lynx.Rosette do
     end
   end
 
-  defp confirm_on_beam(entry, _module), do: entry
+  defp confirm_on_beam(entry, _module, _fail_args), do: entry
 
-  defp parse_counterexample_args(args_str) do
-    # Format: `x = 0, y = -1` -> evaluate values safely only when pure literals
-    parts = String.split(args_str, ~r/,\s+(?=[a-zA-Z_][a-zA-Z0-9_]*\s*=)/)
-
-    values =
-      Enum.reduce_while(parts, [], fn part, acc ->
-        case String.split(part, " = ", parts: 2) do
-          [_, val_str] ->
-            try do
-              {val, _} = Code.eval_string(val_str)
-              {:cont, [val | acc]}
-            rescue
-              _ -> {:halt, :error}
-            end
-
-          _ ->
-            {:halt, :error}
-        end
-      end)
-
-    case values do
-      :error -> :error
-      list -> {:ok, Enum.reverse(list)}
-    end
-  end
-
-  defp status("PROVED (SMT)"), do: :proved
+  defp status("PASS (all ints/bools)"), do: :pass_unbounded
   defp status("PASS (bounded)"), do: :pass
   defp status("PARTIAL"), do: :partial
   defp status("VACUOUS"), do: :vacuous
@@ -341,7 +402,8 @@ defmodule Lynx.Rosette do
       counts = Enum.frequencies_by(report, &elem(&1, 0))
 
       parts =
-        for status <- [:proved, :pass, :vacuous, :partial, :skip], count = counts[status] do
+        for status <- [:pass_unbounded, :pass, :vacuous, :partial, :skip],
+            count = counts[status] do
           "#{count} #{label(status)}"
         end
 
@@ -349,7 +411,7 @@ defmodule Lynx.Rosette do
     end
   end
 
-  defp label(:proved), do: "proved by SMT"
+  defp label(:pass_unbounded), do: "found no counterexample over all integers/booleans"
   defp label(:pass), do: "found no counterexample within its bounds"
   defp label(:vacuous), do: "vacuous (requires never satisfied)"
   defp label(:partial), do: "partly checked"

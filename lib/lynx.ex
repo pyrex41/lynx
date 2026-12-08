@@ -903,12 +903,12 @@ defmodule Lynx do
       end
 
     rosette_opts =
-      Keyword.take(opts, [:timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls]) ++
-        [module: name]
+      Keyword.take(opts, [:timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls])
 
     case rosette_mode do
       :only ->
         Lynx.Rosette.falsify!(files, rosette_opts)
+        Lynx.Rosette.warn_skipped_lean!()
         []
 
       :precheck ->
@@ -954,8 +954,7 @@ defmodule Lynx do
 
     Lynx.Rosette.falsify!(
       files,
-      Keyword.take(opts, [:script, :timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls]) ++
-        [module: name]
+      Keyword.take(opts, [:script, :timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls])
     )
   end
 end

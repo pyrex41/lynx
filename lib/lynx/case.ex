@@ -1378,11 +1378,12 @@ defmodule Lynx.Case do
     # An optional search for counterexamples, before any time is spent on proofs.
     case Lynx.Rosette.mode() do
       :only ->
-        Lynx.Rosette.falsify!(files, module: module)
+        Lynx.Rosette.falsify!(files, module: module, callable_laws: true)
+        Lynx.Rosette.warn_skipped_lean!()
         :ok
 
       :precheck ->
-        Lynx.Rosette.falsify!(files, module: module)
+        Lynx.Rosette.falsify!(files, module: module, callable_laws: true)
         verify_with_lean(files, signatures, options, dir, cache, directories, debug, export)
 
       :off ->

@@ -30,6 +30,7 @@
 ;; boolean operators stay formulas (`t-bool`) and fork only when matched on.
 
 (require json
+         rosette/solver/smt/z3
          "concurrent.rkt")
 
 ;; ---------------------------------------------------------------------------
@@ -101,6 +102,7 @@
 (define max-path-calls 400)   ; calls along one path
 (define max-steps 300000)     ; calls for one law, over all its paths
 (define max-interleavings 16) ; concurrent yield points per path
+(define solver-timeout-ms 2000) ; per-query Z3 timeout in ms
 (define prune-after 8)        ; forks on a path before each side is checked
 (define max-combos 250)       ; input shapes tried for one law
 
@@ -498,10 +500,60 @@
            (cons c env)
            #f)]
       [(string=? kind "bitstring_pattern")
-       (if (t-bits? v) (lx-unknown! "bitstring pattern") #f)]
+       (if (t-bits? v)
+           (if (= (t-bits-last v) 0)
+               (match-bitstring-segments (hash-ref pat 'segments '()) (t-bits-bytes v) c env)
+               (lx-unknown! "unaligned bitstring pattern"))
+           #f)]
       [(string=? kind "float")
        (if (and (t-float? v) (float-same? v (t-float pat))) (cons c env) #f)]
       [else (lx-unknown! (format "pattern `~a`" kind))])))
+
+(define (match-bitstring-segments segs bytes c env)
+  (cond
+    [(null? segs)
+     (if (null? bytes) (cons c env) #f)]
+    [else
+     (let* ([seg (car segs)]
+            [rest-segs (cdr segs)]
+            [type (hash-ref seg 'type "")]
+            [size (hash-ref seg 'size #f)]
+            [unit (hash-ref seg 'unit 1)]
+            [signed (hash-ref seg 'signed #f)]
+            [val-pat (hash-ref seg 'value)])
+       (cond
+         ;; Unsigned 8-bit integer segment
+         [(and (string=? type "integer")
+               (not signed)
+               (hash? size)
+               (string=? (kind-of size) "integer")
+               (= (* (hash-ref size 'value 0) unit) 8))
+          (if (null? bytes)
+              #f
+              (let ([r (match-pattern val-pat (t-int (car bytes)) c env)])
+                (if r
+                    (match-bitstring-segments rest-segs (cdr bytes) (car r) (cdr r))
+                    #f)))]
+         ;; Trailing binary/bitstring rest segment
+         [(and (or (string=? type "binary") (string=? type "bitstring"))
+               (null? rest-segs)
+               (hash? size)
+               (string=? (kind-of size) "atom")
+               (string=? (hash-ref size 'value "") "all"))
+          (match-pattern val-pat (t-bits bytes 0) c env)]
+         ;; Fixed-size byte-aligned binary segment
+         [(and (string=? type "binary")
+               (= unit 8)
+               (hash? size)
+               (string=? (kind-of size) "integer"))
+          (let ([n (hash-ref size 'value 0)])
+            (if (< (length bytes) n)
+                #f
+                (let ([r (match-pattern val-pat (t-bits (take bytes n) 0) c env)])
+                  (if r
+                      (match-bitstring-segments rest-segs (drop bytes n) (car r) (cdr r))
+                      #f))))]
+         [else (lx-unknown! "bitstring pattern")]))]))
 
 (define (match-patterns pats vals c env)
   (cond
@@ -1374,12 +1426,31 @@
 ;; The atoms that the code reached from `keys` names, other than in the
 ;; reasons it raises, and the functions it names that capture nothing, so that
 ;; inputs include the atoms and functions the law is about. Gives a pair.
+(define (extract-struct-fields entries)
+  (let loop ([es entries] [struct-name #f] [fields '()])
+    (if (null? es)
+        (if struct-name (cons struct-name (reverse fields)) #f)
+        (let* ([e (car es)]
+               [k (hash-ref e 'key #f)]
+               [v (hash-ref e 'value #f)])
+          (if (and (hash? k) (string=? (kind-of k) "atom"))
+              (let ([kname (hash-ref k 'value)])
+                (if (string=? kname "__struct__")
+                    (if (and (hash? v) (string=? (kind-of v) "atom"))
+                        (loop (cdr es) (hash-ref v 'value) fields)
+                        (loop (cdr es) struct-name fields))
+                    (loop (cdr es) struct-name (cons kname fields))))
+              (loop (cdr es) struct-name fields))))))
+
 (define (collect-literals keys)
-  (let ([seen (make-hash)] [atoms '()] [funs '()])
+  (let ([seen (make-hash)] [atoms '()] [funs '()] [structs '()])
     (letrec ([add! (lambda (name)
                      (unless (or (member name atoms)
-                                 (member name '("true" "false" "nil")))
+                                 (member name '("true" "false" "nil" "__struct__")))
                        (set! atoms (cons name atoms))))]
+             [add-struct! (lambda (sf)
+                            (when (and sf (not (assoc (car sf) structs)))
+                              (set! structs (cons sf structs))))]
              [visit (lambda (key)
                       (unless (hash-ref seen key #f)
                         (hash-set! seen key #t)
@@ -1400,6 +1471,8 @@
                                  (hash-set! seen key #t)
                                  (set! funs (cons j funs))))]
                             [else
+                             (when (or (string=? kind "map") (string=? kind "map_pattern"))
+                               (add-struct! (extract-struct-fields (hash-ref j 'entries '()))))
                              (when (string=? kind "local_call")
                                (visit (def-key mod (hash-ref j 'name) (length (hash-ref j 'args)))))
                              (when (string=? kind "remote_call")
@@ -1411,7 +1484,9 @@
                        [(pair? j) (for ([x j]) (walk x mod))]
                        [else (void)]))])
       (for ([key keys]) (visit key))
-      (cons (take-up-to (reverse atoms) 4) (take-up-to (reverse funs) 2)))))
+      (list (take-up-to (reverse atoms) 4)
+            (take-up-to (reverse funs) 2)
+            (take-up-to (reverse structs) 2)))))
 
 ;; Makers of inputs, the likeliest first: laws of several parameters only try
 ;; the first few for each.
@@ -1430,9 +1505,14 @@
                   (t-map-entries t)))]
     [else #t]))
 
-(define (shape-makers atoms funs)
+(define (shape-makers atoms funs structs)
   (let ([key (if (null? atoms) "a" (car atoms))])
     (append
+     (map (lambda (sf)
+            (lambda ()
+              (t-map (cons (cons (t-atom "__struct__") (t-atom (car sf)))
+                           (map (lambda (f) (cons (t-atom f) (fresh-int))) (cdr sf))))))
+          structs)
      (list fresh-int
            (lambda () (list->term (ints 2) (t-nil)))
            fresh-bool
@@ -1609,7 +1689,7 @@
        (let* ([literals (collect-literals
                          (append (list (def-key impl-mod ens-name n))
                                  (if req-name (list (def-key impl-mod req-name n)) '())))]
-              [makers (shape-makers (car literals) (cdr literals))]
+              [makers (shape-makers (car literals) (cadr literals) (caddr literals))]
               [limited (take-up-to makers (shape-limit n (length makers)))]
               [combos (product (map (lambda (p) limited) params))]
               [any-reached #f]
@@ -1733,13 +1813,18 @@
              (let ([v (string->number (vector-ref argv (+ i 1)))])
                (when v (set! max-path-calls v)))
              (loop (+ i 2) pos)]
+            [(and (string=? arg "--solver-timeout") (< (+ i 1) (vector-length argv)))
+             (let ([v (string->number (vector-ref argv (+ i 1)))])
+               (when v (set! solver-timeout-ms v)))
+             (loop (+ i 2) pos)]
             [else (loop (+ i 1) (cons arg pos))])))))
 
 (define (main argv)
   (let ([pos (parse-args argv)])
     (when (null? pos)
-      (eprintf "usage: racket falsifier.rkt translation.json [seconds] [--max-combos N] [--max-steps N] [--max-path-calls N]\n")
+      (eprintf "usage: racket falsifier.rkt translation.json [seconds] [--max-combos N] [--max-steps N] [--max-path-calls N] [--solver-timeout MS]\n")
       (exit 2))
+    (current-solver (z3 #:options (hash ':timeout solver-timeout-ms)))
     (let* ([json-path (car pos)]
            [seconds (or (and (not (null? (cdr pos))) (string->number (cadr pos))) 60)]
            [deadline (+ (current-inexact-milliseconds) (* 1000 seconds))])

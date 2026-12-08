@@ -88,10 +88,11 @@ Each law reports one of four statuses:
 - `PARTIAL` — No counterexample was found, but some paths hit an unmodelled construct or a search bound.
 - `SKIP` — No input within bounds satisfied `requires:`, or the law could not be checked.
 
-Example counterexample output:
+Example counterexample output (including a real Elixir 1.19.2 stdlib bug caught in `examples/elixir/range.exs`):
 
 ```text
 Rosette found a counterexample:
+  Elixir.RangeProofsTest._laws.extended_gcd_obeys_bezout: left = 0, right = -1 -- ensures returned false
   Erlang.sample._laws.needle: x = 123456 -- returned false
   Erlang.bin_sample._laws.bin_needle: b = <<42>> -- returned false
   Erlang.race_sample._laws.first_is_a: returned false [schedule: spawn #PID<0.1.0> -> spawn #PID<0.2.0> -> #PID<0.2.0> ! #PID<0.0.0>: :b]
@@ -106,8 +107,8 @@ Anything Rosette does not model ends that path as `not modelled` (`PARTIAL`/`SKI
 - **Purities**: `pure`, `apply` (higher-order functions & closures), `sequential`, and `concurrent`, for both `ensures:` and `reaches:` laws.
 - **Data types**:
   - Symbolic integers and booleans (backed by Z3 via Rosette)
-  - Atoms, lists, tuples, maps (concrete shapes with symbolic contents)
-  - Byte-aligned symbolic binaries (`<<b1, b2, ...>>` with `0 <= b <= 255`), `is_binary/1`, `is_bitstring/1`, `byte_size/1`, `bit_size/1`, `binary_to_list/1`, `list_to_binary/1`, `iolist_to_binary/1`, `binary_part/3`
+  - Atoms, lists, tuples, maps, and struct-aware shapes (extracted from `requires:`/`ensures:` map patterns)
+  - Byte-aligned symbolic binaries (`<<b1, b2, ...>>` with `0 <= b <= 255`), byte-aligned binary pattern matching, `is_binary/1`, `is_bitstring/1`, `byte_size/1`, `bit_size/1`, `binary_to_list/1`, `list_to_binary/1`, `iolist_to_binary/1`, `binary_part/3`
 - **Sequential state**: `self/0`, `make_ref/0`, `is_pid/1`, `is_reference/1`, and the process dictionary (`get/0,1`, `put/2`, `erase/0,1`), backtracked cleanly across symbolic forks.
 - **Bounded concurrency**: `spawn/1`, `spawn/3`, `!/2`, `send/2`, and `receive` (selective mailbox matching and `after 0`) over bounded process interleavings.
 
@@ -119,7 +120,8 @@ Bounds can be configured via environment variables or keyword options to `Lynx.R
 
 | Option | Environment Variable | Default | Meaning |
 | --- | --- | --- | --- |
-| `:timeout` | `LYNX_ROSETTE_TIMEOUT` | `60` | Total seconds for the falsifier run |
+| `:timeout` | `LYNX_ROSETTE_TIMEOUT` | `30` | Total seconds for the falsifier run |
+| `:solver_timeout` | `LYNX_ROSETTE_SOLVER_TIMEOUT` | `2000` | Per-query Z3 solver timeout in milliseconds |
 | `:max_combos` | `LYNX_ROSETTE_COMBOS` | `250` | Max input shape combinations per law |
 | `:max_steps` | `LYNX_ROSETTE_STEPS` | `300000` | Max total function calls per law |
 | `:max_path_calls` | `LYNX_ROSETTE_CALLS` | `400` | Max calls along a single symbolic path |

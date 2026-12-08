@@ -43,7 +43,8 @@ defmodule Lynx.Rosette do
   ## Options
 
     * `:script` - the path of the falsifier
-    * `:timeout` - the seconds the falsifier may take (default `LYNX_ROSETTE_TIMEOUT` or `60`)
+    * `:timeout` - the seconds the falsifier may take (default `LYNX_ROSETTE_TIMEOUT` or `30`)
+    * `:solver_timeout` - per-query Z3 timeout in ms (default `LYNX_ROSETTE_SOLVER_TIMEOUT` or `2000`)
     * `:max_combos` - maximum input shape combinations per law (default `LYNX_ROSETTE_COMBOS`)
     * `:max_steps` - maximum total calls per law (default `LYNX_ROSETTE_STEPS`)
     * `:max_path_calls` - maximum calls along a single path (default `LYNX_ROSETTE_CALLS`)
@@ -51,7 +52,8 @@ defmodule Lynx.Rosette do
   """
   def check(files, opts \\ []) when is_list(files) and is_list(opts) do
     script = Keyword.get(opts, :script, @script)
-    timeout = opt_int(opts, :timeout, "LYNX_ROSETTE_TIMEOUT", 60)
+    timeout = opt_int(opts, :timeout, "LYNX_ROSETTE_TIMEOUT", 30)
+    solver_timeout = opt_int(opts, :solver_timeout, "LYNX_ROSETTE_SOLVER_TIMEOUT", nil)
     max_combos = opt_int(opts, :max_combos, "LYNX_ROSETTE_COMBOS", nil)
     max_steps = opt_int(opts, :max_steps, "LYNX_ROSETTE_STEPS", nil)
     max_path_calls = opt_int(opts, :max_path_calls, "LYNX_ROSETTE_CALLS", nil)
@@ -76,6 +78,7 @@ defmodule Lynx.Rosette do
 
       args =
         [script, json, Integer.to_string(timeout)] ++
+          flag("--solver-timeout", solver_timeout) ++
           flag("--max-combos", max_combos) ++
           flag("--max-steps", max_steps) ++
           flag("--max-path-calls", max_path_calls)

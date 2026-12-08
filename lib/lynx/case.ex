@@ -1352,6 +1352,11 @@ defmodule Lynx.Case do
         {{file["module"], "#{name}/#{length(params)}"}, "#{name}(#{Enum.join(params, ", ")})"}
       end
 
+    if System.get_env("LYNX_ROSETTE") == "1" do
+      rosette_dir = Path.expand("../../rosette", __DIR__)
+      Lynx.Rosette.falsify!(rosette_dir, files)
+    end
+
     reports =
       Lynx.Commands.verify!(
         @lean_dir,

@@ -25,6 +25,29 @@ defmodule Lynx.Case do
 
   Set `LYNX_CACHE=0` to disable the verification cache.
 
+  ## Finding counterexamples
+
+  A proof that fails does not say whether the proof or the law is wrong. Set
+  `LYNX_ROSETTE=1` while writing laws to search for inputs that make them
+  false before Lean verifies them:
+
+      LYNX_ROSETTE=1 mix test --only laws
+
+  The search runs each pure `ensures:` law on integers, booleans, atoms and
+  small lists, tuples and maps, and asks a solver for values that satisfy
+  `:requires` and break `:ensures`. A counterexample fails the group and
+  prints the inputs found, such as `x = -1`, with what `:ensures` returned
+  or raised.
+
+  Finding none proves nothing, as inputs are bounded, so Lean then verifies
+  the laws as usual. Code that the search does not model, such as floats,
+  binaries and processes, is left to Lean and never reported as a failure.
+  Set `LYNX_ROSETTE=verbose` to print what was checked for each law.
+
+  The search is optional and only for development. It requires
+  [Racket](https://racket-lang.org) and [Rosette](https://emina.github.io/rosette/)
+  (`raco pkg install rosette`), which Lynx does not otherwise use.
+
   Lean's warnings and information messages are printed with their locations
   whenever a group verifies, including from cached results.
 
@@ -1352,10 +1375,8 @@ defmodule Lynx.Case do
         {{file["module"], "#{name}/#{length(params)}"}, "#{name}(#{Enum.join(params, ", ")})"}
       end
 
-    if System.get_env("LYNX_ROSETTE") == "1" do
-      rosette_dir = Path.expand("../../rosette", __DIR__)
-      Lynx.Rosette.falsify!(rosette_dir, files)
-    end
+    # An optional search for counterexamples, before any time is spent on proofs.
+    if Lynx.Rosette.enabled?(), do: Lynx.Rosette.falsify!(files)
 
     reports =
       Lynx.Commands.verify!(

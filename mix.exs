@@ -55,6 +55,7 @@ defmodule Lynx.MixProject do
         "lib",
         "src",
         "Lean",
+        "rosette",
         "examples/concurrency",
         "examples/elixir",
         "examples/deps",

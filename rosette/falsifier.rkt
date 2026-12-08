@@ -1,297 +1,1417 @@
 #lang rosette
 
+;; Bounded falsifier for Lynx laws.
+;;
+;; A development-only tool: it searches for inputs that make a law false before
+;; any time is spent on its Lean proof. It reads the JSON that Lynx sends to
+;; Lean, runs each pure `ensures:` law on inputs of bounded shape whose integers
+;; and booleans are symbolic, and asks the solver for values that satisfy
+;; `requires` and break `ensures`.
+;;
+;;     racket rosette/falsifier.rkt translation.json [seconds]
+;;
+;; It prints one line per law:
+;;
+;;     [FAIL (counterexample)] Mod.law: x = 3, list = [0, 1] -- why
+;;     [PASS (bounded)] Mod.law
+;;     [PARTIAL] Mod.law: no counterexample; not modelled: ...
+;;     [SKIP] Mod.law: reason
+;;
+;; A FAIL is a run in which every step is modelled, so it is a counterexample
+;; of the translated program. A PASS only says that no input within the bounds
+;; breaks the law; the proof is still Lean's. Anything the model does not cover
+;; ends that path as "not modelled" and never as a failure.
+;;
+;; How it runs. Terms keep a concrete shape; only integers and booleans are
+;; symbolic. The evaluator is written in continuation-passing style and forks
+;; by hand where a symbolic condition decides control, keeping the condition of
+;; the current path in `path-cond`. Rosette therefore never merges states: it
+;; supplies the symbolic integers and booleans and the solver. Comparisons and
+;; boolean operators stay formulas (`t-bool`) and fork only when matched on.
+
 (require json)
 
-;; --- Lynx Term & Except Representation ---
-(struct term-int (val) #:transparent)
-(struct term-atom (val) #:transparent)
-(struct term-nil () #:transparent)
-(struct term-cons (head tail) #:transparent)
-(struct term-tuple (elems) #:transparent)
-(struct term-map (entries) #:transparent)
+;; ---------------------------------------------------------------------------
+;; Terms
+;; ---------------------------------------------------------------------------
 
-(struct except-ok (val) #:transparent)
-(struct except-err (err) #:transparent)
-(struct except-unknown (reason) #:transparent)
+(struct t-int (v) #:transparent)          ; v: an integer, possibly symbolic
+(struct t-bool (f) #:transparent)         ; the atoms true and false; f: a formula
+(struct t-atom (name) #:transparent)      ; any other atom; name: a string
+(struct t-nil () #:transparent)
+(struct t-cons (hd tl) #:transparent)
+(struct t-tuple (elems) #:transparent)    ; elems: a list
+(struct t-map (entries) #:transparent)    ; list of (key . value), keys distinct
+(struct t-bits (bytes last) #:transparent) ; a literal bitstring
+(struct t-float (json) #:transparent)     ; a literal float, opaque
+(struct t-fun (external module name arity captures) #:transparent)
+(struct t-exn (class reason) #:transparent) ; the raw exception of a handler
+(struct t-values (vs) #:transparent)      ; several Core values
 
-(define (term-true) (term-atom "true"))
-(define (term-false) (term-atom "false"))
-(define (bool->term b) (if b (term-true) (term-false)))
+;; What a computation gives its continuation.
+(struct r-ok (v) #:transparent)
+(struct r-exn (class reason) #:transparent)
 
-(define (term-equal? a b)
+(define (mk-atom name)
+  (cond [(string=? name "true") (t-bool #t)]
+        [(string=? name "false") (t-bool #f)]
+        [else (t-atom name)]))
+
+(define (all-of fs) (foldl (lambda (f acc) (&& acc f)) #t fs))
+(define (any-of fs) (foldl (lambda (f acc) (|| acc f)) #f fs))
+(define (f-iff a b) (|| (&& a b) (&& (! a) (! b))))
+(define (c-false? f) (if (term? f) #f (not f)))
+
+(define (term->list t)
+  (let loop ([t t] [acc '()])
+    (cond [(t-nil? t) (reverse acc)]
+          [(t-cons? t) (loop (t-cons-tl t) (cons (t-cons-hd t) acc))]
+          [else #f])))
+
+(define (list->term xs tail)
+  (foldr (lambda (x acc) (t-cons x acc)) tail xs))
+
+(define (replace-at xs i v)
+  (if (= i 0)
+      (cons v (cdr xs))
+      (cons (car xs) (replace-at (cdr xs) (- i 1) v))))
+
+(define (remove-at xs i)
+  (if (= i 0)
+      (cdr xs)
+      (cons (car xs) (remove-at (cdr xs) (- i 1)))))
+
+(define (take-up-to xs n)
+  (if (or (null? xs) (<= n 0))
+      '()
+      (cons (car xs) (take-up-to (cdr xs) (- n 1)))))
+
+(define (join strs sep)
+  (cond [(null? strs) ""]
+        [(null? (cdr strs)) (car strs)]
+        [else (string-append (car strs) sep (join (cdr strs) sep))]))
+
+;; ---------------------------------------------------------------------------
+;; Paths
+;; ---------------------------------------------------------------------------
+
+(define max-path-calls 400)   ; calls along one path
+(define max-steps 300000)     ; calls for one law, over all its paths
+(define prune-after 8)        ; forks on a path before each side is checked
+(define max-combos 250)       ; input shapes tried for one law
+
+(define path-cond #t)
+(define path-forks 0)
+(define path-calls 0)
+(define steps 0)
+(define law-deadline +inf.0)
+(define reached #f)                ; where `requires` held
+(define unknowns (make-hash))      ; reason -> the paths that ended on it
+
+(struct path-end ())               ; raised to end the current path
+(struct lx-abort (kind info))      ; raised to end the current law
+
+(define (lx-solve f)
+  (clear-vc!)
+  (let ([s (solve (assert f))])
+    (clear-vc!)
+    s))
+
+(define (feasible? f)
+  (if (term? f)
+      (not (unsat? (lx-solve f)))
+      (if f #t #f)))
+
+(define (note-unknown! reason)
+  (hash-set! unknowns reason (|| (hash-ref unknowns reason #f) path-cond)))
+
+(define (lx-unknown! reason)
+  (note-unknown! reason)
+  (raise (path-end)))
+
+(define (tick!)
+  (set! steps (+ steps 1))
+  (when (> steps max-steps)
+    (raise (lx-abort 'stopped "the step limit")))
+  (when (> (current-inexact-milliseconds) law-deadline)
+    (raise (lx-abort 'stopped "the time limit"))))
+
+(define (run-side c thunk)
+  (let ([saved-cond path-cond] [saved-forks path-forks] [saved-calls path-calls])
+    (set! path-cond (&& saved-cond c))
+    (set! path-forks (+ saved-forks 1))
+    (when (and (not (c-false? path-cond))
+               (or (< path-forks prune-after) (feasible? path-cond)))
+      (with-handlers ([path-end? (lambda (e) (void))])
+        (thunk)))
+    (set! path-cond saved-cond)
+    (set! path-forks saved-forks)
+    (set! path-calls saved-calls)))
+
+;; Runs `kt` where `c` holds and `kf` where it does not.
+(define (lx-branch c kt kf)
+  (cond [(term? c) (run-side c kt) (run-side (! c) kf)]
+        [c (kt)]
+        [else (kf)]))
+
+;; ---------------------------------------------------------------------------
+;; Equality and order
+;; ---------------------------------------------------------------------------
+
+(define (float-same? a b)
+  (let ([ja (t-float-json a)] [jb (t-float-json b)])
+    (and (if (hash-ref ja 'negative #f) (hash-ref jb 'negative #f) (not (hash-ref jb 'negative #f)))
+         (= (hash-ref ja 'fraction 0) (hash-ref jb 'fraction 0))
+         (= (hash-ref ja 'exponent 0) (hash-ref jb 'exponent 0)))))
+
+(define (int-list=? xs ys)
+  (cond [(and (null? xs) (null? ys)) #t]
+        [(or (null? xs) (null? ys)) #f]
+        [(= (car xs) (car ys)) (int-list=? (cdr xs) (cdr ys))]
+        [else #f]))
+
+(define (bits-same? a b)
+  (and (= (t-bits-last a) (t-bits-last b))
+       (int-list=? (t-bits-bytes a) (t-bits-bytes b))))
+
+(define (all-eq xs ys exact?)
+  (all-of (map (lambda (x y) (t-eq x y exact?)) xs ys)))
+
+;; A formula: `a =:= b` when `exact?`, and `a == b` otherwise.
+(define (t-eq a b exact?)
   (cond
-    [(and (term-int? a) (term-int? b)) (= (term-int-val a) (term-int-val b))]
-    [(and (term-atom? a) (term-atom? b)) (equal? (term-atom-val a) (term-atom-val b))]
-    [(and (term-nil? a) (term-nil? b)) #t]
-    [(and (term-cons? a) (term-cons? b))
-     (and (term-equal? (term-cons-head a) (term-cons-head b))
-          (term-equal? (term-cons-tail a) (term-cons-tail b)))]
-    [(and (term-tuple? a) (term-tuple? b))
-     (and (= (length (term-tuple-elems a)) (length (term-tuple-elems b)))
-          (andmap term-equal? (term-tuple-elems a) (term-tuple-elems b)))]
-    [(and (term-map? a) (term-map? b))
-     (and (= (length (term-map-entries a)) (length (term-map-entries b)))
-          (andmap (lambda (ea eb)
-                    (and (term-equal? (car ea) (car eb))
-                         (term-equal? (cdr ea) (cdr eb))))
-                  (term-map-entries a)
-                  (term-map-entries b)))]
+    [(and (t-int? a) (t-int? b)) (= (t-int-v a) (t-int-v b))]
+    [(and (t-float? a) (t-float? b))
+     (if (float-same? a b) #t (lx-unknown! "float comparison"))]
+    [(or (t-float? a) (t-float? b))
+     (cond [exact? #f]
+           [(or (t-int? a) (t-int? b)) (lx-unknown! "float comparison")]
+           [else #f])]
+    [(and (t-bool? a) (t-bool? b)) (f-iff (t-bool-f a) (t-bool-f b))]
+    [(and (t-atom? a) (t-atom? b)) (string=? (t-atom-name a) (t-atom-name b))]
+    [(and (t-nil? a) (t-nil? b)) #t]
+    [(and (t-cons? a) (t-cons? b))
+     (&& (t-eq (t-cons-hd a) (t-cons-hd b) exact?)
+         (t-eq (t-cons-tl a) (t-cons-tl b) exact?))]
+    [(and (t-tuple? a) (t-tuple? b))
+     (if (= (length (t-tuple-elems a)) (length (t-tuple-elems b)))
+         (all-eq (t-tuple-elems a) (t-tuple-elems b) exact?)
+         #f)]
+    [(and (t-map? a) (t-map? b))
+     (let ([ea (t-map-entries a)] [eb (t-map-entries b)])
+       (if (= (length ea) (length eb))
+           ;; Keys are distinct on each side, so the sizes and one inclusion do.
+           (all-of
+            (map (lambda (x)
+                   (any-of
+                    (map (lambda (y)
+                           (&& (t-eq (car x) (car y) #t) (t-eq (cdr x) (cdr y) exact?)))
+                         eb)))
+                 ea))
+           #f))]
+    [(and (t-bits? a) (t-bits? b)) (bits-same? a b)]
+    [(and (t-fun? a) (t-fun? b))
+     (if (and (if (t-fun-external a) (t-fun-external b) (not (t-fun-external b)))
+              (string=? (t-fun-module a) (t-fun-module b))
+              (string=? (t-fun-name a) (t-fun-name b))
+              (= (t-fun-arity a) (t-fun-arity b))
+              (= (length (t-fun-captures a)) (length (t-fun-captures b))))
+         (all-eq (t-fun-captures a) (t-fun-captures b) exact?)
+         #f)]
+    [(or (t-exn? a) (t-exn? b) (t-values? a) (t-values? b))
+     (lx-unknown! "comparison of a raw exception")]
     [else #f]))
 
-(define (eval-builtin mod name args)
-  (match (list mod name args)
-    [(list "Erlang.erlang" "+" (list (term-int a) (term-int b)))
-     (except-ok (term-int (+ a b)))]
-    [(list "Erlang.erlang" "-" (list (term-int a) (term-int b)))
-     (except-ok (term-int (- a b)))]
-    [(list "Erlang.erlang" "*" (list (term-int a) (term-int b)))
-     (except-ok (term-int (* a b)))]
-    [(list "Erlang.erlang" "=:=" (list a b))
-     (except-ok (bool->term (term-equal? a b)))]
-    [(list "Erlang.erlang" "==" (list a b))
-     (except-ok (bool->term (term-equal? a b)))]
-    [(list "Erlang.erlang" "<" (list (term-int a) (term-int b)))
-     (except-ok (bool->term (< a b)))]
-    [(list "Erlang.erlang" ">" (list (term-int a) (term-int b)))
-     (except-ok (bool->term (> a b)))]
-    [(list "Erlang.erlang" "=<" (list (term-int a) (term-int b)))
-     (except-ok (bool->term (<= a b)))]
-    [(list "Erlang.erlang" ">=" (list (term-int a) (term-int b)))
-     (except-ok (bool->term (>= a b)))]
-    [(list "Erlang.erlang" "is_integer" (list a))
-     (except-ok (bool->term (term-int? a)))]
-    [(list "Erlang.erlang" "is_atom" (list a))
-     (except-ok (bool->term (term-atom? a)))]
-    [(list "Erlang.erlang" "is_list" (list a))
-     (except-ok (bool->term (or (term-nil? a) (term-cons? a))))]
-    [(list "Erlang.erlang" "is_map" (list a))
-     (except-ok (bool->term (term-map? a)))]
-    [(list "Erlang.erlang" "is_float" (list _))
-     (except-ok (term-false))]
-    [(list "Erlang.erlang" "map_size" (list (term-map entries)))
-     (except-ok (term-int (length entries)))]
-    [(list "Erlang.erlang" "max" (list (term-int a) (term-int b)))
-     (except-ok (term-int (if (>= a b) a b)))]
-    [(list "Erlang.erlang" "length" (list a))
-     (let loop ([cur a] [n 0])
-       (cond
-         [(term-nil? cur) (except-ok (term-int n))]
-         [(term-cons? cur) (loop (term-cons-tail cur) (+ n 1))]
-         [else (except-err (term-atom "badarg"))]))]
-    [_ (except-unknown (format "unsupported builtin ~a:~a/~a" mod name (length args)))]))
+;; number < atom < fun < tuple < map < nil < cons < bitstring
+(define (type-rank t)
+  (cond [(or (t-int? t) (t-float? t)) 0]
+        [(or (t-atom? t) (t-bool? t)) 1]
+        [(t-fun? t) 4]
+        [(t-tuple? t) 6]
+        [(t-map? t) 7]
+        [(t-nil? t) 8]
+        [(t-cons? t) 9]
+        [(t-bits? t) 10]
+        [else (lx-unknown! "ordering of a raw exception")]))
 
-(define (bind-except res k)
-  (match res
-    [(except-ok v) (k v)]
-    [(except-err e) (except-err e)]
-    [(except-unknown r) (except-unknown r)]))
+(define (atom-lt a b)
+  (cond [(and (t-bool? a) (t-bool? b)) (&& (! (t-bool-f a)) (t-bool-f b))]
+        [(t-bool? a)
+         (let ([n (t-atom-name b)] [f (t-bool-f a)])
+           (|| (&& f (string<? "true" n)) (&& (! f) (string<? "false" n))))]
+        [(t-bool? b)
+         (let ([n (t-atom-name a)] [f (t-bool-f b)])
+           (|| (&& f (string<? n "true")) (&& (! f) (string<? n "false"))))]
+        [else (string<? (t-atom-name a) (t-atom-name b))]))
 
-;; Pattern matching: returns #f on mismatch, or updated env on match
-(define (match-pattern pat val env)
-  (define kind (hash-ref pat 'kind))
-  (match kind
-    ["var"
-     (define vname (hash-ref pat 'name))
-     (hash-set env vname val)]
-    ["wildcard" env]
-    ["integer"
-     (if (and (term-int? val) (= (term-int-val val) (hash-ref pat 'value)))
-         env
-         #f)]
-    ["atom"
-     (if (and (term-atom? val) (equal? (term-atom-val val) (hash-ref pat 'value)))
-         env
-         #f)]
-    ["nil"
-     (if (term-nil? val) env #f)]
-    ["cons"
-     (if (term-cons? val)
-         (let ([env1 (match-pattern (hash-ref pat 'head) (term-cons-head val) env)])
-           (if env1
-               (match-pattern (hash-ref pat 'tail) (term-cons-tail val) env1)
-               #f))
-         #f)]
-    ["tuple"
-     (define pelems (hash-ref pat 'elements))
-     (if (and (term-tuple? val) (= (length (term-tuple-elems val)) (length pelems)))
-         (for/fold ([e env]) ([p pelems] [v (term-tuple-elems val)] #:break (not e))
-           (match-pattern p v e))
-         #f)]
-    ["map"
-     (if (term-map? val)
-         (let ([entries (term-map-entries val)])
-           (for/fold ([e env]) ([pe (hash-ref pat 'entries)] #:break (not e))
-             (define pkey (eval-expr (hash-ref pe 'key) e "" (hash)))
-             (define found (findf (lambda (kv) (term-equal? (car kv) pkey)) entries))
-             (if found
-                 (match-pattern (hash-ref pe 'value) (cdr found) e)
-                 #f)))
-         #f)]
-    [_ #f]))
+(define (lex-lt xs ys)
+  (if (or (null? xs) (null? ys))
+      #f
+      (|| (t-lt (car xs) (car ys))
+          (&& (t-eq (car xs) (car ys) #f) (lex-lt (cdr xs) (cdr ys))))))
 
-(define (eval-match cases vals env mod defs)
-  (if (null? cases)
-      (except-err (term-atom "function_clause"))
-      (let* ([c (first cases)]
-             [pats (hash-ref c 'patterns)]
-             [env1 (for/fold ([e env]) ([p pats] [v vals] #:break (not e))
-                     (match-pattern p v e))])
-        (if (not env1)
-            (eval-match (rest cases) vals env mod defs)
-            (let ([guard (hash-ref c 'guard #f)])
-              (if guard
-                  (match (eval-expr guard env1 mod defs)
-                    [(except-ok (term-atom "true"))
-                     (eval-expr (hash-ref c 'body) env1 mod defs)]
-                    [_ (eval-match (rest cases) vals env mod defs)])
-                  (eval-expr (hash-ref c 'body) env1 mod defs)))))))
-
-(define (eval-expr expr env mod defs)
-  (define kind (hash-ref expr 'kind))
-  (match kind
-    ["var"
-     (hash-ref env (hash-ref expr 'name))]
-    ["integer"
-     (term-int (hash-ref expr 'value))]
-    ["atom"
-     (term-atom (hash-ref expr 'value))]
-    ["nil"
-     (term-nil)]
-    ["cons"
-     (term-cons (eval-expr (hash-ref expr 'head) env mod defs)
-                (eval-expr (hash-ref expr 'tail) env mod defs))]
-    ["tuple"
-     (term-tuple (map (lambda (e) (eval-expr e env mod defs))
-                      (hash-ref expr 'elements)))]
-    ["map"
-     (term-map (map (lambda (e)
-                      (cons (eval-expr (hash-ref e 'key) env mod defs)
-                            (eval-expr (hash-ref e 'value) env mod defs)))
-                    (hash-ref expr 'entries)))]
-    ["try"
-     (match (eval-expr (hash-ref expr 'body) env mod defs)
-       [(except-ok v)
-        (define vars (hash-ref expr 'vars))
-        (define env2 (if (null? vars) env
-                         (hash-set env (hash-ref (first vars) 'name) v)))
-        (eval-expr (hash-ref expr 'of) env2 mod defs)]
-       [(except-err e)
-        (eval-expr (hash-ref expr 'handler) env mod defs)])]
-    ["return"
-     (define vals (hash-ref expr 'values))
-     (except-ok (eval-expr (first vals) env mod defs))]
-    ["raise"
-     (except-err (eval-expr (hash-ref expr 'reason) env mod defs))]
-    ["bind"
-     (define comp (eval-expr (hash-ref expr 'computation) env mod defs))
-     (define vars (hash-ref expr 'vars))
-     (define body (hash-ref expr 'body))
-     (bind-except comp
-                  (lambda (v)
-                    (define vname (hash-ref (first vars) 'name #f))
-                    (define env2 (if vname (hash-set env vname v) env))
-                    (eval-expr body env2 mod defs)))]
-    ["match"
-     (define vals (map (lambda (e) (eval-expr e env mod defs))
-                       (hash-ref expr 'expressions)))
-     (eval-match (hash-ref expr 'cases) vals env mod defs)]
-    ["remote_call"
-     (define rmod (hash-ref expr 'module))
-     (define name (hash-ref expr 'name))
-     (define args (map (lambda (a) (eval-expr a env mod defs)) (hash-ref expr 'args)))
-     (define arity (length args))
-     (if (hash-has-key? defs (list rmod name arity))
-         (call-def rmod name args defs)
-         (eval-builtin rmod name args))]
-    ["local_call"
-     (define name (hash-ref expr 'name))
-     (define args (map (lambda (a) (eval-expr a env mod defs)) (hash-ref expr 'args)))
-     (call-def mod name args defs)]
-    [_ (except-unknown (format "unsupported expr ~a" kind))]))
-
-(define (call-def mod name args defs)
-  (define key (list mod name (length args)))
-  (define fn (hash-ref defs key #f))
-  (if (not fn)
-      (except-err (term-atom "undef"))
-      (let* ([params (hash-ref fn 'params)]
-             [env (for/hash ([p params] [a args])
-                    (values (hash-ref p 'name) a))])
-        (eval-expr (hash-ref fn 'body) env mod defs))))
-
-(define (load-ir json-path)
-  (define data (call-with-input-file json-path read-json))
-  (define defs (make-hash))
-  (define theorems '())
-  (for ([file (hash-ref data 'files)])
-    (define mod (hash-ref file 'module))
-    (for ([decl (hash-ref file 'contents)])
-      (match (hash-ref decl 'kind #f)
-        ["def"
-         (define key (list mod (hash-ref decl 'name) (length (hash-ref decl 'params))))
-         (hash-set! defs key decl)]
-        ["mutual"
-         (for ([d (hash-ref decl 'defs)])
-           (define key (list mod (hash-ref d 'name) (length (hash-ref d 'params))))
-           (hash-set! defs key d))]
-        ["theorem"
-         (set! theorems (append theorems (list (cons mod decl))))]
-        [_ (void)])))
-  (values defs theorems))
-
-;; Symbolic Term generator (bounded: int | atom | nil | cons(int, nil) | map)
-(define (make-symbolic-term)
-  (define-symbolic* tag integer?)
-  (define-symbolic* iv integer?)
+;; A formula: `a < b` in Erlang's order of terms.
+(define (t-lt a b)
   (cond
-    [(= tag 0) (term-int iv)]
-    [(= tag 1) (term-atom "a")]
-    [(= tag 2) (term-nil)]
-    [(= tag 3) (term-cons (term-int iv) (term-nil))]
-    [else (term-map (list (cons (term-atom "a") (term-int iv))))]))
+    [(and (t-int? a) (t-int? b)) (< (t-int-v a) (t-int-v b))]
+    [(or (t-float? a) (t-float? b)) (lx-unknown! "float ordering")]
+    [else
+     (let ([ra (type-rank a)] [rb (type-rank b)])
+       (cond
+         [(< ra rb) #t]
+         [(> ra rb) #f]
+         [(= ra 1) (atom-lt a b)]
+         [(= ra 6)
+          (let ([ea (t-tuple-elems a)] [eb (t-tuple-elems b)])
+            (cond [(< (length ea) (length eb)) #t]
+                  [(> (length ea) (length eb)) #f]
+                  [else (lex-lt ea eb)]))]
+         [(= ra 8) #f]
+         [(= ra 9)
+          (|| (t-lt (t-cons-hd a) (t-cons-hd b))
+              (&& (t-eq (t-cons-hd a) (t-cons-hd b) #f)
+                  (t-lt (t-cons-tl a) (t-cons-tl b))))]
+         [else (lx-unknown! "ordering of maps, functions or bitstrings")]))]))
 
-(define (check-theorem law-mod thm defs)
-  (define name (hash-ref thm 'name))
-  (define params (hash-ref thm 'params))
-  (define req (hash-ref thm 'requires #f))
-  (define ens (hash-ref thm 'ensures #f))
-  (if (not ens)
-      (printf "  [SKIP (unknown)] ~a.~a (no ensures)\n" law-mod name)
-      (let ()
-        ;; Theorems live in `<Mod>.laws` or `<Mod>._laws`; their requires/ensures live in `<Mod>`
-        (define impl-mod (regexp-replace #rx"\\._?laws$" law-mod ""))
-        (define sym-args (for/list ([_ params]) (make-symbolic-term)))
-        (clear-vc!)
-        (define saw-unknown #f)
-        (define sol
-          (verify
-           (begin
-             (when req
-               (define r (call-def impl-mod (hash-ref req 'name) sym-args defs))
-               (when (except-unknown? r) (set! saw-unknown #t))
-               (assume (and (except-ok? r)
-                            (term-equal? (except-ok-val r) (term-true)))))
-             (define e (call-def impl-mod (hash-ref ens 'name) sym-args defs))
-             (cond
-               [(except-unknown? e) (set! saw-unknown #t)]
-               [else
-                (assert (and (except-ok? e)
-                             (term-equal? (except-ok-val e) (term-true))))]))))
-        (cond
-          [saw-unknown
-           (printf "  [SKIP (unknown)] ~a.~a\n" law-mod name)]
-          [(unsat? sol)
-           (printf "  [PASS (bounded)] ~a.~a\n" law-mod name)]
-          [else
-           (printf "  [FAIL (counterexample)] ~a.~a -> ~a\n" law-mod name (evaluate sym-args sol))]))))
+;; ---------------------------------------------------------------------------
+;; Maps
+;; ---------------------------------------------------------------------------
 
-(define args (current-command-line-arguments))
-(define json-path
-  (if (> (vector-length args) 0)
-      (vector-ref args 0)
-      "../test/fixtures/translations/sum.json"))
+;; Calls `(k-found index value)` or `(k-missing)`, forking on symbolic keys.
+(define (map-find entries key k-found k-missing)
+  (let loop ([es entries] [i 0])
+    (if (null? es)
+        (k-missing)
+        (lx-branch (t-eq key (car (car es)) #t)
+                   (lambda () (k-found i (cdr (car es))))
+                   (lambda () (loop (cdr es) (+ i 1)))))))
 
-(define-values (defs theorems) (load-ir json-path))
-(printf "Checking ~a (~a theorems)...\n" json-path (length theorems))
-(for ([entry theorems])
-  (check-theorem (car entry) (cdr entry) defs))
+(define (map-put entries key value k)
+  (map-find entries key
+            (lambda (i old) (k (replace-at entries i (cons (car (list-ref entries i)) value))))
+            (lambda () (k (append entries (list (cons key value)))))))
+
+(define (map-put-all entries pairs k)
+  (if (null? pairs)
+      (k entries)
+      (map-put entries (car (car pairs)) (cdr (car pairs))
+               (lambda (next) (map-put-all next (cdr pairs) k)))))
+
+;; ---------------------------------------------------------------------------
+;; Program
+;; ---------------------------------------------------------------------------
+
+(define defs (make-hash))         ; "module|name|arity" -> (module . def)
+(define fun-entries (make-hash))  ; "module|name|arity" -> (module . entry)
+(define theorems '())             ; (module . theorem), in order
+(define builtins (make-hash))     ; "module|name|arity" -> procedure
+
+(define (def-key mod name arity)
+  (format "~a|~a|~a" mod name arity))
+
+(define (kind-of j)
+  (if (hash? j)
+      (let ([kind (hash-ref j 'kind "")]) (if (string? kind) kind ""))
+      ""))
+
+(define (elixir-module? m)
+  (and (>= (string-length m) 7) (string=? (substring m 0 7) "Elixir.")))
+
+(define (qualify m)
+  (if (elixir-module? m) m (string-append "Erlang." m)))
+
+(define (register-def! file-mod d)
+  (let ([mod (hash-ref d 'module file-mod)])
+    (hash-set! defs
+               (def-key mod (hash-ref d 'name) (length (hash-ref d 'params)))
+               (cons mod d))))
+
+(define (load-ir! path)
+  (let ([data (call-with-input-file path read-json)])
+    (for ([file (hash-ref data 'files)])
+      (let ([mod (hash-ref file 'module)])
+        (for ([decl (hash-ref file 'contents)])
+          (let ([kind (kind-of decl)])
+            (cond
+              [(string=? kind "def") (register-def! mod decl)]
+              [(string=? kind "mutual")
+               (for ([d (hash-ref decl 'defs)]) (register-def! mod d))]
+              [(string=? kind "fun_table")
+               (for ([entry (hash-ref decl 'entries)])
+                 (hash-set! fun-entries
+                            (def-key (hash-ref entry 'module)
+                                     (hash-ref entry 'name)
+                                     (length (hash-ref entry 'args)))
+                            (cons mod entry)))]
+              [(string=? kind "theorem")
+               (set! theorems (cons (cons mod decl) theorems))]
+              [else (void)])))))
+    (set! theorems (reverse theorems))))
+
+;; ---------------------------------------------------------------------------
+;; Values and patterns
+;; ---------------------------------------------------------------------------
+
+(define (lookup-var env name)
+  (hash-ref env name (lambda () (lx-unknown! (format "unbound variable ~a" name)))))
+
+(define (bind-one var v env)
+  (if (string=? (kind-of var) "var")
+      (hash-set env (hash-ref var 'name) v)
+      env))
+
+(define (bind-list vars vals env)
+  (if (or (null? vars) (null? vals))
+      env
+      (bind-list (cdr vars) (cdr vals) (bind-one (car vars) (car vals) env))))
+
+(define (bind-vars vars v env)
+  (cond
+    [(null? vars) env]
+    [(null? (cdr vars)) (bind-one (car vars) v env)]
+    [(and (t-values? v) (= (length vars) (length (t-values-vs v))))
+     (bind-list vars (t-values-vs v) env)]
+    [else (lx-unknown! "mismatched Core values")]))
+
+(define (eval-values es env k)
+  (if (null? es)
+      (k '())
+      (eval-value (car es) env
+                  (lambda (v)
+                    (eval-values (cdr es) env (lambda (vs) (k (cons v vs))))))))
+
+(define (eval-entries es env k)
+  (if (null? es)
+      (k '())
+      (eval-value (hash-ref (car es) 'key) env
+                  (lambda (key)
+                    (eval-value (hash-ref (car es) 'value) env
+                                (lambda (value)
+                                  (eval-entries (cdr es) env
+                                                (lambda (rest) (k (cons (cons key value) rest))))))))))
+
+(define (eval-value e env k)
+  (let ([kind (kind-of e)])
+    (cond
+      [(string=? kind "var") (k (lookup-var env (hash-ref e 'name)))]
+      [(string=? kind "integer") (k (t-int (hash-ref e 'value)))]
+      [(string=? kind "atom") (k (mk-atom (hash-ref e 'value)))]
+      [(string=? kind "nil") (k (t-nil))]
+      [(string=? kind "cons")
+       (eval-value (hash-ref e 'head) env
+                   (lambda (hd)
+                     (eval-value (hash-ref e 'tail) env
+                                 (lambda (tl) (k (t-cons hd tl))))))]
+      [(string=? kind "tuple")
+       (eval-values (hash-ref e 'elements) env (lambda (vs) (k (t-tuple vs))))]
+      [(string=? kind "map")
+       (eval-entries (hash-ref e 'entries) env
+                     (lambda (pairs)
+                       (map-put-all '() pairs (lambda (entries) (k (t-map entries))))))]
+      [(string=? kind "bitstring")
+       (k (t-bits (hash-ref e 'bytes) (hash-ref e 'last_bits)))]
+      [(string=? kind "float") (k (t-float e))]
+      [(string=? kind "function")
+       (eval-values (hash-ref e 'captures) env
+                    (lambda (captures)
+                      (k (t-fun (if (hash-ref e 'external #f) #t #f)
+                                (hash-ref e 'module)
+                                (hash-ref e 'name)
+                                (hash-ref e 'arity)
+                                captures))))]
+      [else (lx-unknown! (format "construct `~a`" kind))])))
+
+(define (value-kind? kind)
+  (and (member kind '("var" "integer" "atom" "nil" "cons" "tuple" "map"
+                      "bitstring" "float" "function"))
+       #t))
+
+;; The keys of map patterns are literals or variables bound outside.
+(define (simple-value e env)
+  (let ([kind (kind-of e)])
+    (cond
+      [(string=? kind "var") (lookup-var env (hash-ref e 'name))]
+      [(string=? kind "integer") (t-int (hash-ref e 'value))]
+      [(string=? kind "atom") (mk-atom (hash-ref e 'value))]
+      [else (lx-unknown! (format "map pattern key `~a`" kind))])))
+
+(define (with-cond c env)
+  (if (c-false? c) #f (cons c env)))
+
+;; Gives `(condition . env)` where the pattern can match and #f where it cannot.
+(define (match-pattern pat v c env)
+  (let ([kind (kind-of pat)])
+    (cond
+      [(string=? kind "var") (cons c (hash-set env (hash-ref pat 'name) v))]
+      [(string=? kind "wildcard") (cons c env)]
+      [(string=? kind "alias")
+       (let ([r (match-pattern (hash-ref pat 'pattern) v c env)])
+         (if r (cons (car r) (bind-one (hash-ref pat 'var) v (cdr r))) #f))]
+      [(string=? kind "integer")
+       (if (t-int? v)
+           (with-cond (&& c (= (t-int-v v) (hash-ref pat 'value))) env)
+           #f)]
+      [(string=? kind "atom")
+       (let ([name (hash-ref pat 'value)])
+         (cond
+           [(string=? name "true") (if (t-bool? v) (with-cond (&& c (t-bool-f v)) env) #f)]
+           [(string=? name "false") (if (t-bool? v) (with-cond (&& c (! (t-bool-f v))) env) #f)]
+           [(and (t-atom? v) (string=? (t-atom-name v) name)) (cons c env)]
+           [else #f]))]
+      [(string=? kind "nil") (if (t-nil? v) (cons c env) #f)]
+      [(string=? kind "cons")
+       (if (t-cons? v)
+           (let ([r (match-pattern (hash-ref pat 'head) (t-cons-hd v) c env)])
+             (if r (match-pattern (hash-ref pat 'tail) (t-cons-tl v) (car r) (cdr r)) #f))
+           #f)]
+      [(string=? kind "tuple")
+       (if (t-tuple? v)
+           (match-patterns (hash-ref pat 'elements) (t-tuple-elems v) c env)
+           #f)]
+      [(string=? kind "map")
+       (if (t-map? v)
+           (match-map-entries (hash-ref pat 'entries) (t-map-entries v) c env)
+           #f)]
+      [(string=? kind "bitstring")
+       (if (and (t-bits? v)
+                (bits-same? v (t-bits (hash-ref pat 'bytes) (hash-ref pat 'last_bits))))
+           (cons c env)
+           #f)]
+      [(string=? kind "bitstring_pattern")
+       (if (t-bits? v) (lx-unknown! "bitstring pattern") #f)]
+      [(string=? kind "float")
+       (if (and (t-float? v) (float-same? v (t-float pat))) (cons c env) #f)]
+      [else (lx-unknown! (format "pattern `~a`" kind))])))
+
+(define (match-patterns pats vals c env)
+  (cond
+    [(and (null? pats) (null? vals)) (cons c env)]
+    [(or (null? pats) (null? vals)) #f]
+    [else
+     (let ([r (match-pattern (car pats) (car vals) c env)])
+       (if r (match-patterns (cdr pats) (cdr vals) (car r) (cdr r)) #f))]))
+
+(define (match-map-entries pats entries c env)
+  (if (null? pats)
+      (cons c env)
+      (let* ([key (simple-value (hash-ref (car pats) 'key) env)]
+             [found
+              (let loop ([es entries])
+                (if (null? es)
+                    #f
+                    (let ([f (t-eq key (car (car es)) #t)])
+                      (cond [(term? f) (lx-unknown! "symbolic key in a map pattern")]
+                            [f (car es)]
+                            [else (loop (cdr es))]))))])
+        (if found
+            (let ([r (match-pattern (hash-ref (car pats) 'value) (cdr found) c env)])
+              (if r (match-map-entries (cdr pats) entries (car r) (cdr r)) #f))
+            #f))))
+
+;; ---------------------------------------------------------------------------
+;; Computations
+;; ---------------------------------------------------------------------------
+
+(define (ret k v) (k (r-ok v)))
+(define (err k reason) (k (r-exn "error" reason)))
+(define (badarg k) (err k (t-atom "badarg")))
+(define (badarith k) (err k (t-atom "badarith")))
+
+(define (try-cases cases vals env mod k)
+  (if (null? cases)
+      (lx-unknown! "no clause matched")
+      (let* ([c (car cases)]
+             [next (lambda () (try-cases (cdr cases) vals env mod k))]
+             [r (match-patterns (hash-ref c 'patterns) vals #t env)])
+        (if r
+            (lx-branch
+             (car r)
+             (lambda ()
+               (let ([env1 (cdr r)] [guard (hash-ref c 'guard #f)])
+                 (if (hash? guard)
+                     (eval-comp guard env1 mod
+                                (lambda (g)
+                                  (if (and (r-ok? g) (t-bool? (r-ok-v g)))
+                                      (lx-branch (t-bool-f (r-ok-v g))
+                                                 (lambda () (eval-comp (hash-ref c 'body) env1 mod k))
+                                                 next)
+                                      (next))))
+                     (eval-comp (hash-ref c 'body) env1 mod k))))
+             next)
+            (next)))))
+
+(define (label-key name) (string-append "label:" name))
+
+(define (eval-comp e env mod k)
+  (let ([kind (kind-of e)])
+    (cond
+      [(string=? kind "return")
+       (eval-values (hash-ref e 'values) env
+                    (lambda (vs)
+                      (ret k (if (and (pair? vs) (null? (cdr vs))) (car vs) (t-values vs)))))]
+      [(string=? kind "bind")
+       (eval-comp (hash-ref e 'computation) env mod
+                  (lambda (r)
+                    (if (r-ok? r)
+                        (eval-comp (hash-ref e 'body)
+                                   (bind-vars (hash-ref e 'vars) (r-ok-v r) env)
+                                   mod k)
+                        (k r))))]
+      [(string=? kind "match")
+       (eval-values (hash-ref e 'expressions) env
+                    (lambda (vs) (try-cases (hash-ref e 'cases) vs env mod k)))]
+      [(string=? kind "local_call")
+       (eval-values (hash-ref e 'args) env
+                    (lambda (args) (call-fn mod (hash-ref e 'name) args k)))]
+      [(string=? kind "remote_call")
+       (eval-values (hash-ref e 'args) env
+                    (lambda (args) (call-fn (hash-ref e 'module) (hash-ref e 'name) args k)))]
+      [(string=? kind "fun_call")
+       (eval-value (hash-ref e 'function) env
+                   (lambda (f)
+                     (eval-values (hash-ref e 'args) env
+                                  (lambda (args) (apply-fun f args k)))))]
+      [(string=? kind "raise")
+       (eval-value (hash-ref e 'reason) env
+                   (lambda (reason) (k (r-exn (hash-ref e 'class) reason))))]
+      ;; Only the computation is protected, not the body that follows it.
+      [(string=? kind "try")
+       (eval-comp (hash-ref e 'computation) env mod
+                  (lambda (r)
+                    (if (r-ok? r)
+                        (eval-comp (hash-ref e 'body)
+                                   (bind-vars (hash-ref e 'vars) (r-ok-v r) env)
+                                   mod k)
+                        (eval-comp (hash-ref e 'handler)
+                                   (bind-list (hash-ref e 'exception_vars)
+                                              (list (t-atom (r-exn-class r))
+                                                    (r-exn-reason r)
+                                                    (t-exn (r-exn-class r) (r-exn-reason r)))
+                                              env)
+                                   mod k))))]
+      [(or (string=? kind "andalso") (string=? kind "orelse"))
+       (let ([and? (string=? kind "andalso")]
+             [badbool (if (hash-ref e 'badbool #f) #t #f)]
+             [right (hash-ref e 'right)])
+         (eval-comp (hash-ref e 'left) env mod
+                    (lambda (r)
+                      (cond
+                        [(r-exn? r) (k r)]
+                        [(t-bool? (r-ok-v r))
+                         (lx-branch (t-bool-f (r-ok-v r))
+                                    (lambda ()
+                                      (if and? (eval-comp right env mod k) (ret k (t-bool #t))))
+                                    (lambda ()
+                                      (if and? (ret k (t-bool #f)) (eval-comp right env mod k))))]
+                        [badbool
+                         (err k (t-tuple (list (t-atom "badbool")
+                                               (t-atom (if and? "and" "or"))
+                                               (r-ok-v r))))]
+                        [else (err k (t-tuple (list (t-atom "badarg") (r-ok-v r))))]))))]
+      [(string=? kind "in")
+       (eval-value (hash-ref e 'value) env
+                   (lambda (v)
+                     (eval-values (hash-ref e 'elements) env
+                                  (lambda (els)
+                                    (ret k (t-bool (any-of (map (lambda (x) (t-eq v x #t)) els))))))))]
+      [(string=? kind "label")
+       (eval-comp (hash-ref e 'body)
+                  (hash-set env (label-key (hash-ref e 'label))
+                            (cons (hash-ref e 'continuation) env))
+                  mod k)]
+      [(string=? kind "jump")
+       (let ([saved (lookup-var env (label-key (hash-ref e 'label)))])
+         (eval-comp (car saved) (cdr saved) mod k))]
+      ;; The runtime does not record stack frames.
+      [(string=? kind "stacktrace") (ret k (t-nil))]
+      [(string=? kind "reraise")
+       (eval-value (hash-ref e 'exception) env
+                   (lambda (exception)
+                     (eval-value (hash-ref e 'reason) env
+                                 (lambda (reason)
+                                   (if (t-exn? exception)
+                                       (k (r-exn (t-exn-class exception) reason))
+                                       (lx-unknown! "re-raise of a computed exception"))))))]
+      [(string=? kind "raise_dynamic")
+       (eval-value (hash-ref e 'class) env
+                   (lambda (cls)
+                     (eval-value (hash-ref e 'reason) env
+                                 (lambda (reason)
+                                   (if (and (t-atom? cls)
+                                            (member (t-atom-name cls) '("error" "throw" "exit")))
+                                       (k (r-exn (t-atom-name cls) reason))
+                                       (ret k (t-atom "badarg")))))))]
+      [(value-kind? kind) (eval-value e env (lambda (v) (ret k v)))]
+      [else (lx-unknown! (format "construct `~a`" kind))])))
+
+(define (call-def d args k)
+  (tick!)
+  (set! path-calls (+ path-calls 1))
+  (if (> path-calls max-path-calls)
+      (lx-unknown! "the bound on calls along one path")
+      (let* ([mod (car d)] [j (cdr d)] [body (hash-ref j 'body)])
+        (if (string=? (kind-of body) "cutoff")
+            (lx-unknown! (format "cutoff function ~a" (hash-ref j 'name)))
+            (eval-comp body (bind-list (hash-ref j 'params) args (hash)) mod k)))))
+
+(define (call-fn mod name args k)
+  (let* ([key (def-key mod name (length args))]
+         [d (hash-ref defs key #f)])
+    (if d
+        (call-def d args k)
+        (let ([b (hash-ref builtins key #f)])
+          (if b
+              (apply b k args)
+              (lx-unknown! (format "~a:~a/~a" mod name (length args))))))))
+
+(define (apply-fun f args k)
+  (cond
+    [(not (t-fun? f)) (err k (t-tuple (list (t-atom "badfun") f)))]
+    [(not (= (t-fun-arity f) (length args)))
+     (lx-unknown! "a function value called with the wrong number of arguments")]
+    [else
+     (let ([entry (hash-ref fun-entries
+                            (def-key (t-fun-module f) (t-fun-name f) (length args))
+                            #f)])
+       (cond
+         [entry
+          (tick!)
+          (eval-comp (hash-ref (cdr entry) 'body)
+                     (bind-list (hash-ref (cdr entry) 'args) args
+                                (bind-list (hash-ref (cdr entry) 'captures)
+                                           (t-fun-captures f)
+                                           (hash)))
+                     (car entry) k)]
+         [(null? (t-fun-captures f))
+          (call-fn (qualify (t-fun-module f)) (t-fun-name f) args k)]
+         [else (lx-unknown! "a closure missing from the function table")]))]))
+
+;; ---------------------------------------------------------------------------
+;; Built-ins. Each takes the continuation, then the arguments.
+;; ---------------------------------------------------------------------------
+
+(define (defb! mod name arity proc)
+  (hash-set! builtins (def-key mod name arity) proc))
+
+(define E "Erlang.erlang")
+(define M "Erlang.maps")
+(define L "Erlang.lists")
+
+(define (number-term? t) (or (t-int? t) (t-float? t)))
+
+(define (arith2 op)
+  (lambda (k a b)
+    (cond [(and (t-int? a) (t-int? b)) (ret k (t-int (op (t-int-v a) (t-int-v b))))]
+          [(and (number-term? a) (number-term? b)) (lx-unknown! "float arithmetic")]
+          [else (badarith k)])))
+
+(defb! E "+" 2 (arith2 +))
+(defb! E "-" 2 (arith2 -))
+(defb! E "*" 2 (arith2 *))
+
+(defb! E "+" 1
+  (lambda (k a) (if (number-term? a) (ret k a) (badarith k))))
+
+(defb! E "-" 1
+  (lambda (k a)
+    (cond [(t-int? a) (ret k (t-int (- (t-int-v a))))]
+          [(t-float? a) (lx-unknown! "float arithmetic")]
+          [else (badarith k)])))
+
+;; Erlang's div and rem truncate toward zero, as quotient and remainder do.
+(define (int-division op)
+  (lambda (k a b)
+    (if (and (t-int? a) (t-int? b))
+        (lx-branch (= (t-int-v b) 0)
+                   (lambda () (badarith k))
+                   (lambda () (ret k (t-int (op (t-int-v a) (t-int-v b))))))
+        (badarith k))))
+
+(defb! E "div" 2 (int-division quotient))
+(defb! E "rem" 2 (int-division remainder))
+
+(defb! E "abs" 1
+  (lambda (k a)
+    (cond [(t-int? a)
+           (lx-branch (< (t-int-v a) 0)
+                      (lambda () (ret k (t-int (- (t-int-v a)))))
+                      (lambda () (ret k a)))]
+          [(t-float? a) (lx-unknown! "float arithmetic")]
+          [else (badarg k)])))
+
+(define (concrete-ints? a b)
+  (and (t-int? a) (t-int? b) (not (term? (t-int-v a))) (not (term? (t-int-v b)))))
+
+(define (bit2 op)
+  (lambda (k a b)
+    (cond [(concrete-ints? a b) (ret k (t-int (op (t-int-v a) (t-int-v b))))]
+          [(and (t-int? a) (t-int? b)) (lx-unknown! "bitwise operation on a symbolic integer")]
+          [else (badarith k)])))
+
+(defb! E "band" 2 (bit2 bitwise-and))
+(defb! E "bor" 2 (bit2 bitwise-ior))
+(defb! E "bxor" 2 (bit2 bitwise-xor))
+
+(define (shift2 direction)
+  (lambda (k a b)
+    (cond [(and (concrete-ints? a b) (<= (abs (t-int-v b)) 4096))
+           (ret k (t-int (arithmetic-shift (t-int-v a) (* direction (t-int-v b)))))]
+          [(and (t-int? a) (t-int? b)) (lx-unknown! "shift by a symbolic or large amount")]
+          [else (badarith k)])))
+
+(defb! E "bsl" 2 (shift2 1))
+(defb! E "bsr" 2 (shift2 -1))
+
+(defb! E "bnot" 1
+  (lambda (k a)
+    (if (t-int? a) (ret k (t-int (- (- (t-int-v a)) 1))) (badarith k))))
+
+;; Comparisons never raise; they stay formulas.
+(defb! E "=:=" 2 (lambda (k a b) (ret k (t-bool (t-eq a b #t)))))
+(defb! E "=/=" 2 (lambda (k a b) (ret k (t-bool (! (t-eq a b #t))))))
+(defb! E "==" 2 (lambda (k a b) (ret k (t-bool (t-eq a b #f)))))
+(defb! E "/=" 2 (lambda (k a b) (ret k (t-bool (! (t-eq a b #f))))))
+(defb! E "<" 2 (lambda (k a b) (ret k (t-bool (t-lt a b)))))
+(defb! E ">" 2 (lambda (k a b) (ret k (t-bool (t-lt b a)))))
+(defb! E "=<" 2 (lambda (k a b) (ret k (t-bool (! (t-lt b a))))))
+(defb! E ">=" 2 (lambda (k a b) (ret k (t-bool (! (t-lt a b))))))
+
+(defb! E "min" 2
+  (lambda (k a b) (lx-branch (t-lt b a) (lambda () (ret k b)) (lambda () (ret k a)))))
+(defb! E "max" 2
+  (lambda (k a b) (lx-branch (t-lt a b) (lambda () (ret k b)) (lambda () (ret k a)))))
+
+(defb! "Erlang.erts_internal" "cmp_term" 2
+  (lambda (k a b)
+    (lx-branch (t-lt a b)
+               (lambda () (ret k (t-int -1)))
+               (lambda ()
+                 (lx-branch (t-lt b a)
+                            (lambda () (ret k (t-int 1)))
+                            (lambda () (ret k (t-int 0))))))))
+
+(define (bool2 op)
+  (lambda (k a b)
+    (if (and (t-bool? a) (t-bool? b))
+        (ret k (t-bool (op (t-bool-f a) (t-bool-f b))))
+        (badarg k))))
+
+(defb! E "and" 2 (bool2 (lambda (x y) (&& x y))))
+(defb! E "or" 2 (bool2 (lambda (x y) (|| x y))))
+(defb! E "xor" 2 (bool2 (lambda (x y) (! (f-iff x y)))))
+(defb! E "not" 1
+  (lambda (k a) (if (t-bool? a) (ret k (t-bool (! (t-bool-f a)))) (badarg k))))
+
+;; Type tests. Inputs never hold pids, references or ports.
+(define (test1 pred)
+  (lambda (k a) (ret k (t-bool (if (pred a) #t #f)))))
+
+(defb! E "is_integer" 1 (test1 t-int?))
+(defb! E "is_float" 1 (test1 t-float?))
+(defb! E "is_number" 1 (test1 number-term?))
+(defb! E "is_atom" 1 (test1 (lambda (a) (or (t-atom? a) (t-bool? a)))))
+(defb! E "is_boolean" 1 (test1 t-bool?))
+(defb! E "is_list" 1 (test1 (lambda (a) (or (t-nil? a) (t-cons? a)))))
+(defb! E "is_tuple" 1 (test1 t-tuple?))
+(defb! E "is_map" 1 (test1 t-map?))
+(defb! E "is_bitstring" 1 (test1 t-bits?))
+(defb! E "is_binary" 1 (test1 (lambda (a) (and (t-bits? a) (= (t-bits-last a) 0)))))
+(defb! E "is_function" 1 (test1 t-fun?))
+(defb! E "is_pid" 1 (test1 (lambda (a) #f)))
+(defb! E "is_reference" 1 (test1 (lambda (a) #f)))
+(defb! E "is_port" 1 (test1 (lambda (a) #f)))
+
+(defb! E "is_function" 2
+  (lambda (k f arity)
+    (if (and (t-int? arity) (not (term? (t-int-v arity))) (>= (t-int-v arity) 0))
+        (ret k (t-bool (and (t-fun? f) (= (t-fun-arity f) (t-int-v arity)))))
+        (lx-unknown! "is_function/2 with a symbolic or invalid arity"))))
+
+;; Lists
+(defb! E "hd" 1 (lambda (k a) (if (t-cons? a) (ret k (t-cons-hd a)) (badarg k))))
+(defb! E "tl" 1 (lambda (k a) (if (t-cons? a) (ret k (t-cons-tl a)) (badarg k))))
+
+(defb! E "length" 1
+  (lambda (k a)
+    (let ([xs (term->list a)])
+      (if xs (ret k (t-int (length xs))) (badarg k)))))
+
+(defb! E "++" 2
+  (lambda (k a b)
+    (let ([xs (term->list a)])
+      (if xs (ret k (list->term xs b)) (badarg k)))))
+
+(define (remove-first xs y k)
+  (let loop ([before '()] [rest xs])
+    (if (null? rest)
+        (k xs)
+        (lx-branch (t-eq (car rest) y #t)
+                   (lambda () (k (append (reverse before) (cdr rest))))
+                   (lambda () (loop (cons (car rest) before) (cdr rest)))))))
+
+(define (subtract xs ys k)
+  (if (null? ys)
+      (k xs)
+      (remove-first xs (car ys) (lambda (left) (subtract left (cdr ys) k)))))
+
+(defb! E "--" 2
+  (lambda (k a b)
+    (let ([xs (term->list a)] [ys (term->list b)])
+      (if (and xs ys)
+          (subtract xs ys (lambda (left) (ret k (list->term left (t-nil)))))
+          (badarg k)))))
+
+(defb! L "reverse" 2
+  (lambda (k a tail)
+    (let ([xs (term->list a)])
+      (if xs (ret k (list->term (reverse xs) tail)) (badarg k)))))
+
+(defb! L "member" 2
+  (lambda (k x a)
+    (let ([xs (term->list a)])
+      (if xs
+          (ret k (t-bool (any-of (map (lambda (y) (t-eq x y #t)) xs))))
+          (badarg k)))))
+
+;; The tuples of `xs` whose element `n` compares equal to `key`, as formulas.
+(define (key-matches key n xs)
+  (map (lambda (x)
+         (if (and (t-tuple? x) (>= (length (t-tuple-elems x)) n))
+             (t-eq key (list-ref (t-tuple-elems x) (- n 1)) #f)
+             #f))
+       xs))
+
+(define (keyed proc)
+  (lambda (k key n a)
+    (let ([xs (term->list a)])
+      (cond
+        [(not (and (t-int? n) (not (term? (t-int-v n)))))
+         (lx-unknown! "a key position that is not a literal")]
+        [(or (< (t-int-v n) 1) (not xs)) (badarg k)]
+        [else (proc k xs (key-matches key (t-int-v n) xs))]))))
+
+(defb! L "keymember" 3
+  (keyed (lambda (k xs matches) (ret k (t-bool (any-of matches))))))
+
+(defb! L "keyfind" 3
+  (keyed (lambda (k xs matches)
+           (let loop ([xs xs] [matches matches])
+             (if (null? xs)
+                 (ret k (t-bool #f))
+                 (lx-branch (car matches)
+                            (lambda () (ret k (car xs)))
+                            (lambda () (loop (cdr xs) (cdr matches)))))))))
+
+;; Tuples. Positions start at one.
+(define (with-index n size k-ok k-bad)
+  (if (term? n)
+      (let loop ([i 1])
+        (if (> i size)
+            (k-bad)
+            (lx-branch (= n i) (lambda () (k-ok i)) (lambda () (loop (+ i 1))))))
+      (if (and (>= n 1) (<= n size)) (k-ok n) (k-bad))))
+
+(defb! E "tuple_size" 1
+  (lambda (k a) (if (t-tuple? a) (ret k (t-int (length (t-tuple-elems a)))) (badarg k))))
+
+(defb! E "element" 2
+  (lambda (k n a)
+    (if (and (t-int? n) (t-tuple? a))
+        (with-index (t-int-v n) (length (t-tuple-elems a))
+                    (lambda (i) (ret k (list-ref (t-tuple-elems a) (- i 1))))
+                    (lambda () (badarg k)))
+        (badarg k))))
+
+(defb! E "setelement" 3
+  (lambda (k n a v)
+    (if (and (t-int? n) (t-tuple? a))
+        (with-index (t-int-v n) (length (t-tuple-elems a))
+                    (lambda (i) (ret k (t-tuple (replace-at (t-tuple-elems a) (- i 1) v))))
+                    (lambda () (badarg k)))
+        (badarg k))))
+
+(defb! E "tuple_to_list" 1
+  (lambda (k a) (if (t-tuple? a) (ret k (list->term (t-tuple-elems a) (t-nil))) (badarg k))))
+
+(defb! E "list_to_tuple" 1
+  (lambda (k a)
+    (let ([xs (term->list a)])
+      (if xs (ret k (t-tuple xs)) (badarg k)))))
+
+(define (bits-byte-size a) (length (t-bits-bytes a)))
+
+(define (bits-bit-size a)
+  (if (= (t-bits-last a) 0)
+      (* 8 (length (t-bits-bytes a)))
+      (+ (* 8 (- (length (t-bits-bytes a)) 1)) (t-bits-last a))))
+
+(defb! E "size" 1
+  (lambda (k a)
+    (cond [(t-tuple? a) (ret k (t-int (length (t-tuple-elems a))))]
+          [(t-bits? a) (ret k (t-int (bits-byte-size a)))]
+          [else (badarg k)])))
+
+(defb! E "byte_size" 1
+  (lambda (k a) (if (t-bits? a) (ret k (t-int (bits-byte-size a))) (badarg k))))
+(defb! E "bit_size" 1
+  (lambda (k a) (if (t-bits? a) (ret k (t-int (bits-bit-size a))) (badarg k))))
+
+;; Maps
+(define (badmap k m) (err k (t-tuple (list (t-atom "badmap") m))))
+(define (badkey k key) (err k (t-tuple (list (t-atom "badkey") key))))
+
+(defb! E "map_size" 1
+  (lambda (k m) (if (t-map? m) (ret k (t-int (length (t-map-entries m)))) (badarg k))))
+(defb! M "new" 0 (lambda (k) (ret k (t-map '()))))
+
+(define (map-get k key m)
+  (if (t-map? m)
+      (map-find (t-map-entries m) key
+                (lambda (i v) (ret k v))
+                (lambda () (badkey k key)))
+      (badmap k m)))
+
+(define (map-is-key k key m)
+  (if (t-map? m)
+      (map-find (t-map-entries m) key
+                (lambda (i v) (ret k (t-bool #t)))
+                (lambda () (ret k (t-bool #f))))
+      (badmap k m)))
+
+(defb! E "map_get" 2 map-get)
+(defb! M "get" 2 map-get)
+(defb! E "is_map_key" 2 map-is-key)
+(defb! M "is_key" 2 map-is-key)
+
+(defb! M "find" 2
+  (lambda (k key m)
+    (if (t-map? m)
+        (map-find (t-map-entries m) key
+                  (lambda (i v) (ret k (t-tuple (list (t-atom "ok") v))))
+                  (lambda () (ret k (t-atom "error"))))
+        (badmap k m))))
+
+(defb! M "put" 3
+  (lambda (k key v m)
+    (if (t-map? m)
+        (map-put (t-map-entries m) key v (lambda (entries) (ret k (t-map entries))))
+        (badmap k m))))
+
+(defb! M "update" 3
+  (lambda (k key v m)
+    (if (t-map? m)
+        (map-find (t-map-entries m) key
+                  (lambda (i old)
+                    (ret k (t-map (replace-at (t-map-entries m) i
+                                              (cons (car (list-ref (t-map-entries m) i)) v)))))
+                  (lambda () (badkey k key)))
+        (badmap k m))))
+
+(defb! M "remove" 2
+  (lambda (k key m)
+    (if (t-map? m)
+        (map-find (t-map-entries m) key
+                  (lambda (i v) (ret k (t-map (remove-at (t-map-entries m) i))))
+                  (lambda () (ret k m)))
+        (badmap k m))))
+
+(defb! M "take" 2
+  (lambda (k key m)
+    (if (t-map? m)
+        (map-find (t-map-entries m) key
+                  (lambda (i v)
+                    (ret k (t-tuple (list v (t-map (remove-at (t-map-entries m) i))))))
+                  (lambda () (ret k (t-atom "error"))))
+        (badmap k m))))
+
+(defb! M "merge" 2
+  (lambda (k a b)
+    (cond [(not (t-map? a)) (badmap k a)]
+          [(not (t-map? b)) (badmap k b)]
+          [else (map-put-all (t-map-entries a) (t-map-entries b)
+                             (lambda (entries) (ret k (t-map entries))))])))
+
+(define (pairs-of xs)
+  (cond [(null? xs) '()]
+        [(and (t-tuple? (car xs)) (= (length (t-tuple-elems (car xs))) 2))
+         (let ([rest (pairs-of (cdr xs))])
+           (if rest
+               (cons (cons (car (t-tuple-elems (car xs))) (cadr (t-tuple-elems (car xs)))) rest)
+               #f))]
+        [else #f]))
+
+(defb! M "from_list" 1
+  (lambda (k a)
+    (let* ([xs (term->list a)] [pairs (if xs (pairs-of xs) #f)])
+      (if pairs
+          (map-put-all '() pairs (lambda (entries) (ret k (t-map entries))))
+          (badarg k)))))
+
+(defb! M "from_keys" 2
+  (lambda (k a v)
+    (let ([xs (term->list a)])
+      (if xs
+          (map-put-all '() (map (lambda (key) (cons key v)) xs)
+                       (lambda (entries) (ret k (t-map entries))))
+          (badarg k)))))
+
+;; Erlang does not order the keys of a map by their text, so anything that
+;; observes the order of two or more keys is left to Lean.
+(define (ordered-view name view)
+  (lambda (k m)
+    (cond [(not (t-map? m)) (badmap k m)]
+          [(> (length (t-map-entries m)) 1)
+           (lx-unknown! (format "maps:~a/1 on a map of several keys" name))]
+          [else (ret k (list->term (map view (t-map-entries m)) (t-nil)))])))
+
+(defb! M "keys" 1 (ordered-view "keys" car))
+(defb! M "values" 1 (ordered-view "values" cdr))
+(defb! M "to_list" 1
+  (ordered-view "to_list" (lambda (entry) (t-tuple (list (car entry) (cdr entry))))))
+
+;; Exceptions
+(defb! E "error" 2 (lambda (k reason args) (err k reason)))
+(defb! E "error" 3 (lambda (k reason args options) (err k reason)))
+(defb! E "exit" 1 (lambda (k reason) (k (r-exn "exit" reason))))
+(defb! E "throw" 1 (lambda (k reason) (k (r-exn "throw" reason))))
+(defb! E "raise" 3
+  (lambda (k cls reason stacktrace)
+    (if (and (t-atom? cls) (member (t-atom-name cls) '("error" "throw" "exit")))
+        (k (r-exn (t-atom-name cls) reason))
+        (ret k (t-atom "badarg")))))
+
+;; Function application
+(defb! E "apply" 2
+  (lambda (k f a)
+    (let ([args (term->list a)])
+      (if args (apply-fun f args k) (badarg k)))))
+
+(defb! E "apply" 3
+  (lambda (k m f a)
+    (let ([args (term->list a)])
+      (if (and (t-atom? m) (t-atom? f) args)
+          (call-fn (qualify (t-atom-name m)) (t-atom-name f) args k)
+          (lx-unknown! "apply/3 on computed arguments")))))
+
+;; ---------------------------------------------------------------------------
+;; Inputs
+;; ---------------------------------------------------------------------------
+
+(define (fresh-int)
+  (define-symbolic* i integer?)
+  (t-int i))
+
+(define (fresh-bool)
+  (define-symbolic* b boolean?)
+  (t-bool b))
+
+(define (ints n)
+  (if (= n 0) '() (cons (fresh-int) (ints (- n 1)))))
+
+;; The atoms that the code reached from `keys` names, other than in the
+;; reasons it raises, and the functions it names that capture nothing, so that
+;; inputs include the atoms and functions the law is about. Gives a pair.
+(define (collect-literals keys)
+  (let ([seen (make-hash)] [atoms '()] [funs '()])
+    (letrec ([add! (lambda (name)
+                     (unless (or (member name atoms)
+                                 (member name '("true" "false" "nil")))
+                       (set! atoms (cons name atoms))))]
+             [visit (lambda (key)
+                      (unless (hash-ref seen key #f)
+                        (hash-set! seen key #t)
+                        (let ([d (hash-ref defs key #f)])
+                          (when d (walk (hash-ref (cdr d) 'body) (car d))))))]
+             [walk (lambda (j mod)
+                     (cond
+                       [(hash? j)
+                        (let ([kind (kind-of j)])
+                          (cond
+                            [(string=? kind "atom") (add! (hash-ref j 'value))]
+                            [(string=? kind "raise") (void)]
+                            [(string=? kind "function")
+                             (let ([key (string-append "fun:" (def-key (hash-ref j 'module)
+                                                                        (hash-ref j 'name)
+                                                                        (hash-ref j 'arity)))])
+                               (when (and (null? (hash-ref j 'captures)) (not (hash-ref seen key #f)))
+                                 (hash-set! seen key #t)
+                                 (set! funs (cons j funs))))]
+                            [else
+                             (when (string=? kind "local_call")
+                               (visit (def-key mod (hash-ref j 'name) (length (hash-ref j 'args)))))
+                             (when (string=? kind "remote_call")
+                               (visit (def-key (hash-ref j 'module) (hash-ref j 'name)
+                                               (length (hash-ref j 'args)))))
+                             (for ([(key value) (in-hash j)])
+                               (unless (member key '(span kind module name))
+                                 (walk value mod)))]))]
+                       [(pair? j) (for ([x j]) (walk x mod))]
+                       [else (void)]))])
+      (for ([key keys]) (visit key))
+      (cons (take-up-to (reverse atoms) 4) (take-up-to (reverse funs) 2)))))
+
+;; Makers of inputs, the likeliest first: laws of several parameters only try
+;; the first few for each.
+(define (shape-makers atoms funs)
+  (let ([key (if (null? atoms) "a" (car atoms))])
+    (append
+     (list fresh-int
+           (lambda () (list->term (ints 2) (t-nil)))
+           fresh-bool
+           (lambda () (t-atom "nil"))
+           (lambda () (t-nil))
+           (lambda () (t-tuple (ints 2)))
+           (lambda () (list->term (ints 1) (t-nil))))
+     (map (lambda (a) (lambda () (t-atom a))) atoms)
+     (map (lambda (j)
+            (lambda ()
+              (t-fun (if (hash-ref j 'external #f) #t #f)
+                     (hash-ref j 'module)
+                     (hash-ref j 'name)
+                     (hash-ref j 'arity)
+                     '())))
+          funs)
+     (list (lambda () (list->term (ints 3) (t-nil))))
+     (map (lambda (a) (lambda () (t-tuple (list (t-atom a) (fresh-int)))))
+          (take-up-to atoms 2))
+     (list (lambda () (t-map '()))
+           (lambda () (t-map (list (cons (t-atom key) (fresh-int)))))
+           (lambda () (list->term (list (t-tuple (ints 2))) (t-nil)))
+           (lambda () (t-atom "lynx_other"))))))
+
+(define (shape-limit n total)
+  (let loop ([m total])
+    (if (or (<= m 1) (<= (expt m n) max-combos)) (max m 1) (loop (- m 1)))))
+
+(define (product lists)
+  (if (null? lists)
+      (list '())
+      (let ([rest (product (cdr lists))])
+        (apply append
+               (map (lambda (x) (map (lambda (r) (cons x r)) rest)) (car lists))))))
+
+;; ---------------------------------------------------------------------------
+;; Printing, in Elixir's syntax
+;; ---------------------------------------------------------------------------
+
+(define (concrete x sol default)
+  (let ([y (if (and sol (term? x)) (evaluate x sol) x)])
+    (if (term? y) default y)))
+
+(define (show-atom name)
+  (cond [(string=? name "nil") "nil"]
+        [(elixir-module? name) (substring name 7)]
+        [(regexp-match? #px"^[a-z_][a-zA-Z0-9_@]*[?!]?$" name) (string-append ":" name)]
+        [else (format ":~s" name)]))
+
+(define (show v sol)
+  (cond
+    [(t-int? v) (number->string (concrete (t-int-v v) sol 0))]
+    [(t-bool? v) (if (concrete (t-bool-f v) sol #f) "true" "false")]
+    [(t-atom? v) (show-atom (t-atom-name v))]
+    [(t-nil? v) "[]"]
+    [(t-cons? v)
+     (let loop ([t v] [acc '()])
+       (cond [(t-cons? t) (loop (t-cons-tl t) (cons (show (t-cons-hd t) sol) acc))]
+             [(t-nil? t) (string-append "[" (join (reverse acc) ", ") "]")]
+             [else (string-append "[" (join (reverse acc) ", ") " | " (show t sol) "]")]))]
+    [(t-tuple? v)
+     (string-append "{" (join (map (lambda (x) (show x sol)) (t-tuple-elems v)) ", ") "}")]
+    [(t-map? v)
+     (string-append
+      "%{"
+      (join (map (lambda (entry)
+                   (string-append (show (car entry) sol) " => " (show (cdr entry) sol)))
+                 (t-map-entries v))
+            ", ")
+      "}")]
+    [(t-bits? v)
+     (string-append "<<" (join (map number->string (t-bits-bytes v)) ", ") ">>")]
+    [(t-float? v) "a float"]
+    [(t-fun? v) (format "&~a.~a/~a" (t-fun-module v) (t-fun-name v) (t-fun-arity v))]
+    [else "a term"]))
+
+(define (param-name p index)
+  (cond [(string? p) p]
+        [(and (hash? p) (string? (hash-ref p 'name #f))) (hash-ref p 'name)]
+        [else (format "arg~a" index)]))
+
+(define (show-args params args sol)
+  (let loop ([ps params] [as args] [i 0] [acc '()])
+    (if (or (null? ps) (null? as))
+        (join (reverse acc) ", ")
+        (loop (cdr ps) (cdr as) (+ i 1)
+              (cons (format "~a = ~a" (param-name (car ps) i) (show (car as) sol)) acc)))))
+
+(define (show-result r sol)
+  (if (r-ok? r)
+      (format "ensures returned ~a" (show (r-ok-v r) sol))
+      (format "ensures raised ~a: ~a" (r-exn-class r) (show (r-exn-reason r) sol))))
+
+;; ---------------------------------------------------------------------------
+;; Laws
+;; ---------------------------------------------------------------------------
+
+;; Ends the law with a counterexample when `violated` can hold on this path.
+(define (leaf! violated r)
+  (let ([f (&& path-cond violated)])
+    (cond
+      [(term? f)
+       (let ([s (lx-solve f)])
+         (cond [(sat? s) (raise (lx-abort 'counterexample (list s r)))]
+               [(unsat? s) (void)]
+               [else (note-unknown! "a query the solver could not decide")]))]
+      [f (raise (lx-abort 'counterexample (list #f r)))]
+      [else (void)])))
+
+(define (run-law req-def ens-def args)
+  (let ([ensures
+         (lambda ()
+           (set! reached (|| reached path-cond))
+           (call-def ens-def args
+                     (lambda (r)
+                       (if (and (r-ok? r) (t-bool? (r-ok-v r)))
+                           (leaf! (! (t-bool-f (r-ok-v r))) r)
+                           (leaf! #t r)))))])
+    (if req-def
+        (call-def req-def args
+                  (lambda (r)
+                    (when (and (r-ok? r) (t-bool? (r-ok-v r)))
+                      (lx-branch (t-bool-f (r-ok-v r)) ensures (lambda () (void))))))
+        (ensures))))
+
+(define (report status label message)
+  (if message
+      (printf "[~a] ~a: ~a\n" status label message)
+      (printf "[~a] ~a\n" status label))
+  (flush-output))
+
+(define (feasible-unknowns)
+  (let loop ([entries (hash->list unknowns)] [acc '()])
+    (cond [(null? entries) (reverse acc)]
+          [(>= (length acc) 20) (reverse acc)]
+          [(feasible? (cdr (car entries))) (loop (cdr entries) (cons (car (car entries)) acc))]
+          [else (loop (cdr entries) acc)])))
+
+(define (not-modelled reasons)
+  (string-append "not modelled: " (join (take-up-to reasons 4) "; ")
+                 (if (> (length reasons) 4) "; ..." "")))
+
+(define (find-def mod name arity)
+  (hash-ref defs (def-key mod name arity) #f))
+
+(define (run-theorem label impl-mod params req-name ens-name)
+  (let* ([n (length params)]
+         [ens-def (find-def impl-mod ens-name n)]
+         [req-def (if req-name (find-def impl-mod req-name n) #f)])
+    (cond
+      [(not ens-def) (report "SKIP" label "the ensures function was not found")]
+      [(and req-name (not req-def)) (report "SKIP" label "the requires function was not found")]
+      [else
+       (set! steps 0)
+       (hash-clear! unknowns)
+       (let* ([literals (collect-literals
+                         (append (list (def-key impl-mod ens-name n))
+                                 (if req-name (list (def-key impl-mod req-name n)) '())))]
+              [makers (shape-makers (car literals) (cdr literals))]
+              [limited (take-up-to makers (shape-limit n (length makers)))]
+              [combos (product (map (lambda (p) limited) params))]
+              [any-reached #f]
+              [outcome
+               (let loop ([cs combos])
+                 (if (null? cs)
+                     #f
+                     (let* ([args (map (lambda (make) (make)) (car cs))]
+                            [result
+                             (begin
+                               (set! path-cond #t)
+                               (set! path-forks 0)
+                               (set! path-calls 0)
+                               (set! reached #f)
+                               (with-handlers
+                                 ([lx-abort?
+                                   (lambda (a)
+                                     (if (eq? (lx-abort-kind a) 'counterexample)
+                                         (list 'counterexample args
+                                               (car (lx-abort-info a))
+                                               (cadr (lx-abort-info a)))
+                                         (list 'stopped (lx-abort-info a))))]
+                                  [path-end? (lambda (e) #f)])
+                                 (run-law req-def ens-def args)
+                                 #f))])
+                       (unless any-reached
+                         (when (feasible? reached) (set! any-reached #t)))
+                       (if result result (loop (cdr cs))))))])
+         (cond
+           [(and outcome (eq? (car outcome) 'counterexample))
+            (let ([args (cadr outcome)] [sol (caddr outcome)] [r (cadddr outcome)])
+              (report "FAIL (counterexample)" label
+                      (if (null? args)
+                          (show-result r sol)
+                          (format "~a -- ~a" (show-args params args sol) (show-result r sol)))))]
+           [outcome
+            (report "PARTIAL" label (format "no counterexample before ~a" (cadr outcome)))]
+           [else
+            (let ([reasons (feasible-unknowns)])
+              (cond
+                [(and (null? reasons) any-reached) (report "PASS (bounded)" label #f)]
+                [(null? reasons)
+                 (report "SKIP" label "no input within the bounds satisfies requires")]
+                [any-reached
+                 (report "PARTIAL" label
+                         (string-append "no counterexample; " (not-modelled reasons)))]
+                [else (report "SKIP" label (not-modelled reasons))]))]))])))
+
+(define (pure? helper)
+  (let ([purity (hash-ref helper 'purity "pure")])
+    (and (string? purity) (string=? purity "pure"))))
+
+(define (check-theorem law-mod thm)
+  (let* ([label (format "~a.~a" law-mod (hash-ref thm 'name))]
+         [ens (hash-ref thm 'ensures #f)]
+         [req (hash-ref thm 'requires #f)]
+         ;; Laws live in `<Mod>._laws`; what they require and ensure, in `<Mod>`.
+         [impl-mod (regexp-replace #rx"[.]_?laws$" law-mod "")])
+    (cond
+      [(not (hash? ens)) (report "SKIP" label "not an ensures law")]
+      [(not (and (pure? ens) (or (not (hash? req)) (pure? req))))
+       (report "SKIP" label "the law is not pure")]
+      [else
+       (with-handlers ([exn:fail?
+                        (lambda (e)
+                          (report "SKIP" label (format "falsifier error: ~a" (exn-message e))))])
+         (run-theorem label impl-mod (hash-ref thm 'params)
+                      (if (hash? req) (hash-ref req 'name) #f)
+                      (hash-ref ens 'name)))])))
+
+;; ---------------------------------------------------------------------------
+;; Entry
+;; ---------------------------------------------------------------------------
+
+(define (main argv)
+  (when (< (vector-length argv) 1)
+    (eprintf "usage: racket falsifier.rkt translation.json [seconds]\n")
+    (exit 2))
+  (let* ([seconds (or (and (> (vector-length argv) 1) (string->number (vector-ref argv 1))) 60)]
+         [deadline (+ (current-inexact-milliseconds) (* 1000 seconds))])
+    ;; The limits above are checked between calls; this one also covers a
+    ;; solver query that does not return.
+    (thread (lambda ()
+              (sleep (+ (* 2 seconds) 10))
+              (eprintf "falsifier: timed out\n")
+              (exit 3)))
+    (load-ir! (vector-ref argv 0))
+    (let loop ([ts theorems])
+      (unless (null? ts)
+        (let ([now (current-inexact-milliseconds)])
+          (if (>= now deadline)
+              (report "SKIP" (format "~a.~a" (car (car ts)) (hash-ref (cdr (car ts)) 'name))
+                      "the time limit")
+              (begin
+                ;; Each law may take twice its share of what is left.
+                (set! law-deadline
+                      (min deadline (+ now (max 2000 (/ (* 2 (- deadline now)) (length ts))))))
+                (check-theorem (car (car ts)) (cdr (car ts))))))
+        (loop (cdr ts))))))
+
+(main (current-command-line-arguments))

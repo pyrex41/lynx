@@ -9,6 +9,7 @@
   * Bounded clients, unbounded turns (`bound: [turns: :infinity, instances: n]`) explore every point of every run is safe and that no run gets stuck with work left, though not that every client makes progress
   * Unbounded laws (`bound: :infinity`) state invariants for any number of clients and turns, proven by induction with `Lynx.Servers.invariably_root`, or with `Lynx.Servers.invariably_of_receives` when they hold because of the messages servers receive
 * Add `Lynx.verify/3` and `Lynx.var/1`, a data centric API for verifying laws
+* Add `LYNX_ROSETTE=1`, an optional search for counterexamples of pure `ensures:` laws before Lean verifies them. It is only for development and requires Racket and Rosette
 * Add `Lynx.translate/3`, which translates functions and their callees to Lean without laws and
   writes the source of every translated module to a directory
 * Add `Lynx.Recorder` to translate modules compiled in memory, such as those defined in scripts

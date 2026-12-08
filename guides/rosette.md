@@ -79,6 +79,92 @@ Lynx.verify(MyModule, laws, rosette: :only)
 
 ---
 
+## Examples
+
+### 1. Catching a real Elixir stdlib bug (`examples/elixir/range.exs`)
+
+Running Rosette against `examples/elixir/range.exs` on Elixir 1.19.2 immediately catches a negative-GCD bug in `Integer.extended_gcd(0, -1)` without invoking Lean:
+
+```console
+LYNX_ROSETTE=only:verbose mix run examples/elixir/range.exs
+```
+
+```text
+Rosette found a counterexample:
+  Elixir.RangeProofsTest._laws.extended_gcd_obeys_bezout: left = 0, right = -1 -- law extended_gcd_obeys_bezout/2 ensures returned false (confirmed on BEAM; repro: `RangeProofsTest.extended_gcd_obeys_bezout(0, -1)`)
+```
+
+### 2. Full SMT proof for integer & bitwise laws (`PROVED (SMT)`)
+
+When `requires:` constrains every parameter to unbounded integers/booleans and every path terminates without hitting a bound, Z3 proves the law for **all** mathematical integers:
+
+```elixir
+defmodule BitwiseLawsTest do
+  use ExUnit.Case, async: true
+  use Lynx.Case
+  import Bitwise
+
+  laws "masking" do
+    law mask_is_byte(x),
+      requires: is_integer(x),
+      ensures: band(x, 255) >= 0 and band(x, 255) <= 255
+  end
+end
+```
+
+```text
+Rosette proved by SMT: Elixir.BitwiseLawsTest._laws.mask_is_byte: all inputs verified (1 paths)
+```
+
+### 3. Catching a vacuous precondition (`VACUOUS`)
+
+If you accidentally write contradictory guards in `requires:`, Rosette warns instead of silently passing:
+
+```elixir
+law impossible_range(x),
+  requires: is_integer(x) and x > 5 and x < 3,
+  ensures: x == x
+```
+
+```text
+Rosette vacuous (requires never satisfied): Elixir.Example._laws.impossible_range: requires is unsatisfiable (law holds vacuously)
+```
+
+### 4. Finding a symbolic byte counterexample in binaries
+
+```elixir
+law no_magic_byte(b),
+  requires: is_binary(b),
+  ensures: b != <<42>>
+```
+
+```text
+Rosette found a counterexample:
+  Elixir.Example._laws.no_magic_byte: b = <<42>> -- ensures returned false
+```
+
+### 5. Detecting a concurrent message-order race
+
+```elixir
+law first_message_is_a,
+  ensures:
+    (
+      me = self()
+      spawn(fn -> send(me, :a) end)
+      spawn(fn -> send(me, :b) end)
+      receive do
+        msg -> msg == :a
+      end
+    )
+```
+
+```text
+Rosette found a counterexample:
+  Elixir.Example._laws.first_message_is_a: ensures returned false [schedule: spawn #PID<0.1.0> -> spawn #PID<0.2.0> -> #PID<0.2.0> ! #PID<0.0.0>: :b]
+```
+
+---
+
 ## Output & Statuses
 
 Each law reports one of six statuses:
@@ -111,9 +197,10 @@ Anything Rosette does not model ends that path as `not modelled` (`PARTIAL`/`SKI
 - **Persistent Racket worker**: `Lynx.Rosette.Server` keeps a single warm `racket rosette/falsifier.rkt --server` process across `laws` blocks (disable with `LYNX_ROSETTE_SERVER=0`).
 - **`requires:`-guided shapes**: Statically infers parameter types (`is_integer`, `is_boolean`, `is_binary`, `is_list`, `is_tuple`, `is_map`, `is_atom`) and struct shapes from `requires:` to avoid wasted combinations and explore deeper shapes.
 - **Bitwise & binary ops**: Supports byte-aligned `bitstring_pattern` matching, byte-aligned `bitstring_constructor`, and bitwise operators (`band`, `bor`, `bxor`, `bnot`, `bsl`, `bsr`).
+- **Data types**:
   - Symbolic integers and booleans (backed by Z3 via Rosette)
   - Atoms, lists, tuples, maps, and struct-aware shapes (extracted from `requires:`/`ensures:` map patterns)
-  - Byte-aligned symbolic binaries (`<<b1, b2, ...>>` with `0 <= b <= 255`), byte-aligned binary pattern matching, `is_binary/1`, `is_bitstring/1`, `byte_size/1`, `bit_size/1`, `binary_to_list/1`, `list_to_binary/1`, `iolist_to_binary/1`, `binary_part/3`
+  - Byte-aligned symbolic binaries (`<<b1, b2, ...>>` with `0 <= b <= 255`), `is_binary/1`, `is_bitstring/1`, `byte_size/1`, `bit_size/1`, `binary_to_list/1`, `list_to_binary/1`, `iolist_to_binary/1`, `binary_part/3`
 - **Sequential state**: `self/0`, `make_ref/0`, `is_pid/1`, `is_reference/1`, and the process dictionary (`get/0,1`, `put/2`, `erase/0,1`), backtracked cleanly across symbolic forks.
 - **Bounded concurrency**: `spawn/1`, `spawn/3`, `!/2`, `send/2`, and `receive` (selective mailbox matching and `after 0`) over bounded process interleavings.
 
@@ -149,7 +236,8 @@ Rosette is backed by an SMT solver (Z3), so it sits between random property test
 
 ## Architecture
 
-- [`lib/lynx/rosette.ex`](../lib/lynx/rosette.ex) — Elixir driver, mode/env handling (`LYNX_ROSETTE`), JSON serialization, and report formatting.
+- [`lib/lynx/rosette.ex`](../lib/lynx/rosette.ex) — Elixir driver, mode/env handling (`LYNX_ROSETTE`), BEAM pre-pass & confirmation, JSON serialization, and report formatting.
+- [`lib/lynx/rosette/server.ex`](../lib/lynx/rosette/server.ex) — Persistent Racket worker GenServer (`--server` mode).
 - [`lib/lynx/case.ex`](../lib/lynx/case.ex) & [`lib/lynx.ex`](../lib/lynx.ex) — Integration into `Lynx.Case`, `Lynx.verify/3`, and `Lynx.falsify/3`.
 - [`rosette/falsifier.rkt`](../rosette/falsifier.rkt) — CPS symbolic evaluator for Lynx's JSON IR with explicit path-forking (avoiding Rosette state-merging blowup) and Z3 solving.
 - [`rosette/concurrent.rkt`](../rosette/concurrent.rkt) — Immutable process table and bounded interleaving scheduler for concurrent laws.

@@ -81,12 +81,14 @@ Lynx.verify(MyModule, laws, rosette: :only)
 
 ## Output & Statuses
 
-Each law reports one of four statuses:
+Each law reports one of six statuses:
 
-- `PASS (bounded)` — Every modelled path within the configured bounds satisfied the law (or, for `reaches:`, a witnessing schedule/input was found).
-- `FAIL (counterexample)` — A concrete counterexample was found where every step along the path was modelled. Prints the failing inputs in Elixir syntax (and for concurrent laws, the failing schedule trace).
+- `PROVED (SMT)` — All parameters were strictly constrained to unbounded integers/booleans (or 0 parameters), every path terminated without hitting bounds or unmodelled constructs, and Z3 proved `unsat` for all inputs.
+- `PASS (bounded)` — Every modelled path within the configured shape/recursion bounds satisfied the law (or, for `reaches:`, a witnessing schedule/input was found).
+- `FAIL (counterexample)` — A concrete counterexample was found (and confirmed directly on the BEAM when the compiled module is available, with a copy-pasteable reproduction call).
+- `VACUOUS` — `requires:` was never satisfied (`unsat` for unbounded integer/boolean laws, or no shape within bounds satisfied it), warning that the law holds vacuously.
 - `PARTIAL` — No counterexample was found, but some paths hit an unmodelled construct or a search bound.
-- `SKIP` — No input within bounds satisfied `requires:`, or the law could not be checked.
+- `SKIP` — The law could not be checked.
 
 Example counterexample output (including a real Elixir 1.19.2 stdlib bug caught in `examples/elixir/range.exs`):
 
@@ -105,7 +107,10 @@ Anything Rosette does not model ends that path as `not modelled` (`PARTIAL`/`SKI
 ## What Is Modelled
 
 - **Purities**: `pure`, `apply` (higher-order functions & closures), `sequential`, and `concurrent`, for both `ensures:` and `reaches:` laws.
-- **Data types**:
+- **Hybrid BEAM + SMT**: Runs a fast concrete boundary pre-pass on the BEAM before invoking Rosette, and confirms Rosette counterexamples directly on the BEAM with a copy-pasteable repro call.
+- **Persistent Racket worker**: `Lynx.Rosette.Server` keeps a single warm `racket rosette/falsifier.rkt --server` process across `laws` blocks (disable with `LYNX_ROSETTE_SERVER=0`).
+- **`requires:`-guided shapes**: Statically infers parameter types (`is_integer`, `is_boolean`, `is_binary`, `is_list`, `is_tuple`, `is_map`, `is_atom`) and struct shapes from `requires:` to avoid wasted combinations and explore deeper shapes.
+- **Bitwise & binary ops**: Supports byte-aligned `bitstring_pattern` matching, byte-aligned `bitstring_constructor`, and bitwise operators (`band`, `bor`, `bxor`, `bnot`, `bsl`, `bsr`).
   - Symbolic integers and booleans (backed by Z3 via Rosette)
   - Atoms, lists, tuples, maps, and struct-aware shapes (extracted from `requires:`/`ensures:` map patterns)
   - Byte-aligned symbolic binaries (`<<b1, b2, ...>>` with `0 <= b <= 255`), byte-aligned binary pattern matching, `is_binary/1`, `is_bitstring/1`, `byte_size/1`, `bit_size/1`, `binary_to_list/1`, `list_to_binary/1`, `iolist_to_binary/1`, `binary_part/3`

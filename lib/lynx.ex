@@ -902,13 +902,17 @@ defmodule Lynx do
         :error -> Lynx.Rosette.mode()
       end
 
+    rosette_opts =
+      Keyword.take(opts, [:timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls]) ++
+        [module: name]
+
     case rosette_mode do
       :only ->
-        Lynx.Rosette.falsify!(files, Keyword.take(opts, [:timeout, :max_combos, :max_steps, :max_path_calls]))
+        Lynx.Rosette.falsify!(files, rosette_opts)
         []
 
       :precheck ->
-        Lynx.Rosette.falsify!(files, Keyword.take(opts, [:timeout, :max_combos, :max_steps, :max_path_calls]))
+        Lynx.Rosette.falsify!(files, rosette_opts)
         opts = Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
         Lynx.Commands.verify!(@lean_dir, files, opts)
 
@@ -950,7 +954,8 @@ defmodule Lynx do
 
     Lynx.Rosette.falsify!(
       files,
-      Keyword.take(opts, [:script, :timeout, :max_combos, :max_steps, :max_path_calls])
+      Keyword.take(opts, [:script, :timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls]) ++
+        [module: name]
     )
   end
 end

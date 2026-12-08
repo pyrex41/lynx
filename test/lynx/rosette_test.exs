@@ -69,7 +69,7 @@ defmodule Lynx.RosetteTest do
   test "checks every law of sum.json within its bounds" do
     files = @fixtures |> Path.join("sum.json") |> File.read!() |> JSON.decode!()
     report = Lynx.Rosette.check(files["files"])
-    assert Enum.map(report, &elem(&1, 0)) == [:pass, :pass, :pass]
+    assert Enum.map(report, &elem(&1, 0)) == [:proved, :proved, :proved]
   end
 
   test "finds a counterexample of a false law" do
@@ -113,7 +113,7 @@ defmodule Lynx.RosetteTest do
       |> update_in([Access.at(0), "contents", Access.at(1), "purity"], fn _ -> "sequential" end)
       |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ -> "sequential" end)
 
-    assert [{:pass, _}] = Lynx.Rosette.check(files)
+    assert [{:proved, _}] = Lynx.Rosette.check(files)
 
     # put(:k, x), get(:k) =/= 99 -> FAIL with x = 99
     neq_call = call("=/=", [var(2), integer(99)])
@@ -247,6 +247,69 @@ defmodule Lynx.RosetteTest do
   test "supports configurable bounds options" do
     files = @fixtures |> Path.join("sum.json") |> File.read!() |> JSON.decode!()
     report = Lynx.Rosette.check(files["files"], max_combos: 50, max_steps: 50_000, max_path_calls: 200)
-    assert Enum.map(report, &elem(&1, 0)) == [:pass, :pass, :pass]
+    assert Enum.map(report, &elem(&1, 0)) == [:proved, :proved, :proved]
+  end
+
+  test "reports PROVED (SMT) for unbounded integer laws" do
+    # requires: is_integer(x), ensures: x + 0 =:= x
+    sum = call("+", [var(0), integer(0)])
+    files = law("add_zero", bind(1, sum, call("=:=", [var(1), var(0)])))
+
+    assert [{:proved, description}] = Lynx.Rosette.check(files)
+    assert description =~ "all inputs verified"
+  end
+
+  test "reports VACUOUS when requires is unsatisfiable" do
+    # requires: is_integer(x) and x > 5 and x < 3
+    gt5 = call(">", [var(0), integer(5)])
+    lt3 = call("<", [var(0), integer(3)])
+    is_int = call("is_integer", [var(0)])
+
+    req_body =
+      bind(
+        1,
+        is_int,
+        bind(2, gt5, bind(3, lt3, bind(4, call("and", [var(2), var(3)]), call("and", [var(1), var(4)]))))
+      )
+
+    files =
+      law("vacuous_law", call("=:=", [var(0), var(0)]))
+      |> put_in([Access.at(0), "contents", Access.at(0), "body"], req_body)
+
+    assert [{:vacuous, description}] = Lynx.Rosette.check(files)
+    assert description =~ "unsatisfiable"
+  end
+
+  test "models bitwise band mask algebraically for PROVED (SMT)" do
+    # requires: is_integer(x), ensures: band(x, 255) >= 0
+    masked = call("band", [var(0), integer(255)])
+    files = law("band_nonneg", bind(1, masked, call(">=", [var(1), integer(0)])))
+
+    assert [{:proved, _}] = Lynx.Rosette.check(files)
+  end
+
+  test "models bitstring_constructor roundtrip" do
+    # requires: is_integer(x), ensures: byte_size(<<x::8>>) =:= 1
+    ctor = %{
+      "kind" => "bitstring_constructor",
+      "segments" => [
+        %{
+          "type" => "integer",
+          "size" => integer(8),
+          "unit" => 1,
+          "signed" => false,
+          "endian" => "big",
+          "value" => var(0)
+        }
+      ]
+    }
+
+    files =
+      law(
+        "byte_ctor",
+        bind(1, ctor, bind(2, call("byte_size", [var(1)]), call("=:=", [var(2), integer(1)])))
+      )
+
+    assert [{:proved, _}] = Lynx.Rosette.check(files)
   end
 end

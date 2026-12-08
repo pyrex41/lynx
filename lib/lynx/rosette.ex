@@ -40,7 +40,10 @@ defmodule Lynx.Rosette do
   Prints a prominent warning when `LYNX_ROSETTE=only` skips Lean verification.
   """
   def warn_skipped_lean! do
-    IO.puts(:stderr, "WARNING: LYNX_ROSETTE=only skipped Lean verification — no proofs were checked!")
+    IO.puts(
+      :stderr,
+      "WARNING: LYNX_ROSETTE=only skipped Lean verification — no proofs were checked!"
+    )
   end
 
   @doc """
@@ -86,7 +89,11 @@ defmodule Lynx.Rosette do
     max_path_calls = opt_int(opts, :max_path_calls, "LYNX_ROSETTE_CALLS", nil)
 
     use_server? =
-      Keyword.get(opts, :server, script == @script and System.get_env("LYNX_ROSETTE_SERVER") != "0")
+      Keyword.get(
+        opts,
+        :server,
+        script == @script and System.get_env("LYNX_ROSETTE_SERVER") != "0"
+      )
 
     if not File.exists?(script) do
       raise "LYNX_ROSETTE is set, but the falsifier was not found at #{script}"
@@ -210,7 +217,9 @@ defmodule Lynx.Rosette do
   defp decode_term(%{"t" => "int", "v" => v}) when is_integer(v), do: {:ok, v}
   defp decode_term(%{"t" => "bool", "v" => v}) when is_boolean(v), do: {:ok, v}
   defp decode_term(%{"t" => "atom", "v" => v}) when is_binary(v), do: {:ok, String.to_atom(v)}
-  defp decode_term(%{"t" => "bin", "v" => bs}) when is_list(bs), do: {:ok, :erlang.list_to_binary(bs)}
+
+  defp decode_term(%{"t" => "bin", "v" => bs}) when is_list(bs),
+    do: {:ok, :erlang.list_to_binary(bs)}
 
   defp decode_term(%{"t" => "list", "v" => xs}) when is_list(xs), do: decode_terms(xs)
 

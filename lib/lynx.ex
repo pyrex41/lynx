@@ -913,11 +913,16 @@ defmodule Lynx do
 
       :precheck ->
         Lynx.Rosette.falsify!(files, rosette_opts)
-        opts = Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+
+        opts =
+          Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+
         Lynx.Commands.verify!(@lean_dir, files, opts)
 
       :off ->
-        opts = Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+        opts =
+          Keyword.take(opts, [:options, :export, :debug_dir, :debug, :cache, :prelude, :postlude])
+
         Lynx.Commands.verify!(@lean_dir, files, opts)
     end
   end
@@ -954,7 +959,14 @@ defmodule Lynx do
 
     Lynx.Rosette.falsify!(
       files,
-      Keyword.take(opts, [:script, :timeout, :solver_timeout, :max_combos, :max_steps, :max_path_calls])
+      Keyword.take(opts, [
+        :script,
+        :timeout,
+        :solver_timeout,
+        :max_combos,
+        :max_steps,
+        :max_path_calls
+      ])
     )
   end
 end

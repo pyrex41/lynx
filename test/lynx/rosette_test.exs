@@ -103,7 +103,11 @@ defmodule Lynx.RosetteTest do
 
   test "models sequential process dictionary and self/0" do
     # put(:k, x), get(:k) =:= x -> PASS
-    put_call = %{call("put", [%{"kind" => "atom", "value" => "k"}, var(0)]) | "purity" => "sequential"}
+    put_call = %{
+      call("put", [%{"kind" => "atom", "value" => "k"}, var(0)])
+      | "purity" => "sequential"
+    }
+
     get_call = %{call("get", [%{"kind" => "atom", "value" => "k"}]) | "purity" => "sequential"}
     eq_call = call("=:=", [var(2), var(0)])
     body = bind(1, put_call, bind(2, get_call, eq_call))
@@ -111,7 +115,9 @@ defmodule Lynx.RosetteTest do
     files =
       law("proc_dict_ok", body)
       |> update_in([Access.at(0), "contents", Access.at(1), "purity"], fn _ -> "sequential" end)
-      |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ -> "sequential" end)
+      |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ ->
+        "sequential"
+      end)
 
     assert [{:pass_unbounded, _}] = Lynx.Rosette.check(files)
 
@@ -122,7 +128,9 @@ defmodule Lynx.RosetteTest do
     bad_files =
       law("proc_dict_bad", bad_body)
       |> update_in([Access.at(0), "contents", Access.at(1), "purity"], fn _ -> "sequential" end)
-      |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ -> "sequential" end)
+      |> update_in([Access.at(1), "contents", Access.at(0), "ensures", "purity"], fn _ ->
+        "sequential"
+      end)
 
     assert [{:fail, description}] = Lynx.Rosette.check(bad_files)
     assert description =~ "x = 99"
@@ -146,7 +154,8 @@ defmodule Lynx.RosetteTest do
             "name" => "bin_needle_ensures",
             "params" => [var(0)],
             "purity" => "pure",
-            "body" => call("=/=", [var(0), %{"kind" => "bitstring", "bytes" => [42], "last_bits" => 0}])
+            "body" =>
+              call("=/=", [var(0), %{"kind" => "bitstring", "bytes" => [42], "last_bits" => 0}])
           }
         ]
       },
@@ -201,7 +210,10 @@ defmodule Lynx.RosetteTest do
 
   test "supports configurable bounds options" do
     files = @fixtures |> Path.join("sum.json") |> File.read!() |> JSON.decode!()
-    report = Lynx.Rosette.check(files["files"], max_combos: 50, max_steps: 50_000, max_path_calls: 200)
+
+    report =
+      Lynx.Rosette.check(files["files"], max_combos: 50, max_steps: 50_000, max_path_calls: 200)
+
     assert Enum.map(report, &elem(&1, 0)) == [:pass_unbounded, :pass_unbounded, :pass_unbounded]
   end
 
@@ -224,7 +236,11 @@ defmodule Lynx.RosetteTest do
       bind(
         1,
         is_int,
-        bind(2, gt5, bind(3, lt3, bind(4, call("and", [var(2), var(3)]), call("and", [var(1), var(4)]))))
+        bind(
+          2,
+          gt5,
+          bind(3, lt3, bind(4, call("and", [var(2), var(3)]), call("and", [var(1), var(4)])))
+        )
       )
 
     files =
@@ -268,7 +284,8 @@ defmodule Lynx.RosetteTest do
       "cases" => [
         %{
           "patterns" => [%{"kind" => "bitstring", "bytes" => [65], "last_bits" => 0}],
-          "body" => call("=:=", [var(0), %{"kind" => "bitstring", "bytes" => [65], "last_bits" => 0}])
+          "body" =>
+            call("=:=", [var(0), %{"kind" => "bitstring", "bytes" => [65], "last_bits" => 0}])
         },
         %{
           "patterns" => [%{"kind" => "wildcard"}],

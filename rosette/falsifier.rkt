@@ -1212,7 +1212,9 @@
 
 (defb! E "get" 0
   (lambda (k)
-    (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) proc-dict) (t-nil)))))
+    (if (> (length proc-dict) 1)
+        (lx-unknown! "process dictionary enumeration order in get/0")
+        (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) proc-dict) (t-nil))))))
 
 (defb! E "get" 1
   (lambda (k key)
@@ -1232,9 +1234,11 @@
 
 (defb! E "erase" 0
   (lambda (k)
-    (let ([old proc-dict])
-      (set! proc-dict '())
-      (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) old) (t-nil))))))
+    (if (> (length proc-dict) 1)
+        (lx-unknown! "process dictionary enumeration order in erase/0")
+        (let ([old proc-dict])
+          (set! proc-dict '())
+          (ret k (list->term (map (lambda (e) (t-tuple (list (car e) (cdr e)))) old) (t-nil)))))))
 
 (defb! E "erase" 1
   (lambda (k key)
@@ -1807,20 +1811,33 @@
     [(atom) (t-int 0)]
     [else (t-atom "lynx_sentinel")]))
 
-(define (type-excludes-sentinel? req-def param-types idx)
+(define (sample-for-type t atoms structs)
+  (case t
+    [(integer) (fresh-int)]
+    [(boolean) (fresh-bool)]
+    [(binary) (t-bits (list (fresh-byte)) 0)]
+    [(list) (list->term (ints 1) (t-nil))]
+    [(tuple) (t-tuple (ints 2))]
+    [(map)
+     (if (pair? structs)
+         (let ([sf (car structs)])
+           (t-map (cons (cons (t-atom "__struct__") (t-atom (car sf)))
+                        (map (lambda (f) (cons (t-atom f) (fresh-int))) (cdr sf)))))
+         (t-map '()))]
+    [(atom) (t-atom (if (pair? atoms) (car atoms) "a"))]
+    [else (fresh-int)]))
+
+(define (type-excludes-sentinel? req-def param-types idx atoms structs)
   (let ([t (list-ref param-types idx)])
     (if (not t)
         #f
         (let ([args (for/list ([pt param-types] [j (in-naturals)])
                       (if (= j idx)
                           (sentinel-for-type t)
-                          (case pt
-                            [(integer) (fresh-int)]
-                            [(boolean) (fresh-bool)]
-                            [else (fresh-int)])))]
+                          (sample-for-type pt atoms structs)))]
               [saved-unknowns (hash-copy unknowns)]
               [sat-sentinel #f])
-          (set! path-cond #t)
+          (set! path-cond (all-of (map term-constraints args)))
           (set! path-forks 0)
           (set! path-calls 0)
           (set! proc-dict '())
@@ -1866,7 +1883,7 @@
               [param-types
                (if req-def
                    (for/list ([t raw-types] [i (in-naturals)])
-                     (if (and t (type-excludes-sentinel? req-def raw-types i)) t #f))
+                     (if (and t (type-excludes-sentinel? req-def raw-types i atoms structs)) t #f))
                    raw-types)]
               [unbounded-complete?
                (andmap (lambda (t) (or (eq? t 'integer) (eq? t 'boolean))) param-types)]
